@@ -314,145 +314,145 @@
     },
     {
       "id": "f053",
-      "rules": "eol-software,sw.cve,sw.kev,eol-os",
+      "rules": "eol-software,sw.cve,sw.kev,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "{} (EOL) у {n} {w}",
       "text": "{0} (EOL) in {1:document|documents|documents}"
     },
     {
       "id": "f054",
-      "rules": "eol-software,sw.cve,sw.kev,eol-os",
+      "rules": "eol-software,sw.cve,sw.kev,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "{n} {w} {w} в {}, поддержка завершена {}. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
       "text": "{0:document was|documents were|documents were} created in {1}; support ended {2}. This points to workstations with vulnerable software, suitable for phishing with malicious attachments."
     },
     {
       "id": "f055",
-      "rules": "eol-software,sw.cve,sw.kev,eol-os",
+      "rules": "eol-software,sw.cve,sw.kev,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "{n} {w} {w} в {}, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
       "text": "{0:document was|documents were|documents were} created in {1}, which is no longer supported. This points to workstations with vulnerable software, suitable for phishing with malicious attachments."
     },
     {
       "id": "f056",
-      "rules": "eol-software,sw.cve,sw.kev,eol-os",
+      "rules": "eol-software,sw.cve,sw.kev,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
       "text": "Update the software to a supported version and centrally control office software versions."
     },
     {
       "id": "f057",
-      "rules": "eol-software,sw.cve,sw.kev,eol-os",
+      "rules": "eol-software,sw.cve,sw.kev,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Сигнатура: {}",
       "text": "Signature: {0}"
     },
     {
       "id": "f058",
-      "rules": "eol-software,eol-os,sw.cve,sw.kev",
+      "rules": "eol-software,eol-os,sw.cve,sw.kev,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Документов: {}",
       "text": "Documents: {0}"
     },
     {
       "id": "f059",
-      "rules": "eol-software,eol-os,sw.cve,sw.kev",
+      "rules": "eol-software,eol-os,sw.cve,sw.kev,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Исторические данные ({}): документы из веб-архива или старше {} лет, важность понижена",
       "text": "Historical data ({0}): documents from a web archive or older than {1} years, severity lowered"
     },
     {
       "id": "f060",
-      "rules": "eol-os,sw.cve,sw.kev,eol-software",
+      "rules": "eol-os,sw.cve,sw.kev,eol-software,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Устаревшая ОС {} у {n} {w}",
       "text": "Outdated OS {0} in {1:document|documents|documents}"
     },
     {
       "id": "f061",
-      "rules": "eol-os,sw.cve,sw.kev,eol-software",
+      "rules": "eol-os,sw.cve,sw.kev,eol-software,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Метаданные {n} {w} указывают, что он создан в {}: ОС без обновлений безопасности.",
       "text": "Metadata of {0:document|documents|documents} shows it was created in {1}, an OS without security updates."
     },
     {
       "id": "f062",
-      "rules": "eol-os,sw.cve,sw.kev,eol-software",
+      "rules": "eol-os,sw.cve,sw.kev,eol-software,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Метаданные {n} {w} указывают, что они созданы в {}: ОС без обновлений безопасности.",
       "text": "Metadata of {0:document|documents|documents} shows they were created in {1}, an OS without security updates."
     },
     {
       "id": "f063",
-      "rules": "eol-os,sw.cve,sw.kev,eol-software",
+      "rules": "eol-os,sw.cve,sw.kev,eol-software,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Вывести из эксплуатации или изолировать рабочие места с неподдерживаемой ОС.",
       "text": "Decommission or isolate workstations running an unsupported OS."
     },
     {
       "id": "f064",
-      "rules": "eol-os,sw.cve,sw.kev,eol-software",
+      "rules": "eol-os,sw.cve,sw.kev,eol-software,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "ОС: {}",
       "text": "OS: {0}"
     },
     {
       "id": "f065",
-      "rules": "revisions",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "Исправления и удалённый текст сохранены в {}",
       "text": "Tracked changes and deleted text kept in {0}"
     },
     {
       "id": "f066",
-      "rules": "revisions",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "Комментарии рецензентов сохранены в {}",
       "text": "Reviewer comments kept in {0}"
     },
     {
       "id": "f067",
-      "rules": "revisions",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "В документе сохранены режим рецензирования ({n} {w}, из них {n} {w}) и {n} {w}: видны прежние формулировки и внутренняя переписка.",
       "text": "The document keeps tracked changes ({0:change|changes|changes}, {1:deletion|deletions|deletions} among them) and {2:comment|comments|comments}: earlier wording and internal discussion are visible."
     },
     {
       "id": "f068",
-      "rules": "revisions",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "Принимать все исправления и удалять комментарии перед публикацией; для внешних документов использовать PDF.",
       "text": "Accept all changes and delete comments before publishing; use PDF for external documents."
     },
     {
       "id": "f069",
-      "rules": "revisions",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "удалено {}",
       "text": "deleted {0}"
     },
     {
       "id": "f070",
-      "rules": "revisions",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "вставлено {}",
       "text": "inserted {0}"
     },
     {
       "id": "f071",
-      "rules": "revisions",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "комментарий {}",
       "text": "comment {0}"
     },
     {
       "id": "f072",
-      "rules": "pdf-revisions",
+      "rules": "pdf-revisions,doc.pdf_removed_text,doc.pdf_revision_authors,revisions",
       "pattern": "Старые ревизии PDF сохранены в {}",
       "text": "Old PDF revisions kept in {0}"
     },
     {
       "id": "f073",
-      "rules": "pdf-revisions",
+      "rules": "pdf-revisions,doc.pdf_removed_text,doc.pdf_revision_authors,revisions",
       "pattern": "Предыдущие версии метаданных сохранены в {}",
       "text": "Previous metadata versions kept in {0}"
     },
     {
       "id": "f074",
-      "rules": "pdf-revisions",
+      "rules": "pdf-revisions,doc.pdf_removed_text,doc.pdf_revision_authors,revisions",
       "pattern": "PDF сохранён инкрементально ({} обновл.), предыдущие версии метаданных и содержимого можно восстановить.",
       "text": "The PDF was saved incrementally ({0} updates); previous versions of metadata and content can be recovered."
     },
     {
       "id": "f075",
-      "rules": "pdf-revisions",
+      "rules": "pdf-revisions,doc.pdf_removed_text,doc.pdf_revision_authors,revisions",
       "pattern": "Документ хранит историю сохранений ({n} {w}): прежние авторы и пути к файлам.",
       "text": "The document keeps its save history ({0:version|versions|versions}): previous authors and file paths."
     },
     {
       "id": "f076",
-      "rules": "pdf-revisions",
+      "rules": "pdf-revisions,doc.pdf_removed_text,doc.pdf_revision_authors,revisions",
       "pattern": "Пересохранять PDF полностью («Сохранить как» с оптимизацией) или очищать скрытые данные перед публикацией.",
       "text": "Re-save the PDF completely (\"Save As\" with optimization) or remove hidden data before publishing."
     },
@@ -704,19 +704,19 @@
     },
     {
       "id": "f118",
-      "rules": "recon.outdated_tech",
+      "rules": "recon.outdated_tech,recon.vuln_js_lib",
       "pattern": "Устаревшая версия {}",
       "text": "Outdated version: {0}"
     },
     {
       "id": "f119",
-      "rules": "recon.outdated_tech",
+      "rules": "recon.outdated_tech,recon.vuln_js_lib",
       "pattern": "{} ({}): {}. Старые версии содержат публично известные уязвимости.",
       "text": "{0} ({1!}): {2!}. Old versions contain publicly known vulnerabilities."
     },
     {
       "id": "f120",
-      "rules": "recon.outdated_tech",
+      "rules": "recon.outdated_tech,recon.vuln_js_lib",
       "pattern": "Обновить компонент до поддерживаемой версии; скрыть версию в заголовках/метатегах.",
       "text": "Update the component to a supported version; hide the version in headers/meta tags."
     },
@@ -1784,19 +1784,19 @@
     },
     {
       "id": "f292",
-      "rules": "ports-outdated,recon.outdated_tech",
+      "rules": "ports-outdated,recon.outdated_tech,recon.vuln_js_lib",
       "pattern": "версия {} старее {}",
       "text": "version {0} is older than {1}"
     },
     {
       "id": "f293",
-      "rules": "ports-outdated,recon.outdated_tech",
+      "rules": "ports-outdated,recon.outdated_tech,recon.vuln_js_lib",
       "pattern": "AngularJS 1.x не поддерживается с января 2022",
       "text": "AngularJS 1.x is unsupported since January 2022"
     },
     {
       "id": "f532",
-      "rules": "ports-outdated,recon.outdated_tech",
+      "rules": "ports-outdated,recon.outdated_tech,recon.vuln_js_lib",
       "pattern": "версия {} не поддерживается: выпуски до {} включительно сняты с поддержки {}",
       "text": "version {0} is unsupported: releases up to {1} inclusive reached end of life on {2}"
     },
@@ -2024,49 +2024,49 @@
     },
     {
       "id": "f329",
-      "rules": "doc.pdf_removed_text",
+      "rules": "doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions,revisions",
       "pattern": "Удалённый текст восстанавливается из старых ревизий PDF ({})",
       "text": "Deleted text is recoverable from older PDF revisions ({0})"
     },
     {
       "id": "f330",
-      "rules": "doc.pdf_removed_text",
+      "rules": "doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions,revisions",
       "pattern": "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.",
       "text": "The PDF was saved incrementally: earlier revisions keep text that was removed from the latest version."
     },
     {
       "id": "f331",
-      "rules": "doc.pdf_removed_text",
+      "rules": "doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions,revisions",
       "pattern": "Пересохранить PDF полностью (без инкрементальных обновлений) и заменить опубликованный файл.",
       "text": "Re-save the PDF completely (without incremental updates) and replace the published file."
     },
     {
       "id": "f332",
-      "rules": "doc.pdf_removed_text,doc.pdf_revision_authors",
+      "rules": "doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions,revisions",
       "pattern": "ревизия {n}: «{}»",
       "text": "revision {0}: «{1}»"
     },
     {
       "id": "f333",
-      "rules": "doc.pdf_revision_authors",
+      "rules": "doc.pdf_revision_authors,doc.pdf_removed_text,pdf-revisions,revisions",
       "pattern": "ревизия {n}: {}",
       "text": "revision {0}: {1}"
     },
     {
       "id": "f334",
-      "rules": "doc.pdf_revision_authors",
+      "rules": "doc.pdf_revision_authors,doc.pdf_removed_text,pdf-revisions,revisions",
       "pattern": "Разные авторы или программы в ревизиях PDF ({})",
       "text": "Different authors or programs in PDF revisions ({0})"
     },
     {
       "id": "f335",
-      "rules": "doc.pdf_revision_authors",
+      "rules": "doc.pdf_revision_authors,doc.pdf_removed_text,pdf-revisions,revisions",
       "pattern": "Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
       "text": "PDF revisions were saved by different people or programs: the approval chain and the software used are visible."
     },
     {
       "id": "f336",
-      "rules": "doc.pdf_revision_authors",
+      "rules": "doc.pdf_revision_authors,doc.pdf_removed_text,pdf-revisions,revisions",
       "pattern": "Пересохранять итоговый PDF полностью перед публикацией.",
       "text": "Re-save the final PDF completely before publishing."
     },
@@ -2636,79 +2636,79 @@
     },
     {
       "id": "f425",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Вероятно уязвимое ПО (CISA KEV): {}",
       "text": "Likely vulnerable software (CISA KEV): {0}"
     },
     {
       "id": "f426",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Возможно уязвимое ПО (CISA KEV): {}, сверьте версию",
       "text": "Possibly vulnerable software (CISA KEV): {0}, verify the version"
     },
     {
       "id": "f427",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Технология обнаружена на хосте организации.",
       "text": "The technology was detected on a host of the organization."
     },
     {
       "id": "f428",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "ПО найдено в метаданных документов: оно стоит на рабочих станциях авторов.",
       "text": "The software was found in document metadata: it is installed on the authors' workstations."
     },
     {
       "id": "f429",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Эксплуатируемых уязвимостей в каталоге CISA KEV для продукта «{}»: {n}.",
       "text": "Exploited vulnerabilities in the CISA KEV catalog for «{0}»: {1}."
     },
     {
       "id": "f430",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Из них в кампаниях вымогателей: {n}.",
       "text": "Used in ransomware campaigns: {0}."
     },
     {
       "id": "f546",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Затронутые хосты ({n}): {}.",
       "text": "Affected hosts ({0}): {1}."
     },
     {
       "id": "f431",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия снята с поддержки ({}): исправления больше не выходят.",
       "text": "The version is out of support ({0}): no more fixes are released."
     },
     {
       "id": "f432",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия снята с поддержки: исправления больше не выходят.",
       "text": "The version is out of support: no more fixes are released."
     },
     {
       "id": "f433",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Добавлено в KEV после окончания поддержки: {n}.",
       "text": "Added to KEV after the end of support: {0}."
     },
     {
       "id": "f434",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "KEV не указывает уязвимые версии: сверьте версию {} с бюллетенями производителя.",
       "text": "KEV does not list vulnerable versions: verify version {0} against the vendor advisories."
     },
     {
       "id": "f547",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Если патч-уровень ОС/дистрибутива не определён автоматически, сверьте версию {} с бюллетенями производителя.",
       "text": "If the OS/distribution patch level was not detected automatically, check version {0} against the vendor bulletins."
     },
     {
       "id": "f435",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Сверить установленную версию с бюллетенями производителя; обновить или вывести ПО из эксплуатации. Каталог KEV не содержит диапазонов версий, поэтому совпадение: повод для проверки, а не подтверждённая уязвимость.",
       "text": "Verify the installed version against the vendor advisories; update or retire the software. The KEV catalog has no version ranges, so a match is a reason to check, not a confirmed vulnerability."
     },
@@ -3746,13 +3746,13 @@
     },
     {
       "id": "f617",
-      "rules": "ports-outdated,recon.outdated_tech",
+      "rules": "ports-outdated,recon.outdated_tech,recon.vuln_js_lib",
       "pattern": "версия {} не поддерживается: ветка {} снята с поддержки {} (endoflife.date)",
       "text": "version {0} is unsupported: the {1} branch reached end of life on {2} (endoflife.date)"
     },
     {
       "id": "f618",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Приоритет по EPSS (FIRST): наибольшая вероятность эксплуатации {}, CVSS до {}.",
       "text": "EPSS priority (FIRST): highest exploitation probability {0}, CVSS up to {1}."
     },
@@ -3878,121 +3878,121 @@
     },
     {
       "id": "f639",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Устаревшее ПО на рабочих станциях (NVD): {}, известных CVE: {n}",
       "text": "Outdated software on workstations (NVD): {0}, known CVEs: {1}"
     },
     {
       "id": "f640",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Уязвимый генератор документов на сервере (NVD): {}, известных CVE: {n}",
       "text": "Vulnerable document generator on the server (NVD): {0}, known CVEs: {1}"
     },
     {
       "id": "f641",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Уязвимая версия технологии (NVD): {}, известных CVE: {n}",
       "text": "Vulnerable technology version (NVD): {0}, known CVEs: {1}"
     },
     {
       "id": "f642",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Технология обнаружена на сайте организации: {}.",
       "text": "The technology was detected on the organization's website: {0}."
     },
     {
       "id": "f643",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Это расширение {}.",
       "text": "This is an extension of {0}."
     },
     {
       "id": "f644",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Файлы на сайте созданы серверным генератором: уязвимости относятся к серверу, который выпускает документы.",
       "text": "The files on the site were produced by a server-side generator: the vulnerabilities concern the server that issues the documents."
     },
     {
       "id": "f645",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "ПО найдено в метаданных документов: оно стоит на рабочих станциях авторов. Это разведданные (устаревшее ПО, вектор фишинга с вредоносными вложениями), а не уязвимость сайта.",
       "text": "The software was found in document metadata: it is installed on the authors' workstations. This is reconnaissance (outdated software, a phishing vector with malicious attachments), not a vulnerability of the site."
     },
     {
       "id": "f646",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия {} (источник: заголовок HTTP).",
       "text": "Version {0} (source: HTTP header)."
     },
     {
       "id": "f647",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия {} (источник: скрипт).",
       "text": "Version {0} (source: script)."
     },
     {
       "id": "f648",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия {} (источник: путь плагина).",
       "text": "Version {0} (source: plugin path)."
     },
     {
       "id": "f649",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия {} (источник: readme плагина).",
       "text": "Version {0} (source: plugin readme)."
     },
     {
       "id": "f650",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия {} (источник: метаданные документа).",
       "text": "Version {0} (source: document metadata)."
     },
     {
       "id": "f651",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Версия {} (источник: HTML).",
       "text": "Version {0} (source: HTML)."
     },
     {
       "id": "f652",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Известных CVE для этой версии в базе NVD: {n}. Критических: {n}, высоких: {n}, средних: {n}, низких: {n}; CVSS до {}.",
       "text": "Known CVEs for this version in the NVD database: {0}. Critical: {1}, high: {2}, medium: {3}, low: {4}; CVSS up to {5}."
     },
     {
       "id": "f653",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Из них эксплуатируются (CISA KEV): {n}.",
       "text": "Exploited in the wild (CISA KEV): {0}."
     },
     {
       "id": "f654",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Наибольшая вероятность эксплуатации по EPSS: {}.",
       "text": "Highest exploitation probability by EPSS: {0}."
     },
     {
       "id": "f655",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Последний документ с этой версией: {}.",
       "text": "Last document with this version: {0}."
     },
     {
       "id": "f656",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Известных CVE для продукта в базе NVD: {n}, версия не определена.",
       "text": "Known CVEs for this product in the NVD database: {0}, version not determined."
     },
     {
       "id": "f657",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Обновить ПО на рабочих станциях и включить централизованное обновление; учитывать при оценке фишинговых рисков.",
       "text": "Update the software on the workstations and enable centralized updates; take it into account when assessing phishing risks."
     },
     {
       "id": "f658",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Обновить продукт до версии без известных уязвимостей; сверить список CVE с бюллетенями производителя.",
       "text": "Update the product to a version without known vulnerabilities; check the CVE list against the vendor advisories."
     },
@@ -4040,7 +4040,7 @@
     },
     {
       "id": "f667",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Ещё CVE, опубликованных после этого документа: {} (не учтены: ПО могли обновить).",
       "text": "More CVEs published after this document: {0} (not counted: the software may have been updated)."
     },
@@ -4136,13 +4136,13 @@
     },
     {
       "id": "f683",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Документы с этой версией получены не с хостов в скоупе ({}): генератор может принадлежать не организации.",
       "text": "Documents with this version did not come from hosts in the scope ({0}): the generator may not belong to the organisation."
     },
     {
       "id": "f684",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
       "pattern": "Документы отданы хостами в скоупе: {}.",
       "text": "Documents were served by hosts in the scope: {0}."
     },
@@ -4183,10 +4183,208 @@
       "text": "Close the unneeded services and ports named in the host findings and tighten perimeter filtering."
     },
     {
-      "id": "f691",
+      "id": "f728",
       "rules": "pii",
       "pattern": "Текст распознан OCR со скана (уверенность {n}%), сверьте значения с оригиналом.",
       "text": "The text was recognised by OCR from a scan (confidence {0}%), check the values against the original."
+    },
+    {
+      "id": "f695",
+      "rules": "doc.scan_without_text",
+      "pattern": "Сканы без текстового слоя: {n} {w}",
+      "text": "Scans without a text layer: {0:document|documents|documents}"
+    },
+    {
+      "id": "f696",
+      "rules": "doc.scan_without_text",
+      "pattern": "{n} {w} {w} только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.",
+      "text": "{0:document consists|documents consist|documents consist} only of page images: their content is not checked by search, DLP or this analysis. Turn on text recognition (OCR) in the settings and re-analyse the documents."
+    },
+    {
+      "id": "f697",
+      "rules": "doc.scan_without_text",
+      "pattern": "Имена файлов указывают на личные документы (паспорт, ID-карта, договор с именем человека): {n}.",
+      "text": "File names point to personal papers (passport, ID card, contract with a person's name): {0}."
+    },
+    {
+      "id": "f698",
+      "rules": "doc.scan_without_text",
+      "pattern": "Проверить сканы вручную или включить OCR; не публиковать сканы личных документов.",
+      "text": "Check the scans manually or turn on OCR; do not publish scans of personal papers."
+    },
+    {
+      "id": "f699",
+      "rules": "doc.scan_without_text",
+      "pattern": "{} (личный документ по имени файла)",
+      "text": "{0} (personal paper by file name)"
+    },
+    {
+      "id": "f700",
+      "rules": "doc.signer_identity",
+      "pattern": "Данные подписанта (КЕП): {}, {n} {w}",
+      "text": "Signer data (qualified signature): {0}, {1:document|documents|documents}"
+    },
+    {
+      "id": "f701",
+      "rules": "doc.signer_identity",
+      "pattern": "Документы ({n}):",
+      "text": "Documents ({0}):"
+    },
+    {
+      "id": "f702",
+      "rules": "doc.links",
+      "pattern": "URL с токеном доступа ({}): {n} {w}",
+      "text": "URL with an access token ({0}): {1:document|documents|documents}"
+    },
+    {
+      "id": "f703",
+      "rules": "doc.links",
+      "pattern": "Ссылки на публичное облачное хранилище {}: {n} {w}",
+      "text": "Links to public cloud storage {0}: {1:document|documents|documents}"
+    },
+    {
+      "id": "f704",
+      "rules": "doc.links",
+      "pattern": "Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.",
+      "text": "The documents contain a link to a cloud resource or service with an embedded access token: every reader of the document gets this access."
+    },
+    {
+      "id": "f705",
+      "rules": "doc.meeting_passcode",
+      "pattern": "Ссылка на онлайн-встречу со встроенным паролем: {n} {w}",
+      "text": "Online meeting link with an embedded passcode: {0:document|documents|documents}"
+    },
+    {
+      "id": "f706",
+      "rules": "pii",
+      "pattern": "Один РНОКПП (ІПН) физлица в {n} {w}",
+      "text": "One individual's RNOKPP (tax number) in {0:document|documents|documents}"
+    },
+    {
+      "id": "f707",
+      "rules": "pii",
+      "pattern": "Один код ЄДРПОУ в {n} {w}",
+      "text": "One EDRPOU code in {0:document|documents|documents}"
+    },
+    {
+      "id": "f708",
+      "rules": "pii",
+      "pattern": "Один номер счёта IBAN в {n} {w}",
+      "text": "One IBAN account number in {0:document|documents|documents}"
+    },
+    {
+      "id": "f709",
+      "rules": "pii",
+      "pattern": "Один номер банковской карты в {n} {w}",
+      "text": "One bank card number in {0:document|documents|documents}"
+    },
+    {
+      "id": "f710",
+      "rules": "pii",
+      "pattern": "Одна серия и номер паспорта в {n} {w}",
+      "text": "One passport series and number in {0:document|documents|documents}"
+    },
+    {
+      "id": "f711",
+      "rules": "pii",
+      "pattern": "Один номер ID-карты в {n} {w}",
+      "text": "One ID card number in {0:document|documents|documents}"
+    },
+    {
+      "id": "f712",
+      "rules": "pii",
+      "pattern": "Один номер телефона в {n} {w}",
+      "text": "One phone number in {0:document|documents|documents}"
+    },
+    {
+      "id": "f713",
+      "rules": "pii",
+      "pattern": "Одно и то же значение найдено в {n} {w} (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+      "text": "The same value was found in {0:document|documents|documents} (often signer data or requisites repeated in several publications). Values are verified by checksums where possible."
+    },
+    {
+      "id": "f714",
+      "rules": "pii",
+      "pattern": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+      "text": "Remove personal data from the published documents (anonymize) or take the documents down; assess notifying the data subjects."
+    },
+    {
+      "id": "f715",
+      "rules": "doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions,revisions",
+      "pattern": "PDF сохранён инкрементально: в предыдущих ревизиях остались удалённые фрагменты, но это короткие обрывки или номера (страницы, пункты), а не связный текст.",
+      "text": "The PDF was saved incrementally: older revisions keep removed fragments, but they are short pieces or numbers (pages, items), not connected text."
+    },
+    {
+      "id": "f716",
+      "rules": "doc.bad_redaction",
+      "pattern": "Невидимый текст под белой заливкой ({})",
+      "text": "Invisible text under a white fill ({0})"
+    },
+    {
+      "id": "f717",
+      "rules": "doc.bad_redaction",
+      "pattern": "Текст набран белым цветом или закрыт белой заливкой: при просмотре его не видно, но он остаётся в документе и копируется. Обычно это служебные пометки шаблона, а не попытка скрыть данные.",
+      "text": "The text is white or covered by a white fill: it is not visible when viewing, but stays in the document and can be copied. Usually these are template notes, not an attempt to hide data."
+    },
+    {
+      "id": "f718",
+      "rules": "doc.bad_redaction",
+      "pattern": "Проверить невидимый текст и удалить его из публикуемого документа.",
+      "text": "Check the invisible text and remove it from the published document."
+    },
+    {
+      "id": "f719",
+      "rules": "eol-software,sw.cve,sw.kev,eol-os,sw.office_outdated,recon.vuln_js_lib,recon.outdated_tech",
+      "pattern": "{}: документов {n}, поддержка завершена {}",
+      "text": "{0}: documents {1}, support ended {2}"
+    },
+    {
+      "id": "f720",
+      "rules": "eol-software,sw.cve,sw.kev,eol-os,sw.office_outdated,recon.vuln_js_lib,recon.outdated_tech",
+      "pattern": "{}: документов {n}, снято с поддержки",
+      "text": "{0}: documents {1}, no longer supported"
+    },
+    {
+      "id": "f721",
+      "rules": "mass-names",
+      "pattern": "Раскрыты имена {n} {w} в метаданных документов",
+      "text": "Names of {0:employee|employees|employees} exposed in document metadata"
+    },
+    {
+      "id": "f722",
+      "rules": "mass-names",
+      "pattern": "Поля автора и редактора документов раскрывают имена {n} {w}. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.",
+      "text": "The author and editor fields of documents expose the names of {0:employee|employees|employees}. The logins in the list are built from the names by common patterns and are not confirmed. This is the basis for targeted phishing and password guessing."
+    },
+    {
+      "id": "f723",
+      "rules": "mass-names",
+      "pattern": "{} · вероятный логин: {}",
+      "text": "{0} · likely login: {1}"
+    },
+    {
+      "id": "f724",
+      "rules": "sw.unlicensed",
+      "pattern": "Нелицензионное ПО на рабочих станциях ({}): {n} {w}",
+      "text": "Unlicensed software on workstations ({0}): {1:document|documents|documents}"
+    },
+    {
+      "id": "f725",
+      "rules": "sw.unlicensed",
+      "pattern": "Метаданные документов называют пиратскую сборку ПО (репак или активатор): такие сборки часто с отключёнными обновлениями и изменёнными файлами, это риск для рабочих станций и вопрос лицензирования.",
+      "text": "Document metadata names a pirated software build (a repack or an activator): such builds often have updates turned off and modified files, a risk for workstations and a licensing issue."
+    },
+    {
+      "id": "f726",
+      "rules": "sw.unlicensed",
+      "pattern": "Заменить сборку лицензионным ПО из официального источника, включить обновления, проверить рабочие станции на активаторы и вредоносные изменения.",
+      "text": "Replace the build with licensed software from the official source, turn updates on, check workstations for activators and malicious changes."
+    },
+    {
+      "id": "f727",
+      "rules": "doc.links",
+      "pattern": "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.",
+      "text": "The documents link to files and spaces in cloud services by public links without access tokens: this is context, not a credential leak."
     }
   ],
   "tech_cats": {
