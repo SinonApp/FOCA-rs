@@ -12607,6 +12607,11 @@
           .pop()
       }`,
     }),
+    platform_print: ({ name, title } = {}) => ({
+      ok: true,
+      demo: true,
+      name: name || title || "report.html",
+    }),
     // Direct PDF export (Android renders the HTML report off-screen into <exports>/<stem>.pdf).
     platform_pdf: ({ project, report, name } = {}) => {
       const st = P(project);
@@ -13140,7 +13145,11 @@
     // Synchronous call, only for the first snapshot load in the browser (screens read data when their scripts
     // load).
     invokeSync(cmd, args = {}) {
-      return COMMANDS[cmd](args);
+      const fn = COMMANDS[cmd];
+      if (!fn) {
+        throw new Error(`Unknown demo command: ${cmd}`);
+      }
+      return fn(args);
     },
     listen(fn) {
       listeners.add(fn);

@@ -26,6 +26,7 @@ if [[ ${1:-} == verify ]]; then
   { printf '%s' "$domain"; cat "$dir/SHA256SUMS"; } >"$tmp/msg"
   hex_to_bin "$(tr -d ' \n' <"$dir/SHA256SUMS.sig")" "$tmp/sig"
   openssl pkeyutl -verify -pubin -keyform DER -inkey "$tmp/pub.der" -rawin -in "$tmp/msg" -sigfile "$tmp/sig"
+  (cd "$dir" && sha256sum -c SHA256SUMS)
   exit 0
 fi
 

@@ -30,7 +30,7 @@ import java.io.File
  */
 object SelfUpdate {
   const val CHANNEL = "app_update"
-  private const val NOTIF_ID = 4190
+  private const val NOTIF_ID = 4191
   const val ROUTE = "/settings/update"
 
   fun enabled(): Boolean = BuildConfig.SELF_UPDATE
@@ -104,8 +104,9 @@ object SelfUpdate {
     params.setAppPackageName(ctx.packageName)
     params.setSize(file.length())
     if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
-    val id = installer.createSession(params)
+    var id = -1
     try {
+      id = installer.createSession(params)
       installer.openSession(id).use { s ->
         file.inputStream().use { input ->
           s.openWrite("base.apk", 0, file.length()).use { out ->
@@ -121,7 +122,7 @@ object SelfUpdate {
         s.commit(pi.intentSender)
       }
     } catch (e: Throwable) {
-      try { installer.abandonSession(id) } catch (_: Throwable) {}
+      if (id >= 0) try { installer.abandonSession(id) } catch (_: Throwable) {}
       FLog.e("update: сессия установки", e)
       return facts.put("ok", false).put("code", "update_install_failed").put("message", e.message ?: e.toString())
     }
@@ -175,6 +176,26 @@ object SelfUpdate {
   fun cancelNotification(ctx: Context) {
     try { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) } catch (_: Throwable) {}
   }
+
+  /** Fallback notification when Android BAL blocks starting the PackageInstaller confirmation. */
+  fun notifyConfirm(ctx: Context, confirm: Intent) {
+    val res = AppLocale.wrap(ctx)
+    ensureChannel(res)
+    val pi = PendingIntent.getActivity(
+      ctx,
+      NOTIF_ID,
+      confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val b = NotificationCompat.Builder(ctx, CHANNEL)
+      .setSmallIcon(R.drawable.ic_stat_scan)
+      .setContentTitle(res.getString(R.string.update_ready))
+      .setContentText(res.getString(R.string.update_channel_description))
+      .setContentIntent(pi)
+      .setAutoCancel(true)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+    try { NotificationManagerCompat.from(ctx).notify(NOTIF_ID, b.build()) } catch (_: Throwable) {}
+  }
 }
 
 /** Result of the PackageInstaller session: shows the system confirmation, reports failures to the UI. */
@@ -193,6 +214,14 @@ class UpdateReceiver : BroadcastReceiver() {
           ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Throwable) {
           FLog.w("update: подтверждение установки", e)
+          SelfUpdate.notifyConfirm(ctx, confirm)
+          FocaBus.send(
+            JSObject()
+              .put("kind", "update_install")
+              .put("code", "update_install_failed")
+              .put("status", status)
+              .put("message", e.message ?: e.toString()),
+          )
         }
       }
       PackageInstaller.STATUS_SUCCESS -> {

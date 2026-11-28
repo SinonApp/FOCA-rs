@@ -51,7 +51,7 @@
   // Data changed (scan, import, deletion): the outdated count may change.
   F.on("db", ev => {
     if (ev && ["project", "init", "reset", "net"].includes(ev.kind)) return;
-    if (F.scan && F.scan.running) return;
+    if ((F.coreScan && F.coreScan.running) || (F.scan && F.scan.running)) return;
     const id = pid();
     if (id && id in ST.status && !(ST.sheet && ST.sheet.running)) refresh(id);
   });

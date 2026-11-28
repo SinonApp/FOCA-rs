@@ -608,7 +608,7 @@ impl Bridge {
     /// Returns whether a scan is running or the service is held; the process must not exit.
     fn busy(&self) -> (bool, bool) {
         let scanning = self.engine.get().is_some_and(|e| e.is_scanning());
-        (scanning, lock(&self.svc).running)
+        (scanning, lock(&self.svc).is_running())
     }
 
     fn send(&self, m: Msg) {
@@ -666,7 +666,7 @@ impl Bridge {
 
     /// Starts the scan service with the project title (safe to call repeatedly).
     fn service_begin(&self, project: &str) {
-        if lock(&self.svc).running {
+        if lock(&self.svc).is_running() {
             return;
         }
         let title = self
@@ -674,7 +674,7 @@ impl Bridge {
             .unwrap_or_else(|| project.to_string());
         {
             let mut s = lock(&self.svc);
-            if s.running || !s.claim_start(title) {
+            if s.is_running() || !s.claim_start(title) {
                 return; // already started by the worker on `started`
             }
         }
@@ -1141,8 +1141,7 @@ impl Bridge {
                         self.service_stop();
                     }
                 }
-                Some("timeout") => lock(&self.svc).running = false,
-                Some("destroyed") => lock(&self.svc).running = false,
+                Some(a @ ("timeout" | "destroyed")) => lock(&self.svc).on_service_event(a),
                 _ => {}
             }
         }
@@ -1206,14 +1205,14 @@ impl Bridge {
             match a {
                 Action::Pause(r) => {
                     engine.pause(r);
-                    lock(&self.svc).paused = Some(r.to_string());
+                    lock(&self.svc).on_policy(Some(r));
                     if r == "mobile_cap" {
                         self.notify_mobile_cap(&engine);
                     }
                 }
                 Action::Resume => {
                     engine.resume();
-                    lock(&self.svc).paused = None;
+                    lock(&self.svc).on_policy(None);
                 }
                 Action::Stop(r) => {
                     if let Err(e) = tauri::async_runtime::block_on(
@@ -1265,7 +1264,9 @@ impl Bridge {
         match self.native.call("scan_service_start", p) {
             Ok(v) => {
                 let running = v.get("running").and_then(Value::as_bool).unwrap_or(true);
-                lock(&self.svc).running = running;
+                if !running {
+                    lock(&self.svc).on_service_event("failed");
+                }
                 if running {
                     alog!("сервис скана запущен");
                 } else {
@@ -1282,7 +1283,7 @@ impl Bridge {
     }
 
     fn service_update(&self) {
-        if !lock(&self.svc).running {
+        if !lock(&self.svc).is_running() {
             return;
         }
         let p = self.service_payload();
@@ -1292,7 +1293,7 @@ impl Bridge {
     }
 
     fn service_stop(&self) {
-        lock(&self.svc).running = false;
+        lock(&self.svc).on_service_event("stopped");
         alog!("сервис скана: стоп");
         if let Err(e) = self.native.call("scan_service_stop", json!({})) {
             awarn!("scan_service_stop: {e}");
@@ -1513,11 +1514,11 @@ mod service_tests {
         // `scan_start` pre-starts the service; the `started` event arrives while the native
         // call is still in flight and must not issue a second start.
         assert!(s.claim_start("a".into()));
-        assert!(s.running);
+        assert!(s.is_running());
         assert!(!s.claim_start("a".into()));
         assert_eq!(s.title, "a");
         // After a failed start or a stop the next scan claims it again.
-        s.running = false;
+        s.on_service_event("stopped");
         assert!(s.claim_start("b".into()));
     }
 }

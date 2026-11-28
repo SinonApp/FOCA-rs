@@ -7,11 +7,11 @@ use serde_json::{json, Value};
 /// Scan notification summary.
 #[derive(Default)]
 pub struct ServiceState {
-    pub running: bool,
+    running: bool,
     pub title: String,
     pub stage: String,
     pub progress: u8,
-    pub paused: Option<String>,
+    paused: Option<String>,
     /// Download stage counter from the `progress` event: (handled, queued), the same pair the scan
     /// screen, the overview card and the floating bar show.
     pub files: Option<(u64, u64)>,
@@ -33,6 +33,25 @@ impl ServiceState {
             files: None,
         };
         first
+    }
+
+    /// Whether the foreground service is (being) started.
+    pub fn is_running(&self) -> bool {
+        self.running
+    }
+
+    /// Applies a foreground-service lifecycle event (`timeout`, `destroyed`, `stopped`, or
+    /// `failed` for a refused native start): the service is gone, a new scan claims it again.
+    /// A successful start needs no event: `claim_start` already marked it running.
+    pub fn on_service_event(&mut self, action: &str) {
+        if matches!(action, "timeout" | "destroyed" | "stopped" | "failed") {
+            self.running = false;
+        }
+    }
+
+    /// Applies the pause state the policy chose: a reason, or `None` when it resumed.
+    pub fn on_policy(&mut self, pause: Option<&str>) {
+        self.paused = pause.map(str::to_string);
     }
 
     /// Stores a new stage label; the file counter belongs to the download stage only.

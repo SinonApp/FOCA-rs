@@ -278,7 +278,7 @@
           data-act="go:/p/scan">${ic("history")}${esc(F.t("common.details", "Подробнее"))}</button><button class="btn sm"
           data-act="new-scan">${ic("refresh")}${esc(F.t("app.rescan", "Пересканировать"))}</button></div></div>`;
     const activeSub = sc.activeTargets.length
-      ? `${esc(F.t("app.full_profile", "Профиль «Полный»:"))} ${sc.activeTargets.join(", ")}`
+      ? `${F.t("app.full_profile", "Профиль «Полный»:")} ${sc.activeTargets.join(", ")}`
       : F.t("app.no_network_targets_external", "Нет сетевых целей: только внешние источники");
     const rx = F.reextract && !scan.running ? F.reextract : null;
     return `

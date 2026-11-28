@@ -221,12 +221,12 @@ pub fn on_event(ev: &Value) -> bool {
                     stop = true;
                     vec![]
                 }
-                Some("timeout") => {
-                    c.svc.running = false;
+                Some(a @ "timeout") => {
+                    c.svc.on_service_event(a);
                     c.policy.on_fgs_timeout()
                 }
-                Some("destroyed") => {
-                    c.svc.running = false;
+                Some(a @ "destroyed") => {
+                    c.svc.on_service_event(a);
                     vec![]
                 }
                 _ => vec![],
@@ -279,14 +279,14 @@ fn apply(actions: Vec<Action>) {
             match a {
                 Action::Pause(r) => {
                     c.engine.pause(r);
-                    c.svc.paused = Some(r.to_string());
+                    c.svc.on_policy(Some(r));
                     if *r == "mobile_cap" {
                         notify_mobile_cap(c);
                     }
                 }
                 Action::Resume => {
                     c.engine.resume();
-                    c.svc.paused = None;
+                    c.svc.on_policy(None);
                 }
                 Action::Stop(_) => {}
             }
@@ -334,7 +334,7 @@ fn on_mobile_cap() {
 fn service_update() {
     let (native, payload) = {
         let g = lock(control());
-        let Some(c) = g.as_ref().filter(|c| !c.handed_over && c.svc.running) else {
+        let Some(c) = g.as_ref().filter(|c| !c.handed_over && c.svc.is_running()) else {
             return;
         };
         (c.native.clone(), c.svc.payload(c.engine.ui_lang()))

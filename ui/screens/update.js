@@ -256,7 +256,8 @@
     "upd-check": () => check(),
     "upd-set": (key, el) => {
       if (!["auto", "wifi_only", "prerelease", "prompt"].includes(key) || !U.view) return;
-      const next = !U.view.settings[key];
+      const prev = U.view.settings[key];
+      const next = !prev;
       U.view.settings = { ...U.view.settings, [key]: next };
       const tgl = el && (el.classList.contains("toggle") ? el : el.querySelector(".toggle"));
       if (tgl) F.actions.toggle(null, tgl);
@@ -267,17 +268,28 @@
           if (v) U.view = v;
           setTimeout(rerender, 120);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (U.view && U.view.settings) {
+            U.view.settings = { ...U.view.settings, [key]: prev };
+          }
+          rerender();
+        });
     },
-    "upd-download": () =>
-      F.api
+    "upd-download": () => {
+      if (U.dlBusy) return;
+      U.dlBusy = true;
+      return F.api
         .update_download(flavor())
         .then(() => F.api.update_status(flavor()))
         .then(v => {
           U.view = v;
           rerender();
         })
-        .catch(e => F.snack(errText(e) || String((e && e.message) || e))),
+        .catch(e => F.snack(errText(e) || String((e && e.message) || e)))
+        .finally(() => {
+          U.dlBusy = false;
+        });
+    },
     "upd-cancel": () =>
       F.api
         .update_cancel()
@@ -319,8 +331,13 @@
   // Live download progress and install results (core `update` events, bridge `install_failed`).
   F.on("scan", ev => {
     if (!ev || ev.type !== "update" || !U.view) return;
+    const prev = U.view.download;
     const d = { ...ev };
     delete d.type;
+    if (d.phase === "install_failed" && !d.path && prev && prev.path) {
+      d.path = prev.path;
+      if (!d.version && prev.version) d.version = prev.version;
+    }
     U.view.download = d;
     if (ev.phase === "download" && onUpdateRoute()) {
       const bar = document.querySelector("#upd-prog .pbar i");
