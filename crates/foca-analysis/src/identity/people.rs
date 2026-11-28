@@ -302,11 +302,23 @@ pub fn is_org_name(raw: &str) -> bool {
 }
 
 /// Returns `true` for a service account rather than a person: `Administrator`, `User1`,
-/// localized equivalents, `DESKTOP-4F2K1`, `scan`, …
+/// localized equivalents, `DESKTOP-4F2K1`, `scan`, …, and for values that are no person at
+/// all (organisation names, abbreviations, numbers).
 pub fn is_service(raw: &str) -> bool {
     let k = ident_key(raw);
+    k.is_empty()
+        || is_shared_account(raw)
+        || !k.chars().any(char::is_alphabetic)
+        || is_org_name(raw)
+}
+
+/// Returns `true` only for a real shared or generic account (`Administrator`, `User1`,
+/// `Пользователь Windows`, `DESKTOP-4F2K1`): the list shown as shared accounts, without
+/// organisation names, abbreviations and numbers that [`is_service`] also keeps out of people.
+pub fn is_shared_account(raw: &str) -> bool {
+    let k = ident_key(raw);
     if k.is_empty() {
-        return true;
+        return false;
     }
     if SERVICE.contains(&k.as_str()) {
         return true;
@@ -322,7 +334,7 @@ pub fn is_service(raw: &str) -> bool {
             }
         }
     }
-    !k.chars().any(char::is_alphabetic) || is_org_name(raw)
+    false
 }
 
 /// A "given name + surname" candidate in lowercase Latin.
@@ -1253,6 +1265,30 @@ mod tests {
         // An ambiguous login is merged with neither person.
         let r = resolve(&ids(&["Иван Петров", "Игорь Петров", "i.petrov"]));
         assert_eq!(r.clusters.len(), 3, "{:#?}", r.clusters);
+    }
+
+    #[test]
+    fn shared_accounts_list_only_generic_accounts() {
+        for s in [
+            "Administrator",
+            "User2",
+            "Пользователь Windows",
+            "DESKTOP-4F2K1AB",
+        ] {
+            assert!(is_shared_account(s), "{s}");
+        }
+        for s in [
+            "Jane Council",
+            "Mark Commission",
+            "1-1",
+            "SK",
+            "380501234567",
+            "Іван Петренко",
+        ] {
+            assert!(!is_shared_account(s), "{s}");
+        }
+        // still kept out of people
+        assert!(is_service("Jane Council") && is_service("1-1") && is_service("SK"));
     }
 
     #[test]

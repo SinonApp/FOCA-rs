@@ -17,7 +17,7 @@ fn personal_id(kind: &str) -> bool {
 pub(crate) fn drafts(people: &[Person], out: &mut Vec<Draft>) {
     let exposed: Vec<&Person> = people
         .iter()
-        .filter(|p| !p.service)
+        .filter(|p| !p.service && looks_like_name(&p.name))
         .filter(|p| {
             !p.phones.is_empty()
                 || p.ids.iter().any(|k| personal_id(k))
@@ -77,6 +77,16 @@ pub(crate) fn drafts(people: &[Person], out: &mut Vec<Draft>) {
     out.push(f);
 }
 
+/// `false` for e-mail local parts and labels taken for a name (`cherkasy.college:`,
+/// `office_desk`): one token with a dot, colon, underscore or @, or without any capital.
+fn looks_like_name(n: &str) -> bool {
+    let n = n.trim();
+    if n.split_whitespace().count() > 1 {
+        return !n.contains('@');
+    }
+    !n.contains(['.', ':', '@', '_']) && n.chars().next().is_some_and(char::is_uppercase)
+}
+
 /// "N человек" with the Russian plural (the finding text is matched by the translation catalog).
 fn people_n(n: usize) -> String {
     let w = match (n % 10, n % 100) {
@@ -85,4 +95,26 @@ fn people_n(n: usize) -> String {
         _ => "человек",
     };
     format!("{n} {w}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mail_local_parts_are_not_people() {
+        for n in [
+            "cherkasy.college:",
+            "office.desk",
+            "info@example.com",
+            "admin_x",
+            "lowercase",
+        ] {
+            assert!(!looks_like_name(n), "{n}");
+        }
+        for n in ["Петренко Іван", "Ivanna", "О. Коваленко", "Jean-Luc Picard"]
+        {
+            assert!(looks_like_name(n), "{n}");
+        }
+    }
 }

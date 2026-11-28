@@ -35,9 +35,24 @@ pub(crate) fn hex(s: &str) -> Option<Rgb> {
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
 
-/// Colours a reader cannot tell apart (each channel within 24 of 255).
+/// WCAG relative luminance of an sRGB colour.
+fn luminance(c: Rgb) -> f64 {
+    let ch = |v: u8| {
+        let s = f64::from(v) / 255.0;
+        if s <= 0.039_28 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2])
+}
+
+/// Colours a reader cannot tell apart: WCAG contrast ratio below 1.1 (light grey text on
+/// white, contrast about 1.2 and up, stays readable and is not hidden text).
 pub(crate) fn close(a: Rgb, b: Rgb) -> bool {
-    a.iter().zip(b.iter()).all(|(x, y)| x.abs_diff(*y) <= 24)
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05) < 1.1
 }
 
 /// Text of the `text_tags` elements of a subtree, one line per `para_tags` element.
@@ -989,5 +1004,20 @@ pub(crate) fn odf_slides(meta: &mut Metadata, content: &Element, st: &OdfStyles)
                 push(meta, "off_slide", format!("{pname}: {name}"), &text);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_near_invisible_colours_are_close() {
+        assert!(close([0xFF, 0xFF, 0xFF], [0xFA, 0xFA, 0xFA]));
+        assert!(close([0x00, 0x00, 0x00], [0x02, 0x02, 0x02]));
+        // light grey on white is readable
+        assert!(!close([0xEE, 0xEE, 0xEE], WHITE));
+        assert!(!close([0xD9, 0xD9, 0xD9], WHITE));
+        assert!(!close([0x80, 0x80, 0x80], WHITE));
     }
 }

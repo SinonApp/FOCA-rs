@@ -477,19 +477,6 @@ pub fn eol_label(date: &str, lang: crate::Lang) -> String {
     }
 }
 
-/// Returns the product family used to group top software: the name without trailing tokens
-/// containing digits (`Microsoft Office Word 2007` → `Microsoft Office Word`).
-fn sw_family(name: &str) -> String {
-    let mut w: Vec<&str> = name.split_whitespace().collect();
-    while w.len() > 1
-        && w.last()
-            .is_some_and(|t| t.chars().any(|c| c.is_ascii_digit()))
-    {
-        w.pop();
-    }
-    w.join(" ").to_lowercase()
-}
-
 pub fn overview(snap: &Snapshot, lang: crate::Lang) -> Overview {
     let live: Vec<_> = snap.docs.iter().filter(|d| !d.deleted).collect();
     let mut by_type: BTreeMap<String, u32> = BTreeMap::new();
@@ -507,21 +494,8 @@ pub fn overview(snap: &Snapshot, lang: crate::Lang) -> Overview {
     people.sort_by(|a, b| b.docs.cmp(&a.docs).then(a.login.cmp(&b.login)));
     let mut sw: Vec<_> = snap.software.iter().collect();
     sw.sort_by(|a, b| b.docs.cmp(&a.docs).then(a.id.cmp(&b.id)));
-    // Top software: versions of one product stay together; families are ranked by total
-    // documents.
-    let mut fam: BTreeMap<String, u32> = BTreeMap::new();
-    for s in &sw {
-        *fam.entry(sw_family(&s.name)).or_default() += s.docs;
-    }
-    let mut top = sw.clone();
-    top.sort_by(|a, b| {
-        let (fa, fb) = (sw_family(&a.name), sw_family(&b.name));
-        fam[&fb]
-            .cmp(&fam[&fa])
-            .then(fa.cmp(&fb))
-            .then(b.docs.cmp(&a.docs))
-            .then(a.id.cmp(&b.id))
-    });
+    // Top software: by document count (the table is read as a ranking).
+    let top = sw.clone();
     let recon = crate::recon_view::ReconView::from_snapshot(&snap.recon);
     let host_sw = host_software(snap, &recon);
     let mut eol_software: Vec<(String, String, Option<u32>)> = sw

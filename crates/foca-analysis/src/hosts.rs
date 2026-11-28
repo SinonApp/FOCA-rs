@@ -136,6 +136,14 @@ pub fn pc_kind(name: &str, sources: &BTreeSet<HostSource>) -> &'static str {
     if sources.contains(&HostSource::HostComputer) || sources.contains(&HostSource::Lnk) {
         return "ws";
     }
+    // A name seen only in a link is a web or file server of the intranet, not a workstation.
+    if !sources.is_empty()
+        && sources
+            .iter()
+            .all(|s| matches!(s, HostSource::Link | HostSource::Secret))
+    {
+        return "server";
+    }
     if sources.iter().any(|s| {
         matches!(
             s,
@@ -227,6 +235,63 @@ struct Agg {
     first_scan: Option<String>,
 }
 
+/// Dotless names that a broken or truncated link yields instead of a host: scheme words,
+/// `www`, `localhost` and similar.
+const LINK_NOISE: &[&str] = &[
+    "www",
+    "http",
+    "https",
+    "ftp",
+    "ftps",
+    "mailto",
+    "file",
+    "localhost",
+    "mail",
+    "smtp",
+    "imap",
+    "pop",
+    "pop3",
+    "web",
+    "site",
+    "url",
+    "link",
+    "host",
+    "server",
+    "index",
+    "html",
+    "htm",
+    "php",
+];
+
+/// Drops dotless names learned from links (and from addresses in text) that are not computers:
+/// scheme words and generic labels (`http://www./` → `WWW`), and the first label of a domain
+/// seen anywhere in the project (`http://zakon/` next to `zakon.rada.gov.ua`, a domain split by
+/// a line break). Names from paths, printers, LNK, RDP/ICA and mail headers are kept.
+pub fn prune_link_names(mentions: Vec<Mention>) -> Vec<Mention> {
+    let first_labels: BTreeSet<String> = mentions
+        .iter()
+        .filter_map(|m| normalize(&m.name))
+        .filter(|(_, _, k)| matches!(k, NameKind::Fqdn { .. }))
+        .filter_map(|(n, _, _)| n.split('.').next().map(str::to_ascii_lowercase))
+        .collect();
+    mentions
+        .into_iter()
+        .filter(|m| {
+            if !matches!(m.source, HostSource::Link | HostSource::Secret) {
+                return true;
+            }
+            let Some((name, _, NameKind::NetBios)) = normalize(&m.name) else {
+                return true;
+            };
+            let low = name.to_ascii_lowercase();
+            let digits_stripped = low.trim_end_matches(|c: char| c.is_ascii_digit());
+            !(LINK_NOISE.contains(&low.as_str())
+                || first_labels.contains(&low)
+                || (digits_stripped.len() < low.len() && first_labels.contains(digits_stripped)))
+        })
+        .collect()
+}
+
 /// Hosts, computers and people's workstations (login → workstation name).
 #[derive(Debug, Clone, Default)]
 pub struct HostsResult {
@@ -245,9 +310,12 @@ pub fn build(mentions: &[Mention], scope: &Scope, default_scan: Option<&str>) ->
             continue;
         };
         if m.source == HostSource::Link {
+            // a dotless host of a link is an intranet name (broken links are pruned before)
             let internal = matches!(
                 kind,
-                NameKind::Ip { private: true } | NameKind::Fqdn { internal: true }
+                NameKind::Ip { private: true }
+                    | NameKind::Fqdn { internal: true }
+                    | NameKind::NetBios
             );
             if !internal && scope_status(scope, &name) == "out_of_scope" {
                 continue;
@@ -427,6 +495,42 @@ mod tests {
             port: None,
             first_scan: None,
         }
+    }
+
+    #[test]
+    fn broken_link_names_are_not_computers() {
+        let ms = vec![
+            m("www", HostSource::Link, 1, &[]),
+            m("http", HostSource::Link, 1, &[]),
+            m("zakon", HostSource::Link, 1, &[]),
+            m("zakon4", HostSource::Link, 2, &[]),
+            m("laws.registry.example", HostSource::Link, 3, &[]),
+            m("zakon.registry.example", HostSource::Link, 1, &[]),
+            m("intranet01", HostSource::Link, 4, &[]),
+            m("BUH-PC07", HostSource::Path, 5, &[]),
+            m("www", HostSource::Path, 6, &[]),
+        ];
+        let kept: Vec<String> = prune_link_names(ms.clone())
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+        assert_eq!(
+            kept,
+            vec![
+                "laws.registry.example",
+                "zakon.registry.example",
+                "intranet01",
+                "BUH-PC07",
+                "www"
+            ]
+        );
+        let r = build(&prune_link_names(ms), &Scope::default(), None);
+        let intranet = r.pcs.iter().find(|p| p.name == "INTRANET01").unwrap();
+        assert_eq!(intranet.kind, "server", "a name from a link is a server");
+        assert_eq!(
+            r.pcs.iter().find(|p| p.name == "BUH-PC07").unwrap().kind,
+            "ws"
+        );
     }
 
     #[test]
