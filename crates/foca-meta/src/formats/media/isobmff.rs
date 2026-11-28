@@ -834,13 +834,22 @@ fn clean_heif_top_meta(buf: &mut [u8], meta_start: usize, meta_end: usize) {
                 match method {
                     0 => {
                         let s = o.min(buf.len());
-                        let e = o.saturating_add(l).min(buf.len());
+                        // extent_length 0 = up to the end of the file (as in `item_bytes`)
+                        let e = if l == 0 {
+                            buf.len()
+                        } else {
+                            o.saturating_add(l).min(buf.len())
+                        };
                         buf[s..e].fill(0);
                     }
                     1 => {
                         if let Some((is, ie)) = idat_range {
                             let s = is.saturating_add(o).min(ie);
-                            let e = is.saturating_add(o).saturating_add(l).min(ie);
+                            let e = if l == 0 {
+                                ie
+                            } else {
+                                is.saturating_add(o).saturating_add(l).min(ie)
+                            };
                             buf[s..e].fill(0);
                         }
                     }

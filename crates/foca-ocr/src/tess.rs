@@ -125,11 +125,17 @@ impl Tesseract {
         ppi: u32,
         cancel: &dyn Fn() -> bool,
     ) -> Result<(String, u8), OcrError> {
+        if img.width == 0 || img.height == 0 {
+            return Err(OcrError::Engine("empty image".into()));
+        }
         let (w, h) = (
             c_int::try_from(img.width).map_err(|_| OcrError::TooLarge)?,
             c_int::try_from(img.height).map_err(|_| OcrError::TooLarge)?,
         );
-        if img.data.len() < img.width as usize * img.height as usize {
+        let needed = (img.width as usize)
+            .checked_mul(img.height as usize)
+            .ok_or(OcrError::TooLarge)?;
+        if img.data.len() < needed {
             return Err(OcrError::Engine("short pixel buffer".into()));
         }
         let api = self.api.as_ptr();

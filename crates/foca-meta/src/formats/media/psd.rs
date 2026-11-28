@@ -132,16 +132,16 @@ fn layer_names(meta: &mut Metadata, b: &[u8], pos: usize, psb: bool) {
             continue;
         };
         let Some(br) = rd(br_at, 4) else { continue };
-        let name_at = br_at + 4 + br;
+        let name_at = br_at.saturating_add(4).saturating_add(br);
         let Some(&nl) = b.get(name_at) else { continue };
         let mut name = b
             .get(name_at + 1..name_at + 1 + usize::from(nl))
             .map(decode_text)
             .unwrap_or_default();
         // additional layer information blocks
-        let mut a = name_at + (1 + usize::from(nl)).next_multiple_of(4);
+        let mut a = name_at.saturating_add((1 + usize::from(nl)).next_multiple_of(4));
         let mut guard = 0;
-        while a + 12 <= ex_end && guard < 64 {
+        while a.saturating_add(12) <= ex_end && guard < 64 {
             guard += 1;
             if !matches!(&b[a..a + 4], b"8BIM" | b"8B64") {
                 break;

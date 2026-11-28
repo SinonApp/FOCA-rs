@@ -678,7 +678,7 @@ fn piece_chars(wd: &[u8], clx: &[u8]) -> Option<String> {
             1 => p = p.checked_add(3 + usize::from(rd_u16le(clx, p + 1)?))?,
             2 => {
                 let lcb = rd_u32le(clx, p + 1)? as usize;
-                break clx.get(p + 5..p.checked_add(5 + lcb)?)?;
+                break clx.get(p + 5..p.checked_add(lcb.checked_add(5)?)?)?;
             }
             _ => return None,
         }
@@ -1381,9 +1381,16 @@ pub(crate) fn clean_ole(bytes: &[u8], limits: &crate::Limits) -> Result<(Vec<u8>
                     wb[p + 7..p + 4 + len].fill(b' ');
                     modified = true;
                 }
-                if ty == 0x000A {
-                    break;
+                // PLS: printer settings (printer name, port, driver)
+                if ty == 0x004D && len > 0 {
+                    wb[p + 4..p + 4 + len].fill(0);
+                    modified = true;
                 }
+                // SUPBOOK: path of an external workbook (kept the same length)
+                if ty == 0x01AE && len >= 5 {
+                    modified |= blank_supbook(&mut wb[p + 4..p + 4 + len]);
+                }
+                // EOF closes one BIFF substream (globals, a sheet); the next one follows it
                 p += 4 + len;
             }
             if modified {
@@ -1406,9 +1413,74 @@ pub(crate) fn clean_ole(bytes: &[u8], limits: &crate::Limits) -> Result<(Vec<u8>
         }
     }
 
+    // 4b. `\x01Ole10Native` packages: the source and temp paths of the embedded file.
+    for (path, is_stream, _) in &entries {
+        if !*is_stream || !path.to_ascii_lowercase().ends_with("\u{1}ole10native") {
+            continue;
+        }
+        if let Some(mut pkg) = read_stream(&mut cf, path, &ctx)? {
+            if blank_ole10_paths(&mut pkg) {
+                if let Ok(mut s) = cf.create_stream(path) {
+                    let _ = s.write_all(&pkg);
+                }
+            }
+        }
+    }
+
     let _ = cf.flush();
     let out_bytes = cf.into_inner().into_inner();
     Ok((out_bytes, removed_sigs))
+}
+
+/// Blanks the path of an external workbook in a BIFF `SUPBOOK` record body (same length).
+/// Returns true when something changed.
+fn blank_supbook(body: &mut [u8]) -> bool {
+    let cch = usize::from(u16::from_le_bytes([body[2], body[3]]));
+    // 0x0401 = this workbook, 0x3A01 = add-in functions: no path
+    if cch == 0 || cch == 0x0401 || cch == 0x3A01 || body.len() < 5 {
+        return false;
+    }
+    let wide = body[4] & 1 != 0;
+    let end = (5 + if wide { cch * 2 } else { cch }).min(body.len());
+    let mut changed = false;
+    for (i, b) in body[5..end].iter_mut().enumerate() {
+        let to = if wide && i % 2 == 1 { 0 } else { b' ' };
+        changed |= *b != to;
+        *b = to;
+    }
+    changed
+}
+
+/// Zeroes the source and temp file paths of an `\x01Ole10Native` stream (the payload and the
+/// label stay). Returns true when something changed.
+fn blank_ole10_paths(b: &mut [u8]) -> bool {
+    fn zero_z(b: &mut [u8], pos: &mut usize) -> bool {
+        let Some(rest) = b.get_mut(*pos..) else {
+            return false;
+        };
+        let Some(nul) = rest.iter().position(|&c| c == 0) else {
+            return false;
+        };
+        let changed = rest[..nul].iter().any(|&c| c != 0);
+        rest[..nul].fill(0);
+        *pos += nul + 1;
+        changed
+    }
+    if b.len() < 12 {
+        return false;
+    }
+    let mut pos = 6usize;
+    // label (kept), source path, 8 unknown bytes, temp path
+    let Some(nul) = b[pos..].iter().position(|&c| c == 0) else {
+        return false;
+    };
+    pos += nul + 1;
+    let mut changed = zero_z(b, &mut pos);
+    if pos + 8 <= b.len() {
+        pos += 8;
+        changed |= zero_z(b, &mut pos);
+    }
+    changed
 }
 
 /// Returns the text of an OLE document: Word text from the piece table, otherwise printable

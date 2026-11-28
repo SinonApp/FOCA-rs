@@ -717,8 +717,9 @@ impl Parser<'_, '_> {
             "objname" => self.begin(Cap::ObjName),
             "pict" => self.begin(Cap::Pict),
             "ud" => {
-                // the Unicode variant of a \upr pair replaces the ANSI one
-                let parent = self.stack.len().checked_sub(2).map(|i| self.stack[i]);
+                // the Unicode variant of a \upr pair replaces the ANSI one; the stack top is the
+                // `{\*\ud` group itself, the `\upr` group (Dest::Skip) is one above its parent
+                let parent = self.stack.len().checked_sub(3).map(|i| self.stack[i]);
                 let d = parent.map_or(Dest::Body, |p| p.dest);
                 self.set_dest(d);
                 if d == Dest::Capture {

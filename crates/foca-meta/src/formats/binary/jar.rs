@@ -279,7 +279,11 @@ fn apk_signing_block(meta: &mut Metadata, b: &[u8]) {
     let Some(size) = m.checked_sub(8).and_then(|o| rd_u64le(b, o)) else {
         return;
     };
-    let Some(start) = (m + 16).checked_sub(size as usize + 8) else {
+    let Some(start) = usize::try_from(size)
+        .ok()
+        .and_then(|s| s.checked_add(8))
+        .and_then(|s| (m + 16).checked_sub(s))
+    else {
         return;
     };
     let mut i = start + 8;

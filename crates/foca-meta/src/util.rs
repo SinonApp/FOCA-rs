@@ -230,7 +230,9 @@ pub fn unix_to_iso(secs: i64) -> Option<String> {
 
 /// Reads a big-endian u32.
 pub fn rd_u32be(b: &[u8], off: usize) -> Option<u32> {
-    Some(u32::from_be_bytes(b.get(off..off + 4)?.try_into().ok()?))
+    Some(u32::from_be_bytes(
+        b.get(off..off.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 fn digits(s: &str, from: usize, n: usize) -> Option<u32> {

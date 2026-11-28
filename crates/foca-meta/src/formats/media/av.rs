@@ -471,7 +471,7 @@ fn flac_picture(meta: &mut Metadata, d: &[u8], ctx: &Ctx) -> Result<(), MetaErro
     let dl_at = 8usize.saturating_add(ml);
     let dl = rd_u32be(d, dl_at).unwrap_or(0) as usize;
     let desc = d
-        .get(dl_at + 4..(dl_at + 4).saturating_add(dl).min(d.len()))
+        .get(dl_at.saturating_add(4)..dl_at.saturating_add(4).saturating_add(dl).min(d.len()))
         .and_then(|x| clean_str(&String::from_utf8_lossy(x)));
     let label = if ptype == 3 {
         "Cover (front)"
@@ -489,9 +489,13 @@ fn flac_picture(meta: &mut Metadata, d: &[u8], ctx: &Ctx) -> Result<(), MetaErro
         }
         cur.push_str(&v);
     }
-    let img_at = (dl_at + 4).saturating_add(dl).saturating_add(16);
+    let img_at = dl_at
+        .saturating_add(4)
+        .saturating_add(dl)
+        .saturating_add(16);
     let il = rd_u32be(d, img_at).unwrap_or(0) as usize;
-    if let Some(img) = d.get(img_at + 4..(img_at + 4).saturating_add(il)) {
+    let img_from = img_at.saturating_add(4);
+    if let Some(img) = d.get(img_from..img_from.saturating_add(il)) {
         ctx.attach_child(meta, img, "picture", "FLAC picture")?;
     }
     Ok(())
