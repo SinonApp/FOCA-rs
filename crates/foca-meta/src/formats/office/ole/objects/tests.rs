@@ -274,3 +274,24 @@ fn officeart_picture_source_and_alt_text() {
         Some("Схема сети")
     );
 }
+
+#[test]
+fn compobj_ansi_user_type_code_pages() {
+    // "Документ" in Windows-1251, as written by a Cyrillic Office
+    let mut v = vec![0u8; 28];
+    let user = b"\xc4\xee\xea\xf3\xec\xe5\xed\xf2 Microsoft Word\0";
+    v.extend_from_slice(&(user.len() as u32).to_le_bytes());
+    v.extend_from_slice(user);
+    v.extend_from_slice(&0u32.to_le_bytes());
+    v.extend_from_slice(&16u32.to_le_bytes());
+    v.extend_from_slice(b"Word.Document.8\0");
+    let want = "Документ Microsoft Word (Word.Document.8)";
+    assert_eq!(super::parse_compobj(&v, Some(1251)).as_deref(), Some(want));
+    // no usable declared code page (none, or UTF-8): guessed from the bytes
+    assert_eq!(super::parse_compobj(&v, None).as_deref(), Some(want));
+    let latin = compobj("Microsoft Word-Dokument", "Word.Document.8");
+    assert_eq!(
+        super::parse_compobj(&latin, None).as_deref(),
+        Some("Microsoft Word-Dokument (Word.Document.8)")
+    );
+}

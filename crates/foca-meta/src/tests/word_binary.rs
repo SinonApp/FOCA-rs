@@ -340,3 +340,32 @@ fn hyperlink_instructions() {
         Some("unterminated")
     );
 }
+
+/// `\x01CompObj` with only the ANSI user type (as Word 97-2003 writes it) and the ProgID.
+fn compobj_ansi(user: &[u8]) -> Vec<u8> {
+    let mut v = vec![0u8; 28];
+    for s in [user, b"Word.Document.8"] {
+        v.extend(((s.len() + 1) as u32).to_le_bytes());
+        v.extend(s);
+        v.push(0);
+        if s == user {
+            v.extend(0u32.to_le_bytes());
+        }
+    }
+    v
+}
+
+#[test]
+fn compobj_user_type_uses_the_document_code_page() {
+    let user = cp1251("Документ Microsoft Word 97-2003");
+    let b = doc_fixture_with(
+        b"Hello\r",
+        property_set(DOC_SUMMARY, &[(0x17, Val::I4(12 << 16))]),
+        &[("/\u{1}CompObj", compobj_ansi(&user))],
+    );
+    let m = extract(&b, Some("x.doc"), &Limits::default()).unwrap();
+    assert_eq!(
+        m.fields["ole:CompObjUserType"],
+        "Документ Microsoft Word 97-2003 (Word.Document.8)"
+    );
+}

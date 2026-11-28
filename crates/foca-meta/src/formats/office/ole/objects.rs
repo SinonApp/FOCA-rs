@@ -62,12 +62,14 @@ fn is_object_storage(path: &str) -> bool {
         || (name.starts_with("mbd") && path.matches('/').count() == 1)
 }
 
-/// Parses the embedded objects of an OLE2 file and attaches them to `meta`.
+/// Parses the embedded objects of an OLE2 file and attaches them to `meta`. `cp` is the ANSI
+/// code page declared by the container, used for the object user types.
 pub(crate) fn embedded_objects<F: Read + Seek>(
     meta: &mut Metadata,
     cf: &mut cfb::CompoundFile<F>,
     entries: &[(String, bool, u64)],
     format: DocFormat,
+    cp: Option<u16>,
     ctx: &Ctx,
 ) -> Result<(), MetaError> {
     for (path, children) in storages(entries) {
@@ -89,7 +91,7 @@ pub(crate) fn embedded_objects<F: Read + Seek>(
         let before = meta.embedded.len() + meta.attachments.len();
         let mut handled = false;
         if !root {
-            if let Some(t) = compobj(cf, &format!("{path}/\u{1}CompObj"), ctx)? {
+            if let Some(t) = compobj(cf, &format!("{path}/\u{1}CompObj"), cp, ctx)? {
                 meta.fields
                     .insert(format!("ole:object:{label}:type"), truncate(&t, 256));
             }
@@ -179,19 +181,21 @@ fn storage_to_cfb<F: Read + Seek>(
 }
 
 /// User type of a `\x01CompObj` stream (MS-OLEDS CompObjStream): the Unicode user type when
-/// present, otherwise the ANSI one, plus the ProgID in parentheses.
+/// present, otherwise the ANSI one in code page `cp` (guessed like a text file when the
+/// document declares none, or only UTF-8), plus the ProgID in parentheses.
 pub(crate) fn compobj<F: Read + Seek>(
     cf: &mut cfb::CompoundFile<F>,
     path: &str,
+    cp: Option<u16>,
     ctx: &Ctx,
 ) -> Result<Option<String>, MetaError> {
     let Some(b) = read_stream(cf, path, ctx)? else {
         return Ok(None);
     };
-    Ok(parse_compobj(&b, 1252))
+    Ok(parse_compobj(&b, cp))
 }
 
-fn parse_compobj(b: &[u8], cp: u16) -> Option<String> {
+fn parse_compobj(b: &[u8], cp: Option<u16>) -> Option<String> {
     let mut p = 28usize;
     let ansi = |p: &mut usize| -> Option<String> {
         let n = rd_u32le(b, *p)? as usize;
@@ -200,10 +204,11 @@ fn parse_compobj(b: &[u8], cp: u16) -> Option<String> {
         }
         let raw = b.get(*p + 4..*p + 4 + n)?;
         *p += 4 + n;
-        Some(decode_codepage(
-            raw.split(|c| *c == 0).next().unwrap_or(raw),
-            cp,
-        ))
+        let raw = raw.split(|c| *c == 0).next().unwrap_or(raw);
+        Some(match cp {
+            Some(cp) => decode_codepage(raw, cp),
+            None => crate::formats::text::plain::decode(raw).0,
+        })
     };
     let user = ansi(&mut p);
     // clipboard format: 0 = none, 0xFFFFFFFF/0xFFFFFFFE = a format id, else a string

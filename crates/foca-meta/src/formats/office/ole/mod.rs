@@ -982,15 +982,19 @@ fn extract_inner(b: &[u8], format: DocFormat, ctx: &Ctx) -> Result<Metadata, Met
             ));
         }
     }
-    let mut ansi_cp: u16 = 1251;
+    // ANSI code page declared by the property sets (summary first), for the strings of
+    // other streams that carry none of their own
+    let mut declared_cp: Option<u16> = None;
+    let ansi = |ps: &PropertySet| {
+        ps.sections
+            .first()
+            .and_then(|s| s.codepage)
+            .filter(|cp| *cp != 1200 && *cp != 65001)
+    };
     if let Some(s) = read_stream(&mut cf, "/\u{5}SummaryInformation", ctx)? {
         match parse_property_set(&s) {
             Some(ps) => {
-                if let Some(cp) = ps.sections.first().and_then(|s| s.codepage) {
-                    if cp != 1200 && cp != 65001 {
-                        ansi_cp = cp;
-                    }
-                }
+                declared_cp = ansi(&ps);
                 summary(&mut meta, &ps)
             }
             None => meta.warnings.push("SummaryInformation: не разобран".into()),
@@ -998,13 +1002,15 @@ fn extract_inner(b: &[u8], format: DocFormat, ctx: &Ctx) -> Result<Metadata, Met
     }
     if let Some(s) = read_stream(&mut cf, "/\u{5}DocumentSummaryInformation", ctx)? {
         if let Some(ps) = parse_property_set(&s) {
+            declared_cp = declared_cp.or_else(|| ansi(&ps));
             doc_summary(&mut meta, &ps);
         }
     }
+    let ansi_cp = declared_cp.unwrap_or(1251);
     if let Some(v) = meta.fields.get("ole:AppVersion").cloned() {
         office_info::apply_app_version(&mut meta, &v);
     }
-    if let Some(t) = objects::compobj(&mut cf, "/\u{1}CompObj", ctx)? {
+    if let Some(t) = objects::compobj(&mut cf, "/\u{1}CompObj", declared_cp, ctx)? {
         // the product name of the document type (localized: language of the Office UI)
         meta.fields
             .insert("ole:CompObjUserType".into(), truncate(&t, 256));
@@ -1070,7 +1076,7 @@ fn extract_inner(b: &[u8], format: DocFormat, ctx: &Ctx) -> Result<Metadata, Met
     {
         super::vba::scan_ole(b, &mut meta);
     }
-    objects::embedded_objects(&mut meta, &mut cf, &entries, format, ctx)?;
+    objects::embedded_objects(&mut meta, &mut cf, &entries, format, declared_cp, ctx)?;
     // macros and Ole10Native packages
     for (path, is_stream, _) in &entries {
         let lower = path.to_ascii_lowercase();
