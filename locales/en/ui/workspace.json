@@ -1302,5 +1302,7 @@
   "data.secrets_full_note": "Values are shown in full, as in the documents.",
   "ai.pii_strip_sub": "Names, e-mails → [NAME], [EMAIL]; phones, IBAN, tax numbers, cards → masks",
   "api.ocr_needed": "Scans without text were found. Download OCR models to recognise them?",
-  "api.ocr_needed_go": "Download"
+  "api.ocr_needed_go": "Download",
+  "ai.outdated": "This summary is outdated: the project data changed after it was written (re-analysis, scan or triage). Create a new summary; an outdated one is not added to the report.",
+  "ai.outdated_pill": "Outdated"
 }

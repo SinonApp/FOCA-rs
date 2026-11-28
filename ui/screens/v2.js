@@ -3676,6 +3676,7 @@
             const latest = items[0];
             const latestHtml = latest
               ? `${ui.secH(F.t("ai.latest_summary", "Последняя сводка"), esc(aiWhen(latest.created)))}
+        ${latest.outdated ? `<p class="fhint v2ai-fh v2ai-old">${ic("info")} ${esc(F.t("ai.outdated", "Сводка устарела: данные проекта изменились после её создания (повторный анализ, скан или разбор находок). Создайте новую сводку; устаревшая не попадает в отчёт."))}</p>` : ""}
         <div class="card pad v2ai-out done"><div class="v2ai-oh">${ic("spark")}<span>${aiMeta(latest)}</span></div>${aiThoughts(latest.thoughts, latest.tokens_thoughts)}<div
           class="v2ai-md">${md(latest.text)}</div></div>
         ${aiDisclaimer()}
@@ -3689,9 +3690,11 @@
                     lead: ui.leadIcon("spark"),
                     title: esc(aiWhen(e.created)),
                     sub: aiMeta(e),
-                    tail: aiInReport(e.id)
-                      ? `<span class="pill ok">${esc(F.t("ai.in_report", "В отчёте"))}</span>`
-                      : "",
+                    tail: e.outdated
+                      ? `<span class="pill warn">${esc(F.t("ai.outdated_pill", "Устарела"))}</span>`
+                      : aiInReport(e.id)
+                        ? `<span class="pill ok">${esc(F.t("ai.in_report", "В отчёте"))}</span>`
+                        : "",
                     act: `v2ai-open:${e.id}`,
                   }),
                 )
@@ -3807,7 +3810,8 @@
       ),
     mount: () => {
       const aiState = AIS();
-      if (!aiHist() && aiPid()) aiLoadHist();
+      // Reload on every visit: triage, a scan or a re-analysis may have made a summary outdated.
+      if (aiPid()) aiLoadHist();
       // A request started before an app reload: watch it until the core finishes.
       const H = aiHist();
       clearTimeout(aiPollT);

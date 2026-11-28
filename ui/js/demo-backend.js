@@ -1477,7 +1477,13 @@
       },
       embedded: [{ name: "Кошторис_ТЕС-2_v2.xlsx", format: "xlsx" }],
       pii: [
-        { kind: "phone", sev: "low", count: 1, samples: ["моб. +380 67 555 03 31"], location: "тіло листа" },
+        {
+          kind: "phone",
+          sev: "low",
+          count: 2,
+          samples: ["моб. +380 67 555 03 31", "черговий +380 67 555 01 14"],
+          location: "тіло листа",
+        },
       ],
     }),
     "Нарада_ТЕС-2_графік.ics": fxRec({
@@ -2259,7 +2265,7 @@
     rel: {
       people: (o.rel && o.rel.people) || [],
       pcs: (o.rel && o.rel.pcs) || [],
-      docs: o.doc ? [o.doc] : [],
+      docs: (o.rel && o.rel.docs) || (o.doc ? [o.doc] : []),
     },
     // Infrastructure findings carry the core rule id (provenance.rule = "infra.<code>").
     ...(o.rule ? { provenance: { rule: o.rule, fields: [], docs: [] } } : {}),
@@ -2847,6 +2853,7 @@
       },
       ...contosoFxFindings(st, s1),
       ...contosoInsightFindings(st, s1),
+      ...contosoJoinedFindings(st, s1),
     ];
     return L.map((o, i) => findTpl(st, { ...o, id: i + 1 }));
   }
@@ -3280,6 +3287,37 @@
       }),
     ];
     return L.filter(Boolean);
+  }
+
+  // A joined finding: one phone number seen in two story documents (assess::grouped in the core).
+  function contosoJoinedFindings(st, scan) {
+    const by = n => st.docs.find(d => d.name === n);
+    const tu = by("Технічні_умови_підключення.pdf"),
+      eml = by("Re_Тендер_ТЕС-2_уточнення.eml");
+    if (!tu || !eml) return [];
+    return [
+      {
+        host: tu.host,
+        cat: "people",
+        source: "Персональные данные",
+        module: "pii",
+        rule: "pii",
+        time: "2026-11-12T10:20:00",
+        first_scan: scan,
+        doc: tu.id,
+        url: tu.url,
+        title: "Один номер телефона в 2 документах",
+        sev: "low",
+        mitre: "T1213 · Data from Information Repositories",
+        description:
+          "Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+        recommendation:
+          "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+        evidence: `${tu.name}: Тел. чергового диспетчера: +380 67 555 01 14\n${eml.name}: черговий +380 67 555 01 14`,
+        rel: { docs: [tu.id, eml.id] },
+        tags: ["pii"],
+      },
+    ];
   }
 
   // Findings of small projects, built from the data (same rules as the scan).
@@ -9712,9 +9750,25 @@
     s.aiHist = s.aiHist || {};
     return (s.aiHist[pid] = s.aiHist[pid] || { items: [], report_id: null });
   };
+  // Findings fingerprint (id, severity, status) as the core stores it with every summary: a summary
+  // written before the findings changed comes back with `outdated: true`.
+  const aiFingerprint = pid =>
+    String(
+      hash(
+        ((P(pid) || {}).findings || [])
+          .map(f => `${f.id}:${f.sev}:${f.status}`)
+          .sort()
+          .join("|"),
+      ),
+    );
   const aiHistOut = pid => {
     const h = aiHist(pid);
-    return { items: h.items.map(e => ({ ...e })), report_id: h.report_id, running: aiJobs.has(pid) };
+    const fp = aiFingerprint(pid);
+    return {
+      items: h.items.map(e => ({ ...e, outdated: e.fingerprint != null && e.fingerprint !== fp })),
+      report_id: h.report_id,
+      running: aiJobs.has(pid),
+    };
   };
   function aiSummarizeRun(pid, o) {
     const k = (load().settings.keys || {}).ai;
@@ -9723,6 +9777,7 @@
     const { entry, preview_id } = aiSummarize(P(pid), o);
     const finish = () => {
       const h = aiHist(pid);
+      entry.fingerprint = aiFingerprint(pid);
       h.items.unshift(entry);
       h.items = h.items.slice(0, 50);
       h.report_id = entry.id;
@@ -12885,8 +12940,8 @@
     software: 57,
     os: 19,
     secrets: 221,
-    std_rules: 83,
-    std_refs: 486,
+    std_rules: 84,
+    std_refs: 492,
   };
   // Ingested upstream tables: [id, records, version, license] as `signatures_status.tables` reports.
   const DEMO_SIG_TABLES = [

@@ -357,6 +357,8 @@
   "findings.excl_after": "Host excluded after the scan · finding came from an active module, no new requests are sent",
   "findings.status_aria": "Status: {st}. Change",
   "findings.src_doc": "Source document",
+  "findings.joined_docs": "Documents",
+  "findings.joined_docs_hint": "One finding joins {n} documents: evidence for each, tap one to open it.",
   "findings.src_deleted_text": "Document “{name}” was removed from the project. The hash and evidence are kept, but the file cannot be opened.",
   "findings.tag_show": "Show findings tagged {t}",
   "findings.tag_del": "Delete tag {t}",

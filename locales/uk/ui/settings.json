@@ -1026,5 +1026,6 @@
   "settings.ocr_langs": "Мови розпізнавання",
   "settings.ocr_downloaded": "Модель OCR встановлено",
   "settings.ocr_dl_fail": "Не вдалося завантажити модель",
-  "settings.ocr_rm_fail": "Не вдалося видалити модель"
+  "settings.ocr_rm_fail": "Не вдалося видалити модель",
+  "reports.ai_outdated": "застаріло, до звіту не потрапить"
 }

@@ -839,6 +839,36 @@
       aria-label="${label}">${ic("copy")}</button></div>`;
   const relRow = o => ui.row({ ...o, act: `fd-rel:${o.path}` });
 
+  // A joined finding (one value, signer, cloud service or meeting across documents) lists every
+  // document with its own evidence line: the core writes them as "<file name>: <evidence>".
+  function joinedDocs(finding, docs) {
+    if (docs.length < 2) return [];
+    const lines = String(finding.evidence || "")
+      .replace(/\{\{s:([^}]*)\}\}/g, "$1")
+      .split("\n");
+    return docs.map(d => {
+      const pre = `${d.name}: `;
+      const line = lines.find(l => l.startsWith(pre));
+      return { d, ev: line ? line.slice(pre.length) : "" };
+    });
+  }
+  function joinedHtml(finding, joined) {
+    if (!joined.length) return "";
+    const rows = joined.map(({ d, ev }) =>
+      relRow({
+        lead: `<span class="ext ${esc(d.ext)}">${esc(d.ext)}</span>`,
+        title: esc(d.name),
+        sub: ev ? `<span class="fd-jd-ev">${esc(ev)}</span>` : esc(d.created || ""),
+        path: `/p/doc/${d.id}`,
+      }),
+    );
+    return (
+      ui.secH(F.t("findings.joined_docs", "Документы"), joined.length) +
+      `<p class="fhint fd-jd-h">${ic("info")}<span>${esc(F.t("findings.joined_docs_hint", { n: joined.length }, "Одна находка объединяет {n} док.: доказательство по каждому документу, нажмите, чтобы открыть."))}</span></p>` +
+      `<div class="list fd-jd">${rows.join("")}</div>`
+    );
+  }
+
   // Standards of the finding rule (finding.standards from the core, null when the rule is unmapped):
   // MITRE ATT&CK v20, CWE (+ 2025 Top 25 flag), OWASP Top 10:2025, WSTG v4.2, ISO/IEC 27001:2022 Annex A,
   // NIST SP 800-53 Rev. 5 (same codes as НД ТЗІ 3.6-006-24), personal data law, legacy НД ТЗІ 2.5-004-99 / 3.7-003-05.
@@ -935,6 +965,7 @@
     const srcDoc = pv.doc ? F.db.docs.find(d => d.id === pv.doc) : null;
     const doc = srcDoc && !srcDoc.deleted ? srcDoc : null;
     const related = F.sel.related("finding", finding.id);
+    const joined = joinedDocs(finding, related.docs);
     const rel = [
       ...related.people.map(u =>
         relRow({
@@ -963,7 +994,7 @@
         });
       }),
       ...related.docs
-        .filter(d => d.id !== (doc && doc.id))
+        .filter(d => d.id !== (doc && doc.id) && !joined.some(j => j.d.id === d.id))
         .map(d =>
           relRow({
             lead: `<span class="ext ${esc(d.ext)}">${esc(d.ext)}</span>`,
@@ -1035,6 +1066,7 @@
       ${F.ins ? F.ins.findingBlock(finding) : ""}
 
       ${finding.evidence ? ui.secH(F.t("findings.evidence", "Доказательство")) + evidenceHtml(finding) : ""}
+      ${joinedHtml(finding, joined)}
 
       ${ui.secH(F.t("findings.provenance", "Происхождение"), "", `<span class="pill mute fd-prov-p">${ic("shield")}${esc(F.t("findings.chain_kept", "Цепочка сохранена"))}</span>`)}
       <div class="kv fd-kv">

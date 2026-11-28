@@ -1754,7 +1754,14 @@
           minute: "2-digit",
         });
   };
-  const rpAiLabel = e => [rpAiWhen(e.created), e.model].filter(Boolean).join(" · ");
+  const rpAiLabel = e =>
+    [
+      rpAiWhen(e.created),
+      e.model,
+      e.outdated ? F.t("reports.ai_outdated", "устарела, в отчёт не попадёт") : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
   function rpAiRow() {
     const h = rpAi && rpAi.pid === rpAiPid() ? rpAi : null;
     if (!h || !h.items.length) return "";

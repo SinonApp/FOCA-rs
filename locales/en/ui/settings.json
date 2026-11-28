@@ -1026,5 +1026,6 @@
   "settings.ocr_langs": "Recognition languages",
   "settings.ocr_downloaded": "OCR model installed",
   "settings.ocr_dl_fail": "Could not download the model",
-  "settings.ocr_rm_fail": "Could not remove the model"
+  "settings.ocr_rm_fail": "Could not remove the model",
+  "reports.ai_outdated": "outdated, not added to the report"
 }
