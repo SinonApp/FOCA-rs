@@ -205,6 +205,36 @@ fn biff5_code_pages() {
 }
 
 #[test]
+fn external_books_with_url_volumes_and_biff5_paths() {
+    let url = "http://example.org/stats/gdp.xls";
+    let path = format!("\u{1}\u{5}{}{url}", char::from(url.len() as u8));
+    let mut sb = 1u16.to_le_bytes().to_vec();
+    sb.extend_from_slice(&(path.encode_utf16().count() as u16).to_le_bytes());
+    sb.push(1);
+    sb.extend(u16s(&path));
+    sb.extend(xls_w("Sheet1"));
+    let mut wb = bof(0x0600, 0x0005);
+    wb.extend(rec(0x01AE, &sb));
+    wb.extend(rec(0x000A, &[]));
+    let mut m = Metadata::default();
+    parse(&wb, &mut m);
+    assert_eq!(m.links, [url]);
+
+    // BIFF5: EXTERNSHEET with a cp1251 drive path, and one pointing at the own workbook
+    let raw = b"\x01\x01D\xc4\xee\xea\xf3\xec\xe5\xed\xf2\xfb\x03plan.xls";
+    let mut es = vec![raw.len() as u8];
+    es.extend_from_slice(raw);
+    let mut wb = bof(0x0500, 0x0005);
+    wb.extend(rec(0x0042, &1251u16.to_le_bytes()));
+    wb.extend(rec(0x0017, &es));
+    wb.extend(rec(0x0017, b"\x04\x03Main"));
+    wb.extend(rec(0x000A, &[]));
+    let mut m = Metadata::default();
+    parse(&wb, &mut m);
+    assert_eq!(m.links, ["D:\\Документы\\plan.xls"]);
+}
+
+#[test]
 fn garbage_never_panics() {
     let wb = workbook();
     let mut rng = crate::util::Rng(0xB1FF_0008);

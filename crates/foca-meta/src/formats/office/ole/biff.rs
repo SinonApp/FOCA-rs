@@ -210,15 +210,16 @@ fn virt_path(s: &str) -> String {
             '\u{2}' | '\u{3}' => out.push('\\'),
             '\u{4}' => out.push_str("..\\"),
             '\u{5}' => {
-                // long volume: a length char and the volume (server) name
+                // long volume: a length char and the volume (server) name, or a whole URL
                 let n = it.next().map_or(0, |c| c as usize);
-                out.push_str("\\\\");
-                for _ in 0..n {
-                    if let Some(v) = it.next() {
-                        out.push(v);
-                    }
+                let vol: String = it.by_ref().take(n).collect();
+                if vol.contains("://") {
+                    out.push_str(&vol);
+                } else {
+                    out.push_str("\\\\");
+                    out.push_str(&vol);
+                    out.push('\\');
                 }
-                out.push('\\');
             }
             '\u{6}' => out.push_str("<startup>\\"),
             '\u{7}' => out.push_str("<alt-startup>\\"),
@@ -421,6 +422,16 @@ pub(crate) fn parse(wb: &[u8], meta: &mut Metadata) -> String {
                                 None => break,
                             }
                         }
+                    }
+                }
+            }
+            0x0017 if !biff8 => {
+                // BIFF5/7 EXTERNSHEET: an encoded external document path in the code page
+                let cch = usize::from(d.first().copied().unwrap_or(0));
+                if let Some(raw) = d.get(1..1 + cch).filter(|r| r.first() == Some(&1)) {
+                    let path = virt_path(&decode_codepage(raw, cp));
+                    if let Some(path) = clean_str(&path).filter(|p| looks_like_link(p)) {
+                        Metadata::add_unique(&mut meta.links, &truncate(&path, 2048));
                     }
                 }
             }
