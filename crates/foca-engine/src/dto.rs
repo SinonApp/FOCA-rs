@@ -52,8 +52,10 @@ pub fn evidence_secrets(ev: &str) -> Vec<String> {
     let mut rest = ev;
     while let Some(i) = rest.find("{{s:") {
         let after = &rest[i + 4..];
-        let Some(j) = after.find("}}") else { break };
-        v.push(after[..j].to_string());
+        let Some(j) = foca_core::api::find_secret_marker_end(after) else {
+            break;
+        };
+        v.push(foca_core::api::unescape_secret_marker(&after[..j]));
         rest = &after[j + 2..];
     }
     v
@@ -127,8 +129,8 @@ fn host_sev(findings: &[Value], name: &str, internal: bool) -> &'static str {
 }
 
 impl Core {
-    /// Builds a typed snapshot with short finding ids and plain secrets; used only for reports
-    /// inside the core and never sent to the UI.
+    /// Builds a typed snapshot with short finding ids and `{{s:...}}` secret markers; shared by
+    /// report rendering and `snapshot_json`.
     pub(crate) fn core_snapshot(&self, id: &str) -> Result<(Snapshot, FidMap), CmdError> {
         let settings = self.public_settings()?;
         let scan = self.scan_status(Some(id));

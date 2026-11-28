@@ -36,8 +36,8 @@ const SNIPPET_LEAD: usize = 60;
 /// Detection margin around the snippet window, bytes.
 const SCAN_MARGIN: usize = 512;
 
-const HL_START: char = '\u{2}';
-const HL_END: char = '\u{3}';
+const HL_START: char = '\u{E000}';
+const HL_END: char = '\u{E001}';
 
 /// Search options.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -354,8 +354,8 @@ impl ProjectDb {
         )?;
         let mut st = conn.prepare(
             "SELECT d.id, d.name, d.url, d.deleted_at IS NOT NULL,
-                    highlight(doc_fts, 0, char(2), char(3)),
-                    highlight(doc_fts, 1, char(2), char(3)),
+                    highlight(doc_fts, 0, char(57344), char(57345)),
+                    highlight(doc_fts, 1, char(57344), char(57345)),
                     bm25(doc_fts, 4.0, 1.0) AS r
              FROM doc_fts JOIN documents d ON d.id = doc_fts.rowid
              WHERE doc_fts MATCH ?1 AND (?2 OR d.deleted_at IS NULL)

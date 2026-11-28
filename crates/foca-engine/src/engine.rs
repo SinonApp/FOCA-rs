@@ -389,6 +389,58 @@ impl Engine {
             .finishing
             .store(false, std::sync::atomic::Ordering::SeqCst);
     }
+
+    /// Cancels and awaits background jobs belonging to a single project before deletion.
+    pub(crate) async fn stop_project_jobs(&self, project: &str) {
+        let re = lock(&self.inner.reextract_jobs).remove(project);
+        if let Some(mut j) = re {
+            j.cancel.cancel();
+            if let Some(h) = j.handle.take() {
+                h.abort();
+                let _ = h.await;
+            }
+        }
+        let ai = lock(&self.inner.ai_jobs).remove(project);
+        if let Some(t) = ai {
+            t.cancel();
+        }
+        let dork = lock(&self.inner.dork_jobs).remove(project);
+        if let Some(j) = dork {
+            j.wake.notify_one();
+        }
+        let imp = lock(&self.inner.import_cancel).clone();
+        if let Some(t) = imp {
+            t.cancel();
+        }
+    }
+
+    /// Cancels and awaits all background jobs before a full data wipe.
+    pub(crate) async fn stop_all_jobs(&self) {
+        let re_jobs: Vec<_> = lock(&self.inner.reextract_jobs).drain().collect();
+        for (_, mut j) in re_jobs {
+            j.cancel.cancel();
+            if let Some(h) = j.handle.take() {
+                h.abort();
+                let _ = h.await;
+            }
+        }
+        let ai_jobs: Vec<_> = lock(&self.inner.ai_jobs).drain().collect();
+        for (_, t) in ai_jobs {
+            t.cancel();
+        }
+        let dork_jobs: Vec<_> = lock(&self.inner.dork_jobs).drain().collect();
+        for (_, j) in dork_jobs {
+            j.wake.notify_one();
+        }
+        let imp = lock(&self.inner.import_cancel).clone();
+        if let Some(t) = imp {
+            t.cancel();
+        }
+        let upd = lock(&self.inner.update_job).cancel.clone();
+        if let Some(t) = upd {
+            t.cancel();
+        }
+    }
 }
 
 pub(crate) fn safe_report_leaf(name: &str) -> Option<&str> {

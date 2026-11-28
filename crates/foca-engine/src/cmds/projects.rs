@@ -88,6 +88,7 @@ impl Engine {
             self.stop_active_scan().await;
             let _ = std::fs::remove_file(self.run_file());
         }
+        self.stop_project_jobs(&id).await;
         self.forget_db(&id);
         self.store().delete_project(&id)?;
         for d in ["files", "clean", "reports"] {

@@ -16,6 +16,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::live::{live_finding_ids, RETIRED};
 use crate::{iso, schema, ProjectPatch, Result, StoreError};
 
 /// Project setting key of the user search rules.
@@ -295,10 +296,12 @@ fn migrate_tags(tags: Vec<String>) -> Vec<String> {
     out
 }
 
-/// Tags the engine owns and recomputes on every analysis (scope marker, CDN edge provider): the
-/// stored list follows the latest result for them, user tags are kept.
+/// Tags the engine owns and recomputes on every analysis (scope marker, CDN edge provider,
+/// OCR/workstation markers): the stored list follows the latest result for them, user tags are kept.
 fn engine_owned_tag(t: &str) -> bool {
-    t == foca_analysis::findings::OUT_OF_SCOPE_TAG || t.starts_with("cdn_edge:")
+    t == foca_analysis::findings::OUT_OF_SCOPE_TAG
+        || t.starts_with("cdn_edge:")
+        || matches!(t, "ocr" | "workstation")
 }
 
 /// Returns `true` if the document comes from a web archive (Wayback, Common Crawl, Arquivo)
@@ -973,7 +976,7 @@ impl ProjectDb {
     pub fn apply_analysis(&self, a: &Analysis, scan_id: Option<&str>) -> Result<()> {
         let now = self.now();
         let tx = self.conn.unchecked_transaction()?;
-        let was_live = crate::revisions::live_finding_ids(&tx)?;
+        let was_live = live_finding_ids(&tx)?;
         let v = serde_json::to_value(a)?;
         for k in ENTITY_KINDS {
             if let Some(x) = v.get(*k) {
@@ -1189,13 +1192,13 @@ impl ProjectDb {
     }
 
     /// Returns all findings with triage state, ordered by severity. Findings backed only by deleted
-    /// documents and retired ones (`revisions::RETIRED`) are hidden.
+    /// documents and retired ones (`RETIRED`) are hidden.
     pub fn findings(&self) -> Result<Vec<Finding>> {
         let hidden = self.findings_of_deleted_docs()?;
         let mut st = self.conn.prepare(&format!(
             "SELECT {} FROM findings WHERE NOT ({})",
             Self::FINDING_COLS,
-            crate::revisions::RETIRED
+            RETIRED
         ))?;
         let rows = st.query_map([], Self::row_finding)?;
         let mut out = Vec::new();

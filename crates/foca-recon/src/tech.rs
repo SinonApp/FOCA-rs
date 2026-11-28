@@ -1058,7 +1058,15 @@ pub fn detect_with(page: &PageInput, extra: &SiteExtra) -> Vec<Technology> {
         }
     }
     let rule = |n: &str| db.by_name.get(n).map(|&i| &db.techs[i]);
-    // Resolve `implies` transitively, guarding against cycles.
+    // Apply `excludes` before expanding `implies` so an excluded tech cannot leave behind
+    // ghost implied technologies.
+    let mut excluded: HashSet<String> = found
+        .keys()
+        .filter_map(|n| rule(n))
+        .flat_map(|c| c.rule.excludes.iter().cloned())
+        .collect();
+    found.retain(|n, _| !excluded.contains(n));
+    // Resolve `implies` transitively, guarding against cycles and excluded names.
     let mut queue: Vec<String> = found.keys().cloned().collect();
     while let Some(n) = queue.pop() {
         let Some(c) = rule(&n) else {
@@ -1066,7 +1074,7 @@ pub fn detect_with(page: &PageInput, extra: &SiteExtra) -> Vec<Technology> {
         };
         let conf = found.get(&n).map(|a| a.conf.min(100)).unwrap_or(0);
         for imp in &c.rule.implies {
-            if !found.contains_key(imp) {
+            if !excluded.contains(imp) && !found.contains_key(imp) {
                 let mut a = Acc::default();
                 a.hit("implied", conf, None, format!("implied by {n}"));
                 found.insert(imp.clone(), a);
@@ -1074,13 +1082,13 @@ pub fn detect_with(page: &PageInput, extra: &SiteExtra) -> Vec<Technology> {
             }
         }
     }
-    // `excludes` and `requires` (upstream semantics): drop excluded names, then names whose
-    // required companion is absent.
-    let excluded: HashSet<String> = found
-        .keys()
-        .filter_map(|n| rule(n))
-        .flat_map(|c| c.rule.excludes.iter().cloned())
-        .collect();
+    // Re-apply `excludes` in case an implied tech excludes another, then `requires`.
+    excluded.extend(
+        found
+            .keys()
+            .filter_map(|n| rule(n))
+            .flat_map(|c| c.rule.excludes.iter().cloned()),
+    );
     found.retain(|n, _| !excluded.contains(n));
     let names: HashSet<String> = found.keys().cloned().collect();
     found.retain(|n, _| {

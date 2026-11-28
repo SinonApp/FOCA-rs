@@ -362,11 +362,11 @@ impl Engine {
                 let prefix_len = h.len() - dom.len();
                 format!(
                     "{}{}",
-                    &h[..prefix_len],
+                    txt(&h[..prefix_len], &mut marks),
                     m(&dom, TAG_CLIENT_DOMAIN, true, &mut marks)
                 )
             } else {
-                h.to_string()
+                txt(h, &mut marks)
             };
             let secs = evidence_secrets(f["evidence"].as_str().unwrap_or(""));
             let sec = match secs.first() {
@@ -415,15 +415,17 @@ impl Engine {
         if !srv.is_empty() {
             let ss: Vec<String> = srv
                 .iter()
-                .map(|p| match &p.ip {
-                    Some(ip) if rules::ip4(ip).is_some() => {
-                        format!(
-                            "{} ({})",
-                            p.name,
-                            m(ip, TAG_INTERNAL_IP, rb("secrets"), &mut marks)
-                        )
+                .map(|p| {
+                    let name = txt(&p.name, &mut marks);
+                    match &p.ip {
+                        Some(ip) if rules::ip4(ip).is_some() => {
+                            format!(
+                                "{name} ({})",
+                                m(ip, TAG_INTERNAL_IP, rb("secrets"), &mut marks)
+                            )
+                        }
+                        _ => name,
                     }
-                    _ => p.name.clone(),
                 })
                 .collect();
             lines.push(format!("{}: {}.", pt.internal, ss.join(", ")));
@@ -436,12 +438,25 @@ impl Engine {
                         .lines()
                         .take(3)
                         .map(|s| {
-                            let mut t = txt(s, &mut marks);
-                            for v in evidence_secrets(&t) {
-                                let r = m(&v, TAG_SECRET, rb("secrets"), &mut marks);
-                                t = t.replace(&format!("{{{{s:{v}}}}}"), &r);
+                            let mut out = String::with_capacity(s.len());
+                            let mut rest = s;
+                            while let Some(i) = rest.find("{{s:") {
+                                out.push_str(&txt(&rest[..i], &mut marks));
+                                let after = &rest[i + 4..];
+                                let Some(j) = foca_core::api::find_secret_marker_end(after) else {
+                                    let v = foca_core::api::unescape_secret_marker(after);
+                                    out.push_str(&m(&v, TAG_SECRET, rb("secrets"), &mut marks));
+                                    rest = "";
+                                    break;
+                                };
+                                let v = foca_core::api::unescape_secret_marker(&after[..j]);
+                                out.push_str(&m(&v, TAG_SECRET, rb("secrets"), &mut marks));
+                                rest = &after[j + 2..];
                             }
-                            t
+                            if !rest.is_empty() {
+                                out.push_str(&txt(rest, &mut marks));
+                            }
+                            out
                         })
                         .collect();
                     let tt = title_of(f, &mut marks);
@@ -723,6 +738,11 @@ impl Engine {
             .get("ai")
             .filter(|k| !k.is_empty())
             .ok_or_else(|| CmdError::new("no_key", AI_NO_KEY))?;
+        let findings_fp = {
+            let db = self.db(&id)?;
+            let g = lock(&db);
+            crate::services::ai::findings_fingerprint(&g.findings().unwrap_or_default())
+        };
         let p = self.ai_preview_for(&id, opts)?;
         if let Some(pid) = arg_str(a, "preview_id") {
             if pid != p["id"] {
@@ -868,9 +888,7 @@ impl Engine {
                 g.setting(AI_SUMMARY_KEY)?.as_ref(),
             );
             entry["id"] = json!(new_summary_id(&items, &created, &parsed.md));
-            entry["fingerprint"] = json!(crate::services::ai::findings_fingerprint(
-                &g.findings().unwrap_or_default()
-            ));
+            entry["fingerprint"] = json!(findings_fp);
             history_push(&mut items, entry.clone());
             g.set_setting(AI_HISTORY_KEY, &Value::Array(items))?;
             g.set_setting(AI_SUMMARY_KEY, &entry)?;

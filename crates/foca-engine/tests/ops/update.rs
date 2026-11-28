@@ -82,11 +82,14 @@ fn handle(m: &Mock, r: &TestRequest) -> TestResponse {
             .and_then(|v| v.strip_prefix("bytes="))
             .and_then(|v| v.trim_end_matches('-').parse::<usize>().ok())
         {
+            let total = m.served_apk.len();
+            let end = total.saturating_sub(1);
             return TestResponse {
                 status: 206,
                 body: m.served_apk[from..].to_vec(),
                 ..Default::default()
-            };
+            }
+            .header("Content-Range", &format!("bytes {from}-{end}/{total}"));
         }
         return TestResponse::ok(m.served_apk.clone());
     }

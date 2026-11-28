@@ -942,7 +942,7 @@ impl Fuzzer {
                             cal.insert(ctx.clone(), CalState::Pending(vec![job]));
                             let sh = shared.clone();
                             let n = cfg.calibration_samples;
-                            let cross = run.cross_asked.insert(root_key);
+                            let cross = ctx.ext != "vhost" && run.cross_asked.insert(root_key);
                             running.spawn(async move { sh.calibrate(&ctx, n, cross).await });
                         } else {
                             cal.insert(job.ctx.clone(), CalState::Ready(Baseline::default()));
@@ -980,11 +980,15 @@ impl Fuzzer {
                     run.filtered.extend(probes.into_iter().take(room));
                     let n =
                         samples.len() as u64 + u64::from(bad) + root_requests + cross.len() as u64;
-                    // one page for any address, and it is the home page itself: a distinct "not
-                    // found" page with status 200 is only a soft 404 and fuzzing goes on
-                    // (no canary answered: nothing to compare)
-                    if let (Some(first), Some(r)) = (samples.first(), root.as_ref()) {
-                        let home = first.same_catch_all(r) || first.same_page_as(r);
+                    // one page for any address: if `/` returned 200 HTML it must match the home
+                    // page (a distinct "not found" page with status 200 is only a soft 404); if
+                    // `/` redirected or returned non-HTML (`root` is None), consistent canaries
+                    // across path classes still prove a catch-all.
+                    if let Some(first) = samples.first() {
+                        let home = match root.as_ref() {
+                            Some(r) => first.same_catch_all(r) || first.same_page_as(r),
+                            None => samples.len() >= 2 && bad == 0,
+                        };
                         if home
                             && !cross.is_empty()
                             && cross.iter().all(|s| s.same_catch_all(first))
@@ -993,6 +997,9 @@ impl Fuzzer {
                                 .entry((ctx.origin.clone(), ctx.vhost.clone()))
                                 .or_insert_with(|| (first.clone(), 0));
                         }
+                    } else if err.is_some() && ctx.ext != "vhost" {
+                        run.cross_asked
+                            .remove(&(ctx.origin.clone(), ctx.vhost.clone()));
                     }
                     run.stats.requests += n;
                     run.stats.calibration_requests += n;

@@ -101,7 +101,8 @@ impl Engine {
         let explicit = arg_str(a, "url").map(str::trim).filter(|u| !u.is_empty());
         let feeds = &self.inner.cfg.endpoints;
         let url = explicit.unwrap_or(feeds.sig_feed.as_str());
-        let mut fetched = self.fetch_sig_feed(url).await;
+        let mut retry_after: Option<i64> = None;
+        let mut fetched = self.fetch_sig_feed(url, &mut retry_after).await;
         if let Err(e) = &fetched {
             if e.code == "bad_args" {
                 return Err(e.clone());
@@ -112,7 +113,7 @@ impl Engine {
         // published there.
         if explicit.is_none() && matches!(&fetched, Err(e) if e.code == "not_published") {
             used = feeds.sig_feed_fallback.as_str();
-            fetched = self.fetch_sig_feed(used).await;
+            fetched = self.fetch_sig_feed(used, &mut retry_after).await;
         }
         let rate_limited = matches!(&fetched, Err(e) if e.code == "rate_limited");
         let result = sigbundle::apply_feed(
@@ -124,7 +125,7 @@ impl Engine {
         );
         let outcome = match &result {
             Ok(_) => sigauto::Outcome::Done,
-            Err(_) if rate_limited => sigauto::Outcome::RateLimited(None),
+            Err(_) if rate_limited => sigauto::Outcome::RateLimited(retry_after),
             Err(_) => sigauto::Outcome::Failed,
         };
         sigauto::record(&mut sched, &set, now, outcome);
@@ -146,7 +147,7 @@ impl Engine {
     }
 
     /// Downloads a signature feed URL (HTTPS, public host; plain HTTP only to loopback).
-    async fn fetch_sig_feed(&self, url: &str) -> Result<String, CmdError> {
+    async fn fetch_sig_feed(&self, url: &str, retry_after: &mut Option<i64>) -> Result<String, CmdError> {
         let parsed = url::Url::parse(url).ok().filter(|u| {
             let scheme_ok = match u.scheme() {
                 "https" => true,
@@ -166,22 +167,34 @@ impl Engine {
                 "URL фида сигнатур должен использовать HTTPS и публичный хост",
             ));
         }
-        match self.net_client(Scope::default(), Arc::new(foca_net::NullSink)) {
-            Ok(net) => match net.get_text(url, "signatures", Access::Passive).await {
-                Ok(raw) => Ok(raw),
-                Err(foca_net::NetError::Status(s @ (404 | 410))) => {
-                    Err(CmdError::new("not_published", format!("HTTP {s}")))
-                }
-                Err(e @ foca_net::NetError::Status(429 | 403)) => Err(CmdError::new(
+        let net = self.net_client(Scope::default(), Arc::new(foca_net::NullSink))?;
+        let req = foca_net::NetRequest::get(url, "signatures", Access::Passive)
+            .map_err(|e| CmdError::new("net", format!("Загрузка пакета сигнатур: {e}")))?;
+        let resp = net
+            .send(req)
+            .await
+            .map_err(|e| CmdError::new("net", format!("Загрузка пакета сигнатур: {e}")))?;
+        let status = resp.status();
+        match status {
+            200..=299 => resp
+                .text_limited(32 << 20)
+                .await
+                .map_err(|e| CmdError::new("net", format!("Загрузка пакета сигнатур: {e}"))),
+            404 | 410 => Err(CmdError::new("not_published", format!("HTTP {status}"))),
+            429 | 403 => {
+                *retry_after = resp
+                    .header("retry-after")
+                    .and_then(|v| v.trim().parse::<i64>().ok())
+                    .filter(|&s| s > 0);
+                Err(CmdError::new(
                     "rate_limited",
-                    format!("Загрузка пакета сигнатур: {e}"),
-                )),
-                Err(e) => Err(CmdError::new(
-                    "net",
-                    format!("Загрузка пакета сигнатур: {e}"),
-                )),
-            },
-            Err(e) => Err(e),
+                    format!("Загрузка пакета сигнатур: HTTP {status}"),
+                ))
+            }
+            _ => Err(CmdError::new(
+                "net",
+                format!("Загрузка пакета сигнатур: HTTP {status}"),
+            )),
         }
     }
 
