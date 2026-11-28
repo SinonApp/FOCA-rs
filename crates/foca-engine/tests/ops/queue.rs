@@ -128,14 +128,16 @@ async fn queue_waits_for_other_scans_and_stops_with_the_current_one() {
     let q = wait_queue(&e.engine, "waiting", |q| q["waiting"] == true).await;
     assert_eq!(q["running"], false);
     assert!(scans(&e.snap(&p2).await).is_empty(), "nothing started yet");
-    e.call("scan_resume", json!({})).await;
-    e.wait().await;
-
-    // the queue takes over: pause the first queued scan at meta, then the shared pause
+    // the queue takes over as soon as p1 is done: arm the pause at meta before resuming, so the
+    // first queued scan cannot pass meta before the test catches it (p1 already entered meta)
     *e.pause_at.lock().unwrap() = Some("meta".into());
+    e.call("scan_resume", json!({})).await;
     wait_queue(&e.engine, "p2 running", |q| q["current"]["project"] == p2).await;
     wait_paused_any(&e.engine).await;
     *e.pause_at.lock().unwrap() = None;
+    assert_eq!(scans(&e.snap(&p1).await)[0]["status"], "done");
+    let st = e.call("scan_status", json!({})).await;
+    assert_eq!(st["stage"], "meta", "{st}");
     // a scheduled monitoring rescan cannot start a second scan
     let busy = e
         .err(
