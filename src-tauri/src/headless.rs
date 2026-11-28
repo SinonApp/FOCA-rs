@@ -107,7 +107,6 @@ pub fn mark_ui_open(open: bool) {
 /// Attaches the UI `Bridge` to an already-live headless engine on `data_dir`, forwarding future
 /// events and upgrading the headless engine with full interactive UI capabilities without opening a
 /// second `Engine`.
-#[allow(clippy::too_many_arguments)]
 pub fn attach_live_engine(
     data_dir: &Path,
     keys: Arc<dyn KeyProvider>,
@@ -985,7 +984,6 @@ mod tests {
             dir.path(),
             Arc::new(MemoryKeys::new()),
             ui_events.clone(),
-            None,
             None,
             None,
             None,

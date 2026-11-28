@@ -645,7 +645,6 @@ mod tests {
             None,
             None,
             None,
-            None,
         )
         .expect("UI attaches to the resumed scan");
         // The runner lifts its own pause and stops handling events after the handover.
