@@ -189,17 +189,62 @@ fn xxe_in_docx_is_not_expanded() {
 }
 
 #[test]
-fn deep_xml_rejected() {
+fn deep_xml_part_is_skipped_and_the_rest_kept() {
     let deep = format!("<w:document>{}</w:document>", "<w:p>".repeat(1000));
-    let z = zip_with(&[("word/document.xml", deep.as_bytes())]);
+    let core = br#"<cp:coreProperties xmlns:cp="c" xmlns:dc="d"><dc:creator>Ann Example</dc:creator></cp:coreProperties>"#;
+    let z = zip_with(&[
+        ("word/document.xml", deep.as_bytes()),
+        ("docProps/core.xml", core),
+    ]);
     let limits = Limits {
         max_xml_depth: 64,
         ..Limits::default()
     };
-    assert!(matches!(
-        extract(&z, None, &limits),
-        Err(MetaError::TooDeep(_))
-    ));
+    let m = extract(&z, None, &limits).unwrap();
+    assert_eq!(m.author.as_deref(), Some("Ann Example"));
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.starts_with("word/document.xml:")),
+        "{:?}",
+        m.warnings
+    );
+}
+
+#[test]
+fn oversized_xml_part_is_cut_and_the_rest_kept() {
+    let mut doc = String::from(r#"<w:document xmlns:w="w"><w:body>"#);
+    for i in 0..400 {
+        doc.push_str(&format!("<w:p><w:r><w:t>line {i}</w:t></w:r></w:p>"));
+    }
+    doc.push_str("</w:body></w:document>");
+    let core = br#"<cp:coreProperties xmlns:cp="c" xmlns:dc="d"><dc:creator>Ann Example</dc:creator></cp:coreProperties>"#;
+    let app = br#"<Properties><Application>Microsoft Office Word</Application><Company>Example Org</Company></Properties>"#;
+    let rels = br#"<Relationships><Relationship Id="r1" Type="http://x/hyperlink" Target="https://example.org/a" TargetMode="External"/></Relationships>"#;
+    let z = zip_with(&[
+        ("word/document.xml", doc.as_bytes()),
+        ("docProps/core.xml", core),
+        ("docProps/app.xml", app),
+        ("word/_rels/document.xml.rels", rels),
+    ]);
+    let limits = Limits {
+        max_xml_nodes: 500,
+        ..Limits::default()
+    };
+    let m = extract(&z, Some("a.docx"), &limits).unwrap();
+    assert_eq!(m.author.as_deref(), Some("Ann Example"));
+    assert_eq!(m.company.as_deref(), Some("Example Org"));
+    assert_eq!(m.links, ["https://example.org/a"]);
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.starts_with("word/document.xml: XML: больше 500")),
+        "{:?}",
+        m.warnings
+    );
+    // the start of the cut part is still read
+    let t = crate::text(&z, &limits).unwrap();
+    assert!(t.contains("line 0") && !t.contains("line 399"), "{t}");
 }
 
 /// A path longer than 1024 bytes with a multi-byte char at the cut point is found (truncated on a

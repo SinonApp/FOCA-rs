@@ -32,9 +32,20 @@ pub(crate) fn read_xml(
     let Some(b) = z.read(name, ctx)? else {
         return Ok(None);
     };
-    match xml::parse_bytes(&b, ctx.max_xml_depth(), ctx.max_xml_nodes()) {
-        Ok(e) => Ok(Some(e)),
-        Err(e @ (MetaError::TooDeep(_) | MetaError::TooManyEntries(_))) => Err(e),
+    // The XML limits apply per part: an oversized part is cut at the node limit (or skipped
+    // when nested too deep) with a warning, the other parts are still read. The shared
+    // decompression budget of `SafeZip::read` keeps the package as a whole bounded.
+    let mut truncated = false;
+    let nodes = ctx.max_xml_nodes();
+    match xml::parse_bytes_truncating(&b, ctx.max_xml_depth(), nodes, &mut truncated) {
+        Ok(e) => {
+            if truncated {
+                meta.warnings.push(format!(
+                    "{name}: XML: больше {nodes} узлов, прочитано начало части"
+                ));
+            }
+            Ok(Some(e))
+        }
         Err(e) => {
             meta.warnings.push(format!("{name}: {e}"));
             Ok(None)

@@ -162,6 +162,31 @@ pub fn parse_bytes(b: &[u8], max_depth: usize, max_nodes: usize) -> Result<Eleme
 }
 
 pub fn parse(s: &str, max_depth: usize, max_nodes: usize) -> Result<Element, MetaError> {
+    parse_inner(s, max_depth, max_nodes, None)
+}
+
+/// Like [`parse_bytes`], but a document with more than `max_nodes` nodes is cut at the limit
+/// instead of failing: the elements read so far are returned and `truncated` is set. One
+/// huge part of a package then no longer costs the metadata of the other parts.
+///
+/// # Errors
+///
+/// Returns [`MetaError`] if the depth limit is exceeded or nothing could be parsed.
+pub(crate) fn parse_bytes_truncating(
+    b: &[u8],
+    max_depth: usize,
+    max_nodes: usize,
+    truncated: &mut bool,
+) -> Result<Element, MetaError> {
+    parse_inner(&decode_text(b), max_depth, max_nodes, Some(truncated))
+}
+
+fn parse_inner(
+    s: &str,
+    max_depth: usize,
+    max_nodes: usize,
+    mut truncated: Option<&mut bool>,
+) -> Result<Element, MetaError> {
     let mut reader = Reader::from_str(s);
     let cfg = reader.config_mut();
     cfg.check_end_names = false;
@@ -184,6 +209,10 @@ pub fn parse(s: &str, max_depth: usize, max_nodes: usize) -> Result<Element, Met
         };
         nodes += 1;
         if nodes > max_nodes {
+            if let Some(t) = truncated.as_deref_mut() {
+                *t = true;
+                break;
+            }
             return Err(MetaError::TooManyEntries(format!(
                 "XML: больше {max_nodes} узлов"
             )));
