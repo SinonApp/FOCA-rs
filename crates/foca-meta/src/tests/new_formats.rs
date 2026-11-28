@@ -264,7 +264,9 @@ fn archive_recursion_and_limits() {
             DocFormat::Docx,
             DocFormat::Lnk,
             DocFormat::Eml,
-            DocFormat::Zip
+            DocFormat::Zip,
+            // text members are read too, for the text rules
+            DocFormat::Txt
         ]
     );
     // nested zip -> vcf -> photo is cut by the depth limit (zip=0, inner zip=1, vcf=2, jpeg=3)

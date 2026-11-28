@@ -136,6 +136,8 @@ pub enum DocFormat {
     /// Camera RAW container that is not a plain TIFF (CR2, CR3, ORF, RW2, RAF, MRW, X3F); the
     /// exact type is in `fields["raw:type"]`.
     Raw,
+    /// Plain text file (txt, csv, tsv, log), recognised by its name.
+    Txt,
     #[default]
     Unknown,
 }
@@ -214,6 +216,7 @@ impl DocFormat {
             DocFormat::Jxl => "jxl",
             DocFormat::Jp2 => "jp2",
             DocFormat::Raw => "raw",
+            DocFormat::Txt => "txt",
             DocFormat::Unknown => "bin",
         }
     }

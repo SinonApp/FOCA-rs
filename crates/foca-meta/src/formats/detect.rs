@@ -257,21 +257,32 @@ fn detect_ole(b: &[u8]) -> DocFormat {
     }
 }
 
-fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
+/// Whether the start of the data reads as text: not empty and at most 5% control characters.
+pub(crate) fn is_text(b: &[u8]) -> bool {
     if b.is_empty() {
-        return DocFormat::Unknown;
+        return false;
     }
     let head = decode_text(&b[..b.len().min(8192)]);
-    // binary data is not text
     let ctrl = head
         .chars()
         .filter(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
         .count();
-    if ctrl * 20 > head.chars().count().max(1) {
+    ctrl * 20 <= head.chars().count().max(1)
+}
+
+fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
+    let ext = ext_of(name_hint);
+    let plain_ext = crate::formats::text::plain::EXTENSIONS.contains(&ext.as_str());
+    // binary data is not text
+    if !is_text(b) {
+        // a text file in UTF-16 without a byte order mark and mostly non-Latin letters
+        if plain_ext && crate::formats::text::plain::utf16_without_bom(b).is_some() {
+            return DocFormat::Txt;
+        }
         return DocFormat::Unknown;
     }
+    let head = decode_text(&b[..b.len().min(8192)]);
     let lower = head.to_ascii_lowercase();
-    let ext = ext_of(name_hint);
     let start = lower.trim_start_matches('\u{feff}').trim_start();
     if start.starts_with("begin:vcalendar") {
         return DocFormat::Ics;
@@ -310,6 +321,9 @@ fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
     }
     if ica_like {
         return DocFormat::Ica;
+    }
+    if plain_ext {
+        return DocFormat::Txt;
     }
     DocFormat::Unknown
 }

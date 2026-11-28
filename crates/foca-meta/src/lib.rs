@@ -41,7 +41,8 @@ use formats::detect::detect_with_hint;
 use formats::mail::{eml, ics, msg, vcf};
 use formats::media::{av, image, indesign, isobmff, mp3, postscript, psd, raster, raw, svg};
 use formats::office::{legacy_office, odf, ole, ooxml, publisher, rtf, visio};
-use formats::{cad, dev, geo, lnk, pdf, remote};
+use formats::text::remote;
+use formats::{cad, dev, geo, lnk, pdf};
 
 pub use clean::{
     can_clean, clean, clean_with_limits, clean_with_options, CleanOptions, CleanOutput,
@@ -405,6 +406,7 @@ fn extract_ctx(bytes: &[u8], name_hint: Option<&str>, ctx: &Ctx) -> Result<Metad
             raster::extract(bytes, format, ctx)?
         }
         DocFormat::Raw => raw::extract(bytes, ctx)?,
+        DocFormat::Txt => formats::text::plain::extract(bytes),
         DocFormat::Unknown => return Err(MetaError::Unsupported("неизвестная сигнатура".into())),
     };
     meta.format = format;
@@ -511,6 +513,14 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         | DocFormat::Jxl
         | DocFormat::Jp2
         | DocFormat::Raw => extract_ctx(bytes, None, ctx).map(|m| metadata_text(&m)),
+        DocFormat::Txt => Ok(formats::text::plain::text(bytes)),
+        // without a name a text file has no signature: plain text is returned as is
+        DocFormat::Unknown
+            if formats::detect::is_text(bytes)
+                || formats::text::plain::utf16_without_bom(bytes).is_some() =>
+        {
+            Ok(formats::text::plain::text(bytes))
+        }
         DocFormat::Unknown => Err(MetaError::Unsupported("неизвестная сигнатура".into())),
     }
 }

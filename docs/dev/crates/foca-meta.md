@@ -82,7 +82,8 @@ Layout and dependency direction (lower rows never use higher ones):
 | `src/formats/pdf/mod.rs` | 1,443 | In-house PDF parser (no `lopdf`): object table, trailers, Info, XMP, revisions, text, signatures |
 | `src/formats/pdf/redaction.rs` | 589 | Bad-redaction detector over PDF content streams |
 | `src/formats/pdf/syntax.rs` | 475 | PDF object model, lexer and string decoding, shared by parsing, redaction scan and cleaning |
-| `src/formats/remote.rs` | 124 | RDP and Citrix ICA configuration files |
+| `src/formats/text/remote.rs` | 124 | RDP and Citrix ICA configuration files |
+| `src/formats/text/plain.rs` | 172 | Plain text files (`txt`/`csv`/`tsv`/`log`) chosen by name, encoding detection |
 | `src/formats/signature/kep.rs` | 153 | Ukrainian qualified electronic signature (KEP) certificate OIDs & masked RNOKPP |
 | `src/formats/signature/mod.rs` | 757 | Digital signatures: CMS/PKCS#7 (PDF `/Contents`, VBA), OOXML XML-DSig, RFC 3161 timestamps |
 | `src/clean/mod.rs` | 154 | Cleaning entry points (`clean`, `clean_with_options`, `can_clean`) and per-format dispatch |

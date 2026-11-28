@@ -12,5 +12,5 @@ pub(crate) mod mail;
 pub(crate) mod media;
 pub(crate) mod office;
 pub(crate) mod pdf;
-pub(crate) mod remote;
 pub(crate) mod signature;
+pub(crate) mod text;

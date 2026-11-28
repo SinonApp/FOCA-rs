@@ -438,6 +438,19 @@
         }
       },
       "name": "nested/inner.zip"
+    },
+    {
+      "metadata": {
+        "fields": {
+          "text:encoding": "UTF-8"
+        },
+        "format": "txt",
+        "stats": {
+          "characters": 15,
+          "lines": 1
+        }
+      },
+      "name": "../../evil.txt"
     }
   ],
   "fields": {
