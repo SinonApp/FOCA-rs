@@ -246,6 +246,15 @@ kszi = ["6.1.2.4"]
 nist = ["SA-22"]
 
 [[rule]]
+id = "sw.unlicensed"
+mitre = ["T1592.002"]
+cwe = ["CWE-1104"]
+owasp = ["A03:2025"]
+iso27001 = ["8.8"]
+kszi = ["6.1.2.4"]
+nist = ["SA-22"]
+
+[[rule]]
 id = "eol-os"
 mitre = ["T1592.002"]
 cwe = ["CWE-1104"]

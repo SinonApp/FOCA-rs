@@ -31,7 +31,7 @@
 id = "{app_id}365"
 cpe = "microsoft:365_apps microsoft:office"
 side = "workstation"
-name = "Microsoft {app} для Microsoft 365"
+name = "Microsoft {app} (Microsoft 365)"
 kind = "office"
 re = '(?i)^Microsoft(?:®)?\s+(?:Office\s+)?(?P<app>Word|Excel|PowerPoint|Outlook|Visio|Publisher|OneNote)(?:®)?\s+(?:for|für|pour|para|per|для)\s+(?:Microsoft|Office)\s*365'
 
@@ -773,3 +773,44 @@ re = '(?i)(?:\$Linux|\bLinux\b|\(X11\)|Ubuntu)'
 id = "windows"
 name = "Windows"
 re = '(?i)(?:\$Win(?:32|64|dows)|\(Windows\)|\bWindows\b)'
+
+# ---------------- Unlicensed builds ----------------
+# [[repack]]: repacked or activator-patched builds named in Company, Manager, Template,
+# Application/Producer, Author/LastModifiedBy or paths (finding sw.unlicensed). Regexes are
+# case-insensitive; Cyrillic look-alike letters are folded to Latin before matching. Keep
+# patterns specific: plain company names with "Edition" or "Pack" must not match.
+
+[[repack]]
+id = "specialist_repack"
+name = "SPecialiST RePack"
+re = '\bSPecialiST\s+Re-?Pack\b'
+
+[[repack]]
+id = "ya_blondinko"
+name = "Ya Blondinko Edition"
+re = '\bYa\s+Blondinko\b'
+
+[[repack]]
+id = "kpojiuk"
+name = "KpoJIuK build"
+re = '\bKpoJIuK\b'
+
+[[repack]]
+id = "m0nkrus"
+name = "m0nkrus build"
+re = '\bm0nkrus\b'
+
+[[repack]]
+id = "bobobo"
+name = "BoBoBo build"
+re = '\bBoBoBo\b'
+
+[[repack]]
+id = "kms_activator"
+name = "KMS activator"
+re = '\bKMS(?:Auto|pico|Tools|Cleaner)\b|\bKMS[\s_-]Auto\b|\bAAct(?:_x64)?\.exe\b'
+
+[[repack]]
+id = "repack"
+name = "RePack build"
+re = '\bRe-?Pack\b'
