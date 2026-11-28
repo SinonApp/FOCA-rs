@@ -168,6 +168,8 @@ pub fn extract(text: &str) -> Vec<LinkHit> {
         let u = m
             .as_str()
             .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '»', '”', '\'', '>']);
+        let joined = join_wrapped_passcode(u, &text[m.end()..]);
+        let u = joined.as_deref().unwrap_or(u);
         if out.iter().any(|h| h.raw.expose() == u) {
             continue;
         }
@@ -179,6 +181,32 @@ pub fn extract(text: &str) -> Vec<LinkHit> {
         }
     }
     out
+}
+
+/// A meeting passcode cut by a line break in extracted PDF text (`…?pwd=AbC` + `dEf.1` on the
+/// next line): returns the URL with the tail joined. Zoom passcodes are 32 characters, with an
+/// optional `.1` suffix; only a cut value (16 to 31 characters) followed by one bare token is
+/// joined.
+fn join_wrapped_passcode(url: &str, after: &str) -> Option<String> {
+    let (_, pwd) = url.rsplit_once("pwd=")?;
+    if !(16..32).contains(&pwd.len())
+        || pwd.contains(['&', '.'])
+        || url.len() != url.trim_end().len()
+    {
+        return None;
+    }
+    let next = after
+        .strip_prefix("\r\n")
+        .or_else(|| after.strip_prefix('\n'))?;
+    let tail: &str = next
+        .split(|c: char| c.is_whitespace())
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([',', ';', ')']);
+    let ok = !tail.is_empty()
+        && pwd.len() + tail.len() <= 34
+        && tail.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+    ok.then(|| format!("{url}{tail}"))
 }
 
 /// Only links worth reporting: a known service, an embedded token or an internal host.
@@ -278,9 +306,43 @@ fn placeholder(v: &str) -> bool {
         || v.chars().all(|c| c == v.chars().next().unwrap_or('x'))
 }
 
-/// Classifies one URL. Returns `None` for strings that are not URLs with a host.
+/// Schemes that address a mailbox, a phone number or a part of the same message, never a web
+/// resource: `mailto:user@host` would otherwise read as `userinfo@host`, `cid:image@01D9…` too.
+const NON_WEB_SCHEMES: &[&str] = &[
+    "mailto",
+    "cid",
+    "mid",
+    "tel",
+    "callto",
+    "sms",
+    "skype",
+    "viber",
+    "data",
+    "javascript",
+    "urn",
+    "news",
+    "xmpp",
+    "geo",
+    "magnet",
+];
+
+/// `true` for `mailto:`, `cid:`, `tel:`, `file:` and similar non-web links (case-insensitive).
+fn non_web_scheme(url: &str) -> bool {
+    let Some((scheme, rest)) = url.trim().split_once(':') else {
+        return false;
+    };
+    let scheme = scheme.to_ascii_lowercase();
+    // `file://` names a local or share path: path disclosure, not a cloud link
+    scheme == "file" || (!rest.starts_with("//") && NON_WEB_SCHEMES.contains(&scheme.as_str()))
+}
+
+/// Classifies one URL. Returns `None` for strings that are not URLs with a host, and for
+/// non-web links (`mailto:`, `cid:`, `tel:`, see [`non_web_scheme`]).
 pub fn classify(url: &str) -> Option<LinkHit> {
     let url = url.trim();
+    if non_web_scheme(url) {
+        return None;
+    }
     let full = if url.to_ascii_lowercase().starts_with("www.") {
         format!("http://{url}")
     } else {
@@ -624,6 +686,43 @@ mod tests {
 
     fn one(u: &str) -> LinkHit {
         classify(u).unwrap()
+    }
+
+    #[test]
+    fn passcode_wrapped_across_lines_is_joined() {
+        let pwd = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+        let text = format!(
+            "Join: https://zoom.example.zoom.us/j/81234567890?pwd={}\n{}.1\nМодератор",
+            &pwd[..20],
+            &pwd[20..]
+        );
+        let l = extract(&text);
+        assert_eq!(l.len(), 1);
+        assert!(l[0].url.ends_with(&format!("{pwd}.1")), "{}", l[0].url);
+        // a complete passcode is never extended by the next line
+        let t2 = format!("https://zoom.example.zoom.us/j/81234567890?pwd={pwd}\nNext line");
+        assert!(extract(&t2)[0].url.ends_with(pwd));
+        // ordinary word on the next line after a short value: only bare tokens join
+        let t3 = "https://zoom.example.zoom.us/j/81234567890?pwd=abc12\nдля студентів";
+        assert!(extract(t3)[0].url.ends_with("abc12"));
+    }
+
+    #[test]
+    fn mail_phone_and_inline_image_links_are_not_web_links() {
+        for u in [
+            "mailto:office.desk@mail.example",
+            "MAILTO:Office.Desk@mail.example?subject=hi",
+            "cid:image001.png@01D93CA8.E5909390",
+            "tel:+380441234567",
+            "sms:+380441234567",
+            "file:///C:/Users/clerk/Documents/plan.docx",
+            "FILE://fileserver/share/plan.docx",
+        ] {
+            assert!(classify(u).is_none(), "{u}");
+        }
+        // a real web link with credentials in the user info still counts
+        let h = one("https://svc:Secr3tPass@files.example/a.zip");
+        assert!(h.has_credential());
     }
 
     #[test]
