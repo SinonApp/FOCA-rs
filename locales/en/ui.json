@@ -215,8 +215,8 @@
   "licenses.tab_android": "Android libs",
   "licenses.tab_texts": "License texts",
   "licenses.search_placeholder": "Filter by name, crate or license…",
-  "licenses.flavor_foss": "FOSS (GPL-3.0 / F-Droid clean, no ML Kit)",
-  "licenses.flavor_play": "Play (includes Google ML Kit OCR)",
+  "licenses.flavor_foss": "FOSS (GPL-3.0, no Google libraries)",
+  "licenses.flavor_play": "Play (same code, separate release file)",
 
   "about.title": "About",
   "about.version": "Version",

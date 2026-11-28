@@ -138,7 +138,7 @@
   "onboard.p_pii_h": "Personal data",
   "onboard.p_pii_t": "Documents contain names, logins, email addresses and phone numbers. You are responsible for complying with data protection laws: collect only what you need, store it securely, delete it when the work is done.",
   "onboard.p_device_h": "Data on the device",
-  "onboard.p_device_t": "Projects, documents and reports are stored encrypted on this device only. The app sends no telemetry or usage statistics. In the play build, text recognition (OCR, enabled in settings) uses Google ML Kit on the device; that library may send anonymous diagnostics to Google. The foss build does not include it.",
+  "onboard.p_device_t": "Projects, documents and reports are stored encrypted on this device only. The app sends no telemetry or usage statistics. Text recognition in scans (OCR) runs on the device; language models are downloaded from GitHub only when you ask for them.",
   "onboard.p_third_h": "Third-party services",
   "onboard.p_third_t": "Requests to web archives, certificate transparency (CT) logs, search APIs and the AI service with your key are made on your behalf and from your address (or through your proxy). You are responsible for following their terms of use.",
   "onboard.p_logs_h": "Logs and debugging",

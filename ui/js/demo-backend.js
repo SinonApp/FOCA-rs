@@ -8497,8 +8497,8 @@
       "licenses.tab_android": "Android libs",
       "licenses.tab_texts": "License texts",
       "licenses.search_placeholder": "Filter by name, crate or license…",
-      "licenses.flavor_foss": "FOSS (GPL-3.0 / F-Droid clean, no ML Kit)",
-      "licenses.flavor_play": "Play (includes Google ML Kit OCR)",
+      "licenses.flavor_foss": "FOSS (GPL-3.0, no Google libraries)",
+      "licenses.flavor_play": "Play (same code, separate release file)",
       "about.title": "About",
       "about.version": "Version",
       "about.build": "Build flavor",
@@ -8695,8 +8695,8 @@
       "licenses.tab_android": "Android-библиотеки",
       "licenses.tab_texts": "Тексты лицензий",
       "licenses.search_placeholder": "Фильтр по названию, крейту или лицензии…",
-      "licenses.flavor_foss": "FOSS (чистая GPL-3.0 / F-Droid, без ML Kit)",
-      "licenses.flavor_play": "Play (с Google ML Kit OCR)",
+      "licenses.flavor_foss": "FOSS (GPL-3.0, без библиотек Google)",
+      "licenses.flavor_play": "Play (тот же код, отдельный файл релиза)",
       "about.title": "О программе",
       "about.version": "Версия",
       "about.build": "Вариант сборки",
@@ -8893,8 +8893,8 @@
       "licenses.tab_android": "Android-бібліотеки",
       "licenses.tab_texts": "Тексти ліцензій",
       "licenses.search_placeholder": "Фільтр за назвою, крейтом або ліцензією…",
-      "licenses.flavor_foss": "FOSS (чиста GPL-3.0 / F-Droid, без ML Kit)",
-      "licenses.flavor_play": "Play (з Google ML Kit OCR)",
+      "licenses.flavor_foss": "FOSS (GPL-3.0, без бібліотек Google)",
+      "licenses.flavor_play": "Play (той самий код, окремий файл релізу)",
       "about.title": "Про програму",
       "about.version": "Версія",
       "about.build": "Варіант збірки",
@@ -11482,6 +11482,25 @@
       };
     },
     signatures_status: () => demoSigStatus(),
+    // OCR models: the demo has no network, a "download" only marks the language installed (the
+    // core downloads, verifies the signed manifest and SHA-256, then installs).
+    ocr_status: () => demoOcrStatus(),
+    ocr_model_download: ({ lang }) => {
+      const db = load();
+      if (!DEMO_OCR_MODELS.some(m => m[0] === lang))
+        throw apiErr("bad_args", "Неизвестный язык OCR", { code: "ocr.unknown_lang", params: {} });
+      db._ocrLangs = db._ocrLangs || [];
+      if (!db._ocrLangs.length) db.settings.ocr = Object.assign({}, db.settings.ocr, { enabled: true });
+      if (!db._ocrLangs.includes(lang)) db._ocrLangs.push(lang);
+      save();
+      return demoOcrStatus();
+    },
+    ocr_model_remove: ({ lang }) => {
+      const db = load();
+      db._ocrLangs = (db._ocrLangs || []).filter(l => l !== lang);
+      save();
+      return demoOcrStatus();
+    },
     signatures_import: ({ bundle_json, bundle }) => {
       let b = bundle;
       if (!b && typeof bundle_json === "string") {
@@ -12307,14 +12326,6 @@
           proprietary: false,
           purpose: "Scheduled background monitoring via WorkManager",
         },
-        {
-          name: "com.google.mlkit:text-recognition",
-          version: "16.0.1",
-          license: "Google APIs ToS (play flavor only)",
-          flavor: "play",
-          proprietary: true,
-          purpose: "Optional offline OCR in the play flavor (excluded from foss / F-Droid)",
-        },
       ],
       license_texts: [
         {
@@ -12925,6 +12936,32 @@
     if (sched.retry_at) return sched.retry_at;
     return sched.checked_epoch ? sched.checked_epoch + (sa.mode === "weekly" ? 7 : 1) * 86400 : 0;
   }
+  // Same catalog as foca_ocr::models::MODELS: [lang, file, bytes, sha256].
+  const DEMO_OCR_MODELS = [
+    ["ukr", "ukr.traineddata", 3825102, "d59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b"],
+    ["rus", "rus.traineddata", 3861738, "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225"],
+    ["eng", "eng.traineddata", 4113088, "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"],
+  ];
+  function demoOcrStatus() {
+    const db = load();
+    const have = db._ocrLangs || [];
+    const installed = DEMO_OCR_MODELS.filter(m => have.includes(m[0])).map(m => m[0]);
+    return {
+      engine_available: true,
+      engine: "tesseract 5.5.5",
+      enabled: !!(db.settings.ocr || {}).enabled,
+      ready: installed.length > 0,
+      installed_langs: installed.join("+"),
+      langs: DEMO_OCR_MODELS.map(([lang, file, bytes, sha256]) => ({
+        lang,
+        file,
+        bytes,
+        sha256,
+        installed: installed.includes(lang),
+      })),
+      release: "ocr-models-v1",
+    };
+  }
   function demoSigStatus() {
     const db = load();
     const cur = db._sigBundle || null;
@@ -13053,6 +13090,10 @@
     listen(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    // For QA: deliver a core event (e.g. `ocr_needed`) to the listeners.
+    _emit(ev) {
+      emit(ev);
     },
     // For QA: simulated AI provider latency in ms (0 answers at once); returns the previous value.
     _aiDelay(ms) {

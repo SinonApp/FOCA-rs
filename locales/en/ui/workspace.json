@@ -1300,5 +1300,7 @@
   "data.phone": "Phone",
   "data.secrets_clip_note": "Values are shown in full. A copied secret is cleared from the clipboard after 30 s.",
   "data.secrets_full_note": "Values are shown in full, as in the documents.",
-  "ai.pii_strip_sub": "Names, e-mails → [NAME], [EMAIL]; phones, IBAN, tax numbers, cards → masks"
+  "ai.pii_strip_sub": "Names, e-mails → [NAME], [EMAIL]; phones, IBAN, tax numbers, cards → masks",
+  "api.ocr_needed": "Scans without text were found. Download OCR models to recognise them?",
+  "api.ocr_needed_go": "Download"
 }

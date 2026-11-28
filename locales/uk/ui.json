@@ -215,8 +215,8 @@
   "licenses.tab_android": "Android-бібліотеки",
   "licenses.tab_texts": "Тексти ліцензій",
   "licenses.search_placeholder": "Фільтр за назвою, крейтом або ліцензією…",
-  "licenses.flavor_foss": "FOSS (чиста GPL-3.0 / F-Droid, без ML Kit)",
-  "licenses.flavor_play": "Play (з Google ML Kit OCR)",
+  "licenses.flavor_foss": "FOSS (GPL-3.0, без бібліотек Google)",
+  "licenses.flavor_play": "Play (той самий код, окремий файл релізу)",
 
   "about.title": "Про програму",
   "about.version": "Версія",

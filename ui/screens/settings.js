@@ -2681,8 +2681,8 @@
     loadAboutMeta();
     const flavorLabel =
       aboutMeta.flavor === "play"
-        ? F.t("licenses.flavor_play", "Play (с Google ML Kit OCR)")
-        : F.t("licenses.flavor_foss", "FOSS (чистая GPL-3.0 / F-Droid, без ML Kit)");
+        ? F.t("licenses.flavor_play", "Play (тот же код, отдельный файл релиза)")
+        : F.t("licenses.flavor_foss", "FOSS (GPL-3.0, без библиотек Google)");
     return `
       <div class="st-about">
         <img src="icon.png" alt="" class="st-ab-logo">
@@ -3013,6 +3013,68 @@
         <div class="row tap st-tr" data-act="st-sigwifi"><div class="body"><div class="t">${esc(wifiT)}</div><div class="s">${esc(F.t("settings.sig_auto_wifi_sub", "Не тратит мобильный трафик; не во время скана; через ваши настройки сети и прокси"))}</div></div><div class="tail">${ui.toggle(a.wifi_only !== false, "st-sigwifi", `aria-label="${esc(wifiT)}"`)}</div></div>
       </div>`;
   }
+  // OCR models (Tesseract, downloaded on demand from the release `ocr-models-v1`).
+  const ocrState = { data: null, loading: false, busy: "", error: "" };
+  function loadOcr(force = false) {
+    if (!F.api || !F.api.ocr_status) return;
+    if (ocrState.loading || (ocrState.data && !force)) return;
+    ocrState.loading = true;
+    F.api.ocr_status().then(
+      d => {
+        ocrState.data = d;
+        ocrState.loading = false;
+        if (F.current() === "/settings/signatures") F.render(true);
+      },
+      e => {
+        ocrState.loading = false;
+        ocrState.error = (e && e.message) || String(e || "error");
+        if (F.current() === "/settings/signatures") F.render(true);
+      },
+    );
+  }
+  const OCR_LANG = {
+    ukr: () => F.t("settings.ocr_lang_ukr", "Украинский"),
+    rus: () => F.t("settings.ocr_lang_rus", "Русский"),
+    eng: () => F.t("settings.ocr_lang_eng", "Английский"),
+  };
+  function renderOcr(ocr) {
+    loadOcr(false);
+    const d = ocrState.data;
+    if (!d) return ocrState.error ? `<p class="fhint">${esc(ocrState.error)}</p>` : ui.skeletonCards(1);
+    const mb = n =>
+      (Number(n || 0) / 1e6).toFixed(1).replace(".", F.i18n && F.i18n.lang() === "en" ? "." : ",");
+    const engineMissing = !d.engine_available;
+    const langs = (d.langs || [])
+      .map(l => {
+        const busy = ocrState.busy === l.lang;
+        const btn = l.installed
+          ? `<button class="btn sm" data-act="st-ocr-rm:${esc(l.lang)}" ${ocrState.busy ? "disabled" : ""}>${ic("trash")}${esc(F.t("settings.ocr_remove", "Удалить"))}</button>`
+          : `<button class="btn sm tonal" data-act="st-ocr-dl:${esc(l.lang)}" ${ocrState.busy || engineMissing ? "disabled" : ""}>${ic(busy ? "spin" : "download", busy ? "spin" : "")}${esc(F.t("settings.ocr_download", "Скачать"))}</button>`;
+        return `<div class="row st-ocr-lang" data-lang="${esc(l.lang)}">
+          ${ui.leadIcon("globe", l.installed ? "var(--ok)" : "")}
+          <div class="body"><div class="t">${esc((OCR_LANG[l.lang] || (() => l.lang))())}</div>
+          <div class="s">${esc(l.installed ? F.t("settings.ocr_installed", { mb: mb(l.bytes) }, "Установлен, {mb} МБ") : F.t("settings.ocr_size", { mb: mb(l.bytes) }, "{mb} МБ"))}</div></div>
+          <div class="tail">${btn}</div>
+        </div>`;
+      })
+      .join("");
+    const ready = !!d.ready;
+    return `
+      ${engineMissing ? `<div class="banner warn">${ic("info")}<div>${esc(F.t("settings.ocr_no_engine", "В этой сборке нет движка OCR."))}</div></div>` : ""}
+      ${!engineMissing && !ready ? `<div class="banner info">${ic("info")}<div>${esc(F.t("settings.ocr_need_models", "Скачайте хотя бы один язык, чтобы включить OCR. Модели берутся из релиза FOCA-rs на GitHub (github.com, objects.githubusercontent.com) через настройки прокси приложения и проверяются по подписи и SHA-256."))}</div></div>` : ""}
+      <div class="list">
+        <div class="row">
+          ${ui.leadIcon("doc", ocr.enabled && ready ? "var(--ok)" : "")}
+          <div class="body">
+            <div class="t">${esc(F.t("settings.ocr_t", "Распознавать текст в сканах PDF и фото"))}</div>
+            <div class="s">${esc(F.t("settings.ocr_s", "Tesseract на устройстве, документы никуда не отправляются. Только для файлов без текстового слоя (< 40 символов)"))}</div>
+          </div>
+          <div class="tail">${ui.toggle(!!ocr.enabled && ready, "st-ocr-tog", `aria-label="${esc(F.t("settings.ocr_aria", "Офлайн-OCR сканов"))}" ${ready ? "" : "disabled"}`)}</div>
+        </div>
+      </div>
+      ${ui.secH(F.t("settings.ocr_langs", "Языки распознавания"))}
+      <div class="list st-ocr-langs">${langs}</div>`;
+  }
   function renderSig() {
     loadAboutMeta();
     const d = sigState.data;
@@ -3027,7 +3089,6 @@
     const sw = d.software || {};
     const sm = d.std_map || {};
     const fmtInt = n => F.fmtNum(Number(n || 0));
-    const isFoss = aboutMeta.flavor === "foss";
     const bundle = d.source === "bundle";
     const line = html => `<span class="st-sigl">${html}</span>`;
     // Labels come from the core mapping; Ukrainian document names use the UI spelling (ND TZI in EN).
@@ -3218,18 +3279,8 @@
       ${ui.secH(F.t("settings.db_contents", "Содержимое базы"), rows.length)}
       <div class="list st-siglist">${rows.map(([i, t, sub]) => ui.row({ lead: ui.leadIcon(i), title: t, sub })).join("")}</div>
 
-      ${ui.secH(F.t("settings.ocr_h", "Офлайн-OCR сканов (Android ML Kit)"))}
-      ${isFoss ? `<div class="banner info">${ic("info")}<div>${rich(F.t("settings.foss_ocr", "Сборка [b]foss[/b] (GPL-3.0 / F-Droid) не содержит проприетарного Google ML Kit: на устройстве OCR возвращает [code]unavailable_in_foss_build[/code]. Для офлайн-OCR используйте флейвор [b]play[/b]."))}</div></div>` : `<div class="banner warn">${ic("info")}<div>${rich(F.t("settings.mlkit_privacy", "[b]Google ML Kit[/b] распознаёт текст прямо на телефоне, документы никуда не загружаются. Но это библиотека Google: пока OCR включён, она может отправлять в Google обезличенную диагностику и статистику использования. Если это неприемлемо, не включайте OCR или поставьте сборку [b]foss[/b], в ней ML Kit нет."))}</div></div>`}
-      <div class="list">
-        <div class="row">
-          ${ui.leadIcon("doc", ocr.enabled ? "var(--ok)" : "")}
-          <div class="body">
-            <div class="t">${esc(F.t("settings.ocr_t", "Распознавать текст в сканах PDF и фото"))}</div>
-            <div class="s">${esc(F.t("settings.ocr_s", "Запускается 100% локально на устройстве (ML Kit Text Recognition во флейворе play), только когда в файле нет текстового слоя (< 40 символов)"))}</div>
-          </div>
-          <div class="tail">${ui.toggle(!!ocr.enabled, "st-ocr-tog", `aria-label="${esc(F.t("settings.ocr_aria", "Офлайн-OCR сканов"))}"`)}</div>
-        </div>
-      </div>
+      ${ui.secH(F.t("settings.ocr_h", "Распознавание текста в сканах (OCR)"))}
+      ${renderOcr(ocr)}
       <div class="card nfs st-nfs">${["max_pages", "max_mb"]
         .map(k =>
           F.numField({
@@ -3246,7 +3297,7 @@
           }),
         )
         .join("")}</div>
-      <p class="fhint st-hint">${ic("lock")}${esc(F.t("settings.ocr_hint", "По умолчанию выключено для экономии батареи. Распознанный текст индексируется в FTS5 и проверяется детектором ПДн с обязательной маскировкой."))}</p>`;
+      <p class="fhint st-hint">${ic("lock")}${esc(F.t("settings.ocr_hint", "Включается после загрузки моделей. Распознанный текст индексируется в FTS5 и проверяется детекторами ПДн и секретов; находки из него помечены как OCR."))}</p>`;
   }
   F.route("/settings/signatures", {
     title: () => F.t("signatures.title", "Базы сигнатур"),
@@ -3388,8 +3439,46 @@
       );
     },
     "st-ocr-tog": () => {
+      if (!(ocrState.data && ocrState.data.ready)) return;
       const cur = ((F.db.settings || {}).ocr || {}).enabled;
       F.api.settings_set({ ocr: { enabled: !cur } }).then(() => F.render(true));
+    },
+    "st-ocr-dl": lang => {
+      if (!F.api.ocr_model_download || ocrState.busy) return;
+      ocrState.busy = lang;
+      F.render(true);
+      F.api.ocr_model_download(lang).then(
+        d => {
+          ocrState.busy = "";
+          ocrState.data = d;
+          // the first model switches OCR on in the core: refresh the settings copy
+          (F.api.settings_get ? F.api.settings_get() : Promise.resolve(null))
+            .then(st => {
+              if (st) F.db.settings = st;
+            })
+            .catch(() => {})
+            .then(() => F.current() === "/settings/signatures" && F.render(true));
+          F.snack(F.t("settings.ocr_downloaded", "Модель OCR установлена"));
+        },
+        e => {
+          ocrState.busy = "";
+          F.snack(
+            F.coreMsg((e && e.message) || "", e && e.message_msg) ||
+              F.t("settings.ocr_dl_fail", "Не удалось скачать модель"),
+          );
+          if (F.current() === "/settings/signatures") F.render(true);
+        },
+      );
+    },
+    "st-ocr-rm": lang => {
+      if (!F.api.ocr_model_remove || ocrState.busy) return;
+      F.api.ocr_model_remove(lang).then(
+        d => {
+          ocrState.data = d;
+          if (F.current() === "/settings/signatures") F.render(true);
+        },
+        e => F.snack((e && e.message) || F.t("settings.ocr_rm_fail", "Не удалось удалить модель")),
+      );
     },
   });
 })();

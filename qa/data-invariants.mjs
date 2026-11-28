@@ -2251,7 +2251,7 @@ for (const id of S.order) {
   const lic = B.invokeSync("licenses_get", {});
   const devInfo = B.invokeSync("platform_device_info", {});
   ok(
-    "licenses_get: GPL-3.0 schema, no lopdf, ML Kit isolated to play flavor, device_info.flavor present",
+    "licenses_get: GPL-3.0 schema, no lopdf, no proprietary Android libraries, device_info.flavor present",
     lic.schema === "foca-licenses/v1" &&
       lic.app_license === "GPL-3.0" &&
       lic.repository === "https://github.com/SinonApp/FOCA-rs" &&
@@ -2259,7 +2259,7 @@ for (const id of S.order) {
       Array.isArray(lic.rust_crates) &&
       !lic.rust_crates.some(c => c.name === "lopdf") &&
       Array.isArray(lic.android_libs) &&
-      lic.android_libs.every(a => !a.proprietary || a.flavor === "play") &&
+      lic.android_libs.every(a => !a.proprietary) &&
       Array.isArray(lic.license_texts) &&
       lic.license_texts.length >= 3 &&
       typeof devInfo.flavor === "string" &&

@@ -799,6 +799,9 @@
     update_check: (o = {}) => run("update_check", o),
     update_download: flavor => run("update_download", { flavor }),
     update_cancel: () => run("update_cancel", {}),
+    ocr_status: () => run("ocr_status", {}),
+    ocr_model_download: lang => run("ocr_model_download", { lang }),
+    ocr_model_remove: lang => run("ocr_model_remove", { lang }),
     // --- export, AI, PIN, full wipe ---
     export_build: (kind, fmt, opts = {}) => run("export_build", { project: cur(), kind, fmt, opts }),
     ai_models_list: (provider, base_url, refresh = false, show_all = false) =>
@@ -1079,8 +1082,18 @@
         ),
         { ms: 10000, label: tr("api.mobile_cap_settings", "Лимит"), action: () => F.go("/settings/power") },
       );
+    // A scanned document was found while no OCR model is installed: offer the download once.
+    if (ev.type === "ocr_needed" && !ocrAsked && F.snack) {
+      ocrAsked = true;
+      F.snack(tr("api.ocr_needed", "Найдены сканы без текста. Скачать модели OCR, чтобы их распознать?"), {
+        ms: 10000,
+        label: tr("api.ocr_needed_go", "Скачать"),
+        action: () => F.go("/settings/signatures"),
+      });
+    }
     if (ev.type !== "db") F.emit("scan", ev);
   }
+  let ocrAsked = false;
   // Native "net" event (src-tauri: network/power monitor + pause policy): { online, transport, vpn, metered,
   // battery, charging, thermal, paused, user_paused, action: { type: "pause"|"resume"|"stop", reason } | null
   // }.
