@@ -96,6 +96,8 @@ impl Tesseract {
         let api = NonNull::new(unsafe { TessBaseAPICreate() })
             .ok_or_else(|| OcrError::Engine("TessBaseAPICreate failed".into()))?;
         let mut t = Self { api };
+        // Before Init: a missing model is reported through the return code, not stderr.
+        t.set_var("debug_file", "/dev/null");
         // SAFETY: valid handle and NUL-terminated strings that outlive the call.
         let rc =
             unsafe { TessBaseAPIInit2(t.api.as_ptr(), dp.as_ptr(), lg.as_ptr(), OEM_LSTM_ONLY) };

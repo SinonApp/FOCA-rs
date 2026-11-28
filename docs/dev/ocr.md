@@ -57,7 +57,10 @@ target/debug/foca analyze docs/ --ocr-data ~/tessdata
    above 0.3 degrees. No binarisation: it lowered entity recall in the measurements.
 4. Tesseract: `ukr+rus+eng` (installed subset, in that order), OEM LSTM, PSM 3, cancellation via
    the `ETEXT_DESC` monitor; one loaded instance is shared, so documents are recognised one at a
-   time.
+   time. PSM 3 reads pages turned by 90 degrees but not upside-down ones. Tesseract orientation
+   detection (OSD) needs the legacy engine, which the build leaves out, plus `osd.traineddata`
+   (10.6 MB), so 180-degree pages stay a known gap: a follow-up can retry a low-confidence page
+   rotated by 180 degrees and keep the better result.
 5. `text::postprocess`: whitespace normalisation, hyphenated line breaks joined, "ґ" restored from
    [`data/uk-g-stems.txt`](../../crates/foca-ocr/data/uk-g-stems.txt) (the `ukr` model has no
    "ґ"; only stems without a "г" homograph are listed).
