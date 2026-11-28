@@ -57,6 +57,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - PDF images with author, device or comment metadata are listed even without camera EXIF; JPEG 2000 images in PDFs are parsed.
 - A later EXIF block (PSD, HEIF) no longer erases a description, title or date found earlier; repeated Vorbis comments are kept.
 - Word 97-2003 hyperlinks are extracted (from the `_PID_HLINKS` property and the HYPERLINK fields of the text), so link, path and host findings see them like in DOCX; PowerPoint 97-2003 links from `_PID_HLINKS` too.
+- Floating pictures of Word 97-2003 documents (stored in the WordDocument stream, not in the Data stream) are listed and parsed with their EXIF.
 - Re-analyse documents: findings the current parsers no longer produce (for example a bad redaction on white table cells, a signature "modified" only by an LTV increment, a meeting link passcode reported as a password) leave the findings list, the overview counts and reports instead of staying as New with their old host. Their triage is kept and comes back if the same finding appears again; a later scan does not list them as fixed.
 
 ---

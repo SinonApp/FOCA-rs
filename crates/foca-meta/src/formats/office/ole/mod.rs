@@ -938,7 +938,7 @@ fn excel_binary<F: Read + Seek>(
         },
     };
     biff::parse(&wb, meta);
-    objects::attach_blips(meta, &biff::drawing_group(&wb), ctx)?;
+    objects::attach_blips(meta, &[&biff::drawing_group(&wb)], ctx)?;
     objects::officeart_props(meta, &wb);
     Ok(())
 }
@@ -1011,10 +1011,15 @@ fn extract_inner(b: &[u8], format: DocFormat, ctx: &Ctx) -> Result<Metadata, Met
     }
     match format {
         DocFormat::Doc => {
-            word_binary(&mut meta, &mut cf, ctx)?;
-            if let Some(data) = read_stream(&mut cf, "/Data", ctx)? {
-                objects::attach_blips(&mut meta, &data, ctx)?;
-            }
+            let wd = word_binary(&mut meta, &mut cf, ctx)?;
+            let data = read_stream(&mut cf, "/Data", ctx)?;
+            // inline pictures live in the Data stream, floating ones (BLIPs referenced by the
+            // drawing group's BSE records) in the WordDocument stream
+            let streams: Vec<&[u8]> = [data.as_deref(), wd.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect();
+            objects::attach_blips(&mut meta, &streams, ctx)?;
             for t in ["/1Table", "/0Table"] {
                 if let Some(tbl) = read_stream(&mut cf, t, ctx)? {
                     objects::officeart_props(&mut meta, &tbl);
@@ -1029,7 +1034,7 @@ fn extract_inner(b: &[u8], format: DocFormat, ctx: &Ctx) -> Result<Metadata, Met
                 objects::officeart_props(&mut meta, &doc);
             }
             if let Some(pics) = read_stream(&mut cf, "/Pictures", ctx)? {
-                objects::attach_blips(&mut meta, &pics, ctx)?;
+                objects::attach_blips(&mut meta, &[&pics], ctx)?;
             }
         }
         DocFormat::Msi => msi_summary(&mut meta),
@@ -1108,7 +1113,7 @@ fn publisher_streams<F: Read + Seek>(
         if let Some(d) = read_stream(cf, p, ctx)? {
             objects::officeart_props(meta, &d);
             if p.ends_with("DelayStm") {
-                objects::attach_blips(meta, &d, ctx)?;
+                objects::attach_blips(meta, &[&d], ctx)?;
             }
         }
     }

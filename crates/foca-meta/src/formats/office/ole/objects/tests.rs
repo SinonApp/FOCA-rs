@@ -207,6 +207,28 @@ fn word_data_stream_pictures() {
 }
 
 #[test]
+fn word_floating_pictures_in_the_word_document_stream() {
+    let mut wd = vec![0u8; 64];
+    wd.extend(png_blip());
+    let doc = cfb(&[("/WordDocument", wd.clone())]);
+    let m = extract(&doc, Some("a.doc"), &Limits::default()).unwrap();
+    assert_eq!(m.embedded.len(), 1);
+    assert_eq!(m.embedded[0].name, "image1.png");
+    assert!(m.embedded[0]
+        .metadata
+        .people
+        .iter()
+        .any(|p| p.name == "Photo Owner"));
+    // the same picture inline (Data) and floating (WordDocument) is listed once
+    let mut data = vec![0u8; 68];
+    data.extend(png_blip());
+    let doc = cfb(&[("/WordDocument", wd), ("/Data", data)]);
+    let m = extract(&doc, Some("a.doc"), &Limits::default()).unwrap();
+    assert_eq!(m.embedded.len(), 1);
+    assert_eq!(m.stats.get("images"), Some(&1));
+}
+
+#[test]
 fn standalone_ole_object_package() {
     // word/embeddings/oleObject1.bin style: a Package stream at the root
     let inner = cfb(&[("/Workbook", workbook("pkg user"))]);

@@ -287,12 +287,16 @@ pub(crate) fn blips(d: &[u8]) -> Vec<(&'static str, &[u8])> {
     out
 }
 
-/// Attaches the pictures of a stream: JPEG/PNG/TIFF are parsed for their own metadata, the
-/// others are listed as attachments.
-pub(crate) fn attach_blips(meta: &mut Metadata, data: &[u8], ctx: &Ctx) -> Result<(), MetaError> {
+/// Attaches the pictures of one or more streams: JPEG/PNG/TIFF are parsed for their own
+/// metadata, the others are listed as attachments. A picture stored twice is listed once.
+pub(crate) fn attach_blips(
+    meta: &mut Metadata,
+    streams: &[&[u8]],
+    ctx: &Ctx,
+) -> Result<(), MetaError> {
     let mut seen: HashSet<u64> = HashSet::new();
     let mut n = 0usize;
-    for (ext, img) in blips(data) {
+    for (ext, img) in streams.iter().flat_map(|d| blips(d)) {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         img.hash(&mut h);
