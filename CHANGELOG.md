@@ -43,6 +43,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 - **Full values everywhere in the app**: phones, IBAN, RNOKPP, cards, passports, e-mails, secrets, link tokens, rule matches and artifact credentials are stored in the project and shown in full in lists, cards, findings, document search and previews. The eye toggles and fingerprint prompts for document secrets are gone; copy buttons stay. Logs, crash reports, the request journal and the Debug log export stay masked; the AI summary masks the values before sending while its filter is on (Settings > AI).
 - Projects analysed by an earlier version hold masks: the update banner offers "Re-analyse documents", which restores the full values from the downloaded files. The report option replaces the old three-way secrets choice; the export switches for secrets and PII are merged into it.
+- Findings that repeat one fact across documents are joined: one finding per personal data value seen in several documents, per qualified signer, per cloud service (or per URL with a token), per online meeting, one for all scans without a text layer (with an OCR hint), and one end-of-life finding per product family with a line per version (Microsoft Office as one family, also in `foca analyze`). Revision findings of one document (saved revisions, revision authors, tracked changes, removed text) are one finding. Re-analysis replaces the old per-document findings; their triage moves to the joined finding (status only when all agreed, notes are kept together).
+- A KEV finding needs a product version: a bare product name (`Windows`) no longer matches every KEV entry. KEV titles no longer repeat the version, and workstation software has no "affected host".
+- Website libraries: an outdated-version finding and the NVD data of a library join its vulnerable-library finding.
+- The top software table of the report is sorted by document count.
+- AI summaries record the findings they were written from; a summary written before the data changed is marked outdated and left out of reports.
+- Text recovered from older PDF revisions is high only when it is connected text; page numbers and word fragments are info or low. Text under a white fill is invisible text (low), not a failed redaction. Hidden form markers and template approval headers are low.
 
 ### Removed
 
@@ -63,6 +69,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - The document type of Office 97-2003 files and embedded objects (CompObj, such as `Документ Microsoft Word 97-2003`) is decoded in the code page the file declares instead of showing as `Äîêóìåíò`.
 - One oversized XML part of an Office package no longer drops all metadata of the file: the part is read up to the node limit (or skipped when nested too deep) with a warning, and the properties, comments, links and pictures of the other parts are kept.
 - Re-analyse documents: findings the current parsers no longer produce (for example a bad redaction on white table cells, a signature "modified" only by an LTV increment, a meeting link passcode reported as a password) leave the findings list, the overview counts and reports instead of staying as New with their old host. Their triage is kept and comes back if the same finding appears again; a later scan does not list them as fixed.
+- `mailto:`, `cid:`, `tel:` and `file://` links are no longer cloud links with credentials (they gave critical findings).
+- Patent, bulletin, land registry and territory code numbers are no longer RNOKPP; qualification certificates and diplomas are no longer passports.
+- Broken link hosts (`http://www./`, `http://zakon/`) are no longer internal computers; a dotless host from a link is an intranet server.
+- Mass names count only authors and editors from metadata, with logins labelled as likely patterns; e-mail local parts are not people; organisation names, abbreviations and numbers are not shared accounts.
+- Light grey text is no longer reported as hidden white text (contrast below 1.1 is required).
+- Meeting passcodes cut by a line break in PDF text are joined.
+- New finding: unlicensed (repacked or activator-patched) software builds named in document metadata (`sw.unlicensed`, low, curated list in the signature data).
 
 ---
 
