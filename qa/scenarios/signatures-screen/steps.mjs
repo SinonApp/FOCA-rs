@@ -60,12 +60,13 @@ export default async (page, { out, go, prep, W, fsc }) => {
   const d0 = await oneLine(".st-sigtop-t .st-nw");
   check(`header date on one line (${tag})`, d0.found && d0.rects === 1, JSON.stringify(d0));
   check("built-in database has no Ed25519 chip", !(await page.$(".st-sigpill")));
-  check("KEV row: CISA KEV, no NVD", t0.includes("CISA KEV") && !t0.includes("NVD"));
+  const kevRow = await page.evaluate(() => ([...document.querySelectorAll(".st-siglist .row")].find(r => r.innerText.includes("CISA KEV")) || {}).innerText || "");
+  check("KEV row: CISA KEV, no NVD", kevRow.includes("CISA KEV") && !kevRow.includes("NVD"), kevRow);
   check("KEV row: used of total", /924\D+1\s?790/.test(t0.replace(/\u00a0/g, " ")), t0);
   check("KEV row: catalog date and age", /Каталог від 20\.11\.2026/.test(t0) && /(тому|сьогодні)/.test(t0));
-  check("software row: 73 signatures split 54 + 19", /73 сигнатури/.test(t0) && t0.includes("ПЗ: 54, ОС: 19"), t0);
-  check("secrets row: 24 rules", t0.includes("24 правила"));
-  check("standards row: 438 mappings for 74 rules", /438 зіставлень/.test(t0.replace(/\u00a0/g, " ")) && t0.includes("74 правила знахідок"));
+  check("software row: 76 signatures split 57 + 19", /76 сигнатур(\s|$)/.test(t0) && t0.includes("ПЗ: 57, ОС: 19"), t0);
+  check("secrets row: 221 rules", t0.includes("221 правило"));
+  check("standards row: 486 mappings for 83 rules", /486 зіставлень/.test(t0.replace(/\u00a0/g, " ")) && t0.includes("83 правила знахідок"));
   for (const fw of ["OWASP Top 10:2025", "MITRE ATT&CK v20", "CWE (Top 25 2025)", "НД ТЗІ 3.6-006-24", "NIST SP 800-53", "GDPR", "2297-VI", "застарілі, КСЗІ"]) {
     check(`standards row lists ${fw}`, t0.includes(fw));
   }
@@ -128,7 +129,7 @@ export default async (page, { out, go, prep, W, fsc }) => {
   const t2 = await page.evaluate(() => document.querySelector(".page").innerText);
   check("bundle date in the app format", t2.includes("24.11.2026"));
   check("bundle KEV entry counted once", /925\D+1\s?790/.test(t2.replace(/\u00a0/g, " ")));
-  check("bundle secret rule counted in the total", t2.includes("25 правил") && t2.includes("зокрема 1 з пакета"));
+  check("bundle secret rule counted in the total", t2.includes("222 правила") && t2.includes("зокрема 1 з пакета"));
   const d2 = await oneLine(".st-sigtop-t .st-nw");
   check(`bundle header date on one line (${tag})`, d2.found && d2.rects === 1, JSON.stringify(d2));
   await noOverflow("signatures with bundle");
