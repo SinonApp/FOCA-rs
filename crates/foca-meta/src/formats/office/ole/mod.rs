@@ -27,6 +27,8 @@ pub(crate) enum PropValue {
     List(Vec<PropValue>),
     /// VT_CF clipboard data (the document thumbnail): format tag and bytes.
     Clip(i32, Vec<u8>),
+    /// VT_BLOB bytes (`_PID_HLINKS` keeps the document hyperlinks in one).
+    Blob(Vec<u8>),
     Other,
 }
 
@@ -139,7 +141,57 @@ fn read_value(b: &[u8], off: usize, codepage: u16, depth: u8) -> PropValue {
                 _ => PropValue::Other,
             }
         }
+        0x41 => {
+            let size = rd_u32le(b, p).unwrap_or(0) as usize;
+            match b.get(p + 4..(p + 4).saturating_add(size.min(1 << 20))) {
+                Some(d) if size > 0 => PropValue::Blob(d.to_vec()),
+                _ => PropValue::Other,
+            }
+        }
         _ => PropValue::Other,
+    }
+}
+
+/// Hyperlinks of the `_PID_HLINKS` user property (MS-OSHARED VtHyperlink): a vector of
+/// variants in groups of six whose fifth item is the target and the sixth the location inside
+/// it. Links to a bookmark of the document itself (no target) are skipped.
+fn pid_hlinks(blob: &[u8], codepage: u16) -> Vec<String> {
+    let Some(n) = rd_u32le(blob, 0) else {
+        return Vec::new();
+    };
+    let mut items = Vec::new();
+    let mut q = 4usize;
+    for _ in 0..n.min(6 * 4000) {
+        let size = value_size(blob, q, codepage);
+        if size == 0 {
+            break;
+        }
+        items.push(read_value(blob, q, codepage, 1));
+        q += size;
+    }
+    let text = |v: &PropValue| match v {
+        PropValue::Str(s) => s.trim().to_string(),
+        _ => String::new(),
+    };
+    items
+        .as_chunks::<6>()
+        .0
+        .iter()
+        .filter_map(|g| {
+            let (target, loc) = (text(&g[4]), text(&g[5]));
+            match (target.is_empty(), loc.is_empty()) {
+                (true, _) => None,
+                (false, true) => Some(target),
+                (false, false) => Some(format!("{target}#{loc}")),
+            }
+        })
+        .collect()
+}
+
+/// Adds a document link, capped like the other parsers of this module.
+fn add_link(meta: &mut Metadata, l: &str) {
+    if meta.links.len() < 2000 {
+        Metadata::add_unique(&mut meta.links, &truncate(l, 2048));
     }
 }
 
@@ -300,7 +352,7 @@ fn value_to_string(v: &PropValue) -> Option<String> {
             let parts: Vec<String> = l.iter().filter_map(value_to_string).collect();
             (!parts.is_empty()).then(|| parts.join("; "))
         }
-        PropValue::Clip(..) | PropValue::Other => None,
+        PropValue::Clip(..) | PropValue::Blob(_) | PropValue::Other => None,
     }
 }
 
@@ -429,6 +481,12 @@ fn doc_summary(meta: &mut Metadata, ps: &PropertySet) {
                     .get(pid)
                     .cloned()
                     .unwrap_or_else(|| format!("prop{pid}"));
+                if let (PropValue::Blob(b), "_PID_HLINKS") = (v, name.as_str()) {
+                    for l in pid_hlinks(b, sec.codepage.unwrap_or(1252)) {
+                        add_link(meta, &l);
+                    }
+                    continue;
+                }
                 if let Some(s) = value_to_string(v) {
                     meta.custom.insert(name, truncate(&s, 2048));
                 }
@@ -591,8 +649,28 @@ fn word_text<F: Read + Seek>(
     Ok(piece_table_text(wd, clx))
 }
 
-/// Decodes the pieces listed in a CLX against the WordDocument stream.
+/// Decodes the pieces listed in a CLX against the WordDocument stream and maps Word control
+/// characters to plain text.
 fn piece_table_text(wd: &[u8], clx: &[u8]) -> Option<String> {
+    let raw = piece_chars(wd, clx)?;
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        match c {
+            '\r' | '\u{0B}' | '\u{0C}' => out.push('\n'),
+            '\u{07}' => out.push('\t'),
+            '\u{1E}' => out.push('-'),
+            // field begin/separator/end
+            '\u{13}' | '\u{14}' | '\u{15}' => out.push(' '),
+            '\t' | '\n' => out.push(c),
+            c if c.is_control() || c == '\u{1F}' => {}
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
+/// Characters of the pieces listed in a CLX, control characters included.
+fn piece_chars(wd: &[u8], clx: &[u8]) -> Option<String> {
     // skip Prc entries (0x01 + cbGrpprl), then the Pcdt (0x02 + lcb + PlcPcd)
     let mut p = 0usize;
     let plc = loop {
@@ -622,18 +700,7 @@ fn piece_table_text(wd: &[u8], clx: &[u8]) -> Option<String> {
             wd.get(fcv..fcv.saturating_add(len.saturating_mul(2)).min(wd.len()))
                 .map(utf16le)
         };
-        for c in piece.unwrap_or_default().chars() {
-            match c {
-                '\r' | '\u{0B}' | '\u{0C}' => out.push('\n'),
-                '\u{07}' => out.push('\t'),
-                '\u{1E}' => out.push('-'),
-                // field begin/separator/end
-                '\u{13}' | '\u{14}' | '\u{15}' => out.push(' '),
-                '\t' | '\n' => out.push(c),
-                c if c.is_control() || c == '\u{1F}' => {}
-                c => out.push(c),
-            }
-        }
+        out.push_str(&piece.unwrap_or_default());
         if out.len() > MAX_WORD_TEXT {
             break;
         }
@@ -641,24 +708,118 @@ fn piece_table_text(wd: &[u8], clx: &[u8]) -> Option<String> {
     Some(out)
 }
 
-/// Reads Word data: FIB, then the table stream with SttbSavedBy (71), SttbfAssoc (32), SttbfRMark (51) and GrpXstAtnOwners (36).
+/// Targets of the HYPERLINK fields in Word text with field characters (0x13 begin, 0x14
+/// separator, 0x15 end): `HYPERLINK "target" \l "bookmark"`. Links to a bookmark of the
+/// document itself are skipped, like `#` targets in DOCX.
+fn field_hyperlinks(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    // instruction text of each open field, `None` once its separator was seen
+    let mut stack: Vec<Option<String>> = Vec::new();
+    for c in raw.chars() {
+        match c {
+            '\u{13}' => stack.push((stack.len() < 64).then(String::new)),
+            '\u{14}' | '\u{15}' => {
+                if let Some(instr) = stack.last_mut().and_then(Option::take) {
+                    if let Some(l) = hyperlink_target(&instr) {
+                        if out.len() < 2000 && !out.contains(&l) {
+                            out.push(l);
+                        }
+                    }
+                }
+                if c == '\u{15}' {
+                    stack.pop();
+                }
+            }
+            c => {
+                if let Some(Some(s)) = stack.last_mut() {
+                    if s.len() < 4096 {
+                        s.push(c);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Target of one HYPERLINK field instruction. Backslashes in quoted arguments are doubled
+/// (`"C:\\docs\\a.doc"`); `\o` and `\t` take an argument, `\l` names the bookmark.
+pub(crate) fn hyperlink_target(instr: &str) -> Option<String> {
+    let mut tokens: Vec<(String, bool)> = Vec::new();
+    let mut it = instr.chars().peekable();
+    while let Some(c) = it.next() {
+        if c.is_whitespace() {
+            continue;
+        }
+        let mut tok = String::new();
+        if c == '"' {
+            while let Some(c) = it.next() {
+                match c {
+                    '"' => break,
+                    '\\' if matches!(it.peek(), Some('\\' | '"')) => tok.extend(it.next()),
+                    c => tok.push(c),
+                }
+            }
+            tokens.push((tok, true));
+        } else {
+            tok.push(c);
+            while let Some(&c) = it.peek() {
+                if c.is_whitespace() {
+                    break;
+                }
+                tok.push(c);
+                it.next();
+            }
+            tokens.push((tok, false));
+        }
+    }
+    let mut tokens = tokens.into_iter();
+    if !tokens.next()?.0.eq_ignore_ascii_case("HYPERLINK") {
+        return None;
+    }
+    let (mut target, mut bookmark) = (None, None);
+    while let Some((t, quoted)) = tokens.next() {
+        if !quoted && t.starts_with('\\') {
+            match t.to_ascii_lowercase().as_str() {
+                "\\l" => bookmark = tokens.next().map(|x| x.0),
+                "\\o" | "\\t" => {
+                    tokens.next();
+                }
+                _ => {}
+            }
+        } else if target.is_none() {
+            target = Some(t);
+        }
+    }
+    let target = target
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())?;
+    Some(match bookmark.map(|b| b.trim().to_string()) {
+        Some(b) if !b.is_empty() => format!("{target}#{b}"),
+        _ => target,
+    })
+}
+
+/// Reads Word data: FIB, then the table stream with SttbSavedBy (71), SttbfAssoc (32),
+/// SttbfRMark (51), GrpXstAtnOwners (36) and the HYPERLINK fields of the text (CLX, 33).
+/// Returns the WordDocument stream, which also holds the floating pictures.
 fn word_binary<F: Read + Seek>(
     meta: &mut Metadata,
     cf: &mut cfb::CompoundFile<F>,
     ctx: &Ctx,
-) -> Result<(), MetaError> {
+) -> Result<Option<Vec<u8>>, MetaError> {
     let Some(wd) = read_stream(cf, "/WordDocument", ctx)? else {
-        return Ok(());
+        return Ok(None);
     };
     if rd_u16le(&wd, 0) != Some(0xA5EC) {
         meta.warnings
             .push("WordDocument: неизвестная сигнатура FIB".into());
-        return Ok(());
+        return Ok(Some(wd));
     }
     let flags = rd_u16le(&wd, 0x0A).unwrap_or(0);
     if flags & 0x0100 != 0 {
         meta.encrypted = true;
-        return Ok(());
+        return Ok(None);
     }
     let table = if flags & 0x0200 != 0 {
         "/1Table"
@@ -680,7 +841,7 @@ fn word_binary<F: Read + Seek>(
         }
     }
     let Some(tbl) = read_stream(cf, table, ctx)? else {
-        return Ok(());
+        return Ok(Some(wd));
     };
     let slice =
         |p: Option<(usize, usize)>| p.and_then(|(fc, lcb)| tbl.get(fc..fc.checked_add(lcb)?));
@@ -736,7 +897,12 @@ fn word_binary<F: Read + Seek>(
             p += 2 + l;
         }
     }
-    Ok(())
+    if let Some(raw) = slice(pair(33)).and_then(|clx| piece_chars(&wd, clx)) {
+        for l in field_hyperlinks(&raw) {
+            add_link(meta, &l);
+        }
+    }
+    Ok(Some(wd))
 }
 
 /// Derives the author's UTC offset: the DOP keeps creation, save and print times in the

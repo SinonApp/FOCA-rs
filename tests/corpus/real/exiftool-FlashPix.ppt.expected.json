@@ -30,6 +30,11 @@
   "format": "ppt",
   "keywords": "keywords",
   "last_modified_by": "user name",
+  "links": [
+    "https://exiftool.org/",
+    "http://www.microsoft.com/mac/#test",
+    "mailto:phil?subject=subject"
+  ],
   "manager": "manager",
   "modified": "2007-02-09T16:27:49Z",
   "os": "Macintosh",
