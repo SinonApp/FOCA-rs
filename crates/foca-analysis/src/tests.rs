@@ -164,7 +164,8 @@ fn end_to_end_entities() {
     assert!(a
         .findings
         .iter()
-        .any(|f| f.provenance.rule == "eol-software" && f.title.contains("Word 2013")));
+        .any(|f| f.provenance.rule == "eol-software"
+            && (f.title.contains("Word 2013") || f.evidence.contains("Word 2013"))));
     assert!(a.findings.iter().any(|f| f.provenance.rule == "gps"));
     assert!(a.findings.iter().any(|f| f.provenance.rule == "revisions"));
     assert!(a.risk.score.unwrap() > 0);
@@ -340,28 +341,47 @@ fn eol_from_historic_docs_downgraded() {
     arch.url = Some(
         "https://web.archive.org/web/20211010102734id_/http://contoso.example/photo2.docx".into(),
     );
-    let docs = [doc(1, "new.docx", fresh), doc(2, "old.docx", old), arch];
-    let inputs: Vec<DocInput> = docs.iter().map(DocInput::new).collect();
-    let a = analyze(&inputs, &scope(), &prev_now());
-    let eol = |n: &str| {
+    let office_eol = |a: &Analysis| {
         a.findings
             .iter()
-            .find(|f| f.provenance.rule == "eol-software" && f.title.contains(n))
-            .unwrap_or_else(|| panic!("no EOL finding {n}"))
+            .find(|f| f.provenance.rule == "eol-software")
+            .cloned()
+            .expect("office EOL finding")
     };
-    let w13 = eol("Word 2013");
-    assert_eq!(w13.sev, Severity::Medium);
-    assert!(!w13.evidence.contains("Исторические"));
-    let w07 = eol("Word 2007");
-    assert_eq!(w07.sev, Severity::Low);
-    assert!(
-        w07.evidence.contains("Исторические данные (2017)"),
-        "{}",
-        w07.evidence
+    // all Office versions share one finding with a line per version; a fresh document keeps
+    // the severity
+    let docs = [
+        doc(1, "new.docx", fresh),
+        doc(2, "old.docx", old.clone()),
+        arch.clone(),
+    ];
+    let inputs: Vec<DocInput> = docs.iter().map(DocInput::new).collect();
+    let a = analyze(&inputs, &scope(), &prev_now());
+    assert_eq!(
+        a.findings
+            .iter()
+            .filter(|f| f.provenance.rule == "eol-software")
+            .count(),
+        1
     );
-    let o07 = eol("Outlook 2007");
-    assert_eq!(o07.sev, Severity::Low, "web archive document");
-    assert!(o07.evidence.contains("Исторические данные ("));
+    let f = office_eol(&a);
+    assert!(f.title.starts_with("Microsoft Office (EOL)"), "{}", f.title);
+    for v in ["Word 2013", "Word 2007", "Outlook 2007"] {
+        assert!(f.evidence.contains(v), "{v}: {}", f.evidence);
+    }
+    assert_eq!(f.sev, Severity::Medium);
+    assert!(!f.evidence.contains("Исторические"));
+    // only historic documents (old date, web archive): one level lower, marked with the year
+    let docs = [doc(2, "old.docx", old), arch];
+    let inputs: Vec<DocInput> = docs.iter().map(DocInput::new).collect();
+    let a = analyze(&inputs, &scope(), &prev_now());
+    let f = office_eol(&a);
+    assert_eq!(f.sev, Severity::Low);
+    assert!(
+        f.evidence.contains("Исторические данные ("),
+        "{}",
+        f.evidence
+    );
 }
 
 #[test]

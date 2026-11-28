@@ -47,9 +47,11 @@ fn forensic_findings_from_fixtures() {
         .collect();
     let a = analyze(&inputs, &Scope::default(), &PrevState::default());
     let has = |rule: &str, doc: &str| {
-        a.findings
-            .iter()
-            .find(|f| f.provenance.rule == rule && f.title.contains(doc))
+        a.findings.iter().find(|f| {
+            f.provenance.rule == rule
+                    // joined findings name every document in the evidence
+                    && (f.title.contains(doc) || f.evidence.lines().any(|l| l.starts_with(doc)))
+        })
     };
     // the covered text holds a passport number: critical, CVSS in the band
     let br = has("doc.bad_redaction", "redacted.pdf").expect("bad redaction");
@@ -62,7 +64,7 @@ fn forensic_findings_from_fixtures() {
         "{}",
         kep.evidence
     );
-    // a КЕП wrapper published as .pdf: one signer finding for the document, Medium (РНОКПП)
+    // a КЕП wrapper published as .pdf: the signer's finding lists it too, Medium (РНОКПП)
     let cms = has("doc.signer_identity", "kep_wrapped.pdf").expect("cms signer");
     assert_eq!(cms.sev, Severity::Medium);
     assert!(

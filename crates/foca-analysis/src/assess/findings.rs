@@ -7,6 +7,7 @@ use foca_core::api::{Finding, FindingProvenance, FindingRel, Pattern, Person, Se
 use foca_core::{FindingStatus, Severity};
 use serde::{Deserialize, Serialize};
 
+pub use super::draft::{finding_id, ru_n, ru_one};
 use crate::assess::draft::Draft;
 pub use crate::assess::draft::{band_cvss, cvss_band};
 use crate::{DocFacts, OsInfo, PrevState};
@@ -102,23 +103,6 @@ pub struct Ctx<'a> {
     pub prev: &'a PrevState,
 }
 
-/// Formats a count with the matching Russian plural form: `one` for 1, 21, 31, …, `few` for
-/// 2-4, 22-24, …, `many` otherwise (including 11-14).
-pub fn ru_n(n: usize, one: &str, few: &str, many: &str) -> String {
-    let w = match (n % 10, n % 100) {
-        (_, 11..=14) => many,
-        (1, _) => one,
-        (2..=4, _) => few,
-        _ => many,
-    };
-    format!("{n} {w}")
-}
-
-/// Returns `true` when Russian uses the singular form for `n` (1, 21, 31, … but not 11).
-pub fn ru_one(n: usize) -> bool {
-    n % 10 == 1 && n % 100 != 11
-}
-
 /// Builds a software label without repeating the version: `Acrobat Distiller 5.0.5` +
 /// `5.0.5` → `Acrobat Distiller 5.0.5`; `Microsoft Word 2010` + `14` →
 /// `Microsoft Word 2010 (14)`.
@@ -130,10 +114,38 @@ pub fn sw_label(name: &str, ver: &str) -> String {
     }
 }
 
-/// Returns a stable finding id derived from the rule and the object (document key,
-/// software id, …).
-pub fn finding_id(rule: &str, key: &str) -> u64 {
-    crate::util::stable_id(&["finding", rule, key])
+/// One software version of a product family with the documents made by it.
+type VersionDocs<'a> = (&'a Software, Vec<&'a DocFacts>);
+
+/// Object key of the end-of-life finding of a software entry: its product family (Microsoft
+/// Office for every Office application, else the first CPE product, else the name without the
+/// version), so all versions of one product share one finding.
+pub fn eol_software_key(s: &Software) -> String {
+    if s.cpe.iter().any(|c| c == "microsoft:office") {
+        return "family:microsoft:office".into();
+    }
+    match s.cpe.first() {
+        Some(c) => format!("family:{c}"),
+        None => format!("family:{}", family_label(s).to_lowercase()),
+    }
+}
+
+/// Display name of a product family: `Microsoft Office`, else the name without the version.
+fn family_label(s: &Software) -> String {
+    if s.cpe.iter().any(|c| c == "microsoft:office") {
+        return "Microsoft Office".into();
+    }
+    let n = if s.ver.is_empty() {
+        s.name.as_str()
+    } else {
+        s.name.split(s.ver.as_str()).next().unwrap_or(&s.name)
+    };
+    let n = n.trim().trim_end_matches(['(', '-', ',']).trim();
+    if n.is_empty() {
+        s.name.clone()
+    } else {
+        n.to_string()
+    }
 }
 
 fn secret_rule(rule: &str) -> &'static str {
@@ -196,8 +208,9 @@ const SENSITIVE_SHEETS: &[&str] = &[
     "hr",
 ];
 
-/// Builds the findings.
-pub fn build(ctx: &Ctx) -> Vec<Finding> {
+/// Builds the findings. Also returns the ids of stored findings that a joined finding replaced
+/// (see [`Draft::legacy`]): the store deletes them instead of marking them fixed.
+pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
     let an: Vec<&DocFacts> = ctx.docs.iter().filter(|d| d.analyzed).collect();
     let by_id: BTreeMap<u64, &DocFacts> = an.iter().map(|d| (d.id, *d)).collect();
     let mut drafts: Vec<Draft> = Vec::new();
@@ -384,7 +397,8 @@ pub fn build(ctx: &Ctx) -> Vec<Finding> {
         drafts.push(f);
     }
 
-    // Outdated software.
+    // Outdated software: one finding per product family with a line per version.
+    let mut families: Vec<(String, Vec<VersionDocs>)> = Vec::new();
     for s in ctx.software.iter().filter(|s| s.eol) {
         let docs: Vec<&DocFacts> = an
             .iter()
@@ -394,17 +408,40 @@ pub fn build(ctx: &Ctx) -> Vec<Finding> {
         if docs.is_empty() {
             continue;
         }
-        let since = s
-            .eol_date
-            .as_deref()
-            .map(|d| format!(", поддержка завершена {d}"))
-            .unwrap_or_else(|| ", снято с поддержки".into());
+        let fam = eol_software_key(s);
+        match families.iter_mut().find(|(k, _)| *k == fam) {
+            Some((_, v)) => v.push((s, docs)),
+            None => families.push((fam, vec![(s, docs)])),
+        }
+    }
+    for (fam, mut versions) in families {
+        versions.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.name.cmp(&b.0.name)));
+        let mut docs: Vec<&DocFacts> = Vec::new();
+        for d in versions.iter().flat_map(|(_, d)| d.iter().copied()) {
+            if !docs.iter().any(|x| x.id == d.id) {
+                docs.push(d);
+            }
+        }
+        let label = if versions.len() == 1 {
+            versions[0].0.name.clone()
+        } else {
+            family_label(versions[0].0)
+        };
+        let shown = if versions.len() == 1 {
+            sw_label(&versions[0].0.name, &versions[0].0.ver)
+        } else {
+            label.clone()
+        };
+        let since = match (versions.len(), versions[0].0.eol_date.as_deref()) {
+            (1, Some(d)) => format!(", поддержка завершена {d}"),
+            _ => ", снято с поддержки".into(),
+        };
         let mut f = Draft::new(
             "eol-software",
-            s.id.clone(),
+            fam,
             format!(
                 "{} (EOL) у {}",
-                s.name,
+                label,
                 ru_n(docs.len(), "документа", "документов", "документов")
             ),
             Severity::Medium,
@@ -417,19 +454,38 @@ pub fn build(ctx: &Ctx) -> Vec<Finding> {
             "{} {} в {}{}. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
             ru_n(docs.len(), "документ", "документа", "документов"),
             if ru_one(docs.len()) { "создан" } else { "созданы" },
-            sw_label(&s.name, &s.ver),
+            shown,
             since
         );
         f.recommendation = "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.";
-        f.evidence = format!(
-            "Сигнатура: {}\nДокументов: {}",
-            sw_label(&s.name, &s.ver),
-            docs.len()
-        );
+        f.evidence = if versions.len() == 1 {
+            format!("Сигнатура: {shown}\nДокументов: {}", docs.len())
+        } else {
+            versions
+                .iter()
+                .map(|(s, d)| match s.eol_date.as_deref() {
+                    Some(e) => format!(
+                        "{}: документов {}, поддержка завершена {e}",
+                        sw_label(&s.name, &s.ver),
+                        d.len()
+                    ),
+                    None => format!(
+                        "{}: документов {}, снято с поддержки",
+                        sw_label(&s.name, &s.ver),
+                        d.len()
+                    ),
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         f.docs = docs.iter().map(|d| d.id).collect();
         f.people = top_people(&docs, 3);
         f.tags = vec!["outdated"];
         f.fields = vec!["application".into(), "producer".into()];
+        f.legacy = versions
+            .iter()
+            .map(|(s, _)| finding_id("eol-software", &s.id))
+            .collect();
         mark_historic(&mut f, &docs, ctx.now);
         drafts.push(f);
     }
@@ -686,13 +742,20 @@ pub fn build(ctx: &Ctx) -> Vec<Finding> {
     }
 
     // People.
-    let humans: Vec<&Person> = ctx.people.iter().filter(|p| !p.service).collect();
+    // Only authors and editors from document metadata: people named in the text (cited
+    // authors, signatories) are not accounts of the organisation. Their logins are built from the
+    // name by the usual patterns and stay labelled as likely, never as exposed.
+    let humans: Vec<&Person> = ctx
+        .people
+        .iter()
+        .filter(|p| !p.service && p.src_kind != "text")
+        .collect();
     if humans.len() >= 5 {
         let mut f = Draft::new(
             "mass-names",
             "project",
             format!(
-                "Раскрыты имена и логины {}",
+                "Раскрыты имена {} в метаданных документов",
                 ru_n(humans.len(), "сотрудника", "сотрудников", "сотрудников")
             ),
             if humans.len() >= 20 {
@@ -706,20 +769,25 @@ pub fn build(ctx: &Ctx) -> Vec<Finding> {
         f.module = "analysis";
         f.mitre = "T1589.003 · Gather Victim Identity Information: Employee Names";
         f.description = format!(
-            "Метаданные документов раскрывают {} (ФИО и логины). Это основа для целевого фишинга и подбора паролей.",
+            "Поля автора и редактора документов раскрывают имена {}. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.",
             ru_n(humans.len(), "сотрудника", "сотрудников", "сотрудников")
         );
         f.recommendation = "Очищать поля Author/LastModifiedBy при публикации; задать нейтральное имя автора в шаблонах.";
         f.evidence = humans
             .iter()
             .take(8)
-            .map(|p| format!("{} - {}", p.login, p.name))
+            .map(|p| format!("{} · вероятный логин: {}", p.name, p.login))
             .collect::<Vec<_>>()
             .join("\n");
         f.people = humans.iter().take(20).map(|p| p.login.clone()).collect();
         drafts.push(f);
     }
-    let svc: Vec<&Person> = ctx.people.iter().filter(|p| p.service).collect();
+    // Shared accounts only: organisation names, abbreviations and numbers are no accounts.
+    let svc: Vec<&Person> = ctx
+        .people
+        .iter()
+        .filter(|p| p.service && crate::people::is_shared_account(&p.name))
+        .collect();
     if !svc.is_empty() {
         let mut f = Draft::new(
             "service-accounts",
@@ -774,18 +842,47 @@ pub fn build(ctx: &Ctx) -> Vec<Finding> {
         drafts.push(f);
     }
 
-    crate::forensic::drafts(&an, &mut drafts);
+    let joinable = crate::forensic::drafts(&an, &mut drafts);
+    super::grouped::scans(&an, &mut drafts);
+    super::grouped::signers(&an, &mut drafts);
+    super::grouped::pii(&an, &mut drafts);
+    super::grouped::links(&joinable.links, &mut drafts);
+    super::grouped::meetings(&joinable.meetings, &mut drafts);
+    super::grouped::unlicensed(&an, &mut drafts);
     super::people_text::drafts(ctx.people, &mut drafts);
+    super::grouped::join_revisions(&mut drafts);
 
     finalize(drafts, ctx, &by_id)
 }
 
-fn finalize(drafts: Vec<Draft>, ctx: &Ctx, by_id: &BTreeMap<u64, &DocFacts>) -> Vec<Finding> {
+fn finalize(
+    drafts: Vec<Draft>,
+    ctx: &Ctx,
+    by_id: &BTreeMap<u64, &DocFacts>,
+) -> (Vec<Finding>, Vec<u64>) {
     let mut out: Vec<Finding> = Vec::new();
+    let mut replaced: Vec<u64> = Vec::new();
     for d in drafts {
         let id = finding_id(d.rule, &d.key);
         if out.iter().any(|f| f.id == id) {
             continue;
+        }
+        // A joined finding takes over the triage of its stored predecessors.
+        let stored: Vec<u64> = d
+            .legacy
+            .iter()
+            .copied()
+            .filter(|l| *l != id && ctx.prev.findings.contains_key(l))
+            .collect();
+        let inherited = if ctx.prev.findings.contains_key(&id) {
+            None
+        } else {
+            merged_triage(stored.iter().filter_map(|l| ctx.prev.findings.get(l)))
+        };
+        for l in stored {
+            if !replaced.contains(&l) {
+                replaced.push(l);
+            }
         }
         // Every rule's severity label matches its CVSS band (one mapping, checked by every
         // analysis test in debug builds).
@@ -844,7 +941,7 @@ fn finalize(drafts: Vec<Draft>, ctx: &Ctx, by_id: &BTreeMap<u64, &DocFacts>) -> 
                 docs: d.docs,
             },
         };
-        if let Some(p) = ctx.prev.findings.get(&id) {
+        if let Some(p) = ctx.prev.findings.get(&id).or(inherited.as_ref()) {
             f.status = match p.status {
                 // Seen again, so the fix did not hold.
                 FindingStatus::Fixed => FindingStatus::New,
@@ -870,7 +967,50 @@ fn finalize(drafts: Vec<Draft>, ctx: &Ctx, by_id: &BTreeMap<u64, &DocFacts>) -> 
         out.push(f);
     }
     out.sort_by(|a, b| a.sev.cmp(&b.sev).then(a.title.cmp(&b.title)));
-    out
+    // a predecessor that is itself produced again (same id) is not replaced
+    replaced.retain(|l| !out.iter().any(|f| f.id == *l));
+    (out, replaced)
+}
+
+/// Triage of several predecessors joined into one finding: notes, photos and tags are kept
+/// together, the status and a severity override only when every predecessor agrees, the
+/// earliest first scan and time.
+fn merged_triage<'a>(
+    mut it: impl Iterator<Item = &'a crate::PrevFinding>,
+) -> Option<crate::PrevFinding> {
+    let mut m = it.next()?.clone();
+    for p in it {
+        if p.status != m.status {
+            m.status = FindingStatus::New;
+        }
+        if p.sev != m.sev {
+            m.sev = None;
+        }
+        for n in &p.notes {
+            if !m.notes.contains(n) {
+                m.notes.push(n.clone());
+            }
+        }
+        for x in &p.photos {
+            if !m.photos.contains(x) {
+                m.photos.push(x.clone());
+            }
+        }
+        for t in &p.tags {
+            if !m.tags.contains(t) {
+                m.tags.push(t.clone());
+            }
+        }
+        m.first_scan = match (m.first_scan.take(), p.first_scan.clone()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        m.time = match (m.time.take(), p.time.clone()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+    }
+    Some(m)
 }
 
 /// Project risk level.

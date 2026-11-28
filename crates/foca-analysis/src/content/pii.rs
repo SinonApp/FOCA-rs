@@ -1065,6 +1065,12 @@ fn summarize(hits: &[(PiiHit, String)], into: &mut Vec<foca_core::PiiFound>) {
                 p.samples.push(c);
             }
         }
+        if h.kind() != PiiKind::Marking
+            && p.values.len() < 50
+            && !p.values.iter().any(|v| v == h.value())
+        {
+            p.values.push(h.value().to_string());
+        }
         if let Some(d) = &h.detail {
             if p.details.len() < 5 && !p.details.contains(d) {
                 p.details.push(d.clone());

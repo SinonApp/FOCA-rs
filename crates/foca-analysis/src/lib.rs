@@ -854,6 +854,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
             }
         }
     }
+    let mentions = hosts::prune_link_names(mentions);
     let hres = hosts::build(&mentions, scope, prev.scan_id.as_deref());
     // Host names per document (for the facts).
     let mut doc_pcs: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
@@ -867,7 +868,8 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
             continue;
         };
         match kind {
-            hosts::NameKind::NetBios => {
+            // the computer list of a document follows the project's computers (graph, report)
+            hosts::NameKind::NetBios if hres.pcs.iter().any(|p| p.name == name) => {
                 doc_pcs.entry(m.doc).or_default().insert(name.clone());
                 if hres.hosts.iter().any(|h| h.name == name) {
                     doc_servers.entry(m.doc).or_default().insert(name.clone());
@@ -1287,7 +1289,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         now: &now_s,
         prev,
     };
-    let findings_list = findings::build(&fctx);
+    let (findings_list, replaced) = findings::build(&fctx);
     let fids: BTreeSet<u64> = findings_list.iter().map(|f| f.id).collect();
     let key_of: BTreeMap<u64, &str> = facts.iter().map(|f| (f.id, f.key.as_str())).collect();
     let mut secrets_out: Vec<Secret> = secret_recs
@@ -1359,6 +1361,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         .iter()
         .filter(|(id, p)| {
             !fids.contains(id)
+                && !replaced.contains(id)
                 && !matches!(
                     p.status,
                     FindingStatus::Fixed | FindingStatus::FalsePositive
@@ -1387,7 +1390,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         activity,
         risk,
         resolved: resolved_ids,
-        dropped: vec![],
+        dropped: replaced,
         facts,
     }
 }

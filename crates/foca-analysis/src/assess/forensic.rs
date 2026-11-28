@@ -90,6 +90,8 @@ pub struct Fx {
     /// The document reads like a public announcement (event, webinar, schedule).
     pub announcement: bool,
     pub rules: Vec<RuleFacts>,
+    /// Repacked or activator-patched software build named in the metadata.
+    pub repack: Option<crate::products::repack::RepackHit>,
 }
 
 impl Fx {
@@ -624,10 +626,33 @@ fn collect(m: &Metadata, fx: &mut Fx, via: &str, depth: u8) {
     }
 }
 
+/// A repacked build named in the fields where Office and other tools leave the licensee,
+/// the template and the build name.
+fn repack_of(m: &Metadata) -> Option<crate::products::repack::RepackHit> {
+    fn opt<'a>(name: &'static str, v: &'a Option<String>) -> Option<(&'static str, &'a str)> {
+        v.as_deref().map(|x| (name, x))
+    }
+    let mut fields: Vec<(&str, &str)> = [
+        opt("company", &m.company),
+        opt("manager", &m.manager),
+        opt("template", &m.template),
+        opt("application", &m.application),
+        opt("producer", &m.producer),
+        opt("author", &m.author),
+        opt("last_modified_by", &m.last_modified_by),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    fields.extend(m.paths.iter().map(|p| ("path", p.path.as_str())));
+    crate::products::repack::detect(crate::products::repack::builtin(), &fields)
+}
+
 /// Builds the forensic facts of a document. `text` is the stored document text.
 pub fn facts(m: &Metadata, name: &str, text: Option<&str>, rules: Option<&RuleSet>) -> Fx {
     let mut fx = Fx::default();
     collect(m, &mut fx, "", 0);
+    fx.repack = repack_of(m);
     if fx.scan_without_text {
         fx.scan_suspicious_name = personal_scan_name(name);
     }
@@ -692,7 +717,7 @@ fn base(rule: &'static str, d: &DocFacts, title: String, sev: Severity) -> Draft
     f
 }
 
-fn sig_line(s: &SignerFacts) -> String {
+pub(crate) fn sig_line(s: &SignerFacts) -> String {
     let mut parts = vec![format!("Подписант: {}", s.name)];
     if let Some(o) = &s.org {
         parts.push(format!("Организация: {o}"));
@@ -764,25 +789,171 @@ fn redaction_severity(lines: &[String]) -> Severity {
     }
 }
 
+/// Hidden-text markers that word processors and HTML pastes leave in ordinary documents.
+const HIDDEN_BOILERPLATE: &[&str] = &[
+    "top of form",
+    "bottom of form",
+    "haut du formulaire",
+    "bas du formulaire",
+    "начало формы",
+    "конец формы",
+    "початок форми",
+    "кінець форми",
+    "anfang des formulars",
+    "ende des formulars",
+];
+
+/// Approval headers of document templates (kept hidden in many published forms).
+const APPROVAL_HEADERS: &[&str] = &[
+    "розглянуто",
+    "схвалено",
+    "затверджено",
+    "затверджую",
+    "погоджено",
+    "утверждаю",
+    "утверждено",
+    "согласовано",
+    "рассмотрено",
+    "одобрено",
+    "approved",
+    "оригінал підписано",
+    "подлинник подписан",
+    "original signed",
+];
+
+/// Words that make hidden text worth a closer look.
+const HIDDEN_SENSITIVE: &[&str] = &[
+    "парол",
+    "password",
+    "passwd",
+    "логін",
+    "логин",
+    "login",
+    "конфіденц",
+    "конфиденц",
+    "confidential",
+    "зарплат",
+    "salary",
+    "секрет",
+    "secret",
+    "для службового",
+    "для служебного",
+];
+
+/// Severity of hidden content: high for sensitive hidden text (personal data, credentials,
+/// confidentiality words), low when it is only form markers or a template approval header,
+/// medium otherwise (other hidden text, hidden rows or columns).
+fn hidden_severity(lines: &[String], with_text: bool) -> Severity {
+    if !with_text {
+        return Severity::Medium;
+    }
+    let texts: Vec<String> = lines
+        .iter()
+        .filter_map(|l| {
+            l.split_once(": «")
+                .map(|(_, t)| t.trim_end_matches('»').to_string())
+        })
+        .collect();
+    let rules = crate::content::secrets::Rules::builtin();
+    let sensitive = texts.iter().any(|t| {
+        let low = t.to_lowercase();
+        HIDDEN_SENSITIVE.iter().any(|k| low.contains(k))
+            || !crate::content::pii::scan(t, "").is_empty()
+            || !rules.scan(t, "").is_empty()
+    });
+    if sensitive {
+        return Severity::High;
+    }
+    let boiler = |t: &str| {
+        let low = t.trim().to_lowercase();
+        low.is_empty() || HIDDEN_BOILERPLATE.iter().any(|b| low == *b)
+    };
+    let template = texts.iter().any(|t| {
+        let low = t.to_lowercase();
+        APPROVAL_HEADERS.iter().any(|h| low.starts_with(h))
+    });
+    if template || texts.iter().all(|t| boiler(t)) {
+        Severity::Low
+    } else {
+        Severity::Medium
+    }
+}
+
+/// Severity of text recovered from older PDF revisions: high for connected text (a fragment
+/// of at least three words and 15 letters), low for shorter word fragments, info for page
+/// numbers and other fragments without letters.
+fn removed_text_severity(lines: &[String]) -> Severity {
+    let frag = |l: &str| -> String {
+        l.split_once(": «")
+            .map(|(_, t)| t.trim_end_matches('»').to_string())
+            .unwrap_or_else(|| l.to_string())
+    };
+    let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
+    let mut total = 0;
+    for l in lines {
+        let t = frag(l);
+        let n = letters(&t);
+        total += n;
+        let words = t
+            .split_whitespace()
+            .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2)
+            .count();
+        if words >= 3 && n >= 15 {
+            return Severity::High;
+        }
+    }
+    if total >= 4 {
+        Severity::Low
+    } else {
+        Severity::Info
+    }
+}
+
 /// Adds the forensic findings of the analysed documents.
-pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
+pub(crate) fn drafts<'a>(an: &[&'a DocFacts], out: &mut Vec<Draft>) -> Joinable<'a> {
+    let mut link_docs: Vec<(&DocFacts, Vec<&LinkHit>)> = Vec::new();
+    let mut meet_docs: Vec<(&DocFacts, Vec<&LinkHit>)> = Vec::new();
     for d in an {
         let x = &d.fx;
         if !x.bad_redactions.is_empty() {
-            let sev = redaction_severity(&x.bad_redactions);
+            // Text under a white fill (or white text) is invisible text, not a failed cover-up.
+            let covered: Vec<String> = x
+                .bad_redactions
+                .iter()
+                .filter(|l| !l.contains(" (white): "))
+                .cloned()
+                .collect();
+            let white = covered.is_empty();
+            let sev = if white {
+                Severity::Low
+            } else {
+                redaction_severity(&covered)
+            };
             let mut f = base(
                 "doc.bad_redaction",
                 d,
-                format!(
-                    "Плохое замазывание: текст под закраской читается ({})",
-                    d.name
-                ),
+                if white {
+                    format!("Невидимый текст под белой заливкой ({})", d.name)
+                } else {
+                    format!(
+                        "Плохое замазывание: текст под закраской читается ({})",
+                        d.name
+                    )
+                },
                 sev,
             );
             f.mitre = "T1213 · Data from Information Repositories";
             f.cvss = Some(super::draft::band_cvss(sev));
-            f.description = "Конфиденциальный фрагмент закрыт тёмным прямоугольником поверх текста, но сам текст остался в документе: его можно скопировать или извлечь любой программой просмотра PDF.".into();
-            f.recommendation = "Удалить документ с сайта; замазывать средствами настоящего редактирования (Redact → Apply), затем пересохранять PDF и проверять копированием текста.";
+            f.description = if white {
+                "Текст набран белым цветом или закрыт белой заливкой: при просмотре его не видно, но он остаётся в документе и копируется. Обычно это служебные пометки шаблона, а не попытка скрыть данные.".into()
+            } else {
+                "Конфиденциальный фрагмент закрыт тёмным прямоугольником поверх текста, но сам текст остался в документе: его можно скопировать или извлечь любой программой просмотра PDF.".into()
+            };
+            f.recommendation = if white {
+                "Проверить невидимый текст и удалить его из публикуемого документа."
+            } else {
+                "Удалить документ с сайта; замазывать средствами настоящего редактирования (Redact → Apply), затем пересохранять PDF и проверять копированием текста."
+            };
             f.evidence = x
                 .bad_redactions
                 .iter()
@@ -794,10 +965,7 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
             f.tags = vec!["forensics"];
             // The covered text holds a real secret (not only personal data): a credential.
             let rules = crate::content::secrets::Rules::builtin();
-            if x.bad_redactions
-                .iter()
-                .any(|l| !rules.scan(l, "").is_empty())
-            {
+            if !white && covered.iter().any(|l| !rules.scan(l, "").is_empty()) {
                 f.tags.push("credential");
             }
             out.push(f);
@@ -836,38 +1004,6 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
             f.fields = vec!["signatures".into()];
             out.push(f);
         }
-        let named: Vec<&SignerFacts> = x.signers.iter().filter(|s| !s.name.is_empty()).collect();
-        if !named.is_empty() {
-            let personal = named
-                .iter()
-                .any(|s| s.rnokpp.is_some() || s.email.is_some() || s.title.is_some());
-            let mut f = base(
-                "doc.signer_identity",
-                d,
-                format!(
-                    "Данные подписанта (КЕП) в документе {}: {}",
-                    d.name, named[0].name
-                ),
-                if personal {
-                    Severity::Medium
-                } else {
-                    Severity::Info
-                },
-            );
-            f.category = "people";
-            f.mitre = "T1589.001 · Gather Victim Identity Information: Credentials";
-            f.description = "Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.".into();
-            f.recommendation = "Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.";
-            f.evidence = named
-                .iter()
-                .take(5)
-                .map(|s| sig_line(s))
-                .collect::<Vec<_>>()
-                .join("\n");
-            f.fields = vec!["signatures".into()];
-            f.tags = vec!["qes"];
-            out.push(f);
-        }
         if let Some(s) = x
             .signers
             .iter()
@@ -893,11 +1029,7 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
                 "doc.hidden_content",
                 d,
                 format!("Скрытый текст и скрытые строки/столбцы в {}", d.name),
-                if x.hidden_with_text {
-                    Severity::High
-                } else {
-                    Severity::Medium
-                },
+                hidden_severity(&x.hidden, x.hidden_with_text),
             );
             f.mitre = "T1213 · Data from Information Repositories";
             f.description = "Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.".into();
@@ -913,6 +1045,7 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
             out.push(f);
         }
         if !x.removed_text.is_empty() {
+            let sev = removed_text_severity(&x.removed_text);
             let mut f = base(
                 "doc.pdf_removed_text",
                 d,
@@ -920,10 +1053,14 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
                     "Удалённый текст восстанавливается из старых ревизий PDF ({})",
                     d.name
                 ),
-                Severity::High,
+                sev,
             );
             f.mitre = "T1213 · Data from Information Repositories";
-            f.description = "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.".into();
+            f.description = if sev == Severity::High {
+                "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.".into()
+            } else {
+                "PDF сохранён инкрементально: в предыдущих ревизиях остались удалённые фрагменты, но это короткие обрывки или номера (страницы, пункты), а не связный текст.".into()
+            };
             f.recommendation = "Пересохранить PDF полностью (без инкрементальных обновлений) и заменить опубликованный файл.";
             f.evidence = x
                 .removed_text
@@ -952,27 +1089,6 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
                 .collect::<Vec<_>>()
                 .join("\n");
             f.fields = vec!["pdf_revisions".into()];
-            out.push(f);
-        }
-        if x.scan_without_text {
-            let mut f = base(
-                "doc.scan_without_text",
-                d,
-                format!("Скан без текстового слоя: {}", d.name),
-                if x.scan_suspicious_name {
-                    Severity::Low
-                } else {
-                    Severity::Info
-                },
-            );
-            f.description = if x.scan_suspicious_name {
-                "Документ состоит только из изображений страниц, а имя файла указывает на личный документ (паспорт, ID-карта, договор с именем человека): содержимое не проверяется поиском и DLP.".into()
-            } else {
-                "Документ состоит только из изображений страниц: его содержимое не проверяется поиском, DLP и этим анализом.".into()
-            };
-            f.recommendation = "Проверить скан вручную; не публиковать сканы личных документов.";
-            f.evidence = d.name.clone();
-            f.fields = vec!["scan_without_text".into()];
             out.push(f);
         }
         if !x.connections.is_empty() {
@@ -1286,63 +1402,6 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
             f.fields = vec!["zip:unsafe_names".into()];
             out.push(f);
         }
-        for p in &x.pii {
-            let kind = p.kind.as_str();
-            let title = match kind {
-                "rnokpp" => "РНОКПП (ІПН) физлица в документе",
-                "edrpou" => "Код ЄДРПОУ в документе",
-                "iban" => "Номер счёта IBAN в документе",
-                "card" => "Номер банковской карты в документе",
-                "passport" => "Серия и номер паспорта в документе",
-                "id_card" => "Номер ID-карты в документе",
-                "phone" => "Номер телефона в документе",
-                "marking" => "Гриф ограничения доступа в документе",
-                _ => continue,
-            };
-            let mut f = Draft::new(
-                "pii",
-                format!("{}|{kind}", d.key),
-                format!("{title} ({})", d.name),
-                p.sev,
-            );
-            f.source = "Персональные данные";
-            f.module = "pii";
-            f.category = if kind == "marking" { "docs" } else { "people" };
-            f.mitre = "T1213 · Data from Information Repositories";
-            f.description = if kind == "marking" {
-                "Документ с грифом ограничения доступа опубликован в открытом доступе.".into()
-            } else {
-                format!(
-                    "В документе найдено значений: {}. Значения проверены по контрольным суммам, где это возможно.",
-                    p.count
-                )
-            };
-            f.recommendation = if kind == "marking" {
-                "Удалить документ из открытого доступа и проверить процедуру публикации документов с грифом."
-            } else {
-                "Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных."
-            };
-            let mut ev: Vec<String> = p.samples.clone();
-            if !p.details.is_empty() {
-                ev.push(p.details.join(", "));
-            }
-            if let Some(c) = x.ocr_confidence {
-                // OCR misreads digits: the reader must check values against the scan.
-                f.description.push_str(&format!(
-                    "\nТекст распознан OCR со скана (уверенность {c}%), сверьте значения с оригиналом."
-                ));
-                ev.push(format!("OCR: {c}%"));
-            }
-            f.evidence = ev.join("\n");
-            f.docs = vec![d.id];
-            f.fields = vec![p.location.clone()];
-            f.tags = if x.ocr_confidence.is_some() {
-                vec!["pii", "ocr"]
-            } else {
-                vec!["pii"]
-            };
-            out.push(f);
-        }
         let (meet, links): (Vec<&LinkHit>, Vec<&LinkHit>) =
             x.links.iter().partition(|l| l.meeting_passcode());
         // Meeting links without a passcode are not storage or credentials.
@@ -1351,85 +1410,10 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
             .filter(|l| l.service != Some(links::Service::Meeting) || l.has_credential())
             .collect();
         if !meet.is_empty() {
-            let mut f = base(
-                "doc.meeting_passcode",
-                d,
-                format!(
-                    "Ссылка на онлайн-встречу со встроенным паролем ({})",
-                    d.name
-                ),
-                if x.announcement {
-                    Severity::Low
-                } else {
-                    Severity::Medium
-                },
-            );
-            f.mitre = "T1213 · Data from Information Repositories";
-            f.description = if x.announcement {
-                "Публичное объявление содержит ссылки подключения к Zoom/Teams/Meet с паролем прямо в ссылке (pwd=): войти может любой читатель. Для открытого мероприятия это ожидаемо, но пароль ничего не защищает.".into()
-            } else {
-                "Документ содержит ссылки подключения к Zoom/Teams/Meet с паролем прямо в ссылке (pwd=): посторонний может войти на встречу.".into()
-            };
-            f.recommendation = "Для открытых мероприятий включить регистрацию или зал ожидания; для закрытых встреч не публиковать ссылку с паролем.";
-            f.evidence = meet
-                .iter()
-                .take(20)
-                .map(|l| l.url.clone())
-                .collect::<Vec<_>>()
-                .join("\n");
-            f.fields = vec!["links".into()];
-            out.push(f);
+            meet_docs.push((d, meet));
         }
         if !links.is_empty() {
-            let creds = links.iter().any(|l| l.has_credential());
-            let (title, sev) = if creds {
-                (
-                    format!(
-                        "Ссылки на облачные пространства и URL с токенами в {}",
-                        d.name
-                    ),
-                    links
-                        .iter()
-                        .filter(|l| l.has_credential())
-                        .map(|l| l.sev)
-                        .min()
-                        .unwrap_or(Severity::Medium),
-                )
-            } else {
-                (
-                    format!(
-                        "Документ ссылается на публичное облачное хранилище ({})",
-                        d.name
-                    ),
-                    Severity::Info,
-                )
-            };
-            let mut f = base("doc.links", d, title, sev);
-            f.mitre = "T1213.003 · Data from Information Repositories: Code Repositories";
-            f.description = if creds {
-                "Документ ссылается на облачные рабочие пространства (Google Drive, SharePoint, Notion, Trello, Jira…) или содержит URL со встроенными токенами доступа.".into()
-            } else {
-                "Документ ссылается на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.".into()
-            };
-            f.recommendation = if creds {
-                "Проверить права доступа по ссылкам, отозвать токены и SAS-ссылки, закрыть публичный доступ к рабочим пространствам."
-            } else {
-                "Проверить, что по публичным ссылкам доступны только материалы, предназначенные для публикации."
-            };
-            f.evidence = links
-                .iter()
-                .take(8)
-                .map(|l| match l.service {
-                    Some(s) => format!("{}: {}", s.label(), l.url),
-                    None => l.url.clone(),
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            f.fields = vec!["links".into()];
-            if creds {
-                f.tags = vec!["credential"];
-            }
-            out.push(f);
+            link_docs.push((d, links));
         }
         for r in &x.rules {
             let mut f = Draft::new(
@@ -1452,11 +1436,71 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
             out.push(f);
         }
     }
+    Joinable {
+        links: link_docs,
+        meetings: meet_docs,
+    }
+}
+
+/// Cloud links and meeting links per document, left for the findings joined across documents
+/// (`grouped`).
+pub(crate) struct Joinable<'a> {
+    pub(crate) links: Vec<(&'a DocFacts, Vec<&'a LinkHit>)>,
+    pub(crate) meetings: Vec<(&'a DocFacts, Vec<&'a LinkHit>)>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removed_text_needs_connected_words_for_high() {
+        let l = |v: &[&str]| {
+            v.iter()
+                .map(|s| format!("ревизия 3: «{s}»"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            removed_text_severity(&l(&["increase the share of exchange programmes"])),
+            Severity::High
+        );
+        assert_eq!(removed_text_severity(&l(&["збільш", "ити"])), Severity::Low);
+        assert_eq!(removed_text_severity(&l(&["38"])), Severity::Info);
+        assert_eq!(removed_text_severity(&l(&["23", "4."])), Severity::Info);
+    }
+
+    #[test]
+    fn hidden_boilerplate_is_low_and_sensitive_text_high() {
+        let l = |v: &[&str]| {
+            v.iter()
+                .map(|s| format!("скрытый текст word/document.xml: «{s}»"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            hidden_severity(&l(&["Top of Form", "Bottom of Form"]), true),
+            Severity::Low
+        );
+        assert_eq!(
+            hidden_severity(&l(&["Haut du formulaire"]), true),
+            Severity::Low
+        );
+        assert_eq!(
+            hidden_severity(
+                &l(&["РОЗГЛЯНУТО ТА СХВАЛЕНО", "протокол № 4 від 08.06.2021"]),
+                true
+            ),
+            Severity::Low
+        );
+        assert_eq!(
+            hidden_severity(&l(&["УТВЕРЖДАЮ", "пароль к стенду: Winter2024"]), true),
+            Severity::High
+        );
+        assert_eq!(
+            hidden_severity(&l(&["draft remarks for the board"]), true),
+            Severity::Medium
+        );
+        assert_eq!(hidden_severity(&[], false), Severity::Medium);
+    }
 
     #[test]
     fn redaction_severity_follows_the_recovered_text() {

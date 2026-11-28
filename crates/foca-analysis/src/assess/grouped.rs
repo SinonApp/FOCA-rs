@@ -1,0 +1,874 @@
+//! Findings that join the same fact across documents: one finding per personal data value
+//! seen in several documents, per qualified signer, per cloud link destination, and one for
+//! all image-only scans. Each lists every document with its own evidence line.
+//!
+//! The per-document findings these replace had the document key as their object key; their
+//! ids are recorded as `legacy` so the triage of a one-to-one predecessor carries over and the
+//! store drops the old rows instead of marking them fixed (see `findings::finalize`).
+
+use std::collections::BTreeMap;
+
+use foca_core::{PiiFound, Severity};
+
+use super::draft::{finding_id, ru_n, ru_one, Draft};
+use crate::forensic::{sig_line, SignerFacts};
+use crate::links::LinkHit;
+use crate::{pii, DocFacts};
+
+/// Most documents named in an evidence list; the rest is summarised as `… и ещё N`.
+const EVIDENCE_DOCS: usize = 30;
+
+fn more(n: usize) -> String {
+    format!("… и ещё {n}")
+}
+
+fn docs_of(list: &[&DocFacts]) -> Vec<u64> {
+    let mut v: Vec<u64> = list.iter().map(|d| d.id).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+fn people_of(list: &[&DocFacts]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for p in list.iter().flat_map(|d| d.people.iter()) {
+        if !v.contains(p) && v.len() < 20 {
+            v.push(p.clone());
+        }
+    }
+    v
+}
+
+/// Evidence with one line per document, capped at [`EVIDENCE_DOCS`].
+fn per_doc_lines(lines: &[String]) -> String {
+    let mut out: Vec<String> = lines.iter().take(EVIDENCE_DOCS).cloned().collect();
+    if lines.len() > EVIDENCE_DOCS {
+        out.push(more(lines.len() - EVIDENCE_DOCS));
+    }
+    out.join("\n")
+}
+
+fn grouped_base(rule: &'static str, key: String, title: String, sev: Severity) -> Draft {
+    let mut f = Draft::new(rule, key, title, sev);
+    f.source = "Форензика документов";
+    f.module = "forensics";
+    f
+}
+
+/// One finding for every image-only scan of the project, with an OCR hint.
+pub(crate) fn scans(an: &[&DocFacts], out: &mut Vec<Draft>) {
+    let list: Vec<&DocFacts> = an
+        .iter()
+        .copied()
+        .filter(|d| d.fx.scan_without_text)
+        .collect();
+    if list.is_empty() {
+        return;
+    }
+    let personal: Vec<&DocFacts> = list
+        .iter()
+        .copied()
+        .filter(|d| d.fx.scan_suspicious_name)
+        .collect();
+    let n = list.len();
+    let mut f = grouped_base(
+        "doc.scan_without_text",
+        "project".into(),
+        format!(
+            "Сканы без текстового слоя: {}",
+            ru_n(n, "документ", "документа", "документов")
+        ),
+        if personal.is_empty() {
+            Severity::Info
+        } else {
+            Severity::Low
+        },
+    );
+    let mut d = vec![format!(
+        "{} {} только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.",
+        ru_n(n, "документ", "документа", "документов"),
+        if ru_one(n) { "состоит" } else { "состоят" }
+    )];
+    if !personal.is_empty() {
+        d.push(format!(
+            "Имена файлов указывают на личные документы (паспорт, ID-карта, договор с именем человека): {}.",
+            personal.len()
+        ));
+    }
+    f.description = d.join("\n");
+    f.recommendation =
+        "Проверить сканы вручную или включить OCR; не публиковать сканы личных документов.";
+    let lines: Vec<String> = personal
+        .iter()
+        .map(|d| format!("{} (личный документ по имени файла)", d.name))
+        .chain(
+            list.iter()
+                .filter(|d| !d.fx.scan_suspicious_name)
+                .map(|d| d.name.clone()),
+        )
+        .collect();
+    f.evidence = per_doc_lines(&lines);
+    f.docs = docs_of(&list);
+    f.people = people_of(&list);
+    f.fields = vec!["scan_without_text".into()];
+    f.legacy = list
+        .iter()
+        .map(|d| finding_id("doc.scan_without_text", &d.key))
+        .collect();
+    out.push(f);
+}
+
+/// Identity of a signer across documents: the tax number when known, else name and org.
+fn signer_key(s: &SignerFacts) -> String {
+    match &s.rnokpp {
+        Some(r) => format!("rnokpp:{r}"),
+        None => format!(
+            "name:{}|{}",
+            s.name.to_lowercase(),
+            s.org.as_deref().unwrap_or("").to_lowercase()
+        ),
+    }
+}
+
+/// One finding per qualified signer with every document the signer signed.
+pub(crate) fn signers(an: &[&DocFacts], out: &mut Vec<Draft>) {
+    let mut by: BTreeMap<String, (&SignerFacts, Vec<&DocFacts>)> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for d in an {
+        for s in d.fx.signers.iter().filter(|s| !s.name.is_empty()) {
+            let k = signer_key(s);
+            let e = by.entry(k.clone()).or_insert_with(|| {
+                order.push(k);
+                (s, Vec::new())
+            });
+            if !e.1.iter().any(|x| x.id == d.id) {
+                e.1.push(d);
+            }
+        }
+    }
+    for k in order {
+        let (s, list) = &by[&k];
+        let personal = s.rnokpp.is_some() || s.email.is_some() || s.title.is_some();
+        let n = list.len();
+        let mut f = grouped_base(
+            "doc.signer_identity",
+            format!("signer|{k}"),
+            format!(
+                "Данные подписанта (КЕП): {}, {}",
+                s.name,
+                ru_n(n, "документ", "документа", "документов")
+            ),
+            if personal {
+                Severity::Medium
+            } else {
+                Severity::Info
+            },
+        );
+        f.category = "people";
+        f.mitre = "T1589.001 · Gather Victim Identity Information: Credentials";
+        f.description = "Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.".into();
+        f.recommendation = "Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.";
+        let names: Vec<String> = list.iter().map(|d| d.name.clone()).collect();
+        f.evidence = format!(
+            "{}\nДокументы ({n}):\n{}",
+            sig_line(s),
+            per_doc_lines(&names)
+        );
+        f.docs = docs_of(list);
+        f.people = people_of(list);
+        f.fields = vec!["signatures".into()];
+        f.tags = vec!["qes"];
+        f.legacy = list
+            .iter()
+            .map(|d| finding_id("doc.signer_identity", &d.key))
+            .collect();
+        out.push(f);
+    }
+}
+
+/// Cloud links and URLs with tokens: one finding per destination (a URL with a credential) or
+/// per service (public links without tokens), listing the documents.
+pub(crate) fn links(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Draft>) {
+    struct G<'a> {
+        hit: &'a LinkHit,
+        sev: Severity,
+        lines: Vec<String>,
+        docs: Vec<&'a DocFacts>,
+    }
+    let mut by: BTreeMap<String, G> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for (d, hits) in per_doc {
+        for h in hits {
+            let creds = h.has_credential();
+            let k = match (creds, h.service) {
+                (true, _) | (false, None) => format!("url|{}", h.url),
+                (false, Some(s)) => format!("svc|{}", s.label()),
+            };
+            let g = by.entry(k.clone()).or_insert_with(|| {
+                order.push(k);
+                G {
+                    hit: h,
+                    sev: if creds { h.sev } else { Severity::Info },
+                    lines: Vec::new(),
+                    docs: Vec::new(),
+                }
+            });
+            if creds && h.sev < g.sev {
+                g.sev = h.sev;
+            }
+            let line = format!("{}: {}", d.name, h.url);
+            if !g.lines.contains(&line) {
+                g.lines.push(line);
+            }
+            if !g.docs.iter().any(|x| x.id == d.id) {
+                g.docs.push(d);
+            }
+        }
+    }
+    for k in order {
+        let g = &by[&k];
+        let creds = g.hit.has_credential();
+        let n = g.docs.len();
+        let docs_n = ru_n(n, "документ", "документа", "документов");
+        let title = if creds {
+            format!("URL с токеном доступа ({}): {docs_n}", g.hit.host)
+        } else {
+            let label = g.hit.service.map(|s| s.label()).unwrap_or("-");
+            format!("Ссылки на публичное облачное хранилище {label}: {docs_n}")
+        };
+        let mut f = grouped_base("doc.links", k.clone(), title, g.sev);
+        f.mitre = "T1213.003 · Data from Information Repositories: Code Repositories";
+        f.description = if creds {
+            "Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.".into()
+        } else {
+            "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.".into()
+        };
+        f.recommendation = if creds {
+            "Проверить права доступа по ссылкам, отозвать токены и SAS-ссылки, закрыть публичный доступ к рабочим пространствам."
+        } else {
+            "Проверить, что по публичным ссылкам доступны только материалы, предназначенные для публикации."
+        };
+        f.evidence = per_doc_lines(&g.lines);
+        f.docs = docs_of(&g.docs);
+        f.people = people_of(&g.docs);
+        f.fields = vec!["links".into()];
+        if creds {
+            f.tags = vec!["credential"];
+        }
+        f.legacy = g
+            .docs
+            .iter()
+            .map(|d| finding_id("doc.links", &d.key))
+            .collect();
+        out.push(f);
+    }
+}
+
+/// Meeting of a join link: the numeric meeting id of a Zoom link, else the URL without query.
+fn meeting_key(h: &LinkHit) -> String {
+    let path = h.url.split(['?', '#']).next().unwrap_or("");
+    let id: String = path
+        .rsplit('/')
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    if id.len() >= 9 {
+        format!("{}|{id}", h.resource.as_deref().unwrap_or("meeting"))
+    } else {
+        path.to_ascii_lowercase()
+    }
+}
+
+/// Meeting join links with the passcode in the URL: one finding per meeting across documents.
+pub(crate) fn meetings(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Draft>) {
+    let mut by: BTreeMap<String, (Vec<String>, Vec<&DocFacts>, bool)> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for (d, hits) in per_doc {
+        for h in hits {
+            let k = meeting_key(h);
+            let e = by.entry(k.clone()).or_insert_with(|| {
+                order.push(k);
+                (Vec::new(), Vec::new(), true)
+            });
+            let line = format!("{}: {}", d.name, h.url);
+            if !e.0.contains(&line) {
+                e.0.push(line);
+            }
+            if !e.1.iter().any(|x| x.id == d.id) {
+                e.1.push(d);
+                e.2 &= d.fx.announcement;
+            }
+        }
+    }
+    for k in order {
+        let (lines, docs, announcement) = &by[&k];
+        let n = docs.len();
+        let mut f = grouped_base(
+            "doc.meeting_passcode",
+            format!("meeting|{k}"),
+            format!(
+                "Ссылка на онлайн-встречу со встроенным паролем: {}",
+                ru_n(n, "документ", "документа", "документов")
+            ),
+            if *announcement {
+                Severity::Low
+            } else {
+                Severity::Medium
+            },
+        );
+        f.mitre = "T1213 · Data from Information Repositories";
+        f.description = if *announcement {
+            "Публичное объявление содержит ссылки подключения к Zoom/Teams/Meet с паролем прямо в ссылке (pwd=): войти может любой читатель. Для открытого мероприятия это ожидаемо, но пароль ничего не защищает.".into()
+        } else {
+            "Документ содержит ссылки подключения к Zoom/Teams/Meet с паролем прямо в ссылке (pwd=): посторонний может войти на встречу.".into()
+        };
+        f.recommendation = "Для открытых мероприятий включить регистрацию или зал ожидания; для закрытых встреч не публиковать ссылку с паролем.";
+        f.evidence = per_doc_lines(lines);
+        f.docs = docs_of(docs);
+        f.people = people_of(docs);
+        f.fields = vec!["links".into()];
+        f.legacy = docs
+            .iter()
+            .map(|d| finding_id("doc.meeting_passcode", &d.key))
+            .collect();
+        out.push(f);
+    }
+}
+
+/// Unlicensed (repacked or activator-patched) builds: one finding per build with its documents.
+pub(crate) fn unlicensed(an: &[&DocFacts], out: &mut Vec<Draft>) {
+    let mut by: BTreeMap<String, (String, Vec<String>, Vec<&DocFacts>)> = BTreeMap::new();
+    for d in an {
+        let Some(h) = &d.fx.repack else {
+            continue;
+        };
+        let e = by
+            .entry(h.id.clone())
+            .or_insert_with(|| (h.name.clone(), Vec::new(), Vec::new()));
+        e.1.push(format!("{}: {}", d.name, h.evidence));
+        e.2.push(d);
+    }
+    for (id, (name, lines, docs)) in by {
+        let n = docs.len();
+        let mut f = Draft::new(
+            "sw.unlicensed",
+            id,
+            format!(
+                "Нелицензионное ПО на рабочих станциях ({name}): {}",
+                ru_n(n, "документ", "документа", "документов")
+            ),
+            Severity::Low,
+        );
+        f.category = "sw";
+        f.source = "ПО → EOL";
+        f.module = "analysis";
+        f.mitre = "T1592.002 · Gather Victim Host Information: Software";
+        f.cvss = Some(super::draft::band_cvss(Severity::Low));
+        f.description = "Метаданные документов называют пиратскую сборку ПО (репак или активатор): такие сборки часто с отключёнными обновлениями и изменёнными файлами, это риск для рабочих станций и вопрос лицензирования.".into();
+        f.recommendation = "Заменить сборку лицензионным ПО из официального источника, включить обновления, проверить рабочие станции на активаторы и вредоносные изменения.";
+        f.evidence = per_doc_lines(&lines);
+        f.docs = docs_of(&docs);
+        f.people = people_of(&docs);
+        f.fields = vec!["company".into(), "template".into(), "application".into()];
+        f.tags = vec!["workstation"];
+        out.push(f);
+    }
+}
+
+/// Title of a personal data kind for a single document.
+pub(crate) fn pii_title(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "rnokpp" => "РНОКПП (ІПН) физлица в документе",
+        "edrpou" => "Код ЄДРПОУ в документе",
+        "iban" => "Номер счёта IBAN в документе",
+        "card" => "Номер банковской карты в документе",
+        "passport" => "Серия и номер паспорта в документе",
+        "id_card" => "Номер ID-карты в документе",
+        "phone" => "Номер телефона в документе",
+        "marking" => "Гриф ограничения доступа в документе",
+        _ => return None,
+    })
+}
+
+/// Title of a personal data value repeated across documents.
+fn pii_group_title(kind: &str) -> &'static str {
+    match kind {
+        "rnokpp" => "Один РНОКПП (ІПН) физлица",
+        "edrpou" => "Один код ЄДРПОУ",
+        "iban" => "Один номер счёта IBAN",
+        "card" => "Один номер банковской карты",
+        "passport" => "Одна серия и номер паспорта",
+        "id_card" => "Один номер ID-карты",
+        _ => "Один номер телефона",
+    }
+}
+
+/// Values of a summary; summaries written before `values` existed are re-read from samples.
+fn pii_values(p: &PiiFound) -> Vec<String> {
+    if !p.values.is_empty() || p.kind == "marking" {
+        return p.values.clone();
+    }
+    let mut v: Vec<String> = Vec::new();
+    for s in &p.samples {
+        for h in pii::scan(s, "") {
+            let x = h.value.expose().to_string();
+            if h.kind.id() == p.kind && !v.contains(&x) {
+                v.push(x);
+            }
+        }
+    }
+    v
+}
+
+fn digits(s: &str) -> String {
+    s.chars().filter(char::is_ascii_alphanumeric).collect()
+}
+
+/// The sample line that holds `value` (formatting such as spaces ignored), else the first.
+fn sample_for<'a>(p: &'a PiiFound, value: &str) -> Option<&'a str> {
+    p.samples
+        .iter()
+        .find(|s| digits(s).contains(value))
+        .or(p.samples.first())
+        .map(String::as_str)
+}
+
+/// Personal data: one finding per value seen in two or more documents; values found in one
+/// document stay in that document's finding (one per kind, as before).
+pub(crate) fn pii(an: &[&DocFacts], out: &mut Vec<Draft>) {
+    // (kind, value) -> documents with their summary
+    let mut by: BTreeMap<(String, String), Vec<(&DocFacts, &PiiFound)>> = BTreeMap::new();
+    let mut vals: BTreeMap<(u64, String), Vec<String>> = BTreeMap::new();
+    for d in an {
+        for p in &d.fx.pii {
+            if pii_title(&p.kind).is_none() {
+                continue;
+            }
+            let v = pii_values(p);
+            for x in &v {
+                let e = by.entry((p.kind.clone(), x.clone())).or_default();
+                if !e.iter().any(|(dd, _)| dd.id == d.id) {
+                    e.push((d, p));
+                }
+            }
+            vals.insert((d.id, p.kind.clone()), v);
+        }
+    }
+    let shared: BTreeMap<&(String, String), &Vec<(&DocFacts, &PiiFound)>> =
+        by.iter().filter(|(_, v)| v.len() >= 2).collect();
+    for d in an {
+        for p in &d.fx.pii {
+            let Some(title) = pii_title(&p.kind) else {
+                continue;
+            };
+            let v = vals
+                .get(&(d.id, p.kind.clone()))
+                .cloned()
+                .unwrap_or_default();
+            let own: Vec<&String> = v
+                .iter()
+                .filter(|x| !shared.contains_key(&(p.kind.clone(), (*x).clone())))
+                .collect();
+            if !v.is_empty() && own.is_empty() {
+                continue;
+            }
+            out.push(pii_doc_draft(
+                d,
+                p,
+                title,
+                own.len().max(1) as u32,
+                &v,
+                &own,
+            ));
+        }
+    }
+    for ((kind, value), list) in shared {
+        let n = list.len();
+        let sev = list
+            .iter()
+            .map(|(_, p)| p.sev)
+            .min()
+            .unwrap_or(Severity::Low);
+        let mut f = Draft::new(
+            "pii",
+            format!("{kind}|{value}"),
+            format!(
+                "{} в {}",
+                pii_group_title(kind),
+                ru_n(n, "документе", "документах", "документах")
+            ),
+            sev,
+        );
+        f.source = "Персональные данные";
+        f.module = "pii";
+        f.category = "people";
+        f.mitre = "T1213 · Data from Information Repositories";
+        f.description = format!(
+            "Одно и то же значение найдено в {} (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+            ru_n(n, "документе", "документах", "документах")
+        );
+        f.recommendation = "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.";
+        let lines: Vec<String> = list
+            .iter()
+            .map(|(d, p)| format!("{}: {}", d.name, sample_for(p, value).unwrap_or(value)))
+            .collect();
+        f.evidence = per_doc_lines(&lines);
+        let docs: Vec<&DocFacts> = list.iter().map(|(d, _)| *d).collect();
+        f.docs = docs_of(&docs);
+        f.fields = uniq_fields(list.iter().map(|(_, p)| p.location.clone()));
+        // a value read by OCR from a scan in any of the documents needs checking against it
+        f.tags = if list.iter().any(|(d, _)| d.fx.ocr_confidence.is_some()) {
+            vec!["pii", "ocr"]
+        } else {
+            vec!["pii"]
+        };
+        f.legacy = list
+            .iter()
+            .map(|(d, _)| finding_id("pii", &format!("{}|{kind}", d.key)))
+            .collect();
+        out.push(f);
+    }
+}
+
+fn uniq_fields(it: impl Iterator<Item = String>) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for x in it {
+        if !x.is_empty() && !v.contains(&x) {
+            v.push(x);
+        }
+    }
+    v
+}
+
+fn pii_doc_draft(
+    d: &DocFacts,
+    p: &PiiFound,
+    title: &str,
+    count: u32,
+    all: &[String],
+    own: &[&String],
+) -> Draft {
+    let kind = p.kind.as_str();
+    let mut f = Draft::new(
+        "pii",
+        format!("{}|{kind}", d.key),
+        format!("{title} ({})", d.name),
+        p.sev,
+    );
+    f.source = "Персональные данные";
+    f.module = "pii";
+    f.category = if kind == "marking" { "docs" } else { "people" };
+    f.mitre = "T1213 · Data from Information Repositories";
+    f.description = if kind == "marking" {
+        "Документ с грифом ограничения доступа опубликован в открытом доступе.".into()
+    } else {
+        // values shared with other documents have their own findings
+        let n = if all.is_empty() { p.count } else { count };
+        format!("В документе найдено значений: {n}. Значения проверены по контрольным суммам, где это возможно.")
+    };
+    f.recommendation = if kind == "marking" {
+        "Удалить документ из открытого доступа и проверить процедуру публикации документов с грифом."
+    } else {
+        "Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных."
+    };
+    let mut ev: Vec<String> = if all.is_empty() || own.len() == all.len() {
+        p.samples.clone()
+    } else {
+        own.iter()
+            .filter_map(|v| sample_for(p, v).map(str::to_string))
+            .fold(Vec::new(), |mut acc, s| {
+                if !acc.contains(&s) {
+                    acc.push(s);
+                }
+                acc
+            })
+    };
+    if !p.details.is_empty() {
+        ev.push(p.details.join(", "));
+    }
+    if let Some(c) = d.fx.ocr_confidence {
+        // OCR misreads digits: the reader must check values against the scan.
+        f.description.push_str(&format!(
+            "\nТекст распознан OCR со скана (уверенность {c}%), сверьте значения с оригиналом."
+        ));
+        ev.push(format!("OCR: {c}%"));
+    }
+    f.evidence = ev.join("\n");
+    f.docs = vec![d.id];
+    f.fields = vec![p.location.clone()];
+    f.tags = if d.fx.ocr_confidence.is_some() {
+        vec!["pii", "ocr"]
+    } else {
+        vec!["pii"]
+    };
+    f
+}
+
+/// Rules about older versions of one document, most specific first.
+const REVISION_FAMILY: &[&str] = &[
+    "doc.pdf_removed_text",
+    "doc.pdf_revision_authors",
+    "revisions",
+    "pdf-revisions",
+];
+
+/// Joins the revision findings of each document (removed text, revision authors, tracked
+/// changes, saved revisions) into one: the most severe stays, the others add their
+/// description and evidence.
+pub(crate) fn join_revisions(drafts: &mut Vec<Draft>) {
+    let rank = |r: &str| REVISION_FAMILY.iter().position(|x| *x == r);
+    let mut heads: BTreeMap<u64, usize> = BTreeMap::new();
+    for (i, d) in drafts.iter().enumerate() {
+        let (Some(r), [doc]) = (rank(d.rule), d.docs.as_slice()) else {
+            continue;
+        };
+        let better = match heads.get(doc) {
+            None => true,
+            Some(&h) => {
+                let o = &drafts[h];
+                (d.sev, r) < (o.sev, rank(o.rule).unwrap_or(usize::MAX))
+            }
+        };
+        if better {
+            heads.insert(*doc, i);
+        }
+    }
+    let mut absorbed: Vec<(usize, Draft)> = Vec::new();
+    let mut keep: Vec<Draft> = Vec::new();
+    let mut head_pos: BTreeMap<usize, usize> = BTreeMap::new();
+    for (i, d) in std::mem::take(drafts).into_iter().enumerate() {
+        let head = match (rank(d.rule), d.docs.as_slice()) {
+            (Some(_), [doc]) => heads.get(doc).copied(),
+            _ => None,
+        };
+        match head {
+            Some(h) if h != i => absorbed.push((h, d)),
+            _ => {
+                head_pos.insert(i, keep.len());
+                keep.push(d);
+            }
+        }
+    }
+    for (h, x) in absorbed {
+        let Some(f) = head_pos.get(&h).and_then(|p| keep.get_mut(*p)) else {
+            continue;
+        };
+        if !x.description.is_empty() {
+            f.description.push('\n');
+            f.description.push_str(&x.description);
+        }
+        if !x.evidence.is_empty() {
+            f.evidence.push('\n');
+            f.evidence.push_str(&x.evidence);
+        }
+        for v in x.fields {
+            if !f.fields.contains(&v) {
+                f.fields.push(v);
+            }
+        }
+        for p in x.people {
+            if !f.people.contains(&p) {
+                f.people.push(p);
+            }
+        }
+        f.legacy.push(finding_id(x.rule, &x.key));
+    }
+    *drafts = keep;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::forensic::Fx;
+
+    fn doc(id: u64, fx: Fx) -> DocFacts {
+        DocFacts {
+            id,
+            key: format!("k{id}"),
+            name: format!("d{id}.pdf"),
+            analyzed: true,
+            fx,
+            ..Default::default()
+        }
+    }
+
+    fn pii_found(kind: &str, values: &[&str]) -> PiiFound {
+        PiiFound {
+            kind: kind.into(),
+            sev: Severity::Medium,
+            count: values.len() as u32,
+            samples: values.iter().map(|v| format!("код {v} заявника")).collect(),
+            location: "текст, строка 3".into(),
+            values: values.iter().map(|v| v.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn pii_value_in_several_documents_is_one_finding() {
+        let shared = "3012345678";
+        let docs: Vec<DocFacts> = (1..=3)
+            .map(|i| {
+                let mut fx = Fx::default();
+                let mut v = vec![shared];
+                if i == 3 {
+                    v.push("3087654321");
+                }
+                fx.pii = vec![pii_found("rnokpp", &v)];
+                doc(i, fx)
+            })
+            .collect();
+        let an: Vec<&DocFacts> = docs.iter().collect();
+        let mut out = Vec::new();
+        pii(&an, &mut out);
+        // one joined finding for the shared value, one per-document for the own value of d3
+        assert_eq!(
+            out.len(),
+            2,
+            "{:?}",
+            out.iter().map(|d| &d.title).collect::<Vec<_>>()
+        );
+        let g = out.iter().find(|d| d.docs.len() == 3).unwrap();
+        assert_eq!(g.title, "Один РНОКПП (ІПН) физлица в 3 документах");
+        assert_eq!(g.evidence.lines().count(), 3);
+        assert!(g.evidence.contains("d2.pdf: код 3012345678"));
+        assert_eq!(g.legacy.len(), 3);
+        let own = out.iter().find(|d| d.docs == vec![3]).unwrap();
+        assert!(own.description.contains("значений: 1"));
+        assert!(own.evidence.contains("3087654321") && !own.evidence.contains(shared));
+        // a value seen once keeps the old per-document key, so its triage stays
+        assert_eq!(own.key, "k3|rnokpp");
+    }
+
+    #[test]
+    fn pii_summaries_without_values_are_read_from_samples() {
+        let r = (0..10)
+            .map(|d| format!("301234567{d}"))
+            .find(|s| pii::rnokpp_valid(s))
+            .unwrap();
+        let mut p = pii_found("rnokpp", &[]);
+        p.samples = vec![format!("РНОКПП {r}")];
+        let a = Fx {
+            pii: vec![p.clone()],
+            ..Default::default()
+        };
+        let b = Fx {
+            pii: vec![p],
+            ..Default::default()
+        };
+        let docs = [doc(1, a), doc(2, b)];
+        let an: Vec<&DocFacts> = docs.iter().collect();
+        let mut out = Vec::new();
+        pii(&an, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].docs, vec![1, 2]);
+        assert!(out[0].title.starts_with("Один РНОКПП"));
+    }
+
+    #[test]
+    fn signer_scans_links_and_meetings_join_across_documents() {
+        let signer = SignerFacts {
+            kind: "cades".into(),
+            name: "Іваненко Іван Іванович".into(),
+            rnokpp: Some("3012345678".into()),
+            ..Default::default()
+        };
+        let docs: Vec<DocFacts> = (1..=4)
+            .map(|i| {
+                let fx = Fx {
+                    signers: vec![signer.clone()],
+                    scan_without_text: i <= 3,
+                    scan_suspicious_name: i == 2,
+                    ..Default::default()
+                };
+                doc(i, fx)
+            })
+            .collect();
+        let an: Vec<&DocFacts> = docs.iter().collect();
+        let mut out = Vec::new();
+        signers(&an, &mut out);
+        scans(&an, &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].docs.len(), 4);
+        assert_eq!(out[0].sev, Severity::Medium);
+        assert!(out[0].title.contains("4 документа"));
+        let s = &out[1];
+        assert_eq!(s.title, "Сканы без текстового слоя: 3 документа");
+        assert_eq!(s.sev, Severity::Low, "one name looks personal");
+        assert!(s.description.contains("OCR"));
+        assert!(s.evidence.starts_with("d2.pdf (личный документ"));
+
+        let drive = crate::links::classify("https://drive.google.com/file/d/1AbCdEf/view").unwrap();
+        let drive2 = crate::links::classify("https://drive.google.com/drive/folders/9XyZ").unwrap();
+        let sas = crate::links::classify(
+            "https://acct.blob.core.windows.net/c/f.pdf?sv=2024-01-01&sp=r&sig=AbCdEfGhIjKlMnOp",
+        )
+        .unwrap();
+        let per: Vec<(&DocFacts, Vec<&LinkHit>)> = vec![
+            (an[0], vec![&drive, &sas]),
+            (an[1], vec![&drive2]),
+            (an[2], vec![&sas]),
+        ];
+        let mut out = Vec::new();
+        links(&per, &mut out);
+        assert_eq!(out.len(), 2, "one per service, one per token URL");
+        let d = out.iter().find(|f| f.key == "svc|Google Drive").unwrap();
+        assert_eq!((d.docs.clone(), d.sev), (vec![1, 2], Severity::Info));
+        let t = out.iter().find(|f| f.key.starts_with("url|")).unwrap();
+        assert_eq!(t.docs, vec![1, 3]);
+        assert!(t.tags.contains(&"credential"));
+
+        let z1 = crate::links::classify(
+            "https://us02web.zoom.us/j/81234567890?pwd=AbCdEfGhIjKlMnOpQrStUvWxYz012345.1",
+        )
+        .unwrap();
+        let z2 =
+            crate::links::classify("https://us02web.zoom.us/j/81234567890?pwd=AbCdEfGh").unwrap();
+        let per: Vec<(&DocFacts, Vec<&LinkHit>)> =
+            vec![(an[0], vec![&z1, &z2]), (an[1], vec![&z1])];
+        let mut out = Vec::new();
+        meetings(&per, &mut out);
+        assert_eq!(out.len(), 1, "one meeting id");
+        assert_eq!(out[0].docs, vec![1, 2]);
+        assert_eq!(out[0].evidence.lines().count(), 3);
+    }
+
+    #[test]
+    fn revision_findings_of_one_document_are_joined() {
+        let mk = |rule: &'static str, sev: Severity, doc: u64| {
+            let mut d = Draft::new(rule, format!("k{doc}"), format!("{rule} d{doc}"), sev);
+            d.docs = vec![doc];
+            d.evidence = format!("{rule} evidence");
+            d
+        };
+        let mut v = vec![
+            mk("pdf-revisions", Severity::Low, 1),
+            mk("doc.pdf_revision_authors", Severity::Medium, 1),
+            mk("revisions", Severity::Low, 1),
+            mk("pdf-revisions", Severity::Info, 2),
+            mk("doc.hidden_content", Severity::Low, 1),
+        ];
+        join_revisions(&mut v);
+        assert_eq!(v.len(), 3);
+        let h = v
+            .iter()
+            .find(|d| d.rule == "doc.pdf_revision_authors")
+            .unwrap();
+        assert!(
+            h.evidence.contains("pdf-revisions evidence")
+                && h.evidence.contains("revisions evidence")
+        );
+        assert_eq!(
+            h.legacy,
+            vec![
+                finding_id("pdf-revisions", "k1"),
+                finding_id("revisions", "k1")
+            ]
+        );
+        assert!(v
+            .iter()
+            .any(|d| d.rule == "pdf-revisions" && d.docs == vec![2]));
+    }
+}

@@ -248,4 +248,8 @@ pub struct PiiFound {
     /// First location (`текст, строка 3`, `поле description`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub location: String,
+    /// Distinct normalised values (up to 50), used to join the same value across documents.
+    /// Empty in summaries written before 2.0.0-beta.5: the values are then read from `samples`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<String>,
 }

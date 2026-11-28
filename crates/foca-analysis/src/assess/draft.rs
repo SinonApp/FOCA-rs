@@ -22,6 +22,9 @@ pub(crate) struct Draft {
     pub(crate) fields: Vec<String>,
     pub(crate) tags: Vec<&'static str>,
     pub(crate) host: Option<String>,
+    /// Ids of earlier findings this one replaces (per-document findings joined across
+    /// documents): a one-to-one predecessor passes its triage on, every stored one is dropped.
+    pub(crate) legacy: Vec<u64>,
 }
 
 /// CVSS v3 qualitative band of a score: 9.0+ critical, 7.0-8.9 high, 4.0-6.9 medium, below low.
@@ -74,6 +77,30 @@ impl Draft {
             fields: vec![],
             tags: vec![],
             host: None,
+            legacy: vec![],
         }
     }
+}
+
+/// Formats a count with the matching Russian plural form: `one` for 1, 21, 31, …, `few` for
+/// 2-4, 22-24, …, `many` otherwise (including 11-14).
+pub fn ru_n(n: usize, one: &str, few: &str, many: &str) -> String {
+    let w = match (n % 10, n % 100) {
+        (_, 11..=14) => many,
+        (1, _) => one,
+        (2..=4, _) => few,
+        _ => many,
+    };
+    format!("{n} {w}")
+}
+
+/// Returns `true` when Russian uses the singular form for `n` (1, 21, 31, … but not 11).
+pub fn ru_one(n: usize) -> bool {
+    n % 10 == 1 && n % 100 != 11
+}
+
+/// Returns a stable finding id derived from the rule and the object (document key,
+/// software id, …).
+pub fn finding_id(rule: &str, key: &str) -> u64 {
+    crate::util::stable_id(&["finding", rule, key])
 }
