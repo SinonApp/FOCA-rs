@@ -6,7 +6,7 @@ date: 2026-11-20
 template: executive
 lang: en
 risk: 88
-findings: 110
+findings: 90
 ---
 
 # Executive one-pager
@@ -17,12 +17,12 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 
 **Overall risk level: 88/100 - High**
 
-Findings in total: 110; 4 critical and 27 high.
+Findings in total: 90; 4 critical and 24 high.
 
 ## Key findings
 
 1. Critical: Bad redaction: the text under the box is readable (redacted.pdf) - Published files still contain what was believed to be deleted or blacked out.
-2. Critical: Links to cloud workspaces and URLs with tokens in personal.docx - Passwords or access keys are publicly available: anyone can use them.
+2. Critical: URL with an access token (contoso.blob.core.windows.net): 1 document - Passwords or access keys are publicly available: anyone can use them.
 3. Critical: Password in a connection string - Passwords or access keys are publicly available: anyone can use them.
 4. Critical: ICA file with a plaintext password (buh.ica) - Passwords or access keys are publicly available: anyone can use them.
 5. High: Internal mail servers and addresses in the message headers (budget.msg) - Files reveal the internal network: computer and server names, paths.

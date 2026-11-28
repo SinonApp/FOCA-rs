@@ -273,6 +273,35 @@ export default async (page, { W, fsc, theme, out, prep }) => {
   const del = await ev(() => FOCA_DEMO_BACKEND.invokeSync("ai_summaries_list", { project: "contoso" }));
   ok("hold-to-delete removes the summary and its report pick", del.items.length === 1 && del.report_id === null, del);
 
+  // ---- triage after the summary: it is marked outdated on the screen and in the report builder ----
+  const fresh = await ev(() => FOCA_DEMO_BACKEND.invokeSync("ai_summaries_list", { project: "contoso" }));
+  ok("a summary written after the last change is current", fresh.items.every(e => e.outdated === false), fresh.items);
+  const fid = await ev(() => FOCA.db.findings.find(f => f.status === "new").id);
+  await ev(id => FOCA.api.finding_set_status(id, "confirmed"), fid);
+  await wait(200);
+  await go("/p/ai");
+  await wait(400);
+  const old = await ev(() => ({
+    text: (FOCA.page() || document.body).textContent,
+    hint: !!document.querySelector(".v2ai-old"),
+    list: FOCA_DEMO_BACKEND.invokeSync("ai_summaries_list", { project: "contoso" }),
+  }));
+  ok("triage marks the summary outdated", old.list.items[0].outdated === true, old.list.items);
+  ok("AI screen explains the outdated summary", old.hint && /Сводка устарела/.test(old.text), old.text.slice(0, 300));
+  ok("no horizontal overflow with the outdated notice", (await overflow()) <= 1, await overflow());
+  await shot("outdated");
+  await go("/p/report-new");
+  await wait(500);
+  await ev(() => document.querySelector('[data-act="rp-aipick"]').click());
+  await wait(400);
+  const rpo = await ev(() => (document.querySelector(".pick-sh.show") || {}).textContent || "");
+  ok("report builder says the outdated summary stays out of the report", /устарела, в отчёт не попадёт/.test(rpo), rpo.slice(0, 200));
+  await shot("report-outdated");
+  await page.keyboard.press("Escape");
+  await wait(300);
+  await ev(id => FOCA.api.finding_set_status(id, "new"), fid);
+  await wait(200);
+
   // ---- UK interface: prompt, placeholders and answer in Ukrainian ----
   await ev(() => FOCA.i18n.setLang("uk"));
   await wait(400);

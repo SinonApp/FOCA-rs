@@ -387,7 +387,7 @@ ok(
 );
 ok(
   "legacy: F.demoFindings = F.db.findings (27 + 23 forensic + 8 insight)",
-  F.demoFindings.length === 58 && F.demoFindings === F.db.findings,
+  F.demoFindings.length === 59 && F.demoFindings === F.db.findings,
   `demoFindings ${F.demoFindings.length}`,
 );
 ok(
@@ -1704,9 +1704,18 @@ for (const id of S.order) {
       "media.device_serial": f.evidence.includes(fl["media:camera_serial"] || "?"),
       "zip.path_traversal":
         fl["zip:unsafe_names"] === f.evidence && fx.embedded.some(e => e.name === f.evidence),
-      pii: fx.pii.some(
-        p => p.samples.every(x => f.evidence.includes(x)) && f.description.includes(String(p.count)),
-      ),
+      // A joined finding (one value across documents) has a "<file>: <sample>" line per document.
+      pii:
+        (f.rel.docs || []).length > 1
+          ? f.rel.docs.every(id => {
+              const jd = st.docs.find(x => x.id === id),
+                jx = fxOf(id);
+              const line = jd && f.evidence.split("\n").find(l => l.startsWith(`${jd.name}: `));
+              return !!(line && jx && jx.pii.some(p => p.samples.some(x => line.endsWith(x))));
+            })
+          : fx.pii.some(
+              p => p.samples.every(x => f.evidence.includes(x)) && f.description.includes(String(p.count)),
+            ),
     }[rule];
     ok("forensics: every forensic finding is backed by the doc_get record", backed === true, tag);
     ok(

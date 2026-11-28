@@ -384,13 +384,8 @@ fn software_labels_versions_cve_and_eol() {
         ) || (h.contains("дата невідома") && h.contains(">-<")),
         "EOL without date / CVE not checked"
     );
-    // Top software: Word versions are listed next to each other.
-    let a = h.find("Microsoft Office Word (версія невідома)").unwrap();
-    let b = h[a..].find("Microsoft Office Word 2007 (12)").unwrap();
-    assert!(
-        !h[a..a + b].contains("Outlook"),
-        "Word versions are adjacent"
-    );
+    // Top software is a ranking by document count (versions are not grouped by product).
+    assert!(h.contains("Microsoft Office Word 2007 (12)"));
     let j = text(&build(&s, &opts(ReportFormat::Json)));
     assert!(j.contains("\"cve\": null"));
 }

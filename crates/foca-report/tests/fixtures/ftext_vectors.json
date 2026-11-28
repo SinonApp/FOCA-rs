@@ -4189,6 +4189,204 @@
  },
  {
   "lang": "en",
+  "rule": "doc.scan_without_text",
+  "text": "Сканы без текстового слоя: 2 документов",
+  "out": "Scans without a text layer: 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.scan_without_text",
+  "text": "2 документов документов только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.",
+  "out": "2 documents consist only of page images: their content is not checked by search, DLP or this analysis. Turn on text recognition (OCR) in the settings and re-analyse the documents."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.scan_without_text",
+  "text": "Имена файлов указывают на личные документы (паспорт, ID-карта, договор с именем человека): 2.",
+  "out": "File names point to personal papers (passport, ID card, contract with a person's name): 2."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.scan_without_text",
+  "text": "Проверить сканы вручную или включить OCR; не публиковать сканы личных документов.",
+  "out": "Check the scans manually or turn on OCR; do not publish scans of personal papers."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.scan_without_text",
+  "text": "X1 (личный документ по имени файла)",
+  "out": "X1 (personal paper by file name)"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.signer_identity",
+  "text": "Данные подписанта (КЕП): X1, 5 документов",
+  "out": "Signer data (qualified signature): X1, 5 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.signer_identity",
+  "text": "Документы (2):",
+  "out": "Documents (2):"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.links",
+  "text": "URL с токеном доступа (X1): 5 документов",
+  "out": "URL with an access token (X1): 5 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.links",
+  "text": "Ссылки на публичное облачное хранилище X1: 5 документов",
+  "out": "Links to public cloud storage X1: 5 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.links",
+  "text": "Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.",
+  "out": "The documents contain a link to a cloud resource or service with an embedded access token: every reader of the document gets this access."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.meeting_passcode",
+  "text": "Ссылка на онлайн-встречу со встроенным паролем: 2 документов",
+  "out": "Online meeting link with an embedded passcode: 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Один РНОКПП (ІПН) физлица в 2 документов",
+  "out": "One individual's RNOKPP (tax number) in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Один код ЄДРПОУ в 2 документов",
+  "out": "One EDRPOU code in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Один номер счёта IBAN в 2 документов",
+  "out": "One IBAN account number in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Один номер банковской карты в 2 документов",
+  "out": "One bank card number in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Одна серия и номер паспорта в 2 документов",
+  "out": "One passport series and number in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Один номер ID-карты в 2 документов",
+  "out": "One ID card number in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Один номер телефона в 2 документов",
+  "out": "One phone number in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Одно и то же значение найдено в 2 документов (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+  "out": "The same value was found in 2 documents (often signer data or requisites repeated in several publications). Values are verified by checksums where possible."
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+  "out": "Remove personal data from the published documents (anonymize) or take the documents down; assess notifying the data subjects."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.pdf_removed_text",
+  "text": "PDF сохранён инкрементально: в предыдущих ревизиях остались удалённые фрагменты, но это короткие обрывки или номера (страницы, пункты), а не связный текст.",
+  "out": "The PDF was saved incrementally: older revisions keep removed fragments, but they are short pieces or numbers (pages, items), not connected text."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.bad_redaction",
+  "text": "Невидимый текст под белой заливкой (X1)",
+  "out": "Invisible text under a white fill (X1)"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.bad_redaction",
+  "text": "Текст набран белым цветом или закрыт белой заливкой: при просмотре его не видно, но он остаётся в документе и копируется. Обычно это служебные пометки шаблона, а не попытка скрыть данные.",
+  "out": "The text is white or covered by a white fill: it is not visible when viewing, but stays in the document and can be copied. Usually these are template notes, not an attempt to hide data."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.bad_redaction",
+  "text": "Проверить невидимый текст и удалить его из публикуемого документа.",
+  "out": "Check the invisible text and remove it from the published document."
+ },
+ {
+  "lang": "en",
+  "rule": "eol-software",
+  "text": "X1: документов 5, поддержка завершена X3",
+  "out": "X1: documents 5, support ended X3"
+ },
+ {
+  "lang": "en",
+  "rule": "eol-software",
+  "text": "X1: документов 5, снято с поддержки",
+  "out": "X1: documents 5, no longer supported"
+ },
+ {
+  "lang": "en",
+  "rule": "mass-names",
+  "text": "Раскрыты имена 2 документов в метаданных документов",
+  "out": "Names of 2 employees exposed in document metadata"
+ },
+ {
+  "lang": "en",
+  "rule": "mass-names",
+  "text": "Поля автора и редактора документов раскрывают имена 2 документов. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.",
+  "out": "The author and editor fields of documents expose the names of 2 employees. The logins in the list are built from the names by common patterns and are not confirmed. This is the basis for targeted phishing and password guessing."
+ },
+ {
+  "lang": "en",
+  "rule": "mass-names",
+  "text": "X1 · вероятный логин: X2",
+  "out": "X1 · likely login: X2"
+ },
+ {
+  "lang": "en",
+  "rule": "sw.unlicensed",
+  "text": "Нелицензионное ПО на рабочих станциях (X1): 5 документов",
+  "out": "Unlicensed software on workstations (X1): 5 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "sw.unlicensed",
+  "text": "Метаданные документов называют пиратскую сборку ПО (репак или активатор): такие сборки часто с отключёнными обновлениями и изменёнными файлами, это риск для рабочих станций и вопрос лицензирования.",
+  "out": "Document metadata names a pirated software build (a repack or an activator): such builds often have updates turned off and modified files, a risk for workstations and a licensing issue."
+ },
+ {
+  "lang": "en",
+  "rule": "sw.unlicensed",
+  "text": "Заменить сборку лицензионным ПО из официального источника, включить обновления, проверить рабочие станции на активаторы и вредоносные изменения.",
+  "out": "Replace the build with licensed software from the official source, turn updates on, check workstations for activators and malicious changes."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.links",
+  "text": "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.",
+  "out": "The documents link to files and spaces in cloud services by public links without access tokens: this is context, not a credential leak."
+ },
+ {
+  "lang": "en",
   "rule": "eol-software",
   "text": "Сигнатура: Word 2010\nДокументов: 2",
   "out": "Signature: Word 2010\nDocuments: 2"
@@ -8386,6 +8584,204 @@
   "rule": "pii",
   "text": "Текст распознан OCR со скана (уверенность 2%), сверьте значения с оригиналом.",
   "out": "Текст розпізнано OCR зі скану (впевненість 2%), звірте значення з оригіналом."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.scan_without_text",
+  "text": "Сканы без текстового слоя: 2 документов",
+  "out": "Скани без текстового шару: 2 документи"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.scan_without_text",
+  "text": "2 документов документов только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.",
+  "out": "2 документи складаються лише із зображень сторінок: їхній вміст не перевіряють пошук, DLP і цей аналіз. Увімкніть розпізнавання тексту (OCR) у налаштуваннях і повторіть аналіз документів."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.scan_without_text",
+  "text": "Имена файлов указывают на личные документы (паспорт, ID-карта, договор с именем человека): 2.",
+  "out": "Імена файлів вказують на особисті документи (паспорт, ID-картка, договір з ім'ям людини): 2."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.scan_without_text",
+  "text": "Проверить сканы вручную или включить OCR; не публиковать сканы личных документов.",
+  "out": "Перевірити скани вручну або увімкнути OCR; не публікувати скани особистих документів."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.scan_without_text",
+  "text": "X1 (личный документ по имени файла)",
+  "out": "X1 (особистий документ за іменем файлу)"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.signer_identity",
+  "text": "Данные подписанта (КЕП): X1, 5 документов",
+  "out": "Дані підписувача (КЕП): X1, 5 документів"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.signer_identity",
+  "text": "Документы (2):",
+  "out": "Документи (2):"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.links",
+  "text": "URL с токеном доступа (X1): 5 документов",
+  "out": "URL з токеном доступу (X1): 5 документів"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.links",
+  "text": "Ссылки на публичное облачное хранилище X1: 5 документов",
+  "out": "Посилання на публічне хмарне сховище X1: 5 документів"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.links",
+  "text": "Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.",
+  "out": "Документи містять посилання на хмарний ресурс або сервіс із вбудованим токеном доступу: кожен читач документа отримує цей доступ."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.meeting_passcode",
+  "text": "Ссылка на онлайн-встречу со встроенным паролем: 2 документов",
+  "out": "Посилання на онлайн-зустріч із вбудованим паролем: 2 документи"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Один РНОКПП (ІПН) физлица в 2 документов",
+  "out": "Один РНОКПП (ІПН) фізособи у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Один код ЄДРПОУ в 2 документов",
+  "out": "Один код ЄДРПОУ у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Один номер счёта IBAN в 2 документов",
+  "out": "Один номер рахунку IBAN у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Один номер банковской карты в 2 документов",
+  "out": "Один номер банківської картки у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Одна серия и номер паспорта в 2 документов",
+  "out": "Одна серія та номер паспорта у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Один номер ID-карты в 2 документов",
+  "out": "Один номер ID-картки у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Один номер телефона в 2 документов",
+  "out": "Один номер телефону у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Одно и то же значение найдено в 2 документов (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+  "out": "Те саме значення знайдено у 2 документах (часто дані підписувача або реквізити, повторені в кількох публікаціях). Значення перевірено за контрольними сумами, де це можливо."
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+  "out": "Видалити персональні дані з документів, що публікуються (знеособити), або прибрати документи; оцінити повідомлення власників даних."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.pdf_removed_text",
+  "text": "PDF сохранён инкрементально: в предыдущих ревизиях остались удалённые фрагменты, но это короткие обрывки или номера (страницы, пункты), а не связный текст.",
+  "out": "PDF збережено інкрементально: у попередніх ревізіях лишилися видалені фрагменти, але це короткі уривки або номери (сторінки, пункти), а не зв'язний текст."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.bad_redaction",
+  "text": "Невидимый текст под белой заливкой (X1)",
+  "out": "Невидимий текст під білою заливкою (X1)"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.bad_redaction",
+  "text": "Текст набран белым цветом или закрыт белой заливкой: при просмотре его не видно, но он остаётся в документе и копируется. Обычно это служебные пометки шаблона, а не попытка скрыть данные.",
+  "out": "Текст набрано білим кольором або закрито білою заливкою: під час перегляду його не видно, але він лишається в документі й копіюється. Зазвичай це службові позначки шаблону, а не спроба приховати дані."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.bad_redaction",
+  "text": "Проверить невидимый текст и удалить его из публикуемого документа.",
+  "out": "Перевірити невидимий текст і видалити його з документа, що публікується."
+ },
+ {
+  "lang": "uk",
+  "rule": "eol-software",
+  "text": "X1: документов 5, поддержка завершена X3",
+  "out": "X1: документів 5, підтримку завершено X3"
+ },
+ {
+  "lang": "uk",
+  "rule": "eol-software",
+  "text": "X1: документов 5, снято с поддержки",
+  "out": "X1: документів 5, знято з підтримки"
+ },
+ {
+  "lang": "uk",
+  "rule": "mass-names",
+  "text": "Раскрыты имена 2 документов в метаданных документов",
+  "out": "Розкрито імена 2 співробітників у метаданих документів"
+ },
+ {
+  "lang": "uk",
+  "rule": "mass-names",
+  "text": "Поля автора и редактора документов раскрывают имена 2 документов. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.",
+  "out": "Поля автора й редактора документів розкривають імена 2 співробітників. Логіни в переліку побудовано з імені за типовими шаблонами, їх не підтверджено. Це основа для цільового фішингу та підбору паролів."
+ },
+ {
+  "lang": "uk",
+  "rule": "mass-names",
+  "text": "X1 · вероятный логин: X2",
+  "out": "X1 · ймовірний логін: X2"
+ },
+ {
+  "lang": "uk",
+  "rule": "sw.unlicensed",
+  "text": "Нелицензионное ПО на рабочих станциях (X1): 5 документов",
+  "out": "Неліцензійне ПЗ на робочих станціях (X1): 5 документів"
+ },
+ {
+  "lang": "uk",
+  "rule": "sw.unlicensed",
+  "text": "Метаданные документов называют пиратскую сборку ПО (репак или активатор): такие сборки часто с отключёнными обновлениями и изменёнными файлами, это риск для рабочих станций и вопрос лицензирования.",
+  "out": "Метадані документів називають піратську збірку ПЗ (репак або активатор): такі збірки часто мають вимкнені оновлення та змінені файли, це ризик для робочих станцій і питання ліцензування."
+ },
+ {
+  "lang": "uk",
+  "rule": "sw.unlicensed",
+  "text": "Заменить сборку лицензионным ПО из официального источника, включить обновления, проверить рабочие станции на активаторы и вредоносные изменения.",
+  "out": "Замінити збірку ліцензійним ПЗ з офіційного джерела, увімкнути оновлення, перевірити робочі станції на активатори та шкідливі зміни."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.links",
+  "text": "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.",
+  "out": "Документи посилаються на файли та простори в хмарних сервісах за публічними посиланнями без токенів доступу: це контекст, а не витік облікових даних."
  },
  {
   "lang": "uk",

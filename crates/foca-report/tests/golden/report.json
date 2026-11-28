@@ -1278,18 +1278,18 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "Документ ссылается на облачные рабочие пространства (Google Drive, SharePoint, Notion, Trello, Jira…) или содержит URL со встроенными токенами доступа.",
+      "description": "Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.",
       "documents": [
         {
           "id": 4,
           "name": "personal.docx"
         }
       ],
-      "evidence": "Google Drive: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz?usp=sharing\nAzure Storage: https://contoso.blob.core.windows.net/backup/db.bak?sv=2022-11-02&sp=r&sig=[скрыто]",
+      "evidence": "personal.docx: https://contoso.blob.core.windows.net/backup/db.bak?sv=2022-11-02&sp=r&sig=[скрыто]",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 5008557300353841,
+      "id": 2989553001192182,
       "mitre": "T1213.003 · Data from Information Repositories: Code Repositories",
       "module": "forensics",
       "notes": [],
@@ -1308,7 +1308,7 @@
         "credential"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "Ссылки на облачные пространства и URL с токенами в personal.docx",
+      "title": "URL с токеном доступа (contoso.blob.core.windows.net): 1 документ",
       "url": "https://files.contoso.example/corpus/forensics/personal.docx"
     },
     {
@@ -1425,44 +1425,6 @@
     },
     {
       "active": false,
-      "category": "people",
-      "cve": [],
-      "cvss": null,
-      "description": "В документе найдено значений: 3. Значения проверены по контрольным суммам, где это возможно.",
-      "documents": [
-        {
-          "id": 9,
-          "name": "signed_hidden.docx"
-        }
-      ],
-      "evidence": "1234567899\nSN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 823798096323571,
-      "mitre": "T1213 · Data from Information Repositories",
-      "module": "pii",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "поле signatures"
-        ],
-        "rule": "pii"
-      },
-      "recommendation": "Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.",
-      "severity": "high",
-      "severity_label": "Высокий",
-      "source": "Персональные данные",
-      "status": "new",
-      "tags": [
-        "pii"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "РНОКПП (ІПН) физлица в документе (signed_hidden.docx)",
-      "url": "https://files.contoso.example/corpus/forensics/signed_hidden.docx"
-    },
-    {
-      "active": false,
       "category": "docs",
       "cve": [],
       "cvss": null,
@@ -1574,14 +1536,14 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.",
+      "description": "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.\nPDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.\nРевизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
       "documents": [
         {
           "id": 6,
           "name": "revisions.pdf"
         }
       ],
-      "evidence": "ревизия 2: «Salary of Ivan Petrenko: 1000 UAH»",
+      "evidence": "ревизия 2: «Salary of Ivan Petrenko: 1000 UAH»\nревизия 1: Author: John Doe; Creator: Writer; Producer: FOCA-rs fixture\nревизия 1: John Doe / Writer / FOCA-rs fixture\nревизия 2: Jane Roe / Writer / Other Producer 2.0",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
@@ -1591,7 +1553,9 @@
       "notes": [],
       "provenance": {
         "fields": [
-          "pdf_revisions"
+          "pdf_revisions",
+          "incremental_updates",
+          "old_versions"
         ],
         "rule": "doc.pdf_removed_text"
       },
@@ -1724,14 +1688,14 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.",
+      "description": "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.\nPDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.\nРевизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
       "documents": [
         {
           "id": 10,
           "name": "signed_modified.pdf"
         }
       ],
-      "evidence": "ревизия 2: «Contract No 42 between Example LLC and Ivan Petrenko»",
+      "evidence": "ревизия 2: «Contract No 42 between Example LLC and Ivan Petrenko»\nревизия 1: Author: Ivan Petrenko; Producer: FOCA-rs fixture\nревизия 1: Ivan Petrenko / FOCA-rs fixture\nревизия 2: Mallory Example / FOCA-rs fixture",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
@@ -1741,7 +1705,9 @@
       "notes": [],
       "provenance": {
         "fields": [
-          "pdf_revisions"
+          "pdf_revisions",
+          "incremental_updates",
+          "old_versions"
         ],
         "rule": "doc.pdf_removed_text"
       },
@@ -2128,42 +2094,6 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.",
-      "documents": [
-        {
-          "id": 9,
-          "name": "signed_hidden.docx"
-        }
-      ],
-      "evidence": "скрытый текст word/document.xml: «Internal note: budget 2M UAH, contact Ivan Petrenko.»",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 7248772110644103,
-      "mitre": "T1213 · Data from Information Repositories",
-      "module": "forensics",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "hidden_content"
-        ],
-        "rule": "doc.hidden_content"
-      },
-      "recommendation": "Удалять, а не скрывать служебные данные; проверять документ Инспектором документов перед публикацией.",
-      "severity": "high",
-      "severity_label": "Высокий",
-      "source": "Форензика документов",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Скрытый текст и скрытые строки/столбцы в signed_hidden.docx",
-      "url": "https://files.contoso.example/corpus/forensics/signed_hidden.docx"
-    },
-    {
-      "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": null,
       "description": "Заголовок X-Originating-IP раскрывает адрес рабочей станции отправителя.",
       "documents": [
         {
@@ -2274,18 +2204,26 @@
       "category": "people",
       "cve": [],
       "cvss": null,
-      "description": "В документе найдено значений: 2. Значения проверены по контрольным суммам, где это возможно.",
+      "description": "Одно и то же значение найдено в 3 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
       "documents": [
         {
           "id": 8,
           "name": "signed.pdf"
+        },
+        {
+          "id": 9,
+          "name": "signed_hidden.docx"
+        },
+        {
+          "id": 10,
+          "name": "signed_modified.pdf"
         }
       ],
-      "evidence": "1234567899\nSN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa",
+      "evidence": "signed.pdf: 1234567899\nsigned_hidden.docx: 1234567899\nsigned_modified.pdf: 1234567899",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 8305515600150968,
+      "id": 8130756789542025,
       "mitre": "T1213 · Data from Information Repositories",
       "module": "pii",
       "notes": [],
@@ -2295,7 +2233,7 @@
         ],
         "rule": "pii"
       },
-      "recommendation": "Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.",
+      "recommendation": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
       "severity": "high",
       "severity_label": "Высокий",
       "source": "Персональные данные",
@@ -2304,7 +2242,7 @@
         "pii"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "РНОКПП (ІПН) физлица в документе (signed.pdf)",
+      "title": "Один РНОКПП (ІПН) физлица в 3 документах",
       "url": "https://files.contoso.example/corpus/forensics/signed.pdf"
     },
     {
@@ -2347,135 +2285,29 @@
     },
     {
       "active": false,
-      "category": "people",
-      "cve": [],
-      "cvss": null,
-      "description": "В документе найдено значений: 2. Значения проверены по контрольным суммам, где это возможно.",
-      "documents": [
-        {
-          "id": 10,
-          "name": "signed_modified.pdf"
-        }
-      ],
-      "evidence": "1234567899\nSN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 8900732440795363,
-      "mitre": "T1213 · Data from Information Repositories",
-      "module": "pii",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "поле signatures"
-        ],
-        "rule": "pii"
-      },
-      "recommendation": "Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.",
-      "severity": "high",
-      "severity_label": "Высокий",
-      "source": "Персональные данные",
-      "status": "new",
-      "tags": [
-        "pii"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "РНОКПП (ІПН) физлица в документе (signed_modified.pdf)",
-      "url": "https://files.contoso.example/corpus/forensics/signed_modified.pdf"
-    },
-    {
-      "active": false,
-      "category": "people",
-      "cve": [],
-      "cvss": null,
-      "description": "Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.",
-      "documents": [
-        {
-          "id": 8,
-          "name": "signed.pdf"
-        }
-      ],
-      "evidence": "Подписант: Іван Петренко\nОрганизация: ТОВ Приклад\nЄДРПОУ: 12345678\nДолжность: Директор\nE-mail: ivan.petrenko@example.com\nРНОКПП: 1234567899\nАЦСК: Example Test QTSP CA\nВремя подписи: 2026-11-22T01:06:56Z\nМетка TSA: 2026-11-22T01:06:56Z",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 85183289290847,
-      "mitre": "T1589.001 · Gather Victim Identity Information: Credentials",
-      "module": "forensics",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "signatures"
-        ],
-        "rule": "doc.signer_identity"
-      },
-      "recommendation": "Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.",
-      "severity": "warn",
-      "severity_label": "Средний",
-      "source": "Форензика документов",
-      "status": "new",
-      "tags": [
-        "qes"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Данные подписанта (КЕП) в документе signed.pdf: Іван Петренко",
-      "url": "https://files.contoso.example/corpus/forensics/signed.pdf"
-    },
-    {
-      "active": false,
-      "category": "people",
-      "cve": [],
-      "cvss": null,
-      "description": "Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.",
-      "documents": [
-        {
-          "id": 9,
-          "name": "signed_hidden.docx"
-        }
-      ],
-      "evidence": "Подписант: John Doe\nОрганизация: Example LLC\nЄДРПОУ: 87654321\nДолжность: Accountant\nРНОКПП: 1234567899\nАЦСК: Example Test QTSP CA\nВремя подписи: 2024-03-01T08:00:01Z\nМетка TSA: 2026-11-22T01:06:57Z\nПодписант: Іван Петренко\nОрганизация: ТОВ Приклад\nЄДРПОУ: 12345678\nДолжность: Директор\nE-mail: ivan.petrenko@example.com\nРНОКПП: 1234567899\nАЦСК: Example Test QTSP CA\nВремя подписи: 2026-11-22T01:06:57Z",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 197987133671330,
-      "mitre": "T1589.001 · Gather Victim Identity Information: Credentials",
-      "module": "forensics",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "signatures"
-        ],
-        "rule": "doc.signer_identity"
-      },
-      "recommendation": "Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.",
-      "severity": "warn",
-      "severity_label": "Средний",
-      "source": "Форензика документов",
-      "status": "new",
-      "tags": [
-        "qes"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Данные подписанта (КЕП) в документе signed_hidden.docx: John Doe",
-      "url": "https://files.contoso.example/corpus/forensics/signed_hidden.docx"
-    },
-    {
-      "active": false,
       "category": "sw",
       "cve": [],
       "cvss": null,
-      "description": "1 документ создан в Adobe Acrobat Pro XI (11.0.23), поддержка завершена 2017-10-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
+      "description": "3 документа созданы в iOS, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
       "documents": [
         {
-          "id": 46,
-          "name": "report.pdf"
+          "id": 33,
+          "name": "iphone.mov"
+        },
+        {
+          "id": 34,
+          "name": "photo.heic"
+        },
+        {
+          "id": 12,
+          "name": "photo.jpg"
         }
       ],
-      "evidence": "Сигнатура: Adobe Acrobat Pro XI (11.0.23)\nДокументов: 1",
+      "evidence": "iOS 17.4: документов 2, поддержка завершена 2025-09-15\niOS 16.6: документов 1, поддержка завершена 2024-09-16",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 267007005377796,
+      "id": 879230285548003,
       "mitre": "T1203 · Exploitation for Client Execution",
       "module": "analysis",
       "notes": [],
@@ -2495,8 +2327,8 @@
         "outdated"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "Adobe Acrobat Pro XI (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/pdf/report.pdf"
+      "title": "iOS (EOL) у 3 документов",
+      "url": "https://files.contoso.example/corpus/media/iphone.mov"
     },
     {
       "active": false,
@@ -2533,6 +2365,61 @@
     },
     {
       "active": false,
+      "category": "sw",
+      "cve": [],
+      "cvss": null,
+      "description": "5 документов созданы в Adobe Photoshop, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
+      "documents": [
+        {
+          "id": 51,
+          "name": "exiftool-ExifTool.jpg"
+        },
+        {
+          "id": 54,
+          "name": "exiftool-GPS.jpg"
+        },
+        {
+          "id": 57,
+          "name": "exiftool-PDF.pdf"
+        },
+        {
+          "id": 12,
+          "name": "photo.jpg"
+        },
+        {
+          "id": 14,
+          "name": "screenshot.png"
+        }
+      ],
+      "evidence": "Adobe Photoshop 7.0: документов 3, снято с поддержки\nAdobe Photoshop CC 2019: документов 2, снято с поддержки",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 979435143164102,
+      "mitre": "T1203 · Exploitation for Client Execution",
+      "module": "analysis",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "application",
+          "producer"
+        ],
+        "rule": "eol-software"
+      },
+      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
+      "severity": "warn",
+      "severity_label": "Средний",
+      "source": "ПО → EOL",
+      "status": "new",
+      "tags": [
+        "outdated"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Adobe Photoshop (EOL) у 5 документов",
+      "url": "https://files.contoso.example/corpus/real/exiftool-ExifTool.jpg"
+    },
+    {
+      "active": false,
       "category": "docs",
       "cve": [],
       "cvss": 4.3,
@@ -2566,6 +2453,77 @@
       "time": "2026-11-20T12:00:00",
       "title": "Документ с макросами VBA: legacy.doc",
       "url": "https://files.contoso.example/corpus/ole/legacy.doc"
+    },
+    {
+      "active": false,
+      "category": "sw",
+      "cve": [],
+      "cvss": null,
+      "description": "9 документов созданы в Microsoft Office, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
+      "documents": [
+        {
+          "id": 42,
+          "name": "contract.docx"
+        },
+        {
+          "id": 46,
+          "name": "report.pdf"
+        },
+        {
+          "id": 43,
+          "name": "schedule.xlsx"
+        },
+        {
+          "id": 62,
+          "name": "poi-SampleSS.xls"
+        },
+        {
+          "id": 63,
+          "name": "poi-basic_test_ppt_file.ppt"
+        },
+        {
+          "id": 61,
+          "name": "poi-SampleDoc.doc"
+        },
+        {
+          "id": 53,
+          "name": "exiftool-FlashPix.ppt"
+        },
+        {
+          "id": 55,
+          "name": "exiftool-OOXML.docx"
+        },
+        {
+          "id": 39,
+          "name": "legacy.doc"
+        }
+      ],
+      "evidence": "Microsoft Office Word 2013 (15): документов 2, поддержка завершена 2023-04-11\nMicrosoft Excel 2010 (14): документов 1, поддержка завершена 2020-10-13\nMicrosoft Office Excel 2007 (12): документов 1, поддержка завершена 2017-10-10\nMicrosoft Office PowerPoint 2003 (11): документов 1, поддержка завершена 2014-04-08\nMicrosoft Office Word 2007 (12): документов 1, поддержка завершена 2017-10-10\nMicrosoft PowerPoint 2002 (XP) (10): документов 1, поддержка завершена 2011-07-12\nMicrosoft Word 2008 для Mac (12): документов 1, поддержка завершена 2013-04-09\nMicrosoft Word 2010 (14): документов 1, поддержка завершена 2020-10-13",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 1400365318470963,
+      "mitre": "T1203 · Exploitation for Client Execution",
+      "module": "analysis",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "application",
+          "producer"
+        ],
+        "rule": "eol-software"
+      },
+      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
+      "severity": "warn",
+      "severity_label": "Средний",
+      "source": "ПО → EOL",
+      "status": "new",
+      "tags": [
+        "outdated"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Microsoft Office (EOL) у 9 документов",
+      "url": "https://files.contoso.example/corpus/ooxml/contract.docx"
     },
     {
       "active": false,
@@ -2638,49 +2596,6 @@
       "time": "2026-11-20T12:00:00",
       "title": "Документ с макросами VBA: budget.xls",
       "url": "https://files.contoso.example/corpus/ole/budget.xls"
-    },
-    {
-      "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "2 документа созданы в Adobe Photoshop CC 2019, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 12,
-          "name": "photo.jpg"
-        },
-        {
-          "id": 14,
-          "name": "screenshot.png"
-        }
-      ],
-      "evidence": "Сигнатура: Adobe Photoshop CC 2019\nДокументов: 2",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 2760886356798816,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "warn",
-      "severity_label": "Средний",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Adobe Photoshop CC 2019 (EOL) у 2 документов",
-      "url": "https://files.contoso.example/corpus/images/photo.jpg"
     },
     {
       "active": false,
@@ -2919,45 +2834,6 @@
       "time": "2026-11-20T12:00:00",
       "title": "Личные контакты в визитных карточках (contacts.vcf)",
       "url": "https://files.contoso.example/corpus/pim/contacts.vcf"
-    },
-    {
-      "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в iOS 16.6, поддержка завершена 2024-09-16. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 12,
-          "name": "photo.jpg"
-        }
-      ],
-      "evidence": "Сигнатура: iOS 16.6\nДокументов: 1",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 3424681174690463,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "warn",
-      "severity_label": "Средний",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "iOS 16.6 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/images/photo.jpg"
     },
     {
       "active": false,
@@ -3403,42 +3279,6 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
-      "documents": [
-        {
-          "id": 10,
-          "name": "signed_modified.pdf"
-        }
-      ],
-      "evidence": "ревизия 1: Ivan Petrenko / FOCA-rs fixture\nревизия 2: Mallory Example / FOCA-rs fixture",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 6261556990791460,
-      "mitre": "",
-      "module": "forensics",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "pdf_revisions"
-        ],
-        "rule": "doc.pdf_revision_authors"
-      },
-      "recommendation": "Пересохранять итоговый PDF полностью перед публикацией.",
-      "severity": "warn",
-      "severity_label": "Средний",
-      "source": "Форензика документов",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Разные авторы или программы в ревизиях PDF (signed_modified.pdf)",
-      "url": "https://files.contoso.example/corpus/forensics/signed_modified.pdf"
-    },
-    {
-      "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": null,
       "description": "В PDF есть действия JavaScript. В опубликованном документе компании это нетипично и может указывать на компрометацию или трекинг.",
       "documents": [
         {
@@ -3584,14 +3424,50 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
+      "description": "Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.",
+      "documents": [
+        {
+          "id": 9,
+          "name": "signed_hidden.docx"
+        }
+      ],
+      "evidence": "скрытый текст word/document.xml: «Internal note: budget 2M UAH, contact Ivan Petrenko.»",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 7248772110644103,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "forensics",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "hidden_content"
+        ],
+        "rule": "doc.hidden_content"
+      },
+      "recommendation": "Удалять, а не скрывать служебные данные; проверять документ Инспектором документов перед публикацией.",
+      "severity": "warn",
+      "severity_label": "Средний",
+      "source": "Форензика документов",
+      "status": "new",
+      "tags": [],
+      "time": "2026-11-20T12:00:00",
+      "title": "Скрытый текст и скрытые строки/столбцы в signed_hidden.docx",
+      "url": "https://files.contoso.example/corpus/forensics/signed_hidden.docx"
+    },
+    {
+      "active": false,
+      "category": "docs",
+      "cve": [],
+      "cvss": null,
+      "description": "Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.\nВ документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.\nPDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.",
       "documents": [
         {
           "id": 46,
           "name": "report.pdf"
         }
       ],
-      "evidence": "ревизия 1: o.kovalenko / Microsoft® Word 2013 / Microsoft® Word 2013\nревизия 2: Administrator / Microsoft® Word 2013 / Adobe Acrobat Pro XI 11.0.23",
+      "evidence": "ревизия 1: o.kovalenko / Microsoft® Word 2013 / Microsoft® Word 2013\nревизия 2: Administrator / Microsoft® Word 2013 / Adobe Acrobat Pro XI 11.0.23\nкомментарий t.melnyk, 2024-03-15T09:00:00: «Перевірити суму»\nревизия 1: Author: o.kovalenko; Company: Contoso Energy; Creator: Microsoft® Word 2013; Producer: Microsoft® Word 2013; Title: Річний звіт 2024",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
@@ -3601,7 +3477,11 @@
       "notes": [],
       "provenance": {
         "fields": [
-          "pdf_revisions"
+          "pdf_revisions",
+          "revisions",
+          "comments",
+          "incremental_updates",
+          "old_versions"
         ],
         "rule": "doc.pdf_revision_authors"
       },
@@ -3617,46 +3497,49 @@
     },
     {
       "active": false,
-      "category": "sw",
+      "category": "people",
       "cve": [],
       "cvss": null,
-      "description": "2 документа созданы в iOS 17.4, поддержка завершена 2025-09-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
+      "description": "Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.",
       "documents": [
         {
-          "id": 33,
-          "name": "iphone.mov"
+          "id": 8,
+          "name": "signed.pdf"
         },
         {
-          "id": 34,
-          "name": "photo.heic"
+          "id": 9,
+          "name": "signed_hidden.docx"
+        },
+        {
+          "id": 10,
+          "name": "signed_modified.pdf"
         }
       ],
-      "evidence": "Сигнатура: iOS 17.4\nДокументов: 2",
+      "evidence": "Подписант: Іван Петренко\nОрганизация: ТОВ Приклад\nЄДРПОУ: 12345678\nДолжность: Директор\nE-mail: ivan.petrenko@example.com\nРНОКПП: 1234567899\nАЦСК: Example Test QTSP CA\nВремя подписи: 2026-11-22T01:06:56Z\nМетка TSA: 2026-11-22T01:06:56Z\nДокументы (3):\nsigned.pdf\nsigned_hidden.docx\nsigned_modified.pdf",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 7762254634253798,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
+      "id": 7626936804388822,
+      "mitre": "T1589.001 · Gather Victim Identity Information: Credentials",
+      "module": "forensics",
       "notes": [],
       "provenance": {
         "fields": [
-          "application",
-          "producer"
+          "signatures"
         ],
-        "rule": "eol-software"
+        "rule": "doc.signer_identity"
       },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
+      "recommendation": "Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.",
       "severity": "warn",
       "severity_label": "Средний",
-      "source": "ПО → EOL",
+      "source": "Форензика документов",
       "status": "new",
       "tags": [
-        "outdated"
+        "qes"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "iOS 17.4 (EOL) у 2 документов",
-      "url": "https://files.contoso.example/corpus/media/iphone.mov"
+      "title": "Данные подписанта (КЕП): Іван Петренко, 3 документа",
+      "url": "https://files.contoso.example/corpus/forensics/signed.pdf"
     },
     {
       "active": false,
@@ -3695,80 +3578,6 @@
       "time": "2026-11-20T12:00:00",
       "title": "Гриф ограничения доступа в документе (personal.docx)",
       "url": "https://files.contoso.example/corpus/forensics/personal.docx"
-    },
-    {
-      "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": null,
-      "description": "Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
-      "documents": [
-        {
-          "id": 6,
-          "name": "revisions.pdf"
-        }
-      ],
-      "evidence": "ревизия 1: John Doe / Writer / FOCA-rs fixture\nревизия 2: Jane Roe / Writer / Other Producer 2.0",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 7913953601757832,
-      "mitre": "",
-      "module": "forensics",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "pdf_revisions"
-        ],
-        "rule": "doc.pdf_revision_authors"
-      },
-      "recommendation": "Пересохранять итоговый PDF полностью перед публикацией.",
-      "severity": "warn",
-      "severity_label": "Средний",
-      "source": "Форензика документов",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Разные авторы или программы в ревизиях PDF (revisions.pdf)",
-      "url": "https://files.contoso.example/corpus/forensics/revisions.pdf"
-    },
-    {
-      "active": false,
-      "category": "people",
-      "cve": [],
-      "cvss": null,
-      "description": "Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.",
-      "documents": [
-        {
-          "id": 10,
-          "name": "signed_modified.pdf"
-        }
-      ],
-      "evidence": "Подписант: Іван Петренко\nОрганизация: ТОВ Приклад\nЄДРПОУ: 12345678\nДолжность: Директор\nE-mail: ivan.petrenko@example.com\nРНОКПП: 1234567899\nАЦСК: Example Test QTSP CA\nВремя подписи: 2026-11-22T01:06:56Z\nМетка TSA: 2026-11-22T01:06:56Z",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 8014228715956310,
-      "mitre": "T1589.001 · Gather Victim Identity Information: Credentials",
-      "module": "forensics",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "signatures"
-        ],
-        "rule": "doc.signer_identity"
-      },
-      "recommendation": "Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.",
-      "severity": "warn",
-      "severity_label": "Средний",
-      "source": "Форензика документов",
-      "status": "new",
-      "tags": [
-        "qes"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Данные подписанта (КЕП) в документе signed_modified.pdf: Іван Петренко",
-      "url": "https://files.contoso.example/corpus/forensics/signed_modified.pdf"
     },
     {
       "active": false,
@@ -3847,22 +3656,18 @@
       "category": "sw",
       "cve": [],
       "cvss": null,
-      "description": "2 документа созданы в Microsoft Office Word 2013 (15), поддержка завершена 2023-04-11. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
+      "description": "1 документ создан в Adobe Acrobat Pro XI (11.0.23), поддержка завершена 2017-10-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
       "documents": [
-        {
-          "id": 42,
-          "name": "contract.docx"
-        },
         {
           "id": 46,
           "name": "report.pdf"
         }
       ],
-      "evidence": "Сигнатура: Microsoft Office Word 2013 (15)\nДокументов: 2",
+      "evidence": "Сигнатура: Adobe Acrobat Pro XI (11.0.23)\nДокументов: 1",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 8414048656935777,
+      "id": 8901157706711336,
       "mitre": "T1203 · Exploitation for Client Execution",
       "module": "analysis",
       "notes": [],
@@ -3882,86 +3687,8 @@
         "outdated"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "Microsoft Office Word 2013 (EOL) у 2 документов",
-      "url": "https://files.contoso.example/corpus/ooxml/contract.docx"
-    },
-    {
-      "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в Microsoft Excel 2010 (14), поддержка завершена 2020-10-13. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 43,
-          "name": "schedule.xlsx"
-        }
-      ],
-      "evidence": "Сигнатура: Microsoft Excel 2010 (14)\nДокументов: 1\nИсторические данные (2023): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 491807216422307,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Microsoft Excel 2010 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/ooxml/schedule.xlsx"
-    },
-    {
-      "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в Microsoft PowerPoint 2002 (XP) (10), поддержка завершена 2011-07-12. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 53,
-          "name": "exiftool-FlashPix.ppt"
-        }
-      ],
-      "evidence": "Сигнатура: Microsoft PowerPoint 2002 (XP) (10)\nДокументов: 1\nИсторические данные (2007): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 897568277038379,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Microsoft PowerPoint 2002 (XP) (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/real/exiftool-FlashPix.ppt"
+      "title": "Adobe Acrobat Pro XI (EOL) у 1 документа",
+      "url": "https://files.contoso.example/corpus/pdf/report.pdf"
     },
     {
       "active": false,
@@ -4002,53 +3729,6 @@
     },
     {
       "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "3 документа созданы в Adobe Photoshop 7.0, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 51,
-          "name": "exiftool-ExifTool.jpg"
-        },
-        {
-          "id": 54,
-          "name": "exiftool-GPS.jpg"
-        },
-        {
-          "id": 57,
-          "name": "exiftool-PDF.pdf"
-        }
-      ],
-      "evidence": "Сигнатура: Adobe Photoshop 7.0\nДокументов: 3\nИсторические данные (2005): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 1144861040108677,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Adobe Photoshop 7.0 (EOL) у 3 документов",
-      "url": "https://files.contoso.example/corpus/real/exiftool-ExifTool.jpg"
-    },
-    {
-      "active": false,
       "category": "docs",
       "cve": [],
       "cvss": 3.7,
@@ -4085,95 +3765,21 @@
     },
     {
       "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": 3.1,
-      "description": "В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.",
-      "documents": [
-        {
-          "id": 46,
-          "name": "report.pdf"
-        }
-      ],
-      "evidence": "комментарий t.melnyk, 2024-03-15T09:00:00: «Перевірити суму»",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 1386862779219416,
-      "mitre": "T1213 · Data from Information Repositories",
-      "module": "meta",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "revisions",
-          "comments"
-        ],
-        "rule": "revisions"
-      },
-      "recommendation": "Принимать все исправления и удалять комментарии перед публикацией; для внешних документов использовать PDF.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "Метаданные",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Комментарии рецензентов сохранены в report.pdf",
-      "url": "https://files.contoso.example/corpus/pdf/report.pdf"
-    },
-    {
-      "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": null,
-      "description": "PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.",
-      "documents": [
-        {
-          "id": 46,
-          "name": "report.pdf"
-        }
-      ],
-      "evidence": "ревизия 1: Author: o.kovalenko; Company: Contoso Energy; Creator: Microsoft® Word 2013; Producer: Microsoft® Word 2013; Title: Річний звіт 2024",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 1392982882343407,
-      "mitre": "T1213 · Data from Information Repositories",
-      "module": "meta",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "incremental_updates",
-          "old_versions"
-        ],
-        "rule": "pdf-revisions"
-      },
-      "recommendation": "Пересохранять PDF полностью («Сохранить как» с оптимизацией) или очищать скрытые данные перед публикацией.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "Метаданные",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Старые ревизии PDF сохранены в report.pdf",
-      "url": "https://files.contoso.example/corpus/pdf/report.pdf"
-    },
-    {
-      "active": false,
       "category": "sw",
       "cve": [],
       "cvss": null,
-      "description": "1 документ создан в Microsoft Office PowerPoint 2003 (11), поддержка завершена 2014-04-08. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
+      "description": "1 документ создан в OpenOffice.org 3.2, поддержка завершена 2011-04-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
       "documents": [
         {
-          "id": 63,
-          "name": "poi-basic_test_ppt_file.ppt"
+          "id": 56,
+          "name": "exiftool-OpenDoc.ods"
         }
       ],
-      "evidence": "Сигнатура: Microsoft Office PowerPoint 2003 (11)\nДокументов: 1\nИсторические данные (2005): документы из веб-архива или старше 3 лет, важность понижена",
+      "evidence": "Сигнатура: OpenOffice.org 3.2\nДокументов: 1\nИсторические данные (2010): документы из веб-архива или старше 3 лет, важность понижена",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 1882730695726210,
+      "id": 1647455418495343,
       "mitre": "T1203 · Exploitation for Client Execution",
       "module": "analysis",
       "notes": [],
@@ -4193,84 +3799,8 @@
         "outdated"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "Microsoft Office PowerPoint 2003 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/real/poi-basic_test_ppt_file.ppt"
-    },
-    {
-      "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в Microsoft Word 2010 (14), поддержка завершена 2020-10-13. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 39,
-          "name": "legacy.doc"
-        }
-      ],
-      "evidence": "Сигнатура: Microsoft Word 2010 (14)\nДокументов: 1\nИсторические данные (2019): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 2221599169847270,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Microsoft Word 2010 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/ole/legacy.doc"
-    },
-    {
-      "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": null,
-      "description": "PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.",
-      "documents": [
-        {
-          "id": 10,
-          "name": "signed_modified.pdf"
-        }
-      ],
-      "evidence": "ревизия 1: Author: Ivan Petrenko; Producer: FOCA-rs fixture",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 2276403847130614,
-      "mitre": "T1213 · Data from Information Repositories",
-      "module": "meta",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "incremental_updates",
-          "old_versions"
-        ],
-        "rule": "pdf-revisions"
-      },
-      "recommendation": "Пересохранять PDF полностью («Сохранить как» с оптимизацией) или очищать скрытые данные перед публикацией.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "Метаданные",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Старые ревизии PDF сохранены в signed_modified.pdf",
-      "url": "https://files.contoso.example/corpus/forensics/signed_modified.pdf"
+      "title": "OpenOffice.org 3.2 (EOL) у 1 документа",
+      "url": "https://files.contoso.example/corpus/real/exiftool-OpenDoc.ods"
     },
     {
       "active": false,
@@ -4673,45 +4203,6 @@
     },
     {
       "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в Microsoft Office Word 2007 (12), поддержка завершена 2017-10-10. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 61,
-          "name": "poi-SampleDoc.doc"
-        }
-      ],
-      "evidence": "Сигнатура: Microsoft Office Word 2007 (12)\nДокументов: 1\nИсторические данные (2008): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 4076475197372442,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Microsoft Office Word 2007 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/real/poi-SampleDoc.doc"
-    },
-    {
-      "active": false,
       "category": "docs",
       "cve": [],
       "cvss": null,
@@ -4745,82 +4236,6 @@
       "time": "2026-11-20T12:00:00",
       "title": "Идентификатор арендатора Microsoft 365 в письме (backup.zip)",
       "url": "https://files.contoso.example/corpus/archive/backup.zip"
-    },
-    {
-      "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в Microsoft Word 2008 для Mac (12), поддержка завершена 2013-04-09. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 55,
-          "name": "exiftool-OOXML.docx"
-        }
-      ],
-      "evidence": "Сигнатура: Microsoft Word 2008 для Mac (12)\nДокументов: 1\nИсторические данные (2009): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 5249677219352184,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Microsoft Word 2008 для Mac (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/real/exiftool-OOXML.docx"
-    },
-    {
-      "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": null,
-      "description": "PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.",
-      "documents": [
-        {
-          "id": 6,
-          "name": "revisions.pdf"
-        }
-      ],
-      "evidence": "ревизия 1: Author: John Doe; Creator: Writer; Producer: FOCA-rs fixture",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 5510625805432570,
-      "mitre": "T1213 · Data from Information Repositories",
-      "module": "meta",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "incremental_updates",
-          "old_versions"
-        ],
-        "rule": "pdf-revisions"
-      },
-      "recommendation": "Пересохранять PDF полностью («Сохранить как» с оптимизацией) или очищать скрытые данные перед публикацией.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "Метаданные",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Старые ревизии PDF сохранены в revisions.pdf",
-      "url": "https://files.contoso.example/corpus/forensics/revisions.pdf"
     },
     {
       "active": false,
@@ -4858,45 +4273,6 @@
       "time": "2026-11-20T12:00:00",
       "title": "Предыдущие версии метаданных сохранены в legacy.doc",
       "url": "https://files.contoso.example/corpus/ole/legacy.doc"
-    },
-    {
-      "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в LibreOffice 7.2.5.2, поддержка завершена 2022-06-12. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 37,
-          "name": "letter.odt"
-        }
-      ],
-      "evidence": "Сигнатура: LibreOffice 7.2.5.2\nДокументов: 1\nИсторические данные (2022): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 7220663679796691,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "LibreOffice 7.2.5.2 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/odf/letter.odt"
     },
     {
       "active": false,
@@ -5002,45 +4378,6 @@
     },
     {
       "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в Microsoft Office Excel 2007 (12), поддержка завершена 2017-10-10. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 62,
-          "name": "poi-SampleSS.xls"
-        }
-      ],
-      "evidence": "Сигнатура: Microsoft Office Excel 2007 (12)\nДокументов: 1\nИсторические данные (2008): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 7503392930315539,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "Microsoft Office Excel 2007 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/real/poi-SampleSS.xls"
-    },
-    {
-      "active": false,
       "category": "docs",
       "cve": [],
       "cvss": null,
@@ -5115,45 +4452,6 @@
     },
     {
       "active": false,
-      "category": "sw",
-      "cve": [],
-      "cvss": null,
-      "description": "1 документ создан в OpenOffice.org 3.2, поддержка завершена 2011-04-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
-      "documents": [
-        {
-          "id": 56,
-          "name": "exiftool-OpenDoc.ods"
-        }
-      ],
-      "evidence": "Сигнатура: OpenOffice.org 3.2\nДокументов: 1\nИсторические данные (2010): документы из веб-архива или старше 3 лет, важность понижена",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 8290697254337959,
-      "mitre": "T1203 · Exploitation for Client Execution",
-      "module": "analysis",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "application",
-          "producer"
-        ],
-        "rule": "eol-software"
-      },
-      "recommendation": "Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.",
-      "severity": "low",
-      "severity_label": "Низкий",
-      "source": "ПО → EOL",
-      "status": "new",
-      "tags": [
-        "outdated"
-      ],
-      "time": "2026-11-20T12:00:00",
-      "title": "OpenOffice.org 3.2 (EOL) у 1 документа",
-      "url": "https://files.contoso.example/corpus/real/exiftool-OpenDoc.ods"
-    },
-    {
-      "active": false,
       "category": "docs",
       "cve": [],
       "cvss": 3.7,
@@ -5195,9 +4493,9 @@
       "category": "people",
       "cve": [],
       "cvss": null,
-      "description": "Метаданные документов раскрывают 19 сотрудников (ФИО и логины). Это основа для целевого фишинга и подбора паролей.",
+      "description": "Поля автора и редактора документов раскрывают имена 19 сотрудников. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.",
       "documents": [],
-      "evidence": "i.petrenko - Іван Петренко\njohn.doe - John Doe\no.kovalenko - Olena Kovalenko\nm.shevchuk - Марина Шевчук\na.bondar - Андрій Бондар\np.harvey - Phil Harvey\nt.melnyk - Тетяна Мельник\nv.tkachenko - Віктор Ткаченко",
+      "evidence": "Іван Петренко · вероятный логин: i.petrenko\nJohn Doe · вероятный логин: john.doe\nOlena Kovalenko · вероятный логин: o.kovalenko\nМарина Шевчук · вероятный логин: m.shevchuk\nАндрій Бондар · вероятный логин: a.bondar\nPhil Harvey · вероятный логин: p.harvey\nТетяна Мельник · вероятный логин: t.melnyk\nВіктор Ткаченко · вероятный логин: v.tkachenko",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "contoso.example",
@@ -5216,7 +4514,7 @@
       "status": "new",
       "tags": [],
       "time": "2026-11-20T12:00:00",
-      "title": "Раскрыты имена и логины 19 сотрудников",
+      "title": "Раскрыты имена 19 сотрудников в метаданных документов",
       "url": null
     },
     {
@@ -5257,6 +4555,44 @@
     },
     {
       "active": false,
+      "category": "sw",
+      "cve": [],
+      "cvss": null,
+      "description": "Метаданные 1 документа указывают, что он создан в Windows XP x64 / Server 2003: ОС без обновлений безопасности.",
+      "documents": [
+        {
+          "id": 63,
+          "name": "poi-basic_test_ppt_file.ppt"
+        }
+      ],
+      "evidence": "ОС: Windows XP x64 / Server 2003\nДокументов: 1\nИсторические данные (2005): документы из веб-архива или старше 3 лет, важность понижена",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 8926584716853994,
+      "mitre": "T1592.002 · Gather Victim Host Information: Software",
+      "module": "analysis",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "os"
+        ],
+        "rule": "eol-os"
+      },
+      "recommendation": "Вывести из эксплуатации или изолировать рабочие места с неподдерживаемой ОС.",
+      "severity": "low",
+      "severity_label": "Низкий",
+      "source": "ПО → EOL",
+      "status": "new",
+      "tags": [
+        "outdated"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Устаревшая ОС Windows XP x64 / Server 2003 у 1 документа",
+      "url": "https://files.contoso.example/corpus/real/poi-basic_test_ppt_file.ppt"
+    },
+    {
+      "active": false,
       "category": "people",
       "cve": [],
       "cvss": null,
@@ -5289,54 +4625,26 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "Документ состоит только из изображений страниц: его содержимое не проверяется поиском, DLP и этим анализом.",
-      "documents": [
-        {
-          "id": 57,
-          "name": "exiftool-PDF.pdf"
-        }
-      ],
-      "evidence": "exiftool-PDF.pdf",
-      "first_scan": "s1",
-      "fixed_scan": null,
-      "host": "files.contoso.example",
-      "id": 734461552619590,
-      "mitre": "",
-      "module": "forensics",
-      "notes": [],
-      "provenance": {
-        "fields": [
-          "scan_without_text"
-        ],
-        "rule": "doc.scan_without_text"
-      },
-      "recommendation": "Проверить скан вручную; не публиковать сканы личных документов.",
-      "severity": "info",
-      "severity_label": "Инфо",
-      "source": "Форензика документов",
-      "status": "new",
-      "tags": [],
-      "time": "2026-11-20T12:00:00",
-      "title": "Скан без текстового слоя: exiftool-PDF.pdf",
-      "url": "https://files.contoso.example/corpus/real/exiftool-PDF.pdf"
-    },
-    {
-      "active": false,
-      "category": "docs",
-      "cve": [],
-      "cvss": null,
-      "description": "Документ состоит только из изображений страниц: его содержимое не проверяется поиском, DLP и этим анализом.",
+      "description": "3 документа состоят только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.",
       "documents": [
         {
           "id": 7,
           "name": "scan.pdf"
+        },
+        {
+          "id": 57,
+          "name": "exiftool-PDF.pdf"
+        },
+        {
+          "id": 58,
+          "name": "exiftool-PDF2.pdf"
         }
       ],
-      "evidence": "scan.pdf",
+      "evidence": "scan.pdf\nexiftool-PDF.pdf\nexiftool-PDF2.pdf",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 1579388999814052,
+      "id": 745645877521996,
       "mitre": "",
       "module": "forensics",
       "notes": [],
@@ -5346,14 +4654,14 @@
         ],
         "rule": "doc.scan_without_text"
       },
-      "recommendation": "Проверить скан вручную; не публиковать сканы личных документов.",
+      "recommendation": "Проверить сканы вручную или включить OCR; не публиковать сканы личных документов.",
       "severity": "info",
       "severity_label": "Инфо",
       "source": "Форензика документов",
       "status": "new",
       "tags": [],
       "time": "2026-11-20T12:00:00",
-      "title": "Скан без текстового слоя: scan.pdf",
+      "title": "Сканы без текстового слоя: 3 документа",
       "url": "https://files.contoso.example/corpus/forensics/scan.pdf"
     },
     {
@@ -5361,36 +4669,36 @@
       "category": "docs",
       "cve": [],
       "cvss": null,
-      "description": "Документ состоит только из изображений страниц: его содержимое не проверяется поиском, DLP и этим анализом.",
+      "description": "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.",
       "documents": [
         {
-          "id": 58,
-          "name": "exiftool-PDF2.pdf"
+          "id": 4,
+          "name": "personal.docx"
         }
       ],
-      "evidence": "exiftool-PDF2.pdf",
+      "evidence": "personal.docx: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz?usp=sharing",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
-      "id": 2530076048520018,
-      "mitre": "",
+      "id": 5356025451934013,
+      "mitre": "T1213.003 · Data from Information Repositories: Code Repositories",
       "module": "forensics",
       "notes": [],
       "provenance": {
         "fields": [
-          "scan_without_text"
+          "links"
         ],
-        "rule": "doc.scan_without_text"
+        "rule": "doc.links"
       },
-      "recommendation": "Проверить скан вручную; не публиковать сканы личных документов.",
+      "recommendation": "Проверить, что по публичным ссылкам доступны только материалы, предназначенные для публикации.",
       "severity": "info",
       "severity_label": "Инфо",
       "source": "Форензика документов",
       "status": "new",
       "tags": [],
       "time": "2026-11-20T12:00:00",
-      "title": "Скан без текстового слоя: exiftool-PDF2.pdf",
-      "url": "https://files.contoso.example/corpus/real/exiftool-PDF2.pdf"
+      "title": "Ссылки на публичное облачное хранилище Google Drive: 1 документ",
+      "url": "https://files.contoso.example/corpus/forensics/personal.docx"
     },
     {
       "active": false,
@@ -5990,19 +5298,15 @@
       },
       {
         "count": 2,
-        "name": "iOS 17.4"
-      },
-      {
-        "count": 1,
-        "name": "iOS 16.6"
+        "name": "Fujifilm (камера)"
       },
       {
         "count": 2,
-        "name": "Microsoft Office Word 2013 (15)"
+        "name": "iOS 17.4"
       },
       {
-        "count": 1,
-        "name": "Microsoft Office Word 2007 (12)"
+        "count": 2,
+        "name": "Microsoft Office Outlook 2016-2024 / 365"
       },
       {
         "count": 2,
@@ -6010,19 +5314,23 @@
       },
       {
         "count": 2,
-        "name": "Fujifilm (камера)"
-      },
-      {
-        "count": 1,
-        "name": "Microsoft Office Excel (версия неизвестна)"
-      },
-      {
-        "count": 1,
-        "name": "Microsoft Office Excel 2007 (12)"
+        "name": "Microsoft Office Visio (версия неизвестна)"
       },
       {
         "count": 2,
-        "name": "Microsoft Office Outlook 2016-2024 / 365"
+        "name": "Microsoft Office Word 2013 (15)"
+      },
+      {
+        "count": 1,
+        "name": "Adobe Acrobat Pro XI (11.0.23)"
+      },
+      {
+        "count": 1,
+        "name": "Samsung Galaxy (Android)"
+      },
+      {
+        "count": 1,
+        "name": "Apache OpenOffice 4.1.14"
       }
     ]
   },
@@ -7082,16 +6390,16 @@
   "summary": {
     "counts": {
       "crit": 4,
-      "high": 27,
-      "info": 5,
-      "low": 34,
-      "warn": 40
+      "high": 24,
+      "info": 4,
+      "low": 22,
+      "warn": 36
     },
     "fixed": 1,
     "pages": null,
     "project_risk": 88,
     "risk": 88,
     "risk_level": "high",
-    "total": 110
+    "total": 90
   }
 }

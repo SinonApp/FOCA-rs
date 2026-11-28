@@ -7,12 +7,12 @@ template: full
 lang: ru
 risk: 88
 risk_level: high
-findings: 110
+findings: 90
 findings_crit: 4
-findings_high: 27
-findings_warn: 40
-findings_low: 34
-findings_info: 5
+findings_high: 24
+findings_warn: 36
+findings_low: 22
+findings_info: 4
 secrets: hide
 generator: "FOCA-rs 2.0.0-beta.4.1"
 tags: [foca, pentest, report]
@@ -29,10 +29,10 @@ tags: [foca, pentest, report]
 | Важность | Число |
 | --- | --- |
 | Критический | 4 |
-| Высокий | 27 |
-| Средний | 40 |
-| Низкий | 34 |
-| Инфо | 5 |
+| Высокий | 24 |
+| Средний | 36 |
+| Низкий | 22 |
+| Инфо | 4 |
 
 Исправлено к моменту отчёта: **1**
 
@@ -94,15 +94,15 @@ tags: [foca, pentest, report]
 | Программное обеспечение | Документов |
 | --- | --- |
 | Adobe Photoshop 7.0 | 3 |
-| iOS 17.4 | 2 |
-| iOS 16.6 | 1 |
-| Microsoft Office Word 2013 (15) | 2 |
-| Microsoft Office Word 2007 (12) | 1 |
-| Adobe Photoshop CC 2019 | 2 |
 | Fujifilm (камера) | 2 |
-| Microsoft Office Excel (версия неизвестна) | 1 |
-| Microsoft Office Excel 2007 (12) | 1 |
+| iOS 17.4 | 2 |
 | Microsoft Office Outlook 2016-2024 / 365 | 2 |
+| Adobe Photoshop CC 2019 | 2 |
+| Microsoft Office Visio (версия неизвестна) | 2 |
+| Microsoft Office Word 2013 (15) | 2 |
+| Adobe Acrobat Pro XI (11.0.23) | 1 |
+| Samsung Galaxy (Android) | 1 |
+| Apache OpenOffice 4.1.14 | 1 |
 
 ### Устаревшее ПО
 
@@ -172,17 +172,16 @@ tags: [foca, pentest, report]
 
 *Происхождение: Правило doc.bad\_redaction; Документы: redacted.pdf*
 
-### F-2 · Ссылки на облачные пространства и URL с токенами в personal.docx - Критический
+### F-2 · URL с токеном доступа (contoso.blob.core.windows.net): 1 документ - Критический
 
 **Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213.003 · Data from Information Repositories: Code Repositories
 
-**Описание.** Документ ссылается на облачные рабочие пространства (Google Drive, SharePoint, Notion, Trello, Jira…) или содержит URL со встроенными токенами доступа.
+**Описание.** Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.
 
 **Доказательство:**
 
 ```text
-Google Drive: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz?usp=sharing
-Azure Storage: https://contoso.blob.core.windows.net/backup/db.bak?sv=2022-11-02&sp=r&sig=[скрыто]
+personal.docx: https://contoso.blob.core.windows.net/backup/db.bak?sv=2022-11-02&sp=r&sig=[скрыто]
 ```
 
 **URL:** https://files.contoso.example/corpus/forensics/personal.docx
@@ -247,26 +246,7 @@ ws-042.corp.example.test, EXCH01.corp.example.test, 10.20.30.42, 10.20.0.15, buh
 
 *Происхождение: Правило mail.internal\_relay; Документы: budget.msg*
 
-### F-6 · РНОКПП (ІПН) физлица в документе (signed\_hidden.docx) - Высокий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
-
-**Описание.** В документе найдено значений: 3. Значения проверены по контрольным суммам, где это возможно.
-
-**Доказательство:**
-
-```text
-1234567899
-SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed\_hidden.docx
-
-**Рекомендация.** Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.
-
-*Происхождение: Правило pii; Документы: signed\_hidden.docx*
-
-### F-7 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (report.lnk) - Высокий
+### F-6 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (report.lnk) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
@@ -287,7 +267,7 @@ MAC: 0a:00:27:00:00:2a
 
 *Происхождение: Правило doc.lnk\_host\_mac; Документы: report.lnk*
 
-### F-8 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (network.lnk) - Высокий
+### F-7 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (network.lnk) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
@@ -306,7 +286,7 @@ MAC: 00:15:5d:01:02:03
 
 *Происхождение: Правило doc.lnk\_host\_mac; Документы: network.lnk*
 
-### F-9 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (backup.zip) - Высокий
+### F-8 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (backup.zip) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
@@ -327,16 +307,19 @@ MAC: 0a:00:27:00:00:2a
 
 *Происхождение: Правило doc.lnk\_host\_mac; Документы: backup.zip*
 
-### F-10 · Удалённый текст восстанавливается из старых ревизий PDF (revisions.pdf) - Высокий
+### F-9 · Удалённый текст восстанавливается из старых ревизий PDF (revisions.pdf) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
-**Описание.** PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.
+**Описание.** PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.<br>PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.<br>Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.
 
 **Доказательство:**
 
 ```text
 ревизия 2: «Salary of Ivan Petrenko: 1000 UAH»
+ревизия 1: Author: John Doe; Creator: Writer; Producer: FOCA-rs fixture
+ревизия 1: John Doe / Writer / FOCA-rs fixture
+ревизия 2: Jane Roe / Writer / Other Producer 2.0
 ```
 
 **URL:** https://files.contoso.example/corpus/forensics/revisions.pdf
@@ -345,7 +328,7 @@ MAC: 0a:00:27:00:00:2a
 
 *Происхождение: Правило doc.pdf\_removed\_text; Документы: revisions.pdf*
 
-### F-11 · Номер банковской карты в документе (personal.docx) - Высокий
+### F-10 · Номер банковской карты в документе (personal.docx) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -364,7 +347,7 @@ Visa
 
 *Происхождение: Правило pii; Документы: personal.docx*
 
-### F-12 · РНОКПП (ІПН) физлица в документе (personal.docx) - Высокий
+### F-11 · РНОКПП (ІПН) физлица в документе (personal.docx) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -382,7 +365,7 @@ Visa
 
 *Происхождение: Правило pii; Документы: personal.docx*
 
-### F-13 · RDP-файл с сохранённым паролем (SRV-TS01.rdp) - Высокий
+### F-12 · RDP-файл с сохранённым паролем (SRV-TS01.rdp) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
@@ -401,16 +384,19 @@ rdp:password 51: [скрыто]
 
 *Происхождение: Правило rdp-password; Документы: SRV-TS01.rdp*
 
-### F-14 · Удалённый текст восстанавливается из старых ревизий PDF (signed\_modified.pdf) - Высокий
+### F-13 · Удалённый текст восстанавливается из старых ревизий PDF (signed\_modified.pdf) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
-**Описание.** PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.
+**Описание.** PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.<br>PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.<br>Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.
 
 **Доказательство:**
 
 ```text
 ревизия 2: «Contract No 42 between Example LLC and Ivan Petrenko»
+ревизия 1: Author: Ivan Petrenko; Producer: FOCA-rs fixture
+ревизия 1: Ivan Petrenko / FOCA-rs fixture
+ревизия 2: Mallory Example / FOCA-rs fixture
 ```
 
 **URL:** https://files.contoso.example/corpus/forensics/signed\_modified.pdf
@@ -419,7 +405,7 @@ rdp:password 51: [скрыто]
 
 *Происхождение: Правило doc.pdf\_removed\_text; Документы: signed\_modified.pdf*
 
-### F-15 · Пароль в тексте документа · objstm.pdf - Высокий
+### F-14 · Пароль в тексте документа · objstm.pdf - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
@@ -438,7 +424,7 @@ Config: password=[скрыто] host=dev.contoso.example
 
 *Происхождение: Правило secret; Документы: objstm.pdf*
 
-### F-16 · Скрытый текст и скрытые строки/столбцы в hidden.xlsx - Высокий
+### F-15 · Скрытый текст и скрытые строки/столбцы в hidden.xlsx - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -457,7 +443,7 @@ Config: password=[скрыто] host=dev.contoso.example
 
 *Происхождение: Правило doc.hidden\_content; Документы: hidden.xlsx*
 
-### F-17 · Номер счёта IBAN в документе (personal.docx) - Высокий
+### F-16 · Номер счёта IBAN в документе (personal.docx) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -476,7 +462,7 @@ IBAN UA213223130000026007233566001
 
 *Происхождение: Правило pii; Документы: personal.docx*
 
-### F-18 · Документ изменён после подписания (signed\_modified.pdf) - Высокий
+### F-17 · Документ изменён после подписания (signed\_modified.pdf) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1565.001 · Data Manipulation: Stored Data Manipulation
 
@@ -502,7 +488,7 @@ E-mail: ivan.petrenko@example.com
 
 *Происхождение: Правило doc.modified\_after\_signing; Документы: signed\_modified.pdf*
 
-### F-19 · Архив с опасными путями (Zip-Slip): backup.zip - Высокий
+### F-18 · Архив с опасными путями (Zip-Slip): backup.zip - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1204.002 · User Execution: Malicious File
 
@@ -520,7 +506,7 @@ E-mail: ivan.petrenko@example.com
 
 *Происхождение: Правило zip.path\_traversal; Документы: backup.zip*
 
-### F-20 · Внешние источники данных в schedule.xlsx - Высокий
+### F-19 · Внешние источники данных в schedule.xlsx - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
@@ -538,7 +524,7 @@ billing (odbc): server=SRV-SQL02; database=billing; user=billing_ro; provider=SQ
 
 *Происхождение: Правило doc.data\_connection; Документы: schedule.xlsx*
 
-### F-21 · Пароль в тексте документа · legacy.doc - Высокий
+### F-20 · Пароль в тексте документа · legacy.doc - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
@@ -557,7 +543,7 @@ billing (odbc): server=SRV-SQL02; database=billing; user=billing_ro; provider=SQ
 
 *Происхождение: Правило secret; Документы: legacy.doc*
 
-### F-22 · IP-адрес отправителя в заголовках письма (budget.msg) - Высокий
+### F-21 · IP-адрес отправителя в заголовках письма (budget.msg) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -575,7 +561,7 @@ billing (odbc): server=SRV-SQL02; database=billing; user=billing_ro; provider=SQ
 
 *Происхождение: Правило mail.originating\_ip; Документы: budget.msg*
 
-### F-23 · Внутренние почтовые серверы и адреса в заголовках письма (backup.zip) - Высокий
+### F-22 · Внутренние почтовые серверы и адреса в заголовках письма (backup.zip) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -593,7 +579,7 @@ EXCH01.corp.example.test, ws-042.corp.example.test, 10.20.30.42, 10.20.0.15, ws-
 
 *Происхождение: Правило mail.internal\_relay; Документы: backup.zip*
 
-### F-24 · Пароль в строке подключения к данным - Высокий
+### F-23 · Пароль в строке подключения к данным - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
@@ -612,25 +598,7 @@ xl/connections.xml: [скрыто]
 
 *Происхождение: Правило secret; Документы: schedule.xlsx*
 
-### F-25 · Скрытый текст и скрытые строки/столбцы в signed\_hidden.docx - Высокий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
-
-**Описание.** Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.
-
-**Доказательство:**
-
-```text
-скрытый текст word/document.xml: «Internal note: budget 2M UAH, contact Ivan Petrenko.»
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed\_hidden.docx
-
-**Рекомендация.** Удалять, а не скрывать служебные данные; проверять документ Инспектором документов перед публикацией.
-
-*Происхождение: Правило doc.hidden\_content; Документы: signed\_hidden.docx*
-
-### F-26 · IP-адрес отправителя в заголовках письма (backup.zip) - Высокий
+### F-24 · IP-адрес отправителя в заголовках письма (backup.zip) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -648,7 +616,7 @@ xl/connections.xml: [скрыто]
 
 *Происхождение: Правило mail.originating\_ip; Документы: backup.zip*
 
-### F-27 · SAS-токен Azure - Высокий
+### F-25 · SAS-токен Azure - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
@@ -667,7 +635,7 @@ xl/connections.xml: [скрыто]
 
 *Происхождение: Правило secret; Документы: personal.docx*
 
-### F-28 · IP-адрес отправителя в заголовках письма (budget.eml) - Высокий
+### F-26 · IP-адрес отправителя в заголовках письма (budget.eml) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -685,26 +653,27 @@ xl/connections.xml: [скрыто]
 
 *Происхождение: Правило mail.originating\_ip; Документы: budget.eml*
 
-### F-29 · РНОКПП (ІПН) физлица в документе (signed.pdf) - Высокий
+### F-27 · Один РНОКПП (ІПН) физлица в 3 документах - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
-**Описание.** В документе найдено значений: 2. Значения проверены по контрольным суммам, где это возможно.
+**Описание.** Одно и то же значение найдено в 3 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.
 
 **Доказательство:**
 
 ```text
-1234567899
-SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa
+signed.pdf: 1234567899
+signed_hidden.docx: 1234567899
+signed_modified.pdf: 1234567899
 ```
 
 **URL:** https://files.contoso.example/corpus/forensics/signed.pdf
 
-**Рекомендация.** Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.
+**Рекомендация.** Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.
 
-*Происхождение: Правило pii; Документы: signed.pdf*
+*Происхождение: Правило pii; Документы: signed.pdf, signed\_hidden.docx, signed\_modified.pdf*
 
-### F-30 · Серия и номер паспорта в документе (personal.docx) - Высокий
+### F-28 · Серия и номер паспорта в документе (personal.docx) - Высокий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -722,104 +691,26 @@ SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TIN
 
 *Происхождение: Правило pii; Документы: personal.docx*
 
-### F-31 · РНОКПП (ІПН) физлица в документе (signed\_modified.pdf) - Высокий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
-
-**Описание.** В документе найдено значений: 2. Значения проверены по контрольным суммам, где это возможно.
-
-**Доказательство:**
-
-```text
-1234567899
-SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed\_modified.pdf
-
-**Рекомендация.** Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.
-
-*Происхождение: Правило pii; Документы: signed\_modified.pdf*
-
-### F-32 · Данные подписанта (КЕП) в документе signed.pdf: Іван Петренко - Средний
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.001 · Gather Victim Identity Information: Credentials
-
-**Описание.** Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.
-
-**Доказательство:**
-
-```text
-Подписант: Іван Петренко
-Организация: ТОВ Приклад
-ЄДРПОУ: 12345678
-Должность: Директор
-E-mail: ivan.petrenko@example.com
-РНОКПП: 1234567899
-АЦСК: Example Test QTSP CA
-Время подписи: 2026-11-22T01:06:56Z
-Метка TSA: 2026-11-22T01:06:56Z
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed.pdf
-
-**Рекомендация.** Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.
-
-*Происхождение: Правило doc.signer\_identity; Документы: signed.pdf*
-
-### F-33 · Данные подписанта (КЕП) в документе signed\_hidden.docx: John Doe - Средний
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.001 · Gather Victim Identity Information: Credentials
-
-**Описание.** Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.
-
-**Доказательство:**
-
-```text
-Подписант: John Doe
-Организация: Example LLC
-ЄДРПОУ: 87654321
-Должность: Accountant
-РНОКПП: 1234567899
-АЦСК: Example Test QTSP CA
-Время подписи: 2024-03-01T08:00:01Z
-Метка TSA: 2026-11-22T01:06:57Z
-Подписант: Іван Петренко
-Организация: ТОВ Приклад
-ЄДРПОУ: 12345678
-Должность: Директор
-E-mail: ivan.petrenko@example.com
-РНОКПП: 1234567899
-АЦСК: Example Test QTSP CA
-Время подписи: 2026-11-22T01:06:57Z
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed\_hidden.docx
-
-**Рекомендация.** Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.
-
-*Происхождение: Правило doc.signer\_identity; Документы: signed\_hidden.docx*
-
-### F-34 · Adobe Acrobat Pro XI (EOL) у 1 документа - Средний
+### F-29 · iOS (EOL) у 3 документов - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
-**Описание.** 1 документ создан в Adobe Acrobat Pro XI (11.0.23), поддержка завершена 2017-10-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
+**Описание.** 3 документа созданы в iOS, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
 **Доказательство:**
 
 ```text
-Сигнатура: Adobe Acrobat Pro XI (11.0.23)
-Документов: 1
+iOS 17.4: документов 2, поддержка завершена 2025-09-15
+iOS 16.6: документов 1, поддержка завершена 2024-09-16
 ```
 
-**URL:** https://files.contoso.example/corpus/pdf/report.pdf
+**URL:** https://files.contoso.example/corpus/media/iphone.mov
 
 **Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
 
-*Происхождение: Правило eol-software; Документы: report.pdf*
+*Происхождение: Правило eol-software; Документы: iphone.mov, photo.heic, photo.jpg*
 
-### F-35 · Контакты людей в тексте документов: 1 человек - Средний
+### F-30 · Контакты людей в тексте документов: 1 человек - Средний
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
 
@@ -835,7 +726,26 @@ E-mail: ivan.petrenko@example.com
 
 *Происхождение: Правило people.text\_contacts*
 
-### F-36 · Документ с макросами VBA: legacy.doc - Средний
+### F-31 · Adobe Photoshop (EOL) у 5 документов - Средний
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+
+**Описание.** 5 документов созданы в Adobe Photoshop, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
+
+**Доказательство:**
+
+```text
+Adobe Photoshop 7.0: документов 3, снято с поддержки
+Adobe Photoshop CC 2019: документов 2, снято с поддержки
+```
+
+**URL:** https://files.contoso.example/corpus/real/exiftool-ExifTool.jpg
+
+**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
+
+*Происхождение: Правило eol-software; Документы: exiftool-ExifTool.jpg, exiftool-GPS.jpg, exiftool-PDF.pdf, photo.jpg, screenshot.png*
+
+### F-32 · Документ с макросами VBA: legacy.doc - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
@@ -853,7 +763,32 @@ E-mail: ivan.petrenko@example.com
 
 *Происхождение: Правило macros; Документы: legacy.doc*
 
-### F-37 · Внутренний домен в Message-ID (budget.msg) - Средний
+### F-33 · Microsoft Office (EOL) у 9 документов - Средний
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+
+**Описание.** 9 документов созданы в Microsoft Office, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
+
+**Доказательство:**
+
+```text
+Microsoft Office Word 2013 (15): документов 2, поддержка завершена 2023-04-11
+Microsoft Excel 2010 (14): документов 1, поддержка завершена 2020-10-13
+Microsoft Office Excel 2007 (12): документов 1, поддержка завершена 2017-10-10
+Microsoft Office PowerPoint 2003 (11): документов 1, поддержка завершена 2014-04-08
+Microsoft Office Word 2007 (12): документов 1, поддержка завершена 2017-10-10
+Microsoft PowerPoint 2002 (XP) (10): документов 1, поддержка завершена 2011-07-12
+Microsoft Word 2008 для Mac (12): документов 1, поддержка завершена 2013-04-09
+Microsoft Word 2010 (14): документов 1, поддержка завершена 2020-10-13
+```
+
+**URL:** https://files.contoso.example/corpus/ooxml/contract.docx
+
+**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
+
+*Происхождение: Правило eol-software; Документы: contract.docx, report.pdf, schedule.xlsx, poi-SampleSS.xls, poi-basic\_test\_ppt\_file.ppt, poi-SampleDoc.doc, exiftool-FlashPix.ppt, exiftool-OOXML.docx, legacy.doc*
+
+### F-34 · Внутренний домен в Message-ID (budget.msg) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -871,7 +806,7 @@ exch01.corp.example.test
 
 *Происхождение: Правило mail.internal\_domain; Документы: budget.msg*
 
-### F-38 · Документ с макросами VBA: budget.xls - Средний
+### F-35 · Документ с макросами VBA: budget.xls - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
@@ -889,26 +824,7 @@ exch01.corp.example.test
 
 *Происхождение: Правило macros; Документы: budget.xls*
 
-### F-39 · Adobe Photoshop CC 2019 (EOL) у 2 документов - Средний
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 2 документа созданы в Adobe Photoshop CC 2019, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Adobe Photoshop CC 2019
-Документов: 2
-```
-
-**URL:** https://files.contoso.example/corpus/images/photo.jpg
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: photo.jpg, screenshot.png*
-
-### F-40 · GPS-координаты в 6 фото - Средний
+### F-36 · GPS-координаты в 6 фото - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1591.001 · Gather Victim Org Information: Determine Physical Locations
 
@@ -930,7 +846,7 @@ contacts.vcf: 50.45010, 30.52340 · -
 
 *Происхождение: Правило gps; Документы: photo.jpg, iphone.mov, photo.heic, survey.mp4, contacts.vcf, exiftool-GPS.jpg*
 
-### F-41 · Устаревшая ОС iOS 16.6 у 1 документа - Средний
+### F-37 · Устаревшая ОС iOS 16.6 у 1 документа - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
@@ -949,7 +865,7 @@ contacts.vcf: 50.45010, 30.52340 · -
 
 *Происхождение: Правило eol-os; Документы: photo.jpg*
 
-### F-42 · Документ с макросами VBA: schedule.xlsx - Средний
+### F-38 · Документ с макросами VBA: schedule.xlsx - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
@@ -967,7 +883,7 @@ contacts.vcf: 50.45010, 30.52340 · -
 
 *Происхождение: Правило macros; Документы: schedule.xlsx*
 
-### F-43 · Reply-To отличается от отправителя (budget.eml) - Средний
+### F-39 · Reply-To отличается от отправителя (budget.eml) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1566 · Phishing
 
@@ -985,7 +901,7 @@ i.petrenko.private@example.net
 
 *Происхождение: Правило mail.reply\_to\_mismatch; Документы: budget.eml*
 
-### F-44 · Структура Exchange (X.500) в письме (budget.msg) - Средний
+### F-40 · Структура Exchange (X.500) в письме (budget.msg) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -1003,7 +919,7 @@ i.petrenko.private@example.net
 
 *Происхождение: Правило mail.exchange\_x500; Документы: budget.msg*
 
-### F-45 · Личные контакты в визитных карточках (contacts.vcf) - Средний
+### F-41 · Личные контакты в визитных карточках (contacts.vcf) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people
 
@@ -1023,26 +939,7 @@ tel: +380 67 000 00 00; +380 44 000 00 01
 
 *Происхождение: Правило pim.contact\_pii; Документы: contacts.vcf*
 
-### F-46 · iOS 16.6 (EOL) у 1 документа - Средний
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в iOS 16.6, поддержка завершена 2024-09-16. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: iOS 16.6
-Документов: 1
-```
-
-**URL:** https://files.contoso.example/corpus/images/photo.jpg
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: photo.jpg*
-
-### F-47 · Reply-To отличается от отправителя (backup.zip) - Средний
+### F-42 · Reply-To отличается от отправителя (backup.zip) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1566 · Phishing
 
@@ -1060,7 +957,7 @@ i.petrenko.private@example.net
 
 *Происхождение: Правило mail.reply\_to\_mismatch; Документы: backup.zip*
 
-### F-48 · Устаревшая ОС iOS 17.4 у 2 документов - Средний
+### F-43 · Устаревшая ОС iOS 17.4 у 2 документов - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
@@ -1079,7 +976,7 @@ i.petrenko.private@example.net
 
 *Происхождение: Правило eol-os; Документы: iphone.mov, photo.heic*
 
-### F-49 · Ярлык LNK указывает на сетевой ресурс (network.lnk) - Средний
+### F-44 · Ярлык LNK указывает на сетевой ресурс (network.lnk) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1135 · Network Share Discovery
 
@@ -1098,7 +995,7 @@ i.petrenko.private@example.net
 
 *Происхождение: Правило doc.lnk\_unc\_path; Документы: network.lnk*
 
-### F-50 · Внутренний домен в Message-ID (budget.eml) - Средний
+### F-45 · Внутренний домен в Message-ID (budget.eml) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -1116,7 +1013,7 @@ exch01.corp.example.test
 
 *Происхождение: Правило mail.internal\_domain; Документы: budget.eml*
 
-### F-51 · Миниатюра EXIF может отличаться от фото (photo.jpg) - Средний
+### F-46 · Миниатюра EXIF может отличаться от фото (photo.jpg) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1591 · Gather Victim Org Information
 
@@ -1135,7 +1032,7 @@ Apple iPhone 13 Pro
 
 *Происхождение: Правило thumbnail; Документы: photo.jpg*
 
-### F-52 · Внутренний домен в Message-ID (backup.zip) - Средний
+### F-47 · Внутренний домен в Message-ID (backup.zip) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -1153,7 +1050,7 @@ exch01.corp.example.test
 
 *Происхождение: Правило mail.internal\_domain; Документы: backup.zip*
 
-### F-53 · Ссылки на онлайн-встречи в календаре (meeting.ics) - Средний
+### F-48 · Ссылки на онлайн-встречи в календаре (meeting.ics) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -1173,7 +1070,7 @@ https://teams.microsoft.com/l/meetup-join/19%3ameeting_EXAMPLE%40thread.v2/0
 
 *Происхождение: Правило cal.meeting\_link; Документы: meeting.ics*
 
-### F-54 · Исправления и удалённый текст сохранены в contract.docx - Средний
+### F-49 · Исправления и удалённый текст сохранены в contract.docx - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1193,7 +1090,7 @@ https://teams.microsoft.com/l/meetup-join/19%3ameeting_EXAMPLE%40thread.v2/0
 
 *Происхождение: Правило revisions; Документы: contract.docx*
 
-### F-55 · Серийный номер устройства в медиафайле (iphone.mov) - Средний
+### F-50 · Серийный номер устройства в медиафайле (iphone.mov) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
@@ -1211,7 +1108,7 @@ EXAMPLE-SN-0042
 
 *Происхождение: Правило media.device\_serial; Документы: iphone.mov*
 
-### F-56 · Внешние источники данных в hidden.xlsx - Средний
+### F-51 · Внешние источники данных в hidden.xlsx - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
@@ -1232,7 +1129,7 @@ srv-sql01 Payroll (odbc): server=srv-sql01.corp.example.com; database=Payroll; u
 
 *Происхождение: Правило doc.data\_connection; Документы: hidden.xlsx*
 
-### F-57 · Документ с макросами VBA: vbaProject.bin - Средний
+### F-52 · Документ с макросами VBA: vbaProject.bin - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
@@ -1250,7 +1147,7 @@ srv-sql01 Payroll (odbc): server=srv-sql01.corp.example.com; database=Payroll; u
 
 *Происхождение: Правило macros; Документы: vbaProject.bin*
 
-### F-58 · Личные контакты в визитных карточках (backup.zip) - Средний
+### F-53 · Личные контакты в визитных карточках (backup.zip) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people
 
@@ -1270,26 +1167,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 *Происхождение: Правило pim.contact\_pii; Документы: backup.zip*
 
-### F-59 · Разные авторы или программы в ревизиях PDF (signed\_modified.pdf) - Средний
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
-
-**Описание.** Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.
-
-**Доказательство:**
-
-```text
-ревизия 1: Ivan Petrenko / FOCA-rs fixture
-ревизия 2: Mallory Example / FOCA-rs fixture
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed\_modified.pdf
-
-**Рекомендация.** Пересохранять итоговый PDF полностью перед публикацией.
-
-*Происхождение: Правило doc.pdf\_revision\_authors; Документы: signed\_modified.pdf*
-
-### F-60 · PDF содержит JavaScript: report.pdf - Средний
+### F-54 · PDF содержит JavaScript: report.pdf - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1204.002 · User Execution: Malicious File
 
@@ -1301,7 +1179,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 *Происхождение: Правило pdf-javascript; Документы: report.pdf*
 
-### F-61 · Скрытые листы в budget.xls: Зарплати, Службовий - Средний
+### F-55 · Скрытые листы в budget.xls: Зарплати, Службовий - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1320,7 +1198,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 *Происхождение: Правило hidden-sheets; Документы: budget.xls*
 
-### F-62 · Скрытые листы в schedule.xlsx: Зарплати, Паролі - Средний
+### F-56 · Скрытые листы в schedule.xlsx: Зарплати, Паролі - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1339,7 +1217,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 *Происхождение: Правило hidden-sheets; Документы: schedule.xlsx*
 
-### F-63 · Исправления и удалённый текст сохранены в letter.odt - Средний
+### F-57 · Исправления и удалённый текст сохранены в letter.odt - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1358,17 +1236,37 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 *Происхождение: Правило revisions; Документы: letter.odt*
 
-### F-64 · Разные авторы или программы в ревизиях PDF (report.pdf) - Средний
+### F-58 · Скрытый текст и скрытые строки/столбцы в signed\_hidden.docx - Средний
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+
+**Описание.** Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.
+
+**Доказательство:**
+
+```text
+скрытый текст word/document.xml: «Internal note: budget 2M UAH, contact Ivan Petrenko.»
+```
+
+**URL:** https://files.contoso.example/corpus/forensics/signed\_hidden.docx
+
+**Рекомендация.** Удалять, а не скрывать служебные данные; проверять документ Инспектором документов перед публикацией.
+
+*Происхождение: Правило doc.hidden\_content; Документы: signed\_hidden.docx*
+
+### F-59 · Разные авторы или программы в ревизиях PDF (report.pdf) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
-**Описание.** Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.
+**Описание.** Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.<br>В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.<br>PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.
 
 **Доказательство:**
 
 ```text
 ревизия 1: o.kovalenko / Microsoft® Word 2013 / Microsoft® Word 2013
 ревизия 2: Administrator / Microsoft® Word 2013 / Adobe Acrobat Pro XI 11.0.23
+комментарий t.melnyk, 2024-03-15T09:00:00: «Перевірити суму»
+ревизия 1: Author: o.kovalenko; Company: Contoso Energy; Creator: Microsoft® Word 2013; Producer: Microsoft® Word 2013; Title: Річний звіт 2024
 ```
 
 **URL:** https://files.contoso.example/corpus/pdf/report.pdf
@@ -1377,26 +1275,37 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 *Происхождение: Правило doc.pdf\_revision\_authors; Документы: report.pdf*
 
-### F-65 · iOS 17.4 (EOL) у 2 документов - Средний
+### F-60 · Данные подписанта (КЕП): Іван Петренко, 3 документа - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.001 · Gather Victim Identity Information: Credentials
 
-**Описание.** 2 документа созданы в iOS 17.4, поддержка завершена 2025-09-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
+**Описание.** Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.
 
 **Доказательство:**
 
 ```text
-Сигнатура: iOS 17.4
-Документов: 2
+Подписант: Іван Петренко
+Организация: ТОВ Приклад
+ЄДРПОУ: 12345678
+Должность: Директор
+E-mail: ivan.petrenko@example.com
+РНОКПП: 1234567899
+АЦСК: Example Test QTSP CA
+Время подписи: 2026-11-22T01:06:56Z
+Метка TSA: 2026-11-22T01:06:56Z
+Документы (3):
+signed.pdf
+signed_hidden.docx
+signed_modified.pdf
 ```
 
-**URL:** https://files.contoso.example/corpus/media/iphone.mov
+**URL:** https://files.contoso.example/corpus/forensics/signed.pdf
 
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
+**Рекомендация.** Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.
 
-*Происхождение: Правило eol-software; Документы: iphone.mov, photo.heic*
+*Происхождение: Правило doc.signer\_identity; Документы: signed.pdf, signed\_hidden.docx, signed\_modified.pdf*
 
-### F-66 · Гриф ограничения доступа в документе (personal.docx) - Средний
+### F-61 · Гриф ограничения доступа в документе (personal.docx) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1415,52 +1324,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 *Происхождение: Правило pii; Документы: personal.docx*
 
-### F-67 · Разные авторы или программы в ревизиях PDF (revisions.pdf) - Средний
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
-
-**Описание.** Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.
-
-**Доказательство:**
-
-```text
-ревизия 1: John Doe / Writer / FOCA-rs fixture
-ревизия 2: Jane Roe / Writer / Other Producer 2.0
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/revisions.pdf
-
-**Рекомендация.** Пересохранять итоговый PDF полностью перед публикацией.
-
-*Происхождение: Правило doc.pdf\_revision\_authors; Документы: revisions.pdf*
-
-### F-68 · Данные подписанта (КЕП) в документе signed\_modified.pdf: Іван Петренко - Средний
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.001 · Gather Victim Identity Information: Credentials
-
-**Описание.** Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.
-
-**Доказательство:**
-
-```text
-Подписант: Іван Петренко
-Организация: ТОВ Приклад
-ЄДРПОУ: 12345678
-Должность: Директор
-E-mail: ivan.petrenko@example.com
-РНОКПП: 1234567899
-АЦСК: Example Test QTSP CA
-Время подписи: 2026-11-22T01:06:56Z
-Метка TSA: 2026-11-22T01:06:56Z
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed\_modified.pdf
-
-**Рекомендация.** Учитывать, что подписанные документы раскрывают данные сертификата; для публикации использовать печать организации или отдельную публичную подпись.
-
-*Происхождение: Правило doc.signer\_identity; Документы: signed\_modified.pdf*
-
-### F-69 · Внешние источники данных в network.vsdx - Средний
+### F-62 · Внешние источники данных в network.vsdx - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
@@ -1479,7 +1343,7 @@ visio:data.01.file: C:\Users\i.petrenko\Documents\assets.xlsx
 
 *Происхождение: Правило doc.data\_connection; Документы: network.vsdx*
 
-### F-70 · Серийный номер устройства в медиафайле (photo.heic) - Средний
+### F-63 · Серийный номер устройства в медиафайле (photo.heic) - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
@@ -1497,66 +1361,26 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило media.device\_serial; Документы: photo.heic*
 
-### F-71 · Microsoft Office Word 2013 (EOL) у 2 документов - Средний
+### F-64 · Adobe Acrobat Pro XI (EOL) у 1 документа - Средний
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
-**Описание.** 2 документа созданы в Microsoft Office Word 2013 (15), поддержка завершена 2023-04-11. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
+**Описание.** 1 документ создан в Adobe Acrobat Pro XI (11.0.23), поддержка завершена 2017-10-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
 **Доказательство:**
 
 ```text
-Сигнатура: Microsoft Office Word 2013 (15)
-Документов: 2
-```
-
-**URL:** https://files.contoso.example/corpus/ooxml/contract.docx
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: contract.docx, report.pdf*
-
-### F-72 · Microsoft Excel 2010 (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в Microsoft Excel 2010 (14), поддержка завершена 2020-10-13. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Microsoft Excel 2010 (14)
+Сигнатура: Adobe Acrobat Pro XI (11.0.23)
 Документов: 1
-Исторические данные (2023): документы из веб-архива или старше 3 лет, важность понижена
 ```
 
-**URL:** https://files.contoso.example/corpus/ooxml/schedule.xlsx
+**URL:** https://files.contoso.example/corpus/pdf/report.pdf
 
 **Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
 
-*Происхождение: Правило eol-software; Документы: schedule.xlsx*
+*Происхождение: Правило eol-software; Документы: report.pdf*
 
-### F-73 · Microsoft PowerPoint 2002 (XP) (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в Microsoft PowerPoint 2002 (XP) (10), поддержка завершена 2011-07-12. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Microsoft PowerPoint 2002 (XP) (10)
-Документов: 1
-Исторические данные (2007): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/real/exiftool-FlashPix.ppt
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: exiftool-FlashPix.ppt*
-
-### F-74 · Комментарии рецензентов сохранены в schedule.xlsx - Низкий
+### F-65 · Комментарии рецензентов сохранены в schedule.xlsx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1575,27 +1399,7 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило revisions; Документы: schedule.xlsx*
 
-### F-75 · Adobe Photoshop 7.0 (EOL) у 3 документов - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 3 документа созданы в Adobe Photoshop 7.0, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Adobe Photoshop 7.0
-Документов: 3
-Исторические данные (2005): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/real/exiftool-ExifTool.jpg
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: exiftool-ExifTool.jpg, exiftool-GPS.jpg, exiftool-PDF.pdf*
-
-### F-76 · Внутренние адреса и имена хостов в документе (2) · budget.msg - Низкий
+### F-66 · Внутренние адреса и имена хостов в документе (2) · budget.msg - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1614,101 +1418,27 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило internal-addresses; Документы: budget.msg*
 
-### F-77 · Комментарии рецензентов сохранены в report.pdf - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
-
-**Описание.** В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.
-
-**Доказательство:**
-
-```text
-комментарий t.melnyk, 2024-03-15T09:00:00: «Перевірити суму»
-```
-
-**URL:** https://files.contoso.example/corpus/pdf/report.pdf
-
-**Рекомендация.** Принимать все исправления и удалять комментарии перед публикацией; для внешних документов использовать PDF.
-
-*Происхождение: Правило revisions; Документы: report.pdf*
-
-### F-78 · Старые ревизии PDF сохранены в report.pdf - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
-
-**Описание.** PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.
-
-**Доказательство:**
-
-```text
-ревизия 1: Author: o.kovalenko; Company: Contoso Energy; Creator: Microsoft® Word 2013; Producer: Microsoft® Word 2013; Title: Річний звіт 2024
-```
-
-**URL:** https://files.contoso.example/corpus/pdf/report.pdf
-
-**Рекомендация.** Пересохранять PDF полностью («Сохранить как» с оптимизацией) или очищать скрытые данные перед публикацией.
-
-*Происхождение: Правило pdf-revisions; Документы: report.pdf*
-
-### F-79 · Microsoft Office PowerPoint 2003 (EOL) у 1 документа - Низкий
+### F-67 · OpenOffice.org 3.2 (EOL) у 1 документа - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
-**Описание.** 1 документ создан в Microsoft Office PowerPoint 2003 (11), поддержка завершена 2014-04-08. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
+**Описание.** 1 документ создан в OpenOffice.org 3.2, поддержка завершена 2011-04-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
 **Доказательство:**
 
 ```text
-Сигнатура: Microsoft Office PowerPoint 2003 (11)
+Сигнатура: OpenOffice.org 3.2
 Документов: 1
-Исторические данные (2005): документы из веб-архива или старше 3 лет, важность понижена
+Исторические данные (2010): документы из веб-архива или старше 3 лет, важность понижена
 ```
 
-**URL:** https://files.contoso.example/corpus/real/poi-basic\_test\_ppt\_file.ppt
+**URL:** https://files.contoso.example/corpus/real/exiftool-OpenDoc.ods
 
 **Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
 
-*Происхождение: Правило eol-software; Документы: poi-basic\_test\_ppt\_file.ppt*
+*Происхождение: Правило eol-software; Документы: exiftool-OpenDoc.ods*
 
-### F-80 · Microsoft Word 2010 (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в Microsoft Word 2010 (14), поддержка завершена 2020-10-13. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Microsoft Word 2010 (14)
-Документов: 1
-Исторические данные (2019): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/ole/legacy.doc
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: legacy.doc*
-
-### F-81 · Старые ревизии PDF сохранены в signed\_modified.pdf - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
-
-**Описание.** PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.
-
-**Доказательство:**
-
-```text
-ревизия 1: Author: Ivan Petrenko; Producer: FOCA-rs fixture
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/signed\_modified.pdf
-
-**Рекомендация.** Пересохранять PDF полностью («Сохранить как» с оптимизацией) или очищать скрытые данные перед публикацией.
-
-*Происхождение: Правило pdf-revisions; Документы: signed\_modified.pdf*
-
-### F-82 · Комментарии рецензентов сохранены в strategy.pptx - Низкий
+### F-68 · Комментарии рецензентов сохранены в strategy.pptx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1726,7 +1456,7 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило revisions; Документы: strategy.pptx*
 
-### F-83 · Внутренние адреса и имена хостов в документе (1) · contract.docx - Низкий
+### F-69 · Внутренние адреса и имена хостов в документе (1) · contract.docx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1744,7 +1474,7 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило internal-addresses; Документы: contract.docx*
 
-### F-84 · Внутренние пути и логины в метаданных 17 документов - Низкий
+### F-70 · Внутренние пути и логины в метаданных 17 документов - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592 · Gather Victim Host Information
 
@@ -1767,7 +1497,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-paths; Документы: backup.zip, hidden.xlsx, photo.jpg, scan.tiff, screenshot.png, annual.indd, network.lnk, report.lnk, letter.odt, legacy.doc, contract.docx, schedule.xlsx, meeting.ics, SRV-TS01.rdp, buh.ica, logo.svg, network.vsdx*
 
-### F-85 · Внутренние адреса и имена хостов в документе (1) · buh.ica - Низкий
+### F-71 · Внутренние адреса и имена хостов в документе (1) · buh.ica - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1785,7 +1515,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-addresses; Документы: buh.ica*
 
-### F-86 · Устаревшая ОС Windows 7 / Server 2008 R2 у 1 документа - Низкий
+### F-72 · Устаревшая ОС Windows 7 / Server 2008 R2 у 1 документа - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
@@ -1805,7 +1535,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило eol-os; Документы: legacy.doc*
 
-### F-87 · Устаревшая ОС Windows XP у 2 документов - Низкий
+### F-73 · Устаревшая ОС Windows XP у 2 документов - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
@@ -1825,7 +1555,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило eol-os; Документы: poi-SampleDoc.doc, poi-SampleSS.xls*
 
-### F-88 · Идентификатор арендатора Microsoft 365 в письме (budget.eml) - Низкий
+### F-74 · Идентификатор арендатора Microsoft 365 в письме (budget.eml) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -1843,7 +1573,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило mail.m365\_tenant; Документы: budget.eml*
 
-### F-89 · Комментарии рецензентов сохранены в network.vsdx - Низкий
+### F-75 · Комментарии рецензентов сохранены в network.vsdx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1861,7 +1591,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило revisions; Документы: network.vsdx*
 
-### F-90 · Внутренние адреса и имена хостов в документе (4) - Низкий
+### F-76 · Внутренние адреса и имена хостов в документе (4) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1882,27 +1612,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-addresses; Документы: backup.zip*
 
-### F-91 · Microsoft Office Word 2007 (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в Microsoft Office Word 2007 (12), поддержка завершена 2017-10-10. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Microsoft Office Word 2007 (12)
-Документов: 1
-Исторические данные (2008): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/real/poi-SampleDoc.doc
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: poi-SampleDoc.doc*
-
-### F-92 · Идентификатор арендатора Microsoft 365 в письме (backup.zip) - Низкий
+### F-77 · Идентификатор арендатора Microsoft 365 в письме (backup.zip) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -1920,45 +1630,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило mail.m365\_tenant; Документы: backup.zip*
 
-### F-93 · Microsoft Word 2008 для Mac (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в Microsoft Word 2008 для Mac (12), поддержка завершена 2013-04-09. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Microsoft Word 2008 для Mac (12)
-Документов: 1
-Исторические данные (2009): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/real/exiftool-OOXML.docx
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: exiftool-OOXML.docx*
-
-### F-94 · Старые ревизии PDF сохранены в revisions.pdf - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
-
-**Описание.** PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.
-
-**Доказательство:**
-
-```text
-ревизия 1: Author: John Doe; Creator: Writer; Producer: FOCA-rs fixture
-```
-
-**URL:** https://files.contoso.example/corpus/forensics/revisions.pdf
-
-**Рекомендация.** Пересохранять PDF полностью («Сохранить как» с оптимизацией) или очищать скрытые данные перед публикацией.
-
-*Происхождение: Правило pdf-revisions; Документы: revisions.pdf*
-
-### F-95 · Предыдущие версии метаданных сохранены в legacy.doc - Низкий
+### F-78 · Предыдущие версии метаданных сохранены в legacy.doc - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1977,27 +1649,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило pdf-revisions; Документы: legacy.doc*
 
-### F-96 · LibreOffice 7.2.5.2 (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в LibreOffice 7.2.5.2, поддержка завершена 2022-06-12. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: LibreOffice 7.2.5.2
-Документов: 1
-Исторические данные (2022): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/odf/letter.odt
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: letter.odt*
-
-### F-97 · Внутренние адреса и имена хостов в документе (2) · budget.eml - Низкий
+### F-79 · Внутренние адреса и имена хостов в документе (2) · budget.eml - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -2016,7 +1668,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-addresses; Документы: budget.eml*
 
-### F-98 · Имена 9 компьютеров и серверов внутренней сети - Низкий
+### F-80 · Имена 9 компьютеров и серверов внутренней сети - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
@@ -2034,27 +1686,7 @@ ENG-WS11, SRV-FILE01, MFP-2F, BUH-PC-07, WS-042, NAS02, SRV-PRN01, SRV-SQL02, FS
 
 *Происхождение: Правило internal-pcs; Документы: photo.jpg, scan.tiff, network.lnk, report.lnk, letter.odt, legacy.doc, contract.docx, schedule.xlsx, meeting.ics*
 
-### F-99 · Microsoft Office Excel 2007 (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в Microsoft Office Excel 2007 (12), поддержка завершена 2017-10-10. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: Microsoft Office Excel 2007 (12)
-Документов: 1
-Исторические данные (2008): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/real/poi-SampleSS.xls
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: poi-SampleSS.xls*
-
-### F-100 · Время подписи и метка TSA расходятся более чем на сутки (signed\_hidden.docx) - Низкий
+### F-81 · Время подписи и метка TSA расходятся более чем на сутки (signed\_hidden.docx) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
@@ -2079,7 +1711,7 @@ ENG-WS11, SRV-FILE01, MFP-2F, BUH-PC-07, WS-042, NAS02, SRV-PRN01, SRV-SQL02, FS
 
 *Происхождение: Правило doc.signature\_tsa\_gap; Документы: signed\_hidden.docx*
 
-### F-101 · Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp - Низкий
+### F-82 · Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
 
@@ -2099,27 +1731,7 @@ gateway: rdgw.contoso.example
 
 *Происхождение: Правило remote-file; Документы: SRV-TS01.rdp*
 
-### F-102 · OpenOffice.org 3.2 (EOL) у 1 документа - Низкий
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
-
-**Описание.** 1 документ создан в OpenOffice.org 3.2, поддержка завершена 2011-04-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
-
-**Доказательство:**
-
-```text
-Сигнатура: OpenOffice.org 3.2
-Документов: 1
-Исторические данные (2010): документы из веб-архива или старше 3 лет, важность понижена
-```
-
-**URL:** https://files.contoso.example/corpus/real/exiftool-OpenDoc.ods
-
-**Рекомендация.** Обновить ПО до поддерживаемой версии и централизованно контролировать версии офисного ПО.
-
-*Происхождение: Правило eol-software; Документы: exiftool-OpenDoc.ods*
-
-### F-103 · Параметры удалённого доступа раскрыты в файле buh.ica - Низкий
+### F-83 · Параметры удалённого доступа раскрыты в файле buh.ica - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
 
@@ -2139,30 +1751,30 @@ gateway: ctx.contoso.example:8080
 
 *Происхождение: Правило remote-file; Документы: buh.ica*
 
-### F-104 · Раскрыты имена и логины 19 сотрудников - Низкий
+### F-84 · Раскрыты имена 19 сотрудников в метаданных документов - Низкий
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
 
-**Описание.** Метаданные документов раскрывают 19 сотрудников (ФИО и логины). Это основа для целевого фишинга и подбора паролей.
+**Описание.** Поля автора и редактора документов раскрывают имена 19 сотрудников. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.
 
 **Доказательство:**
 
 ```text
-i.petrenko - Іван Петренко
-john.doe - John Doe
-o.kovalenko - Olena Kovalenko
-m.shevchuk - Марина Шевчук
-a.bondar - Андрій Бондар
-p.harvey - Phil Harvey
-t.melnyk - Тетяна Мельник
-v.tkachenko - Віктор Ткаченко
+Іван Петренко · вероятный логин: i.petrenko
+John Doe · вероятный логин: john.doe
+Olena Kovalenko · вероятный логин: o.kovalenko
+Марина Шевчук · вероятный логин: m.shevchuk
+Андрій Бондар · вероятный логин: a.bondar
+Phil Harvey · вероятный логин: p.harvey
+Тетяна Мельник · вероятный логин: t.melnyk
+Віктор Ткаченко · вероятный логин: v.tkachenko
 ```
 
 **Рекомендация.** Очищать поля Author/LastModifiedBy при публикации; задать нейтральное имя автора в шаблонах.
 
 *Происхождение: Правило mass-names*
 
-### F-105 · Внутренние адреса и имена хостов в документе (1) · network.vsdx - Низкий
+### F-85 · Внутренние адреса и имена хостов в документе (1) · network.vsdx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -2180,7 +1792,27 @@ v.tkachenko - Віктор Ткаченко
 
 *Происхождение: Правило internal-addresses; Документы: network.vsdx*
 
-### F-106 · Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example - Инфо
+### F-86 · Устаревшая ОС Windows XP x64 / Server 2003 у 1 документа - Низкий
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
+
+**Описание.** Метаданные 1 документа указывают, что он создан в Windows XP x64 / Server 2003: ОС без обновлений безопасности.
+
+**Доказательство:**
+
+```text
+ОС: Windows XP x64 / Server 2003
+Документов: 1
+Исторические данные (2005): документы из веб-архива или старше 3 лет, важность понижена
+```
+
+**URL:** https://files.contoso.example/corpus/real/poi-basic\_test\_ppt\_file.ppt
+
+**Рекомендация.** Вывести из эксплуатации или изолировать рабочие места с неподдерживаемой ОС.
+
+*Происхождение: Правило eol-os; Документы: poi-basic\_test\_ppt\_file.ppt*
+
+### F-87 · Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example - Инфо
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.002 · Gather Victim Identity Information: Email Addresses
 
@@ -2196,61 +1828,45 @@ v.tkachenko - Віктор Ткаченко
 
 *Происхождение: Правило email-pattern*
 
-### F-107 · Скан без текстового слоя: exiftool-PDF.pdf - Инфо
+### F-88 · Сканы без текстового слоя: 3 документа - Инфо
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
 
-**Описание.** Документ состоит только из изображений страниц: его содержимое не проверяется поиском, DLP и этим анализом.
-
-**Доказательство:**
-
-```text
-exiftool-PDF.pdf
-```
-
-**URL:** https://files.contoso.example/corpus/real/exiftool-PDF.pdf
-
-**Рекомендация.** Проверить скан вручную; не публиковать сканы личных документов.
-
-*Происхождение: Правило doc.scan\_without\_text; Документы: exiftool-PDF.pdf*
-
-### F-108 · Скан без текстового слоя: scan.pdf - Инфо
-
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
-
-**Описание.** Документ состоит только из изображений страниц: его содержимое не проверяется поиском, DLP и этим анализом.
+**Описание.** 3 документа состоят только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.
 
 **Доказательство:**
 
 ```text
 scan.pdf
+exiftool-PDF.pdf
+exiftool-PDF2.pdf
 ```
 
 **URL:** https://files.contoso.example/corpus/forensics/scan.pdf
 
-**Рекомендация.** Проверить скан вручную; не публиковать сканы личных документов.
+**Рекомендация.** Проверить сканы вручную или включить OCR; не публиковать сканы личных документов.
 
-*Происхождение: Правило doc.scan\_without\_text; Документы: scan.pdf*
+*Происхождение: Правило doc.scan\_without\_text; Документы: scan.pdf, exiftool-PDF.pdf, exiftool-PDF2.pdf*
 
-### F-109 · Скан без текстового слоя: exiftool-PDF2.pdf - Инфо
+### F-89 · Ссылки на публичное облачное хранилище Google Drive: 1 документ - Инфо
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213.003 · Data from Information Repositories: Code Repositories
 
-**Описание.** Документ состоит только из изображений страниц: его содержимое не проверяется поиском, DLP и этим анализом.
+**Описание.** Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.
 
 **Доказательство:**
 
 ```text
-exiftool-PDF2.pdf
+personal.docx: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz?usp=sharing
 ```
 
-**URL:** https://files.contoso.example/corpus/real/exiftool-PDF2.pdf
+**URL:** https://files.contoso.example/corpus/forensics/personal.docx
 
-**Рекомендация.** Проверить скан вручную; не публиковать сканы личных документов.
+**Рекомендация.** Проверить, что по публичным ссылкам доступны только материалы, предназначенные для публикации.
 
-*Происхождение: Правило doc.scan\_without\_text; Документы: exiftool-PDF2.pdf*
+*Происхождение: Правило doc.links; Документы: personal.docx*
 
-### F-110 · Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name - Инфо
+### F-90 · Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name - Инфо
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1087 · Account Discovery
 
@@ -2274,7 +1890,7 @@ user name · документов: 1
 
 | ID | Важность | Находка | Хост | Исправлено в скане |
 | --- | --- | --- | --- | --- |
-| F-111 | Высокий | Внутренние почтовые серверы и адреса в заголовках письма (budget.eml) | files.contoso.example | \- |
+| F-91 | Высокий | Внутренние почтовые серверы и адреса в заголовках письма (budget.eml) | files.contoso.example | \- |
 
 ## Люди
 
@@ -2532,9 +2148,7 @@ user name · документов: 1
 | Документ | Находка | Критичность |
 | --- | --- | --- |
 | signed\_modified.pdf | Документ изменён после подписания (signed\_modified.pdf) | Высокий |
-| signed.pdf | Данные подписанта (КЕП) в документе signed.pdf: Іван Петренко | Средний |
-| signed\_hidden.docx | Данные подписанта (КЕП) в документе signed\_hidden.docx: John Doe | Средний |
-| signed\_modified.pdf | Данные подписанта (КЕП) в документе signed\_modified.pdf: Іван Петренко | Средний |
+| signed.pdf (+2) | Данные подписанта (КЕП): Іван Петренко, 3 документа | Средний |
 | signed\_hidden.docx | Время подписи и метка TSA расходятся более чем на сутки (signed\_hidden.docx) | Низкий |
 
 #### Скрытое содержимое, замазывание и ревизии
@@ -2545,19 +2159,16 @@ user name · документов: 1
 | revisions.pdf | Удалённый текст восстанавливается из старых ревизий PDF (revisions.pdf) | Высокий |
 | signed\_modified.pdf | Удалённый текст восстанавливается из старых ревизий PDF (signed\_modified.pdf) | Высокий |
 | hidden.xlsx | Скрытый текст и скрытые строки/столбцы в hidden.xlsx | Высокий |
-| signed\_hidden.docx | Скрытый текст и скрытые строки/столбцы в signed\_hidden.docx | Высокий |
-| signed\_modified.pdf | Разные авторы или программы в ревизиях PDF (signed\_modified.pdf) | Средний |
+| signed\_hidden.docx | Скрытый текст и скрытые строки/столбцы в signed\_hidden.docx | Средний |
 | report.pdf | Разные авторы или программы в ревизиях PDF (report.pdf) | Средний |
-| revisions.pdf | Разные авторы или программы в ревизиях PDF (revisions.pdf) | Средний |
-| exiftool-PDF.pdf | Скан без текстового слоя: exiftool-PDF.pdf | Инфо |
-| scan.pdf | Скан без текстового слоя: scan.pdf | Инфо |
-| exiftool-PDF2.pdf | Скан без текстового слоя: exiftool-PDF2.pdf | Инфо |
+| scan.pdf (+2) | Сканы без текстового слоя: 3 документа | Инфо |
 
 #### Ссылки на облачные пространства и токены
 
 | Документ | Находка | Критичность |
 | --- | --- | --- |
-| personal.docx | Ссылки на облачные пространства и URL с токенами в personal.docx | Критический |
+| personal.docx | URL с токеном доступа (contoso.blob.core.windows.net): 1 документ | Критический |
+| personal.docx | Ссылки на публичное облачное хранилище Google Drive: 1 документ | Инфо |
 
 #### Персональные данные (сводка)
 
@@ -2565,13 +2176,11 @@ user name · документов: 1
 
 | Документ | Тип данных | Количество | Критичность |
 | --- | --- | --- | --- |
-| signed\_hidden.docx | РНОКПП (ІПН) | 3 | Высокий |
 | personal.docx | Банковская карта | 1 | Высокий |
 | personal.docx | РНОКПП (ІПН) | 1 | Высокий |
 | personal.docx | IBAN | 1 | Высокий |
-| signed.pdf | РНОКПП (ІПН) | 2 | Высокий |
+| signed.pdf (+2) | РНОКПП (ІПН) | 1 | Высокий |
 | personal.docx | Паспорт | 1 | Высокий |
-| signed\_modified.pdf | РНОКПП (ІПН) | 2 | Высокий |
 | personal.docx | Гриф ограничения доступа | 1 | Средний |
 
 ## Журнал запросов

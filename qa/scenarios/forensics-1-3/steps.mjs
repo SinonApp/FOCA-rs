@@ -118,6 +118,21 @@ export default async (page, { out, W, fsc, theme }) => {
     ok("findings: every forensic code has a note", await ev(cs => cs.every(c => !!FOCA.fx.CODE[c]), codes), codes);
     const pf = await ev(() => FOCA.db.findings.find(x => x.provenance.rule === "pii" && /карты/.test(x.title)));
     if (pf) { await go(`/p/finding/${pf.id}`); t = await txt(); ok("PII finding: category \"Люди и e-mail\", full evidence", /Люди и e-mail/.test(t) && /4111 1111 1111 1111/.test(t) && !/•/.test(t)); await noOvf("pii finding"); }
+    // A joined finding (one phone number in two documents) lists each document with its own evidence.
+    const jf = await ev(() => FOCA.db.findings.find(x => x.provenance.rule === "pii" && x.rel.docs.length > 1));
+    ok("joined PII finding: one finding for a value in two documents", jf && /в 2 документах/.test(jf.title), jf && jf.title);
+    if (jf) {
+      await go(`/p/finding/${jf.id}`);
+      t = await txt();
+      const jd = await ev(() => [...document.querySelectorAll(".fd-jd .row")].map(r => ({ act: r.dataset.act, t: r.textContent })));
+      ok("joined finding card: documents section with a count and one row per document", /Документы\s*2/.test(t) && jd.length === 2, jd);
+      ok("joined finding card: evidence per document", jd.every(r => /\+380 67 555 01 14/.test(r.t)), jd);
+      await ev(() => document.querySelector(".fd-jd").scrollIntoView({ block: "center" }));
+      await shot("finding_joined"); await noOvf("joined finding");
+      const target = jd[1] && jd[1].act.replace(/^fd-rel:/, "");
+      await clickAct(jd[1] && jd[1].act); await wait(450);
+      ok("joined finding card: a tap opens that document", (await ev(() => FOCA.current())) === target, target);
+    }
 
     // ---------- documents list: flags and full-text search ----------
     await go("/p/data/docs");

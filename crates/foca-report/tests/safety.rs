@@ -245,8 +245,12 @@ fn pii_table_kind_and_count_survive_localization() {
     let f = snap
         .findings
         .iter_mut()
-        .find(|f| f.provenance.rule == "pii" && f.title.contains("РНОКПП"))
-        .expect("fixture has an RNOKPP finding");
+        .find(|f| {
+            f.provenance.rule == "pii"
+                && f.title
+                    .contains("РНОКПП (ІПН) физлица в документе (personal.docx)")
+        })
+        .expect("fixture has a per-document RNOKPP finding");
     f.description = "В документе найдено значений: 3. Значения проверены по контрольным суммам, где это возможно; в базе и отчёте хранятся только маски.".into();
     for (lang, kind) in [
         (Lang::En, "Individual tax number (RNOKPP)"),
@@ -260,6 +264,14 @@ fn pii_table_kind_and_count_survive_localization() {
         let md = text(&build(&snap, &o));
         let row = format!("| personal.docx | {kind} | 3 |");
         assert!(md.contains(&row), "{lang:?}: no row {row}");
+        // One value repeated in several documents is one row: the first document plus `(+N)`,
+        // one value.
+        let joined = format!("| signed.pdf (+2) | {kind} | 1 |");
+        assert!(
+            md.contains(&joined),
+            "{lang:?}: no joined row {joined}: {:?}",
+            md.lines().filter(|l| l.contains("(+")).collect::<Vec<_>>()
+        );
         let pii_rows: Vec<&str> = md
             .lines()
             .filter(|l| l.starts_with("| personal.docx | ") && l.matches(" | ").count() == 3)
