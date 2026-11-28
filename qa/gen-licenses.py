@@ -183,11 +183,10 @@ ANDROID_KNOWN_META = {
     "androidx.core:core-ktx": ("Apache-2.0", "Core AndroidX Kotlin extensions"),
     "androidx.biometric:biometric": ("Apache-2.0", "System BiometricPrompt integration"),
     "androidx.work:work-runtime": ("Apache-2.0", "Scheduled background monitoring via WorkManager"),
-    "com.google.mlkit:text-recognition": (
-        "Google APIs ToS (play flavor only)",
-        "Optional offline OCR in the `play` build flavor (completely excluded from `foss` / F-Droid)",
-    ),
 }
+
+# Proprietary SDKs must never return: both flavors ship the same open-source code.
+PROPRIETARY_PREFIXES = ("com.google.mlkit:", "com.google.android.gms:", "com.google.firebase:")
 
 
 def collect_android_libs() -> tuple[list[dict], list[str]]:
@@ -206,9 +205,9 @@ def collect_android_libs() -> tuple[list[dict], list[str]]:
         group_art = f"{parts[0]}:{parts[1]}"
         version = parts[2]
         flavor = "play" if cfg == "playImplementation" else ("foss" if cfg == "fossImplementation" else "both")
-        proprietary = group_art.startswith("com.google.mlkit:")
-        if proprietary and flavor != "play":
-            errors.append(f"Proprietary Android dependency {coord} must use playImplementation, not {cfg}")
+        proprietary = group_art.startswith(PROPRIETARY_PREFIXES)
+        if proprietary:
+            errors.append(f"Proprietary Android dependency {coord} is not allowed in any flavor")
         lic, purpose = ANDROID_KNOWN_META.get(group_art, ("Apache-2.0", "Android runtime dependency"))
         libs.append(
             {
@@ -221,18 +220,15 @@ def collect_android_libs() -> tuple[list[dict], list[str]]:
             }
         )
 
-    # Verify zero ML Kit imports in `main` and `foss` Kotlin/Java sources.
-    for src_dir in (ANDROID_SRC / "main", ANDROID_SRC / "foss"):
-        if not src_dir.exists():
-            continue
-        for kt in src_dir.rglob("*.kt"):
-            body = kt.read_text(encoding="utf-8", errors="replace")
-            if "com.google.mlkit" in body:
-                errors.append(f"Forbidden ML Kit reference in {kt.relative_to(ROOT)}")
+    # Verify zero ML Kit imports in every source set.
+    for kt in ANDROID_SRC.rglob("*.kt"):
+        body = kt.read_text(encoding="utf-8", errors="replace")
+        if "com.google.mlkit" in body:
+            errors.append(f"Forbidden ML Kit reference in {kt.relative_to(ROOT)}")
 
     libs.sort(key=lambda x: (x["flavor"] == "play", x["name"]))
-    # Guard against a silently missed dependency line (the play-only ML Kit entry vanished once
-    # when the Gradle syntax changed).
+    # Guard against a silently missed dependency line (an entry vanished once when the Gradle
+    # syntax changed).
     declared = sum(
         1
         for prefix in re.findall(r'^\s*"?([A-Za-z]*?)[Ii]mplementation"?\s*\(', text, re.M)
@@ -251,6 +247,27 @@ def collect_data_and_assets() -> list[dict]:
             "license": "GPL-3.0",
             "url": "https://github.com/SinonApp/FOCA-rs",
             "notes": "Open-source mobile OSINT, document metadata & forensics engine (GNU GPL v3.0).",
+        },
+        {
+            "name": "Tesseract OCR 5.5.5",
+            "category": "Native library",
+            "license": "Apache-2.0",
+            "url": "https://github.com/tesseract-ocr/tesseract",
+            "notes": "On-device OCR engine, built from source by `scripts/build-tesseract.sh` and linked into the app library.",
+        },
+        {
+            "name": "Leptonica 1.87.0",
+            "category": "Native library",
+            "license": "BSD-2-Clause",
+            "url": "http://www.leptonica.org/",
+            "notes": "Image library required by Tesseract, built from source without image codecs. © Dan Bloomberg.",
+        },
+        {
+            "name": "tessdata_fast models (ukr, rus, eng)",
+            "category": "Data (downloaded on demand)",
+            "license": "Apache-2.0",
+            "url": "https://github.com/tesseract-ocr/tessdata_fast",
+            "notes": "Tesseract LSTM language models (tag 4.1.0), not bundled: downloaded from the `ocr-models-v1` release when the user asks.",
         },
         {
             "name": "Inter Font",

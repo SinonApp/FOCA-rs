@@ -27,16 +27,16 @@ android {
     }
     flavorDimensions += "distribution"
     productFlavors {
+        // Both flavors ship the same code (OCR runs in Rust via Tesseract); the names stay so
+        // installed builds keep updating from their own release asset.
         // SELF_UPDATE: in-app update from GitHub Releases (both flavors ship there); a store
         // build sets it to false and the install commands refuse.
         create("foss") {
             dimension = "distribution"
-            buildConfigField("boolean", "HAS_MLKIT_OCR", "false")
             buildConfigField("boolean", "SELF_UPDATE", "true")
         }
         create("play") {
             dimension = "distribution"
-            buildConfigField("boolean", "HAS_MLKIT_OCR", "true")
             buildConfigField("boolean", "SELF_UPDATE", "true")
         }
     }
@@ -97,9 +97,6 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     // Scheduled monitoring rescans (PeriodicWorkRequest).
     implementation("androidx.work:work-runtime:2.10.5")
-    // On-device offline OCR for scanned PDFs and document images (opt-in via settings.ocr.enabled).
-    // Isolated to the `play` flavor so the `foss` flavor stays 100% GPL-3.0 / F-Droid clean.
-    "playImplementation"("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

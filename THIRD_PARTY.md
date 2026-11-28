@@ -13,11 +13,13 @@ FOCA-rs is distributed under the **GNU General Public License v3.0 ([GPL-3.0](LI
 - **CI enforcement**: `python qa/gen-licenses.py --check` fails the build if `licenses.json` is stale, if any Rust crate carries a GPL-3.0-incompatible SPDX license expression, or if any proprietary Google ML Kit dependency/import leaks into the `main` or `foss` Android source sets.
 - **In-app viewer**: The full inventory and license texts are available offline inside the app at **Settings → About → Licenses & Third-Party Components** (`/settings/licenses`, served over IPC via `licenses_get`).
 
-## Android `play`-Only Isolation (Google ML Kit)
+## On-device OCR (Tesseract)
 
-- **`com.google.mlkit:text-recognition:16.0.1`**: proprietary library governed by the [Google APIs Terms of Service](https://developers.google.com/terms).
-- **Strict flavor isolation**: Declared exclusively via `playImplementation(...)` in [`src-tauri/gen/android/app/build.gradle.kts`](src-tauri/gen/android/app/build.gradle.kts), with Kotlin code confined to `src/play/java/app/sinon/focars/platform/OcrEngine.kt`.
-- **`foss` flavor purity**: The `foss` build flavor (`./gradlew assembleFossRelease`) ships a clean stub (`src/foss/.../OcrEngine.kt` returning `unavailable_in_foss_build`) and contains **zero** Google ML Kit binaries, dependencies, or imports, keeping `foss` 100% GPL-3.0 / F-Droid compliant.
+- **Tesseract 5.5.5** (Apache-2.0) and **Leptonica 1.87.0** (BSD-2-Clause) are built from source by [`scripts/build-tesseract.sh`](scripts/build-tesseract.sh) and linked statically into the app library; no prebuilt binaries are committed.
+- **Language models**: `tessdata_fast` `ukr`, `rus`, `eng` (Apache-2.0, tag 4.1.0) are not bundled. The app downloads them on request from the `ocr-models-v1` release; hashes are pinned in [`crates/foca-ocr/src/models.rs`](crates/foca-ocr/src/models.rs).
+- **"ґ" word list**: [`crates/foca-ocr/data/uk-g-stems.txt`](crates/foca-ocr/data/uk-g-stems.txt) is curated for this project (GPL-3.0) from the spelling rule of the Ukrainian orthography (2019, § 20).
+- **PDF rendering**: [hayro](https://github.com/LaurenzV/hayro) (Apache-2.0 OR MIT), pure Rust.
+- **Both flavors are identical** for OCR; `foss` and `play` contain no Google libraries. `qa/gen-licenses.py --check` fails on any proprietary Android dependency.
 - All common AndroidX and Material libraries (`androidx.webkit`, `androidx.appcompat`, `androidx.activity`, `com.google.android.material`, `androidx.lifecycle`, `androidx.core`, `androidx.biometric`, `androidx.work`) are licensed under **Apache-2.0**.
 
 ## Bundled Fonts & Artwork

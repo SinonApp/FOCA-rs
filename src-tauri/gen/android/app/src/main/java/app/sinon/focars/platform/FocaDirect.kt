@@ -180,7 +180,6 @@ object FocaDirect {
       // Long blocking hidden WebView script (up to minutes); the calling Rust thread waits.
       "render_fetch" -> RenderFetcher.call(app, json)
       "report_sign", "report_sig_verify" -> ReportSigner.call(cmd, a).toString()
-      "ocr_recognize" -> OcrEngine.recognize(app, a).toString()
       "web_screenshot" -> WebScreenshotter.capture(app, a).toString()
       "keystore_get" -> {
         val svc = a.getString("service", null)?.trim() ?: ""
