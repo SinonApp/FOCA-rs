@@ -62,9 +62,10 @@ extern "C" {
     fn setMsgSeverity(newsev: c_int) -> c_int;
 }
 
-/// Leptonica `L_SEVERITY_ERROR`: hides the per-line notice that Leptonica was built without
-/// PNG (Tesseract then keeps line images as BMP in memory, which is all it needs).
-const L_SEVERITY_ERROR: c_int = 5;
+/// Leptonica `L_SEVERITY_NONE`: Leptonica is built without codecs on purpose, so its notices
+/// (PNG fallback to BMP for line images, no TIFF for a debug font) are noise; failures still
+/// surface through Tesseract return codes.
+const L_SEVERITY_NONE: c_int = 6;
 
 /// Library version string (`5.5.5`).
 pub fn version() -> String {
@@ -90,7 +91,7 @@ impl Tesseract {
             .map_err(|_| OcrError::Engine("bad data path".into()))?;
         let lg = CString::new(langs).map_err(|_| OcrError::Engine("bad language".into()))?;
         // SAFETY: sets a process-wide Leptonica integer; no pointers involved.
-        unsafe { setMsgSeverity(L_SEVERITY_ERROR) };
+        unsafe { setMsgSeverity(L_SEVERITY_NONE) };
         // SAFETY: plain constructor; NULL is handled.
         let api = NonNull::new(unsafe { TessBaseAPICreate() })
             .ok_or_else(|| OcrError::Engine("TessBaseAPICreate failed".into()))?;

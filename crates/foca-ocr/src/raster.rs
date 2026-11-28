@@ -72,53 +72,71 @@ fn pdf_pages(
     dpi: u32,
     page: &mut dyn FnMut(usize, usize, Gray) -> ControlFlow<()>,
 ) -> Result<usize, OcrError> {
-    use hayro::hayro_interpret::InterpreterSettings;
-    use hayro::hayro_syntax::Pdf;
-    use hayro::vello_cpu::color::palette::css::WHITE;
-    use hayro::{PixmapSettings, RenderCache, RenderSettings};
-
-    let pdf = Pdf::new(bytes.to_vec()).map_err(|e| OcrError::Decode(format!("PDF: {e:?}")))?;
-    let pages = pdf.pages();
-    let total = pages.len();
-    let cache = RenderCache::new();
-    let settings = InterpreterSettings::default();
-    let render = RenderSettings::default();
-    for (i, p) in pages.iter().enumerate().take(max_pages) {
-        let (w, h) = p.render_dimensions();
-        let mut scale = dpi as f32 / 72.0;
-        let side = w.max(h) * scale;
-        if side > MAX_SIDE as f32 {
-            scale *= MAX_SIDE as f32 / side;
-        }
-        if w <= 0.0 || h <= 0.0 {
+    let pdf = load_pdf(bytes)?;
+    let total = pdf.pages().len();
+    let cache = hayro::RenderCache::new();
+    for (i, p) in pdf.pages().iter().enumerate().take(max_pages) {
+        let Some(img) = render_page(p, &cache, dpi) else {
             continue;
-        }
-        let pix = hayro::render(
-            p,
-            &cache,
-            &settings,
-            &render,
-            &PixmapSettings {
-                x_scale: scale,
-                y_scale: scale,
-                bg_color: WHITE,
-            },
-        );
-        let data = pix
-            .data()
-            .iter()
-            .map(|px| luma(px.r, px.g, px.b))
-            .collect::<Vec<u8>>();
-        let img = Gray {
-            width: u32::from(pix.width()),
-            height: u32::from(pix.height()),
-            data,
         };
         if page(i, total, img).is_break() {
             break;
         }
     }
     Ok(total)
+}
+
+fn load_pdf(bytes: &[u8]) -> Result<hayro::hayro_syntax::Pdf, OcrError> {
+    hayro::hayro_syntax::Pdf::new(bytes.to_vec())
+        .map_err(|e| OcrError::Decode(format!("PDF: {e:?}")))
+}
+
+/// Renders one page (0-based) of a PDF to grayscale at `dpi`.
+pub fn pdf_page(bytes: &[u8], index: usize, dpi: u32) -> Result<Gray, OcrError> {
+    let pdf = load_pdf(bytes)?;
+    let cache = hayro::RenderCache::new();
+    let p = pdf
+        .pages()
+        .get(index)
+        .ok_or_else(|| OcrError::Decode(format!("no page {}", index + 1)))?;
+    render_page(p, &cache, dpi).ok_or_else(|| OcrError::Decode("empty page".into()))
+}
+
+fn render_page<'a>(
+    p: &'a hayro::hayro_syntax::page::Page<'a>,
+    cache: &hayro::RenderCache<'a>,
+    dpi: u32,
+) -> Option<Gray> {
+    use hayro::hayro_interpret::InterpreterSettings;
+    use hayro::vello_cpu::color::palette::css::WHITE;
+    use hayro::{PixmapSettings, RenderSettings};
+
+    let (w, h) = p.render_dimensions();
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let mut scale = dpi as f32 / 72.0;
+    let side = w.max(h) * scale;
+    if side > MAX_SIDE as f32 {
+        scale *= MAX_SIDE as f32 / side;
+    }
+    let pix = hayro::render(
+        p,
+        cache,
+        &InterpreterSettings::default(),
+        &RenderSettings::default(),
+        &PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: WHITE,
+        },
+    );
+    let data = pix.data().iter().map(|px| luma(px.r, px.g, px.b)).collect();
+    Some(Gray {
+        width: u32::from(pix.width()),
+        height: u32::from(pix.height()),
+        data,
+    })
 }
 
 /// ITU-R BT.601 luma of an opaque pixel.

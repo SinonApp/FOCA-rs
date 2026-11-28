@@ -13,6 +13,7 @@
 | [`foca-search/`](foca-search/) | источники, дорки, краулер, загрузчик: [страница](../docs/dev/crates/foca-search.md) |
 | [`foca-store/`](foca-store/) | SQLite на проект, миграции, снапшот: [страница](../docs/dev/crates/foca-store.md) |
 | [`foca-analysis/`](foca-analysis/) | люди, ПО, секреты, находки, риск: [страница](../docs/dev/crates/foca-analysis.md) |
+| [`foca-ocr/`](foca-ocr/) | OCR сканов на устройстве (Tesseract 5, растр, выравнивание): [страница](../docs/dev/crates/foca-ocr.md) |
 | [`foca-recon/`](foca-recon/) | разведка сайта: [страница](../docs/dev/crates/foca-recon.md) |
 | [`foca-fuzz/`](foca-fuzz/) | поиск забытых файлов на сайте: [страница](../docs/dev/crates/foca-fuzz.md) |
 | [`foca-report/`](foca-report/) | отчёты и экспорт RU/UK/EN: [страница](../docs/dev/crates/foca-report.md) |
