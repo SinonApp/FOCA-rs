@@ -6,7 +6,6 @@
 - [Kotlin File Map](#kotlin-file-map)
 - [`src-tauri` Rust Bridge](#src-tauri-rust-bridge)
 - [Two Kotlin Invocation Paths: Plugin and `FocaDirect`](#two-kotlin-invocation-paths-plugin-and-focadirect)
-- [Flavor-Split OCR (`OcrEngine.kt`)](#flavor-split-ocr-ocrenginekt)
 - [Device Info (`locale` & `flavor`) and Android String Resources](#device-info-locale--flavor-and-android-string-resources)
 - [Background Scanning: `ScanService` and Recovery](#background-scanning-scanservice-and-recovery)
 - [`RenderFetcher`, `VerifyDialog`, and `WebScreenshotter`](#renderfetcher-verifydialog-and-webscreenshotter)
@@ -26,12 +25,12 @@ The package name is defined in one canonical place, `identifier` in `src-tauri/t
 
 `src-tauri/gen/android/app/build.gradle.kts` defines `flavorDimensions += "distribution"` with two product flavors:
 
-| Flavor | `BuildConfig.HAS_MLKIT_OCR` | ML Kit Dependency | OCR Behavior | Distribution Target |
-|---|---|---|---|---|
-| `foss` | `false` | None (100% open-source) | Stub returns `unavailable_in_foss_build` | F-Droid / GPL-3.0 pure releases |
-| `play` | `true` | `playImplementation("com.google.mlkit:text-recognition:16.0.1")` | Offline on-device OCR for scanned PDFs & images | Full Android release with optional ML Kit OCR |
+| Flavor | Proprietary dependencies | OCR | Distribution Target |
+|---|---|---|---|
+| `foss` | None | Tesseract in Rust (`foca-ocr`), models on demand | GitHub Releases, F-Droid friendly |
+| `play` | None | Same as `foss` | GitHub Releases (separate asset so existing installs keep updating) |
 
-All other features (metadata extraction, forensics, hygiene cleaning, OSINT discovery, TLS/network/port/recon/fuzz modules, reports, plugins, encrypted `.foca.enc` bundles) behave identically in both flavors. `python qa/gen-licenses.py --check` enforces that zero `com.google.mlkit` references exist anywhere in `src/main/` or `src/foss/`.
+Since 2.0.0-beta.5 both flavors ship identical code. OCR lives entirely in Rust ([foca-ocr](../../crates/foca-ocr/), Tesseract 5 + Leptonica built from source, see [ocr.md](ocr.md)); there is no Kotlin OCR bridge. `python qa/gen-licenses.py --check` fails on any proprietary Android dependency or `com.google.mlkit` reference in any source set.
 
 ## Kotlin File Map
 
@@ -59,9 +58,6 @@ Source roots under `src-tauri/gen/android/app/src/`:
 | `main/.../platform/ReportSigner.kt` | 112 | Hardware-backed ECDSA P-256 (`secp256r1`) report and `.foca.enc` bundle signing/verification via AndroidKeyStore |
 | `main/.../platform/MonitorWorker.kt` | 248 | WorkManager worker for scheduled rescans (runs live via `FocaBus`, headlessly via `FocaDirect.runHeadlessMonitor`, or posts reminder notification) |
 | `main/.../platform/MonitorLogic.kt` | 82 | Pure schedule computation logic (JUnit-tested) |
-| `main/.../platform/OcrLogic.kt` | 66 | Pure path-confinement, MIME, page-clamping, bitmap downscaling, and UTF-8 truncation helpers for OCR (JUnit-tested) |
-| `play/.../platform/OcrEngine.kt` | 118 | `play` flavor offline OCR via Google ML Kit Text Recognition (`PdfRenderer` + `BitmapFactory`) |
-| `foss/.../platform/OcrEngine.kt` | 16 | `foss` flavor stub returning `unavailable_in_foss_build` with zero ML Kit dependencies |
 | `main/.../platform/ShareInbox.kt` | 127 | Copies incoming `content://` Share intents into `files/shared_in/in-<ts>/` |
 | `main/.../platform/ShareLogic.kt` | 82 | Pure Share Target validation and size/count limit logic (JUnit-tested) |
 | `main/.../platform/BackLogic.kt` | 25 | Routes Back presses to `FOCA.back()`; minimizes app only when UI returns `"root"` (JUnit-tested) |
@@ -95,21 +91,14 @@ See [ADR-0006](../adr/0006-native-bridge.md) and [docs/API.md](../API.md) for th
 ## Two Kotlin Invocation Paths: Plugin and `FocaDirect`
 
 - **Tauri Plugin (`FocaPlugin` via `run_mobile_plugin`)**: runs on the Android main thread and requires a live `Activity`. Rust must call it only from background threads (Tauri commands run in `spawn_blocking`). Used for UI-bound operations (file pickers, biometric prompt, print/share sheets, `VerifyDialog`, `device_info`).
-- **Direct JNI (`FocaDirect.call` via `ndk_context`)**: works without an `Activity` and without occupying the main thread. Used for `ScanService`, notifications, `RenderFetcher`, `WebScreenshotter`, `OcrEngine`, `ReportSigner`, `MonitorWorker.schedule`, and toasts. Any blocking Kotlin call that posts work to the main `Looper` (such as offscreen WebView rendering) must go through `FocaDirect` from a background thread: calling it through `FocaPlugin` deadlocks the main thread.
-
-## Flavor-Split OCR (`OcrEngine.kt`)
-
-Optional on-device offline OCR (`settings.ocr.enabled`, disabled by default) is split cleanly across Gradle flavor source sets:
-
-- **`src/play/java/app/sinon/focars/platform/OcrEngine.kt`**: uses `com.google.mlkit:text-recognition` (`TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)`). Renders scanned PDF pages via `android.graphics.pdf.PdfRenderer` or decodes images via `BitmapFactory` using bounds computed by `OcrLogic`, enforces app-private path confinement (`OcrLogic.isSafeLocalPath`), caps pages (`1..50`) and UTF-8 output (`64 KiB`), recycles every `Bitmap` immediately, and runs synchronously on the calling JNI thread (`FocaDirect.call("ocr_recognize")`) with zero network access.
-- **`src/foss/java/app/sinon/focars/platform/OcrEngine.kt`**: provides the exact same `object OcrEngine { fun recognize(ctx: Context, a: JSObject): JSObject }` symbol, returning `{ "ok": false, "error": "unavailable_in_foss_build", "flavor": "foss" }`.
+- **Direct JNI (`FocaDirect.call` via `ndk_context`)**: works without an `Activity` and without occupying the main thread. Used for `ScanService`, notifications, `RenderFetcher`, `WebScreenshotter`, `ReportSigner`, `MonitorWorker.schedule`, and toasts. Any blocking Kotlin call that posts work to the main `Looper` (such as offscreen WebView rendering) must go through `FocaDirect` from a background thread: calling it through `FocaPlugin` deadlocks the main thread.
 
 ## Device Info (`locale` & `flavor`) and Android String Resources
 
 `FocaPlugin.device_info` returns runtime environment metadata consumed by the UI and debug screen, including:
 
 - **`locale`**: `java.util.Locale.getDefault().toLanguageTag()` (e.g., `en-US`, `uk-UA`, `ru-RU`, `de-DE`). At startup, `ui/js/api.js` passes `device_info.locale` to `i18n_bundle { lang, device_locale }`, where `foca_core::Lang::resolve_setting` maps `uk*`/`ua*` → `uk`, `ru*` → `ru`, and all other locales → `en` whenever `settings.lang` is `"auto"`.
-- **`flavor`**: `BuildConfig.FLAVOR.ifEmpty { "foss" }` (`"foss"` or `"play"`). Displayed in Settings → About / Debug and used to indicate whether ML Kit OCR is compiled into the APK.
+- **`flavor`**: `BuildConfig.FLAVOR.ifEmpty { "foss" }` (`"foss"` or `"play"`). Displayed in Settings → About / Debug; it only tells which release asset the install came from.
 
 Native Android user-facing strings (app name, Share Target label, foreground service description, notification channels, Open/Stop actions, monitoring status/errors, and `VerifyDialog` prompt) live in standard Android resource qualifiers:
 
@@ -160,7 +149,7 @@ Native Android user-facing strings (app name, Share Target label, foreground ser
 
 ## Unit Tests and Compile Checks
 
-- **Kotlin JUnit** (`src-tauri/gen/android/app/src/test/.../platform/*Test.kt`, 11 files, 60 `@Test` cases covering `BackLogic`, `MonitorLogic`, `OcrLogic`, `PlatformLogic`, `RecentsLogic`, `RecoveryLogic`, `RenderLogic`, `ReportSigner`, `ShareLogic`, `SsrfGuard`, `UaForm`):
+- **Kotlin JUnit** (`src-tauri/gen/android/app/src/test/.../platform/*Test.kt`, 10 files covering `BackLogic`, `MonitorLogic`, `PlatformLogic`, `RecentsLogic`, `RecoveryLogic`, `RenderLogic`, `ReportSigner`, `ShareLogic`, `SsrfGuard`, `UaForm`):
   ```sh
   cd src-tauri/gen/android && ./gradlew :app:testUniversalFossDebugUnitTest -PtargetList=aarch64 -ParchList=arm64 -PabiList=arm64-v8a -x rustBuildArm64Debug -x rustBuildUniversalDebug
   ```

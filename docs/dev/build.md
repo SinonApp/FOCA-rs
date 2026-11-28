@@ -65,7 +65,7 @@ python qa/gen-licenses.py --check  # fail if out-of-date, GPL-3.0 incompatible, 
 `--check` verifies three invariants:
 1. `crates/foca-engine/data/licenses.json` matches `Cargo.lock` (`cargo metadata --locked`), `src-tauri/gen/android/app/build.gradle.kts`, and asset metadata in `THIRD_PARTY.md`.
 2. Every transitive Rust crate SPDX license expression is compatible with GNU GPL v3.0.
-3. Proprietary `com.google.mlkit:*` dependencies use `playImplementation(...)` only, and zero `com.google.mlkit` imports appear in `src/main/` or `src/foss/`.
+3. No proprietary Android dependency (`com.google.mlkit`, `com.google.android.gms`, `com.google.firebase`) in any flavor and no `com.google.mlkit` import in any source set.
 
 ## Browser UI QA
 
@@ -97,8 +97,7 @@ qa/shoot.sh --real http://127.0.0.1:8787 --routes "/projects,/p/overview" --out 
 
 Android builds use two product flavors under `flavorDimensions += "distribution"` ([android.md](android.md)):
 
-- **`foss`**: 100% open-source GPL-3.0 / F-Droid build without Google ML Kit (`OcrEngine.kt` stub in `src/foss/`).
-- **`play`**: full Android build adding `com.google.mlkit:text-recognition:16.0.1` (`OcrEngine.kt` in `src/play/`) for optional offline OCR.
+- **`foss`** and **`play`**: identical code since 2.0.0-beta.5 (no Google libraries); two names so installs keep updating from their own release asset. OCR is Tesseract built from source, see [ocr.md](ocr.md).
 
 `npx tauri android build` does not know the flavors, and the Tauri `rustBuild*` Gradle tasks only run inside a live `tauri android build` (they fail with "`cli-options-server.json` … must be running" otherwise). `qa/android-build.sh` does the CLI's part itself: it builds `libfoca_rs_lib.so` with the environment that makes the tauri/wry build scripts write the generated Android files (`tauri.settings.gradle`, `app/tauri.build.gradle.kts`, `app/proguard-tauri.pro`, `generated/*.kt`), writes `app/tauri.properties` and `assets/tauri.conf.json`, copies the `.so` into `jniLibs/arm64-v8a` and runs Gradle with the Tauri Rust tasks excluded:
 

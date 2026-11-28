@@ -63,7 +63,7 @@
 
 1. Завантажте APK зі сторінки [Releases](https://github.com/SinonApp/FOCA-rs/releases). Бета-збірки позначено як pre-release.
    - `FOCA-rs-2.0.0-beta.4.1-foss-arm64.apk`: без компонентів Google.
-   - `FOCA-rs-2.0.0-beta.4.1-play-arm64.apk`: той самий застосунок плюс офлайн-розпізнавання тексту в сканах PDF і зображеннях через Google ML Kit (вимкнено за замовчуванням).
+   - `FOCA-rs-2.0.0-beta.4.1-play-arm64.apk`: той самий застосунок окремим файлом релізу (з 2.0.0-beta.5 обидві збірки однакові й розпізнають скани через Tesseract OCR на пристрої).
 2. Перед встановленням перевірте підпис:
    ```bash
    apksigner verify --print-certs FOCA-rs-2.0.0-beta.4.1-*.apk

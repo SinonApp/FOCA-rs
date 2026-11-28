@@ -25,7 +25,7 @@
 
 🧪 2.0.0-beta.4.1: исправительный выпуск четвёртой беты (правки по телефонному тесту, люди и контакты из текста документов, откалиброванная оценка риска); 2.0.0-beta.4 принесла более глубокое распознавание технологий и плагинов, офлайн-базу CVE из NVD и 25 новых типов файлов (см. [список изменений](../../CHANGELOG.md)). 2.0.0-beta.1: первый публичный выпуск, GitHub Pre-release (тег `v2.0.0-beta.1`). Все этапы 2.0 (`2.0-M1`-`2.0-M9`) и серия `1.1.1`-`1.6` вошли в него. Возможны шероховатости; о проблемах: в [GitHub issues](https://github.com/SinonApp/FOCA-rs/issues/new/choose).
 
-- Две сборки: `foss` (только GPL-3.0, без библиотек Google) и `play` (плюс офлайн-OCR ML Kit по желанию).
+- Две сборки: `foss` (только GPL-3.0, без библиотек Google) и `play` (с 2.0.0-beta.5 одинаковые, OCR на Tesseract в обеих).
 - APK подписан новым ключом: перед установкой удалите прежнюю сборку 1.x или превью 2.0. 2.0.0-beta.4.1 ставится поверх 2.0.0-beta.4, 2.0.0-beta.3, 2.0.0-beta.2 и 2.0.0-beta.1 и сохраняет проекты.
 
 ## 2.0.0-beta.1: первая публичная бета
@@ -65,7 +65,7 @@
 - ✅ **2.0-M5, Пути компрометации (`Attack Path Engine`)**: ориентированный граф компрометации (`attack_paths_get`), топ-5 цепочек и минимальный разрез Choke Points в аналитике и отчётах.
 - ✅ **2.0-M6, Продуктовая чистота (Cloud AI и честные цели)**: удалён локальный ИИ; подключены 10 облачных провайдеров (OpenAI, Anthropic, Google Gemini, DeepSeek, xAI, Mistral, Groq, Together, OpenRouter, Custom) с живым `ai_models_list` и нативными параметрами Thinking; удалены ложные цели (`email`/`person`/`org`/`asn`): оставлены только честные сетевые цели (`domain`, `*.domain`, `http(s)://url`, `ip`, `cidr`, `range`).
 - ✅ **2.0-M7, Криптоконтейнер `.foca.enc` и сценарии `foca run`**: `FOCAENC1` (`PBKDF2-HMAC-SHA256` 210 000 итераций + `ChaCha20-Poly1305` + `CustodyManifest`) на `/projects` и декларативный `foca run scenario.toml` с CI/CD-порогами (`F-31`).
-- ✅ **2.0-M8, Локализация (`N-7`), `/settings/licenses` и флейворы `foss` / `play`**: единый `foca_core::Lang`, `locales/{en,ru,uk}/`, автоопределение языка телефона (`EN` фолбэк), IPC `i18n_bundle`, автогенерируемый `/settings/licenses` (`qa/gen-licenses.py --check`) и разделение Android на чистый `GPL-3.0` флейвор `foss` (F-Droid) и `play` (с опциональным ML Kit OCR).
+- ✅ **2.0-M8, Локализация (`N-7`), `/settings/licenses` и флейворы `foss` / `play`**: единый `foca_core::Lang`, `locales/{en,ru,uk}/`, автоопределение языка телефона (`EN` фолбэк), IPC `i18n_bundle`, автогенерируемый `/settings/licenses` (`qa/gen-licenses.py --check`) и разделение Android на чистый `GPL-3.0` флейвор `foss` (F-Droid) и `play` (с 2.0.0-beta.5 обе сборки одинаковы).
 - ✅ **2.0-M9: Английская документация + русский раздел `docs/ru/`, финальный UI, bump версии и полный релизный гейт**.
 
 ## 1.1: Надёжность и капча
@@ -139,7 +139,7 @@
 - ✅ **Chain of Custody и цифровая подпись отчёта**: [`crates/foca-report/src/sections/custody.rs`](../../crates/foca-report/src/sections/custody.rs) (`CustodyRecord`, `.sha256`, подпись `.sig.json` ключом `ECDSA P-256` в Android Keystore: [`ReportSigner.kt`](../../src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/ReportSigner.kt), [`src-tauri/src/bridge.rs`](../../src-tauri/src/bridge.rs), `report_verify`).
 - ✅ **Чисто-Rust генератор DOCX-отчёта (`I-18`)**: [`crates/foca-report/src/formats/docx.rs`](../../crates/foca-report/src/formats/docx.rs) (OOXML + PNG-диаграмма важности без C-зависимостей, все 6 шаблонов, `uk`/`ru`/`en`, маскировка секретов по умолчанию).
 - ✅ **Экспорт `STIX 2.1`, `Nuclei` и `httpx`**: [`crates/foca-report/src/formats/stix.rs`](../../crates/foca-report/src/formats/stix.rs) и [`crates/foca-report/src/export.rs`](../../crates/foca-report/src/export.rs).
-- ✅ **Опциональный офлайн-OCR (`I-6`)**: [`crates/foca-engine/src/services/ocr.rs`](../../crates/foca-engine/src/services/ocr.rs) (выключен по умолчанию) + Android ML Kit ([`OcrEngine.kt`](../../src-tauri/gen/android/app/src/play/java/app/sinon/focars/platform/OcrEngine.kt) во флейворе `play`, [`OcrLogic.kt`](../../src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/OcrLogic.kt)).
+- ✅ **Опциональный офлайн-OCR (`I-6`)**: [`crates/foca-engine/src/services/ocr.rs`](../../crates/foca-engine/src/services/ocr.rs) (выключен по умолчанию). С 2.0.0-beta.5 OCR работает на Tesseract 5 в Rust ([`crates/foca-ocr`](../../crates/foca-ocr/)) в обеих сборках, модели скачиваются по требованию; мост ML Kit удалён.
 
 ## Статус пунктов ТЗ
 

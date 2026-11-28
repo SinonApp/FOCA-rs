@@ -9,6 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ### Added
 
+- On-device OCR with Tesseract 5 in both Android builds: scanned PDF pages (rendered at 300 dpi), images and DOCX page pictures are deskewed and recognised in Ukrainian, Russian and English on the phone. Words hyphenated across lines are joined and "ґ" is restored from a curated word list. Recognised text feeds the same people, contact, PII and secret detectors; PII findings from it carry the tag `ocr`, the recognition confidence and a note to check values against the scan.
+- OCR language models on demand (about 4 MB each): *Settings → Signature databases & OCR* lists the languages with sizes and downloads or removes them through the app proxy. Each model is checked against a signed manifest (`ocr-models-v1` release) and a SHA-256 pinned in the app. OCR turns on with the first model; a scan found without models brings a prompt to download them.
+- `foca ocr <files> --ocr-data <dir>` and `--ocr-data` for `foca analyze` and `foca serve` (build with `--features tesseract`); `scripts/build-tesseract.sh` builds Leptonica and Tesseract from source for Android and Linux.
+
 - RTF documents are parsed: author, operator, company, dates and counts of the information group, generator, template, user properties, revision and comment authors, hidden and deleted text, HYPERLINK/INCLUDEPICTURE/INCLUDETEXT/DDE targets, embedded objects (Package paths, Office documents parsed recursively) and pictures, and the text in its code pages (Cyrillic, CJK, Arabic, `\uN`).
 - Office 97-2003: embedded OLE objects (whole Word/Excel/PowerPoint documents, Package parts, PowerPoint objects) and pictures are parsed recursively with their own authors, paths and EXIF; picture source paths, alt text and the localized product name (CompObj) are reported.
 - Spreadsheets: XLS and XLSB cell text, sheet and defined names, external workbook paths, comments with authors, data validation lists, hidden rows and columns and the XLS printer. Numbers are kept only when they look like identifiers, phone, card or account numbers, from the first two sheets.
@@ -38,6 +42,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 - **Full values everywhere in the app**: phones, IBAN, RNOKPP, cards, passports, e-mails, secrets, link tokens, rule matches and artifact credentials are stored in the project and shown in full in lists, cards, findings, document search and previews. The eye toggles and fingerprint prompts for document secrets are gone; copy buttons stay. Logs, crash reports, the request journal and the Debug log export stay masked; the AI summary masks the values before sending while its filter is on (Settings > AI).
 - Projects analysed by an earlier version hold masks: the update banner offers "Re-analyse documents", which restores the full values from the downloaded files. The report option replaces the old three-way secrets choice; the export switches for secrets and PII are merged into it.
+
+### Removed
+
+- Google ML Kit and the Kotlin OCR bridge: the `play` build no longer contains any Google library, its ML Kit privacy notice is gone and both builds are identical. ML Kit had no Cyrillic model on Android, so it could not read Ukrainian or Russian scans.
 
 ### Fixed
 - **Signature databases**: after an app update an older downloaded bundle no longer hides the newer built-in data (CVE, KEV and the other tables). The newer of the two is used; the old bundle is ignored, removed and cannot be imported again.

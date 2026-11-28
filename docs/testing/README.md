@@ -73,7 +73,7 @@ New scenario folders must be added to the explicit list in `qa/run-all.sh` (step
 | `qa/check-i18n.mjs` | a literal `F.t` key missing in one of the merged ru/en/uk dictionaries (`locales/<lang>/ui.json` + `ui/*.json`), or `F.t` evaluated at script load |
 | `qa/check-jni.sh` | a `.kt` file outside `app.sinon.focars`, or JNI symbols of the newest `libfoca_rs_lib.so` that do not match the Kotlin `external fun` declarations (rebuild the `.so` after adding one) |
 | `qa/check-kotlin.sh` | a Kotlin compile error in the `foss` or `play` release variant, or a failing JVM unit test |
-| `qa/gen-licenses.py --check` | an outdated `crates/foca-engine/data/licenses.json`, a GPL-incompatible license, or ML Kit in the `foss` flavor |
+| `qa/gen-licenses.py --check` | an outdated `crates/foca-engine/data/licenses.json`, a GPL-incompatible license, or any proprietary Android dependency (ML Kit, Play services, Firebase) |
 
 ## qa/real-e2e.sh and the stand
 

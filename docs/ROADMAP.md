@@ -26,7 +26,7 @@ Status legend: ✅ done · ⏳ planned or needs a device check · ✖ excluded
 
 🧪 2.0.0-beta.4.1: patch release of the fourth beta (fixes from the phone test, people and contacts from document text, calibrated risk score); 2.0.0-beta.4 brought deeper technology and plugin detection, an offline NVD CVE database and 25 more document file types (see the [changelog](../CHANGELOG.md)). 2.0.0-beta.1 was the first public release, published as a GitHub Pre-release (tag `v2.0.0-beta.1`). All 2.0 milestones (`2.0-M1`-`2.0-M9`) and the `1.1.1`-`1.6` series are in. Expect rough edges; problems go to [GitHub issues](https://github.com/SinonApp/FOCA-rs/issues/new/choose).
 
-- Android package `app.sinon.focars`, two builds: `foss` (GPL-3.0 only, no Google libraries) and `play` (adds optional offline ML Kit OCR).
+- Android package `app.sinon.focars`, two builds: `foss` (GPL-3.0 only, no Google libraries) and `play` (identical since 2.0.0-beta.5; on-device Tesseract OCR in both).
 - The APK is signed with a new key: uninstall a previous 1.x or 2.0 preview build before installing. 2.0.0-beta.4.1 installs over 2.0.0-beta.4, 2.0.0-beta.3, 2.0.0-beta.2 and 2.0.0-beta.1 and keeps projects.
 
 ---
@@ -97,7 +97,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 ### 2.0-M8: Externalized Localization (`N-7`), Offline Licenses & Android `foss` / `play` Flavors
 - ✅ **Unified `foca_core::Lang`** ([`crates/foca-core/src/lang.rs`](../crates/foca-core/src/lang.rs)) and externalized `locales/{en,ru,uk}/` dictionaries (core tables, 55 offline help articles, UI strings) served over strict-CSP IPC ([`crates/foca-engine/src/services/i18n.rs`](../crates/foca-engine/src/services/i18n.rs), `i18n_bundle`), auto device locale detection (fallback `en`), live language switcher on `/settings/appearance`, and localized Android `strings.xml` (`values`, `values-ru`, `values-uk`).
-- ✅ **Automated offline license viewer & FOSS flavor split**: [`qa/gen-licenses.py`](../qa/gen-licenses.py) (`--check`), [`crates/foca-engine/src/services/licenses.rs`](../crates/foca-engine/src/services/licenses.rs) (`licenses_get`, `/settings/licenses`), and Android `distribution` product flavors: `foss` (100% GPL-3.0 / F-Droid clean, [`src/foss/.../OcrEngine.kt`](../src-tauri/gen/android/app/src/foss/java/app/sinon/focars/platform/OcrEngine.kt)) vs. `play` (opt-in Google ML Kit OCR, [`src/play/.../OcrEngine.kt`](../src-tauri/gen/android/app/src/play/java/app/sinon/focars/platform/OcrEngine.kt)).
+- ✅ **Automated offline license viewer & FOSS flavor split**: [`qa/gen-licenses.py`](../qa/gen-licenses.py) (`--check`), [`crates/foca-engine/src/services/licenses.rs`](../crates/foca-engine/src/services/licenses.rs) (`licenses_get`, `/settings/licenses`), and Android `distribution` product flavors: `foss` (100% GPL-3.0 / F-Droid clean) vs. `play` (since 2.0.0-beta.5 both flavors are identical).
 
 ### 2.0-M9: English-First Documentation, UI & Release Gate
 - ✅ Flagship English documentation (`README.md`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `THIRD_PARTY.md`, `.github/` templates, `docs/`) alongside Russian user documentation (`README.ru.md`, `docs/ru/`).
@@ -113,7 +113,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 - ✅ **Chain of Custody & Hardware Report Signing**: [`crates/foca-report/src/sections/custody.rs`](../crates/foca-report/src/sections/custody.rs) (`CustodyRecord`, `.sha256` sidecar), hardware `ECDSA P-256` `.sig.json` signing ([`ReportSigner.kt`](../src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/ReportSigner.kt), [`src-tauri/src/bridge.rs`](../src-tauri/src/bridge.rs)), and `report_verify`.
 - ✅ **Pure-Rust DOCX Report Generator (`I-18`)**: [`crates/foca-report/src/formats/docx.rs`](../crates/foca-report/src/formats/docx.rs) (`zip` + `quick-xml`, embedded severity PNG chart, all 6 templates, `uk`/`ru`/`en`, `SecretMode::Hide` default).
 - ✅ **STIX 2.1, Nuclei & `httpx` Exports**: [`crates/foca-report/src/formats/stix.rs`](../crates/foca-report/src/formats/stix.rs) and [`crates/foca-report/src/export.rs`](../crates/foca-report/src/export.rs).
-- ✅ **Optional Offline OCR (`I-6`)**: [`crates/foca-engine/src/services/ocr.rs`](../crates/foca-engine/src/services/ocr.rs) + [`OcrLogic.kt`](../src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/OcrLogic.kt) + `play`-flavor ML Kit [`OcrEngine.kt`](../src-tauri/gen/android/app/src/play/java/app/sinon/focars/platform/OcrEngine.kt) (`settings.ocr.enabled = false` default, FTS5 indexing, PII masking).
+- ✅ **Optional Offline OCR (`I-6`)**: [`crates/foca-engine/src/services/ocr.rs`](../crates/foca-engine/src/services/ocr.rs) (`settings.ocr.enabled = false` default, FTS5 indexing, PII masking). Since 2.0.0-beta.5 OCR is Tesseract 5 in Rust ([`crates/foca-ocr`](../crates/foca-ocr/)) in both flavors, models downloaded on demand; the ML Kit bridge is gone.
 
 ---
 

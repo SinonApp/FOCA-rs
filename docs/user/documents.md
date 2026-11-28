@@ -11,7 +11,7 @@ FOCA-rs parses a wide matrix of office, archive, messaging, publishing, and medi
 - [Custom Search Rules](#custom-search-rules)
 - [Offline File & Folder Analysis](#offline-file--folder-analysis)
 - [Re-analyse Documents](#re-analyse-documents)
-- [Optional Offline OCR (Play Flavor)](#optional-offline-ocr-play-flavor)
+- [On-device OCR for Scans](#on-device-ocr-for-scans)
 - [Limitations](#limitations)
 
 ## Supported Formats
@@ -112,13 +112,15 @@ Finding statuses, notes, deleted documents and document ids stay. Findings the n
 
 After an update the overview shows a banner when documents were analysed by an older version ("The new version extracts more data from documents"). Not now hides it for this project until the next parser change.
 
-## Optional Offline OCR (Play Flavor)
+## On-device OCR for scans
 
-When analyzing scanned PDFs or images without an embedded text layer (`< 40` extracted characters), the `play` Android flavor supports optional 100% on-device OCR powered by Google ML Kit (`com.google.mlkit:text-recognition`):
+Scanned PDFs, images (PNG, JPEG, TIFF, WebP) and DOCX files that hold only page pictures have no text layer (`< 40` extracted characters). Both Android builds can read them with Tesseract 5, running on the phone:
 
-- **Disabled by default** (`settings.ocr.enabled = false`). Enable and configure `max_pages` (default 10) and `max_mb` (default 15 MB) under Settings → Signature databases & OCR (`/settings/signatures`).
-- Runs entirely locally on your phone (zero cloud API calls); recognized text (capped at 256 KiB per file) is indexed into FTS5 full-text search and scanned by the PII and forensics detectors.
-- In the pure open-source `foss` build (F-Droid / direct `GPL-3.0` release), ML Kit is excluded and OCR cleanly reports `unavailable_in_foss_build`.
+- **Models on demand.** Ukrainian, Russian and English models (`tessdata_fast`, about 4 MB each) are downloaded in Settings → Signature databases & OCR (`/settings/signatures`). OCR turns on with the first model; when a scan is found and no model is installed, the app offers the download. Each model is checked against a signed list and the SHA-256 pinned in the app.
+- **Pipeline.** PDF pages are rendered at 300 dpi, deskewed (only above 0.3°, no binarisation) and recognised with `ukr+rus+eng`. Afterwards words hyphenated across lines are joined, whitespace is normalised and "ґ" is restored from a word list (the Ukrainian model always prints "г").
+- **Limits.** `max_pages` (default 10) and `max_mb` (default 15 MB) per document; recognised text is capped at 64 KiB. Recognition runs off the UI thread and stops with the scan.
+- **Findings.** OCR text goes through the same detectors (people, contacts, PII, secrets) and the FTS5 index. PII findings from it carry the tag `ocr`, the mean confidence and a note to check the values against the scan.
+- **Desktop/CLI.** `foca ocr <files> --ocr-data <dir>` and `foca analyze --ocr-data <dir>` (build with `--features tesseract`; get the models with `scripts/fetch-ocr-models.sh <dir>`).
 
 ## Limitations
 
@@ -126,5 +128,5 @@ When analyzing scanned PDFs or images without an embedded text layer (`< 40` ext
 - Ukrainian QES (КЕП) OIDs follow ETSI EN 319 412-1 and national certificate profiles; verify critical findings against official validation tooling.
 - Hidden Word text applied exclusively through custom style definitions (rather than run-level `w:vanish`) is not detected.
 - The broken-redaction detector approximates glyph widths (~0.5 em), does not descend into nested form XObjects, ignores transparency/clipping masks, and skips rectangles covering > 80% of the page.
-- Full-text search indexes the first 64 KiB of extracted text per document; scanned PDFs/images are searchable only when optional ML Kit OCR is enabled in the `play` build.
+- Full-text search indexes the first 64 KiB of extracted text per document; scans are searchable only after on-device OCR recognised them (models installed, OCR on). Rotated pages (90°/180°) and handwriting are read poorly.
 - `RAR` archives are not supported (pure-Rust archive extraction covers `ZIP` and `7z`).

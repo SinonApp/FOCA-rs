@@ -1059,7 +1059,7 @@
         "standards",
         "hygiene"
       ],
-      "body": "\n      <p><b>Remediation Playbook.</b> On any finding card, tap <b>“Remediation plan (Playbook)”</b> to open step-by-step remediation guidance with effort estimates, owner roles, verification commands (never interpolating raw secrets), and a verification checklist.</p>\n      <p><b>DOCX reports &amp; Chain of Custody.</b> The report builder supports <b>DOCX (Word)</b> output with an embedded PNG severity chart across all 6 templates. Enabling <b>“Chain of Custody &amp; Digital Signature”</b> embeds a cryptographic digest of the report inputs and creates detached <code>.sha256</code> and <code>.sig.json</code> files signed with an <code>ECDSA P-256</code> key stored in Android Keystore. Verify any report's integrity from the history menu (<b>“Verify signature / SHA-256”</b>).</p>\n      <p><b>STIX 2.1, Nuclei &amp; httpx exports.</b> Quick export supports an <b>OASIS STIX 2.1 JSON</b> bundle (for MISP, OpenCTI, and SIEM; secrets and PII are forcibly masked) as well as deduplicated <code>.txt</code> target lists ready for <code>nuclei -l</code> and <code>httpx -l</code>.</p>\n      <p><b>Optional offline OCR (Android ML Kit).</b> Under “Settings → Signature databases and OCR”, you can enable on-device text recognition for scanned PDFs and images lacking a text layer (&lt; 40 characters). Recognition runs 100% locally with no cloud APIs, and the extracted text is indexed in FTS5 and scanned by the PII detector.</p>"
+      "body": "\n      <p><b>Remediation Playbook.</b> On any finding card, tap <b>“Remediation plan (Playbook)”</b> to open step-by-step remediation guidance with effort estimates, owner roles, verification commands (never interpolating raw secrets), and a verification checklist.</p>\n      <p><b>DOCX reports &amp; Chain of Custody.</b> The report builder supports <b>DOCX (Word)</b> output with an embedded PNG severity chart across all 6 templates. Enabling <b>“Chain of Custody &amp; Digital Signature”</b> embeds a cryptographic digest of the report inputs and creates detached <code>.sha256</code> and <code>.sig.json</code> files signed with an <code>ECDSA P-256</code> key stored in Android Keystore. Verify any report's integrity from the history menu (<b>“Verify signature / SHA-256”</b>).</p>\n      <p><b>STIX 2.1, Nuclei &amp; httpx exports.</b> Quick export supports an <b>OASIS STIX 2.1 JSON</b> bundle (for MISP, OpenCTI, and SIEM; secrets and PII are forcibly masked) as well as deduplicated <code>.txt</code> target lists ready for <code>nuclei -l</code> and <code>httpx -l</code>.</p>\n      <p><b>On-device OCR (Tesseract).</b> Under “Settings → Signature databases and OCR”, download the Ukrainian, Russian and English models (about 4 MB each, checked by signature and SHA-256); OCR turns on with the first one. Scanned PDFs, images and DOCX page pictures without a text layer (&lt; 40 characters) are then recognised on the phone, nothing is uploaded. The text is indexed in FTS5 and checked by the PII and secret detectors; findings from it are marked <b>OCR</b> with the recognition confidence, so check values against the scan. When a scan is found and no model is installed, the app offers the download.</p>"
     },
     {
       "id": "screens",
@@ -1180,7 +1180,7 @@
       "sec": "ref",
       "icon": "shield",
       "t": "Android builds (foss / play) & licenses",
-      "sub": "pure GPL-3.0 build for F-Droid and build with ML Kit offline OCR",
+      "sub": "two builds with the same code and on-device OCR",
       "go": [
         "Licenses & components",
         "/settings/licenses"
@@ -1189,7 +1189,7 @@
         "legal",
         "playbooks-custody-docx"
       ],
-      "body": "<p class=\"hl-lead\">The FOCA-rs Android app is built in two flavors for full compliance with the free GPL-3.0 license.</p><ul><li><b>foss</b>: 100% free build for F-Droid and direct releases without proprietary Google ML Kit (offline photo OCR is unavailable; all other features and document analysis work in full).</li><li><b>play</b>: build adding optional offline OCR via <code>com.google.mlkit:text-recognition</code> with explicit Google APIs ToS attribution.</li></ul><p>The full inventory of Rust, Android, and data libraries plus the complete texts of all 9 open-source licenses are available offline in “Settings → About → Licenses”.</p>"
+      "body": "<p class=\"hl-lead\">The FOCA-rs Android app is published as two files, <b>foss</b> and <b>play</b>. Since 2.0.0-beta.5 they contain the same code, licensed under GPL-3.0, with no Google libraries.</p><ul><li>Both recognise scans on the device with <b>Tesseract</b> OCR; the language models are downloaded on request in “Settings → Signature databases and OCR”.</li><li>Two names remain so every install keeps updating from its own release file.</li></ul><p>The full inventory of Rust, Android, and data libraries plus the complete license texts are available offline in “Settings → About → Licenses”.</p>"
     },
     {
       "id": "glossary",

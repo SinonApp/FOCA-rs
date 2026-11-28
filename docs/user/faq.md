@@ -73,8 +73,7 @@ Instead of shipping hardcoded model names that quickly go stale, Settings → Cl
 
 To keep the main FOCA-rs distribution 100% compliant with `GPL-3.0` and F-Droid inclusion rules, Android builds are split into two flavors:
 
-- **`foss`**: 100% free and open-source build with zero proprietary Google libraries. Optional offline OCR for scanned PDFs/images is excluded (`unavailable_in_foss_build`); all other OSINT, document forensics, cleaning, analytics, AI, plugin, and reporting features are identical.
-- **`play`**: adds optional 100% on-device OCR via `com.google.mlkit:text-recognition` (disabled by default; enable in Settings → Signature databases & OCR), with explicit Google APIs ToS attribution.
+- **`foss`** and **`play`**: since 2.0.0-beta.5 both builds are identical and contain no Google libraries. Scans are recognised on the device with Tesseract OCR after you download the language models in Settings → Signature databases & OCR. Two names remain so each install keeps updating from its own release file.
 
 Check your build flavor under Settings → About (`/settings/about`) and view every library and full license text offline under Settings → About → Licenses (`/settings/licenses`).
 

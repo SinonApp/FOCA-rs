@@ -35,7 +35,7 @@ Core security, OSINT, and FOCA-rs terminology: synchronized with the in-app offl
 | **False positive** | A reported finding that does not represent a real security issue. Marking it False positive excludes it from reports and persists across rescans. |
 | **Finding** | A concrete security issue with severity, evidence, provenance, standards mapping, and remediation guidance/playbook. |
 | **`.foca.enc` Bundle** | Encrypted portable project archive (`FOCAENC1`: `PBKDF2-HMAC-SHA256` + `ChaCha20-Poly1305` + `CustodyManifest`) for secure project handover or backup. |
-| **`foss` / `play` Flavors** | The two Android distribution builds of FOCA-rs: `foss` (100% free `GPL-3.0` / F-Droid, no proprietary Google ML Kit) and `play` (adds optional on-device ML Kit offline OCR). |
+| **`foss` / `play` Flavors** | The two Android distribution builds of FOCA-rs: `foss` and `play`, identical since 2.0.0-beta.5 (`GPL-3.0`, no Google libraries, on-device Tesseract OCR in both). |
 | **Infostealer** | Malware that harvests browser credentials and cookies; HudsonRock surfaces domain URLs appearing in stealer intelligence feeds. |
 | **k-anonymity (HIBP)** | Privacy-preserving breach check that sends only the first 5 hex characters of a local SHA-1 hash (`/range/<prefix>`) with `Add-Padding: true` so the full secret never leaves the phone. |
 | **Kill switch** | Automatic scan stop or pause when your VPN or proxy drops, preventing exposure of your real IP address. |

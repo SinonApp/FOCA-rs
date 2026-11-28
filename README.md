@@ -63,7 +63,7 @@ The pictures come from the built-in demo project. Its domains and addresses are 
 
 1. Download an APK from [Releases](https://github.com/SinonApp/FOCA-rs/releases). Beta builds are marked as pre-releases.
    - `FOCA-rs-2.0.0-beta.4.1-foss-arm64.apk`: no Google components.
-   - `FOCA-rs-2.0.0-beta.4.1-play-arm64.apk`: the same app plus offline OCR for scanned PDFs and images through Google ML Kit (off by default).
+   - `FOCA-rs-2.0.0-beta.4.1-play-arm64.apk`: the same app in a separate release file (from 2.0.0-beta.5 both builds are identical and recognise scans with on-device Tesseract OCR).
 2. Check the signature before installing:
    ```bash
    apksigner verify --print-certs FOCA-rs-2.0.0-beta.4.1-*.apk

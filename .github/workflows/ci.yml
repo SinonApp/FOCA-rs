@@ -31,6 +31,14 @@ jobs:
       # webkit2gtk is installed here, so the whole workspace builds (locally without it `cargo test` covers default-members, i.e. the core).
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
+      # On-device OCR: Tesseract + Leptonica built from source (cached in target/native by
+      # rust-cache), then OCR of a synthetic page with the pinned tessdata_fast models.
+      - name: OCR engine and integration test
+        run: |
+          sudo apt-get install -y cmake ninja-build
+          bash scripts/fetch-ocr-models.sh "$RUNNER_TEMP/tessdata"
+          FOCA_OCR_TESSDATA="$RUNNER_TEMP/tessdata" cargo test -p foca-ocr --features tesseract
+          cargo clippy -p foca-ocr -p foca-cli --features foca-cli/tesseract --all-targets -- -D warnings
       # Scan pause policy (src-tauri): a pure module, tested without Tauri.
       - run: rustc --edition 2021 --test src-tauri/src/policy.rs -o "$RUNNER_TEMP/policy" && "$RUNNER_TEMP/policy"
       # Third-party license list must match Cargo.lock, the Gradle dependencies and THIRD_PARTY.md.
@@ -73,6 +81,8 @@ jobs:
         with: { targets: "aarch64-linux-android" }
       - uses: Swatinem/rust-cache@v2
         with: { key: "android-check" }
+      # The app library links Tesseract built from source with the NDK (scripts/build-tesseract.sh).
+      - run: sudo apt-get install -y cmake ninja-build
       - run: bash qa/android-build.sh kotlin
         env: { NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}" }
       # JVM unit tests (app/src/test); reuses the generated Gradle files from the step above.
@@ -103,6 +113,7 @@ jobs:
         with: { targets: "aarch64-linux-android" }
       - uses: Swatinem/rust-cache@v2
         with: { key: "android-release" }
+      - run: sudo apt-get install -y cmake ninja-build
       # `tauri android build` does not know the flavors; see the header of qa/android-build.sh.
       - run: bash qa/android-build.sh apk
         env: { NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}" }

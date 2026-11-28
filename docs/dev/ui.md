@@ -92,7 +92,7 @@ Generated from `F.route(...)` calls in the codebase. Bottom navigation tabs: Ove
 | `/settings/update` | `ui/screens/update.js` | In-app update: check GitHub releases, notes (escaped, `F.safeMd`), signed download with progress, install permission and PackageInstaller handoff, schema warning, check settings |
 | `/settings/about` | `ui/screens/settings.js` | About FOCA-rs (app version, build flavor `foss`/`play`, changelog, link to licenses) |
 | `/settings/licenses` | `ui/screens/settings.js` | Offline Third-Party Licenses & Components (`licenses_get {}`) |
-| `/settings/signatures` | `ui/screens/settings.js` | Signed signature bundles (`sigbundle`), rollback, and offline ML Kit OCR settings |
+| `/settings/signatures` | `ui/screens/settings.js` | Signed signature bundles (`sigbundle`), rollback, OCR switch and language models (`ocr_status`, `ocr_model_download`, `ocr_model_remove`) |
 | `/settings/sources` | `ui/screens/sources.js` | Discovery sources catalog |
 | `/tools` | `ui/screens/toolbox.js` | Quick Toolbox (project-less one-shot file, mail domain, host, secret, and log checks) |
 | `/queue` | `ui/screens/toolbox.js` | Batch scan queue (`queue_*`) |

@@ -164,7 +164,7 @@ One task runs at a time, sharing `CookieManager` cookies, applying `settings.net
 
 ## Android Specifics
 
-- **Product flavors (`foss` vs `play`)**: `build.gradle.kts` isolates proprietary Google ML Kit OCR to the `play` flavor (`src/play/.../OcrEngine.kt`), keeping the `foss` flavor 100% GPL-3.0 / F-Droid clean (`src/foss/.../OcrEngine.kt` stub), see [android.md](android.md).
+- **Product flavors (`foss` vs `play`)**: identical code since 2.0.0-beta.5, no proprietary libraries in either; on-device OCR is Rust (`foca-ocr`, Tesseract built from source), see [ocr.md](ocr.md) and [android.md](android.md).
 - **Background execution**: `dataSync` foreground service keeps the tokio runtime alive. On firmwares that kill swiped-away apps, `RecentsGuard` can hide the task from Recents while a scan runs (`platform_bg_set { hide_recents }`), and `platform_bg_status` reports autostart and battery state for the settings card. When the system kills the process anyway, `ScanResumeWorker` schedules a check; it starts `ScanService` and `FocaDirect.resumeInterruptedScan` → `src-tauri/src/headless/resume.rs`, which resumes the scan without the UI. On Android 12+ a background FGS start needs an unrestricted battery; otherwise the worker posts a "Continue" notification. See [ADR-0006](../adr/0006-native-bridge.md) and [android.md](android.md).
 - **Networking**: ICMP requires root on Android, so host liveness uses TCP connect; Android Private DNS (DoT) can affect direct DNS/AXFR probes on restrictive networks.
 - **Storage**: app-private directory with Android backup disabled.

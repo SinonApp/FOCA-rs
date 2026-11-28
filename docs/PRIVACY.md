@@ -47,13 +47,16 @@ What each request carries:
 All requests honour the app's network settings (proxy, Wi-Fi only, mobile data limit). HTTPS is
 used wherever the remote side supports it.
 
-## Optional OCR in the `play` build
+## Text recognition in scans (OCR)
 
-The `play` build can recognise text in scanned documents (OCR, off by default, enabled in
-settings). It uses Google ML Kit, which runs on the device; the documents are not uploaded. The
-ML Kit library may send anonymous diagnostic and usage data to Google under
-[Google's terms for ML Kit](https://developers.google.com/ml-kit/terms). The `foss` build does
-not include ML Kit.
+Both builds can recognise text in scanned documents with Tesseract, an open-source OCR engine
+that runs on the device. Documents and recognised text never leave the phone. OCR needs language
+models (Ukrainian, Russian, English, about 4 MB each) that are not part of the app: they are
+downloaded only when you press "Download" in *Settings → Signature databases & OCR* (or accept
+the prompt shown when a scan without text is found). The download contacts `github.com` and
+`objects.githubusercontent.com` (the FOCA-rs release `ocr-models-v1`), goes through the app's
+proxy settings and sends nothing but the usual HTTP request. Each model is checked against a
+signed list and a SHA-256 hash built into the app before it is used.
 
 ## Personal data of third parties
 

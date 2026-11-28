@@ -50,7 +50,8 @@ For UI changes, also run `qa/shoot.sh` on the routes you touched and check `erro
   right `Access` class, so scope, rate limits and the request log apply.
 - Port algorithms to Rust instead of bundling third-party binaries
   ([ADR-0011](docs/adr/0011-port-logic-not-binaries.md)) and credit them in [THIRD_PARTY.md](THIRD_PARTY.md).
-- Keep `src/main` and `src/foss` free of proprietary dependencies; Google ML Kit belongs to the `play` flavor only.
+- No proprietary dependencies in any flavor: `foss` and `play` ship the same code. Native code (Tesseract) is built from
+  source by a script in `scripts/`, never committed as binaries.
 - UI strings go to `locales/{en,ru,uk}/ui/<area>.json`, help to `locales/{en,ru,uk}/help.json`; keep all three
   languages in step.
 - User-facing changes update the help, the user guide (`docs/user/`, `docs/ru/user/`) and `CHANGELOG.md`.
