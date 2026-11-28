@@ -1,0 +1,26 @@
+[package]
+name = "foca-ocr"
+description = "FOCA-rs on-device OCR: page rasterisation, deskew, Tesseract 5 wrapper and text post-processing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+build = "build.rs"
+links = "tesseract"
+
+[features]
+default = []
+# Link the Tesseract 5 + Leptonica static libraries built from source by
+# scripts/build-tesseract.sh (needs cmake and a C++ compiler; the NDK for Android).
+tesseract = []
+
+[dependencies]
+thiserror.workspace = true
+zip.workspace = true
+# Pure-Rust PDF rasteriser (Apache-2.0 OR MIT), already pulls `image` with PNG.
+hayro = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp", "bmp", "gif"] }
+
+[dev-dependencies]
+# Renders the synthetic test page from the bundled UI font.
+ab_glyph = "0.2"

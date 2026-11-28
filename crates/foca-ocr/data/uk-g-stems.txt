@@ -1,0 +1,39 @@
+# Ukrainian stems where the OCR letter "г" must be "ґ".
+#
+# The Tesseract `ukr` model has no "ґ" in its character set, so it always prints "г". The OCR
+# post-processing (crates/foca-ocr/src/text.rs) restores "ґ" in words that start with one of the
+# stems below (case kept, "Г" -> "Ґ").
+#
+# Source: curated by hand for FOCA-rs (GPL-3.0) from the "ґ" spelling rule of the Ukrainian
+# orthography (Український правопис 2019, § 20: words written with ґ). Only stems are listed
+# where no common Ukrainian or Russian word spelled with "г" starts the same way, so the change
+# is unambiguous. Pairs such as ґрати/грати, ґніт/гніт, ґуля/гуляти, ґава/гавань, ґазда/газ and
+# ґроно/гроно, гвинт/ґвинт, ґречний/гречник are left out on purpose.
+#
+# Format: one stem per line, lower case, written with "г" exactly as the OCR outputs it,
+# followed by the corrected stem. A leading "*" lets the stem also match after a prefix inside
+# the word (підґрунтя, заґрунтувати).
+*грунт ґрунт
+ганок ґанок
+ганку ґанку
+ганком ґанком
+ганки ґанки
+ганків ґанків
+гатунк ґатунк
+гатунок ґатунок
+гвалт ґвалт
+гедз ґедз
+гелгот ґелґот
+гергел ґерґел
+гирлиг ґирлиґ
+гонт ґонт
+грасува ґрасува
+гринджол ґринджол
+гудзик ґудзик
+гудз ґудз
+агрус аґрус
+дзиг дзиґ
+джиглик джиґлик
+джигун джиґун
+легінь леґінь
+легіня леґіня
