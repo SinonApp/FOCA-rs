@@ -322,6 +322,13 @@ impl Ctx<'_> {
         let a = self.after(e, 20);
         words.iter().any(|w| b.contains(w) || a.contains(w))
     }
+
+    /// Like [`Ctx::near`] with a longer look-ahead, for words that rule a value out.
+    fn near_wide(&self, s: usize, e: usize, words: &[&str]) -> bool {
+        let b = self.before(s, 60);
+        let a = self.after(e, 60);
+        words.iter().any(|w| b.contains(w) || a.contains(w))
+    }
 }
 
 fn digits(s: &str) -> String {
@@ -492,6 +499,39 @@ const EDRPOU_WORDS: &[&str] = &[
     "код юридичної особи",
 ];
 const PASSPORT_WORDS: &[&str] = &["паспорт", "passport", "серія", "серия"];
+/// Series and numbers of other papers (qualification and professional certificates,
+/// diplomas, attestation decisions): not a passport unless the word passport is there.
+const NOT_PASSPORT_WORDS: &[&str] = &[
+    "кваліфікаційн",
+    "квалификацион",
+    "сертифікат",
+    "сертификат",
+    "certificate",
+    "атестаці",
+    "аттестац",
+    "диплом",
+    "diploma",
+    "свідоцтв",
+    "свидетельств",
+    "ліценз",
+    "лиценз",
+    "бланк",
+];
+/// Ten-digit numbers of patents, bulletins, land registry and territory codes: never a tax
+/// number without an explicit tax number label.
+const NOT_RNOKPP_WORDS: &[&str] = &[
+    "пат.",
+    "патент",
+    "patent",
+    "заявл.",
+    "опубл.",
+    "бюл.",
+    "кадастров",
+    "cadastr",
+    "коатуу",
+    "катоттг",
+    "koatuu",
+];
 const IDCARD_WORDS: &[&str] = &[
     "id-карт",
     "id карт",
@@ -628,7 +668,15 @@ fn rnokpp(c: &Ctx, out: &mut Vec<PiiHit>) {
         if c.text[..m.start()].ends_with('+') {
             continue;
         }
+        // Land registry numbers `NNNNNNNNNN:NN:NNN:NNNN` and other colon-joined codes.
+        let after = &c.text[m.end()..];
+        if after.starts_with(':') && after[1..].starts_with(|ch: char| ch.is_ascii_digit()) {
+            continue;
+        }
         let ctx = c.near(m.start(), m.end(), RNOKPP_WORDS);
+        if !ctx && c.near_wide(m.start(), m.end(), NOT_RNOKPP_WORDS) {
+            continue;
+        }
         // Without a context word demand a plausible birth date: the first five digits are
         // days since 1899-12-31, so a leading zero (born before 1927) or a phone-like
         // `0XX…` is rejected, as is a date in the future (> ~2026).
@@ -687,6 +735,11 @@ fn passports(c: &Ctx, out: &mut Vec<PiiHit>) {
             continue;
         }
         if !c.near(ser.start(), num.end(), PASSPORT_WORDS) {
+            continue;
+        }
+        if c.near_wide(ser.start(), num.end(), NOT_PASSPORT_WORDS)
+            && !c.near(ser.start(), num.end(), &["паспорт", "passport"])
+        {
             continue;
         }
         c.push(
@@ -1269,6 +1322,27 @@ mod tests {
         assert!(kinds("Стільниця з ДСП товщиною 18 мм, колір дуб сонома").is_empty());
         // RNOKPP without context must look like a birth date (no leading zero).
         assert!(!kinds("0501234567").contains(&PiiKind::Rnokpp));
+        // patents, land registry and territory codes are not tax numbers
+        let r = mk_rnokpp("312345678");
+        for t in [
+            format!("пат. 76509 Україна. № {r}; заявл. 12.03.2019; опубл. 10.10.2019, бюл. № 19"),
+            format!("Patent UA {r}, published 2019"),
+            format!("кадастровий номер {r}:01:002:0034"),
+            format!("{r}:01:002:0034"),
+            format!("код КОАТУУ {r}"),
+        ] {
+            assert!(!kinds(&t).contains(&PiiKind::Rnokpp), "{t}");
+        }
+        assert!(kinds(&format!("РНОКПП {r}")).contains(&PiiKind::Rnokpp));
+        // qualification certificates are not passports
+        for t in [
+            "кваліфікаційний сертифікат серія АБ 123456",
+            "присвоєно категорію, серія АБ 123456 на підставі рішення атестаційної комісії",
+            "квалификационный сертификат серия АБ 123456",
+        ] {
+            assert!(!kinds(t).contains(&PiiKind::Passport), "{t}");
+        }
+        assert!(kinds("паспорт серія АБ 123456").contains(&PiiKind::Passport));
     }
 
     #[test]
