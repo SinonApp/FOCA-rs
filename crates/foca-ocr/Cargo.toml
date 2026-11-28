@@ -18,7 +18,8 @@ tesseract = []
 thiserror.workspace = true
 zip.workspace = true
 # Pure-Rust PDF rasteriser (Apache-2.0 OR MIT), already pulls `image` with PNG.
-hayro = "0.9"
+# No embedded fonts or CMaps: scanned pages are images, and they would add megabytes.
+hayro = { version = "0.9", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp", "bmp", "gif"] }
 
 [dev-dependencies]

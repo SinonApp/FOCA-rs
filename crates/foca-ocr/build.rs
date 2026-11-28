@@ -59,14 +59,35 @@ fn main() {
     println!("cargo:rustc-link-lib=static=tesseract");
     println!("cargo:rustc-link-lib=static=leptonica");
     if target.contains("android") {
-        // The NDK clang driver finds these in the sysroot; the static runtime keeps the APK free
-        // of a separate libc++_shared.so.
+        // The static C++ runtime keeps the APK free of a separate libc++_shared.so; rustc needs
+        // the sysroot directory to find it.
+        if let Some(dir) = ndk_lib_dir(&target) {
+            println!("cargo:rustc-link-search=native={}", dir.display());
+        }
         println!("cargo:rustc-link-lib=static=c++_static");
         println!("cargo:rustc-link-lib=static=c++abi");
     } else {
         println!("cargo:rustc-link-lib=dylib=stdc++");
     }
     println!("cargo:rustc-cfg=tesseract_linked");
+}
+
+/// `<ndk>/toolchains/llvm/prebuilt/<host>/sysroot/usr/lib/<triple>`.
+fn ndk_lib_dir(target: &str) -> Option<PathBuf> {
+    for v in ["ANDROID_NDK_HOME", "NDK_HOME", "ANDROID_NDK_ROOT"] {
+        println!("cargo:rerun-if-env-changed={v}");
+    }
+    let ndk = ["ANDROID_NDK_HOME", "NDK_HOME", "ANDROID_NDK_ROOT"]
+        .iter()
+        .find_map(|v| std::env::var_os(v))
+        .map(PathBuf::from)?;
+    let prebuilt = std::fs::read_dir(ndk.join("toolchains/llvm/prebuilt"))
+        .ok()?
+        .flatten()
+        .next()?
+        .path();
+    let dir = prebuilt.join("sysroot/usr/lib").join(target);
+    dir.join("libc++_static.a").is_file().then_some(dir)
 }
 
 /// The cargo target directory (the one holding `CACHEDIR.TAG`) above `OUT_DIR`.
