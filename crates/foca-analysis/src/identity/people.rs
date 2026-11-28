@@ -385,8 +385,7 @@ impl Parsed {
 
 const SURNAME_SUFFIXES: &[&str] = &[
     "enko", "chuk", "chyk", "uk", "iuk", "yuk", "ak", "iak", "ko", "ov", "ova", "ev", "eva", "in",
-    "ina", "skyi", "ska", "sky", "skiy", "ski", "skaya", "ych", "ich", "ets", "yn", "yna", "ii",
-    "iy", "ar",
+    "skyi", "ska", "sky", "skiy", "ski", "skaya", "ych", "ich", "ets", "yn", "iy", "ar",
 ];
 
 fn surname_score(latin: &str) -> u32 {
@@ -881,7 +880,10 @@ pub fn resolve(input: &[Identity]) -> Resolved {
     for (i, id) in ids.iter().enumerate() {
         for l in &id.links {
             if let Ok(j) = keys.binary_search(&ident_key(l)) {
-                dsu.union(i, j);
+                // a shared role mailbox (`info@`) or service account never joins two people
+                if !service[i] && !service[j] {
+                    dsu.union(i, j);
+                }
             }
         }
     }

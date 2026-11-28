@@ -54,7 +54,9 @@ fn stix_escape(s: &str) -> String {
 }
 
 fn sanitize_line(red: &Redactor, pii: &Pii, s: &str) -> String {
-    let masked = pii.text(&red.text(s));
+    let r = red.text(s);
+    let (r, _) = foca_analysis::pii::redact(&r);
+    let masked = pii.text(&red.text(&r));
     masked
         .chars()
         .filter(|c| !c.is_control() || *c == ' ')
@@ -272,7 +274,10 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
     // 4. Email SCOs.
     for e in &snap.emails {
         let addr = sanitize_line(&red, &pii, &e.addr).to_ascii_lowercase();
-        if addr.contains('@') && !addr.contains("скрыт") && !addr.contains("прихован")
+        if addr.contains('@')
+            && !addr.contains("***@")
+            && !addr.contains("скрыт")
+            && !addr.contains("прихован")
         {
             let eid = stix_id("email-addr", &addr);
             b.push(json!({

@@ -939,13 +939,19 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
     let eres = emails::build(&occ, &resolved, &keep, scope);
 
     // Software and OS.
-    let mut sw_agg: BTreeMap<String, (SwMatch, BTreeSet<u64>, Option<String>)> = BTreeMap::new();
+    let mut sw_agg: BTreeMap<(String, String), (SwMatch, BTreeSet<u64>, Option<String>)> =
+        BTreeMap::new();
     let mut os_agg: BTreeMap<String, (SwMatch, BTreeSet<u64>)> = BTreeMap::new();
     for p in pre.iter().filter(|p| p.analyzed) {
         let cam = p.meta.and_then(software::camera_label);
         for s in &p.sw {
+            let key = if s.id == "skia" {
+                (s.id.clone(), s.ver.clone())
+            } else {
+                (s.id.clone(), String::new())
+            };
             let e = sw_agg
-                .entry(s.id.clone())
+                .entry(key)
                 .or_insert_with(|| (s.clone(), BTreeSet::new(), None));
             e.1.insert(p.inp.doc.id);
             if s.kind == "camera" && e.2.is_none() {
@@ -980,7 +986,12 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
             cve_sum: None,
         })
         .collect();
-    software_list.sort_by(|a, b| b.docs.cmp(&a.docs).then(a.id.cmp(&b.id)));
+    software_list.sort_by(|a, b| {
+        b.docs
+            .cmp(&a.docs)
+            .then(a.id.cmp(&b.id))
+            .then(a.ver.cmp(&b.ver))
+    });
     let mut os_list: Vec<OsInfo> = os_agg
         .into_values()
         .map(|(m, docs)| OsInfo {

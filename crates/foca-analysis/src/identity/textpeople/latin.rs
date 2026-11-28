@@ -18,6 +18,30 @@ fn capish(w: &str) -> bool {
 
 /// A surname candidate: capitalised Latin word, not a stop word, not a given name only, not
 /// written in lowercase elsewhere in the document.
+/// Document structure words that precede a letter or number (`Exhibit A`, `Annex B`), never a
+/// surname.
+fn is_heading_word(w: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "exhibit",
+        "annex",
+        "article",
+        "schedule",
+        "appendix",
+        "section",
+        "figure",
+        "table",
+        "chapter",
+        "clause",
+        "attachment",
+        "addendum",
+        "part",
+        "item",
+        "note",
+        "form",
+    ];
+    WORDS.iter().any(|x| w.eq_ignore_ascii_case(x))
+}
+
 fn surname_ok(t: &Tok, v: &Vocab) -> bool {
     let r = registry();
     t.kind == Kind::Word
@@ -276,8 +300,8 @@ fn match_at(
             }
         }
     }
-    // Citation style: `Smith J.`, `Kowalski J. A.`.
-    if surname_ok(a, v) && r.given(a.text).is_none() {
+    // Citation style: `Smith J.`, `Kowalski J. A.` (not `Exhibit A, 2024`, `Annex B (draft)`).
+    if surname_ok(a, v) && r.given(a.text).is_none() && !is_heading_word(a.text) {
         let mut k = i + 1;
         let mut inits = String::new();
         while let Some(x) = t.get(k) {

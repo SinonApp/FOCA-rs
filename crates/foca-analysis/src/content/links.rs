@@ -203,7 +203,11 @@ fn join_wrapped_passcode(url: &str, after: &str) -> Option<String> {
         .next()
         .unwrap_or("")
         .trim_end_matches([',', ';', ')']);
+    let has_digit_or_mixed = tail.bytes().any(|b| b.is_ascii_digit())
+        || (tail.bytes().any(|b| b.is_ascii_uppercase())
+            && tail.bytes().any(|b| b.is_ascii_lowercase()));
     let ok = !tail.is_empty()
+        && has_digit_or_mixed
         && pwd.len() + tail.len() <= 34
         && tail.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
     ok.then(|| format!("{url}{tail}"))
@@ -545,7 +549,17 @@ pub fn classify(url: &str) -> Option<LinkHit> {
         service = Some(Service::Telegram);
         resource = Some("bot".into());
         if let Some(t) = p.path[4..].split('/').next() {
-            tokens.push(("path".into(), "bot_token".into(), t.into()));
+            if let Some((id, secret)) = t.split_once(':') {
+                if (6..=15).contains(&id.len())
+                    && id.bytes().all(|b| b.is_ascii_digit())
+                    && secret.len() >= 20
+                    && secret
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                {
+                    tokens.push(("path".into(), "bot_token".into(), t.into()));
+                }
+            }
         }
     }
 

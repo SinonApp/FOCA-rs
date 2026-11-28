@@ -106,6 +106,7 @@ fn group(rule: &str) -> usize {
         || matches!(
             r,
             "sw.kev"
+                | "sw.unlicensed"
                 | "ports-outdated"
                 | "recon.outdated_tech"
                 | "recon.vuln_js_lib"

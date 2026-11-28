@@ -47,6 +47,31 @@ pub struct Contact {
     pub value: Option<String>,
 }
 
+/// A street-address word (`вул.`, `просп.`, `street`): such a line is worth scanning even with a
+/// few digits.
+fn has_street_marker(l: &str) -> bool {
+    const M: &[&str] = &[
+        "вул",
+        "просп",
+        "пров",
+        "бульв",
+        "пл.",
+        "площ",
+        "шосе",
+        "наб.",
+        "ул.",
+        "проспект",
+        "street",
+        "str.",
+        "avenue",
+        "road",
+        "straße",
+        "strasse",
+    ];
+    let lo = l.to_lowercase();
+    M.iter().any(|m| lo.contains(m))
+}
+
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("builtin contact regex")
 }
@@ -104,7 +129,8 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
     let mut starts: Vec<usize> = Vec::new();
     for (li, l) in lines.iter().enumerate() {
         let digits = l.bytes().filter(u8::is_ascii_digit).count();
-        if digits >= 4 || l.contains('•') {
+        // short street addresses (`вул. Хрещатик, 15`) carry fewer than 4 digits
+        if digits >= 4 || l.contains('•') || (digits >= 1 && has_street_marker(l)) {
             starts.push(buf.len());
             map.push(li);
             buf.push_str(l);

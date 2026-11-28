@@ -329,12 +329,22 @@ pub fn find(text: &str) -> Vec<Stamp> {
             || i + EDGE_LINES >= n
             || k < EDGE_LINES
             || k + EDGE_LINES >= block_len[b];
-        // An all-caps abbreviation followed by a number on the next line is a series code.
+        // An all-caps abbreviation followed by a short serial number on the next line is a series
+        // code, but numbered headings (`1. ...`) or dates (`28.11.2026`) are not.
         let series = t.chars().count() <= 3
-            && lines
-                .get(i + 1)
-                .and_then(|l| l.1.chars().next())
-                .is_some_and(|c| c == '№' || c.is_ascii_digit());
+            && lines.get(i + 1).is_some_and(|l| {
+                let nl = l.1.trim();
+                let first = nl.chars().next();
+                match first {
+                    Some('№') => true,
+                    Some(c) if c.is_ascii_digit() => {
+                        !nl.contains(". ")
+                            && nl.chars().filter(|&ch| ch == '.').count() < 2
+                            && nl.len() <= 16
+                    }
+                    _ => false,
+                }
+            });
         if !edge || listed[i] || series || out.iter().any(|s| s.label == label) {
             continue;
         }

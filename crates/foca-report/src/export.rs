@@ -121,7 +121,10 @@ impl Clean {
     fn s(&self, v: &str) -> String {
         let v = self.red.text(v);
         match &self.pii {
-            Some(p) => p.text(&v),
+            Some(p) => {
+                let (r, _) = foca_analysis::pii::redact(&v);
+                p.text(&self.red.text(&r))
+            }
             None => v,
         }
     }
@@ -867,12 +870,14 @@ pub fn export_with_log(
     fmt: ExportFormat,
     o: &ExportOptions,
 ) -> Artifact {
+    let raw_snap = snap;
+    let raw_pii = o.redact_pii.then(|| Pii::new(raw_snap));
     let masked;
     let snap = if o.redact_pii {
-        masked = crate::mask::mask_snapshot(snap);
+        masked = crate::mask::mask_snapshot(raw_snap);
         &masked
     } else {
-        snap
+        raw_snap
     };
     let mode = if o.include_secrets {
         SecretMode::Full
@@ -881,7 +886,7 @@ pub fn export_with_log(
     };
     let c = Clean {
         red: Redactor::new(snap, mode, o.lang),
-        pii: o.redact_pii.then(|| Pii::new(snap)),
+        pii: raw_pii,
     };
     let date = if o.date.is_empty() {
         today()
@@ -1065,7 +1070,7 @@ pub fn export_with_log(
         }
         ExportFormat::Stix => {
             slug = "stix".into();
-            let (bytes, count) = crate::formats::stix::export_bundle(snap, o.pretty);
+            let (bytes, count) = crate::formats::stix::export_bundle(raw_snap, o.pretty);
             (bytes, "json", "application/json", count)
         }
     };

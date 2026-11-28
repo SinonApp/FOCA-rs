@@ -813,4 +813,4 @@ re = '\bKMS(?:Auto|pico|Tools|Cleaner)\b|\bKMS[\s_-]Auto\b|\bAAct(?:_x64)?\.exe\
 [[repack]]
 id = "repack"
 name = "RePack build"
-re = '\bRe-?Pack\b'
+re = '(?-i:\bRePack\b|\bRe-Pack\b)|\b[Rr]e-?[Pp]ack\s+(?:by|от)\b'

@@ -54,7 +54,7 @@ pub fn mask(v: &str) -> String {
 /// Escapes a secret payload before wrapping in `{{s:...}}` so `}}` inside the secret
 /// cannot terminate the marker early and leak trailing characters.
 pub fn escape_secret_marker(v: &str) -> String {
-    if !v.contains('}') {
+    if !v.contains('}') && !v.ends_with('\\') {
         return v.to_string();
     }
     let mut out = String::with_capacity(v.len() + 8);
@@ -72,6 +72,11 @@ pub fn escape_secret_marker(v: &str) -> String {
                     out.push('\\');
                 }
                 out.push('}');
+            } else if chars.peek().is_none() {
+                // Double trailing backslashes so they never escape the closing `}}`.
+                for _ in 0..(2 * k) {
+                    out.push('\\');
+                }
             } else {
                 for _ in 0..k {
                     out.push('\\');
@@ -106,6 +111,10 @@ pub fn unescape_secret_marker(escaped: &str) -> String {
                     out.push('\\');
                 }
                 out.push('}');
+            } else if chars.peek().is_none() {
+                for _ in 0..(m / 2) {
+                    out.push('\\');
+                }
             } else {
                 for _ in 0..m {
                     out.push('\\');
@@ -881,6 +890,11 @@ mod tests {
             r"a\}b",
             r"a\\}b",
             r"end\}",
+            r"pass\",
+            r"pass\\",
+            r"\",
+            r"\\",
+            r"a\b\c\",
         ] {
             let esc = escape_secret_marker(raw);
             let wrapped = format!("{esc}}}}}_tail");

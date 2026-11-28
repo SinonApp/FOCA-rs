@@ -97,16 +97,39 @@ fn around(text: &str, s: usize, e: usize) -> String {
     format!("{b} {a}").to_lowercase()
 }
 
-/// A context word around the match, starting at a word boundary (`tel` in `Tel.:`, not in
-/// `Intel`).
+fn is_cjk(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}'
+    )
+}
+
+/// A context word around the match, bounded on both sides (`tel` in `Tel.:`, not in `Intel` or
+/// `hotel`; `инн` not in `инновация`). CJK words and explicit Cyrillic stems allow trailing letters.
 fn near(text: &str, s: usize, e: usize, words: &[&str]) -> bool {
     let a = around(text, s, e);
     words.iter().any(|w| {
-        a.match_indices(w).any(|(i, _)| {
-            a[..i]
-                .chars()
+        let check_left = w
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphabetic() && !is_cjk(c));
+        let is_stem = matches!(*w, "страхов" | "паспорт");
+        let check_right = !is_stem
+            && w.chars()
                 .next_back()
-                .is_none_or(|c| !c.is_alphabetic())
+                .is_some_and(|c| c.is_alphabetic() && !is_cjk(c));
+        a.match_indices(w).any(|(i, _)| {
+            let left_ok = !check_left
+                || a[..i]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !c.is_alphabetic());
+            let right_ok = !check_right
+                || a[i + w.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_alphabetic());
+            left_ok && right_ok
         })
     })
 }
@@ -671,9 +694,15 @@ pub const PHONE_WORDS: &[&str] = &[
     "tel",
     "tél",
     "тел",
+    "телефон",
+    "телефона",
+    "телефону",
     "phone",
     "моб",
+    "мобільний",
+    "мобильный",
     "mob",
+    "mobile",
     "fax",
     "факс",
     "cell",

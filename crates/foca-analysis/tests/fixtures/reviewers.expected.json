@@ -2,6 +2,12 @@
   "people": [
     {
       "emails": [],
+      "login": "a.melnyk",
+      "name": "Андрій Мельник",
+      "role": "Рецензент"
+    },
+    {
+      "emails": [],
       "login": "i.petrenko",
       "name": "Петренко Ігор",
       "role": ""
@@ -12,12 +18,6 @@
       ],
       "login": "isd-0420",
       "name": "Сидоренко Ігор",
-      "role": "Рецензент"
-    },
-    {
-      "emails": [],
-      "login": "m.andrii",
-      "name": "Андрій Мельник",
       "role": "Рецензент"
     },
     {

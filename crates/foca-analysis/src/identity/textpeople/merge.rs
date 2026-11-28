@@ -20,7 +20,7 @@ pub fn identities(ts: &TextScan, doc: u64, out: &mut Vec<Identity>) {
             "text"
         };
         out.push(Identity::new(&m.name, doc, IdentSource::Text, role));
-        for e in &m.emails {
+        for e in m.emails.iter().filter(|e| !crate::emails::is_role(e)) {
             out.push(Identity::new(e, doc, IdentSource::Text, "email").with_link(&m.name));
         }
     }

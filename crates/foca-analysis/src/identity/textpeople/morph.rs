@@ -17,7 +17,7 @@ pub enum Case {
     Ins,
 }
 
-/// Lowercases and folds apostrophe variants to `'`.
+/// Lowercases and folds apostrophe variants to `'` (dropping combining dot above from `İ`).
 pub fn fold(w: &str) -> String {
     w.chars()
         .map(|c| match c {
@@ -25,6 +25,7 @@ pub fn fold(w: &str) -> String {
             c => c,
         })
         .flat_map(char::to_lowercase)
+        .filter(|&c| c != '\u{0307}')
         .collect()
 }
 

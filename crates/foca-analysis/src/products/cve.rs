@@ -268,6 +268,36 @@ pub struct CveQuery {
     pub until_year: Option<u16>,
 }
 
+fn is_browser_key(k: &str) -> bool {
+    matches!(k, "google:chrome" | "mozilla:firefox" | "microsoft:edge")
+}
+
+/// Leading numeric major version of a normalized version string (`"143.0.7499.192"` -> `Some(143)`).
+fn major_num(v: &str) -> Option<u64> {
+    let n = norm_ver(v);
+    match toks(n.as_deref().unwrap_or(v)).first() {
+        Some(Tok::Num(x)) => Some(*x),
+        _ => None,
+    }
+}
+
+/// Matches a version candidate against an NVD range for product `k`.
+///
+/// Browser CVEs in NVD (Chrome, Firefox, Edge) overwhelmingly omit `versionStartIncluding`,
+/// producing open-lower-bound ranges `< hi` for every future branch. Restrict such open-lo
+/// ranges to the same major branch so e.g. Chromium `m143` does not absorb thousands of
+/// CVEs from branches `144..158`.
+fn range_matches_product(k: &str, r: &VerRange, c: &str) -> bool {
+    if is_browser_key(k) {
+        if let VerRange::Between(None, Some((hi, _))) = r {
+            if major_num(c) != major_num(hi) {
+                return false;
+            }
+        }
+    }
+    r.contains(c)
+}
+
 /// Normalized slug spelling (`Contact-Form 7` -> `contact_form_7`).
 pub fn slug_key(s: &str) -> String {
     s.trim()
@@ -506,7 +536,7 @@ impl CveDb {
                         continue;
                     }
                     e.1 = true;
-                    if e.0.is_none() && cands.iter().any(|c| r.contains(c)) {
+                    if e.0.is_none() && cands.iter().any(|c| range_matches_product(k, &r, c)) {
                         e.0 = Some(raw.to_string());
                     }
                 }
@@ -557,7 +587,7 @@ impl CveDb {
             for k in keys {
                 for (_, a, b) in self.products.get(k).into_iter().flatten() {
                     for (_, r) in self.ranges_of(*a, *b) {
-                        if r == VerRange::All || !r.contains(&t) {
+                        if r == VerRange::All || !range_matches_product(k, &r, &t) {
                             continue;
                         }
                         match r {

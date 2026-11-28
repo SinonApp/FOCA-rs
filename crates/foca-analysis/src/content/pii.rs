@@ -183,10 +183,10 @@ lazy_re!(
 /// Finds PII values and access markings in `text`. `place` names the location; for
 /// multi-line text the line number is appended.
 pub fn scan(text: &str, place: &str) -> Vec<PiiHit> {
-    scan_inner(text, place, true)
+    scan_inner(text, place, true, Some(MAX_HITS))
 }
 
-fn scan_inner(text: &str, place: &str, dedup: bool) -> Vec<PiiHit> {
+fn scan_inner(text: &str, place: &str, dedup: bool, max_hits: Option<usize>) -> Vec<PiiHit> {
     let text = clip(text, MAX_SCAN_BYTES);
     let mut out: Vec<PiiHit> = Vec::new();
     if text.len() < 3 {
@@ -199,6 +199,7 @@ fn scan_inner(text: &str, place: &str, dedup: bool) -> Vec<PiiHit> {
         place,
         multiline: text.contains('\n'),
         dedup,
+        max_hits,
     };
     if has_digits {
         iban(&ctx, &mut out);
@@ -209,7 +210,9 @@ fn scan_inner(text: &str, place: &str, dedup: bool) -> Vec<PiiHit> {
             || lower.contains("passport")
             || lower.contains("серія")
             || lower.contains("серия")
-            || IDCARD_WORDS.iter().any(|w| lower.contains(w))
+            || IDCARD_WORDS
+                .iter()
+                .any(|w| lower.contains(w.trim_end_matches('*')))
         {
             passports(&ctx, &mut out);
         }
@@ -217,7 +220,9 @@ fn scan_inner(text: &str, place: &str, dedup: bool) -> Vec<PiiHit> {
     }
     markings(&ctx, &mut out);
     out.sort_by_key(|h| h.start);
-    out.truncate(MAX_HITS);
+    if let Some(m) = max_hits {
+        out.truncate(m);
+    }
     out
 }
 
@@ -226,6 +231,7 @@ struct Ctx<'a> {
     place: &'a str,
     multiline: bool,
     dedup: bool,
+    max_hits: Option<usize>,
 }
 
 impl Ctx<'_> {
@@ -245,7 +251,7 @@ impl Ctx<'_> {
         detail: Option<String>,
         sev: Option<Severity>,
     ) {
-        if out.len() >= MAX_HITS || Self::overlaps(out, s, e) {
+        if self.max_hits.is_some_and(|m| out.len() >= m) || Self::overlaps(out, s, e) {
             return;
         }
         // One value, one hit per kind (disabled when collecting all occurrences to mask).
@@ -320,15 +326,44 @@ impl Ctx<'_> {
     fn near(&self, s: usize, e: usize, words: &[&str]) -> bool {
         let b = self.before(s, 60);
         let a = self.after(e, 20);
-        words.iter().any(|w| b.contains(w) || a.contains(w))
+        words
+            .iter()
+            .any(|w| contains_word(&b, w) || contains_word(&a, w))
     }
 
     /// Like [`Ctx::near`] with a longer look-ahead, for words that rule a value out.
     fn near_wide(&self, s: usize, e: usize, words: &[&str]) -> bool {
         let b = self.before(s, 60);
         let a = self.after(e, 60);
-        words.iter().any(|w| b.contains(w) || a.contains(w))
+        words
+            .iter()
+            .any(|w| contains_word(&b, w) || contains_word(&a, w))
     }
+}
+
+fn contains_word(haystack: &str, pattern: &str) -> bool {
+    let (prefix_only, w) = match pattern.strip_suffix('*') {
+        Some(stem) => (true, stem),
+        None => (false, pattern),
+    };
+    if w.is_empty() {
+        return false;
+    }
+    let check_left = w.chars().next().is_some_and(char::is_alphabetic);
+    let check_right = !prefix_only && w.chars().next_back().is_some_and(char::is_alphabetic);
+    haystack.match_indices(w).any(|(i, _)| {
+        let left_ok = !check_left
+            || haystack[..i]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphabetic());
+        let right_ok = !check_right
+            || haystack[i + w.len()..]
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_alphabetic());
+        left_ok && right_ok
+    })
 }
 
 fn digits(s: &str) -> String {
@@ -498,53 +533,53 @@ const EDRPOU_WORDS: &[&str] = &[
     "usreou",
     "код юридичної особи",
 ];
-const PASSPORT_WORDS: &[&str] = &["паспорт", "passport", "серія", "серия"];
+const PASSPORT_WORDS: &[&str] = &["паспорт*", "passport", "серія", "серия"];
 /// Series and numbers of other papers (qualification and professional certificates,
 /// diplomas, attestation decisions): not a passport unless the word passport is there.
 const NOT_PASSPORT_WORDS: &[&str] = &[
-    "кваліфікаційн",
-    "квалификацион",
-    "сертифікат",
-    "сертификат",
-    "certificate",
-    "атестаці",
-    "аттестац",
-    "диплом",
-    "diploma",
-    "свідоцтв",
-    "свидетельств",
-    "ліценз",
-    "лиценз",
-    "бланк",
+    "кваліфікаційн*",
+    "квалификацион*",
+    "сертифікат*",
+    "сертификат*",
+    "certificate*",
+    "атестаці*",
+    "аттестац*",
+    "диплом*",
+    "diploma*",
+    "свідоцтв*",
+    "свидетельств*",
+    "ліценз*",
+    "лиценз*",
+    "бланк*",
 ];
 /// Ten-digit numbers of patents, bulletins, land registry and territory codes: never a tax
 /// number without an explicit tax number label.
 const NOT_RNOKPP_WORDS: &[&str] = &[
     "пат.",
-    "патент",
-    "patent",
+    "патент*",
+    "patent*",
     "заявл.",
     "опубл.",
     "бюл.",
-    "кадастров",
-    "cadastr",
+    "кадастров*",
+    "cadastr*",
     "коатуу",
     "катоттг",
     "koatuu",
 ];
 const IDCARD_WORDS: &[&str] = &[
-    "id-карт",
-    "id карт",
-    "ід-карт",
-    "id-card",
-    "id card",
+    "id-карт*",
+    "id карт*",
+    "ід-карт*",
+    "id-card*",
+    "id card*",
     "паспорт громадянина україни",
     "номер документа",
     "документ №",
 ];
 const CARD_WORDS: &[&str] = &[
-    "карт",
-    "card",
+    "карт*",
+    "card*",
     "visa",
     "mastercard",
     "№ рахунку",
@@ -561,16 +596,16 @@ const ORG_WORDS: &[&str] = &[
     "єдрпоу",
     "едрпоу",
     "тов ",
-    "університет",
-    "университет",
-    "установ",
-    "заклад",
-    "підприємств",
-    "предприят",
-    "казначейств",
+    "університет*",
+    "университет*",
+    "установ*",
+    "заклад*",
+    "підприємств*",
+    "предприят*",
+    "казначейств*",
     "дксу",
-    "реквізит",
-    "реквизит",
+    "реквізит*",
+    "реквизит*",
     "юридична адреса",
     "юридический адрес",
 ];
@@ -582,7 +617,18 @@ fn re_person() -> &'static Regex {
     })
 }
 const PHONE_WORDS: &[&str] = &[
-    "тел", "моб", "phone", "tel", "факс", "fax", "viber", "telegram",
+    "тел",
+    "телефон*",
+    "моб",
+    "мобільн*",
+    "мобильн*",
+    "mobile",
+    "phone",
+    "tel",
+    "факс",
+    "fax",
+    "viber",
+    "telegram",
 ];
 
 fn iban(c: &Ctx, out: &mut Vec<PiiHit>) {
@@ -738,7 +784,7 @@ fn passports(c: &Ctx, out: &mut Vec<PiiHit>) {
             continue;
         }
         if c.near_wide(ser.start(), num.end(), NOT_PASSPORT_WORDS)
-            && !c.near(ser.start(), num.end(), &["паспорт", "passport"])
+            && !c.near(ser.start(), num.end(), &["паспорт*", "passport"])
         {
             continue;
         }
@@ -901,7 +947,7 @@ pub fn sensitive_spans(text: &str) -> Vec<Span> {
         }
     }
     spans.extend(ua_ident_spans(text));
-    for h in scan_inner(text, "", false) {
+    for h in scan_inner(text, "", false, None) {
         if h.kind != PiiKind::Marking {
             spans.push(Span {
                 start: h.start,
@@ -914,7 +960,14 @@ pub fn sensitive_spans(text: &str) -> Vec<Span> {
     let mut merged: Vec<Span> = Vec::new();
     for s in spans {
         match merged.last_mut() {
-            Some(l) if s.start < l.end => l.end = l.end.max(s.end),
+            Some(l) if s.start < l.end => {
+                l.end = l.end.max(s.end);
+                // Secret spans always take precedence over overlapping PII spans so `secrets=true,
+                // pii=false` never lets a secret through unmasked.
+                if s.label.starts_with("secret:") && !l.label.starts_with("secret:") {
+                    l.label = s.label;
+                }
+            }
             _ => merged.push(s),
         }
     }
@@ -981,7 +1034,7 @@ fn hits_with_samples(text: &str, place: &str) -> Vec<(PiiHit, String)> {
     let mut at = 0;
     let mut seen: Vec<(PiiKind, String)> = Vec::new();
     let mut out = Vec::new();
-    for h in scan_inner(text, place, false) {
+    for h in scan_inner(text, place, false, Some(MAX_HITS)) {
         if h.start < at || h.end > text.len() {
             continue;
         }
@@ -1448,5 +1501,27 @@ mod tests {
 
         assert!(kinds("серия КМ 123456").contains(&PiiKind::Passport));
         assert!(kinds("ID-карта 001234567").contains(&PiiKind::IdCard));
+    }
+
+    #[test]
+    fn redact_has_no_500_hit_cap_and_near_checks_word_boundaries() {
+        // All PII values beyond 500 matches must still be redacted.
+        let mut lines = String::new();
+        for i in 0..520 {
+            lines.push_str(&format!("line {i}: +380501234{:03}\n", i % 1000));
+        }
+        let (redacted, labels) = redact(&lines);
+        assert!(labels.len() >= 520, "only {} redacted", labels.len());
+        assert!(!redacted.contains("+380501234519"), "tail phone leaked");
+
+        // Word boundaries in near() prevent substring false positives.
+        assert!(!contains_word("bulletin 123", "tin"));
+        assert!(!contains_word("meeting 123", "tin"));
+        assert!(!contains_word("hotel 123", "tel"));
+        assert!(!contains_word("житель 123", "тел"));
+        assert!(!contains_word("инновация 123", "инн"));
+        assert!(contains_word("tel.: +380", "tel"));
+        assert!(contains_word("телефон: +380", "телефон*"));
+        assert!(contains_word("інн: 123", "інн"));
     }
 }

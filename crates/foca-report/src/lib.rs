@@ -162,6 +162,8 @@ pub fn report_file_name(snap: &Snapshot, o: &ReportOptions, version: u32) -> Str
 /// Rendering context of one report.
 pub(crate) struct Ctx<'a> {
     pub snap: &'a Snapshot,
+    /// Unmasked snapshot used for custody input digests so the report table matches `.sig.json`.
+    pub raw_snap: &'a Snapshot,
     pub log: &'a [RequestEntry],
     pub o: &'a ReportOptions,
     pub t: &'static i18n::Strings,
@@ -489,6 +491,15 @@ pub fn build_report_with_visuals(
     o: &ReportOptions,
     now: OffsetDateTime,
 ) -> ReportArtifact {
+    let o_eff;
+    let o = if o.mask && o.secrets == SecretMode::Full {
+        let mut c = o.clone();
+        c.secrets = SecretMode::Partial;
+        o_eff = c;
+        &o_eff
+    } else {
+        o
+    };
     // Finding texts (written by the core in Russian) are localized; CSV/JSON keep the data as
     // is.
     let pii = sections::forensics::pii_meta(snap);
@@ -593,7 +604,10 @@ pub fn build_report_with_visuals(
         snap
     };
     // The masking option works on the data itself, so every section, format and the preview
-    // render the same masked values.
+    // render the same masked values. Build the PII name/email/login table from the raw snapshot
+    // before masking it so Visuals and RequestLog still match the original strings.
+    let raw_snap = snap;
+    let pii_redactor = o.mask.then(|| mask::Pii::new(snap));
     let masked;
     let snap = if o.mask {
         masked = mask::mask_snapshot(snap);
@@ -605,7 +619,6 @@ pub fn build_report_with_visuals(
     let pages = data::pages_estimate(o, sel.main.len(), sel.fixed.len());
     let res = ResultSnapshot::build(snap, &sel, pages);
     let ov = data::overview(snap, o.lang);
-    let ls = data::log_summary(log);
     let version = o.version.unwrap_or_else(|| next_version(snap));
     let file_name = report_file_name(snap, o, version);
     let doc_names = snap
@@ -617,13 +630,39 @@ pub fn build_report_with_visuals(
         })
         .collect();
     let red = mask::Redactor::new(snap, o.secrets, o.lang);
+    let masked_log;
+    let log = if let Some(p) = &pii_redactor {
+        let mask_str = |s: &str| {
+            let r = red.text(s);
+            let (r, _) = foca_analysis::pii::redact(&r);
+            p.text(&red.text(&r))
+        };
+        masked_log = log
+            .iter()
+            .map(|e| {
+                let mut e = e.clone();
+                e.url = mask_str(&e.url);
+                e.host = mask_str(&e.host);
+                e.error = e.error.as_deref().map(&mask_str);
+                e.note = e.note.as_deref().map(&mask_str);
+                e
+            })
+            .collect::<Vec<_>>();
+        masked_log.as_slice()
+    } else {
+        log
+    };
+    let ls = data::log_summary(log);
     let vis = if matches!(
         o.fmt,
         ReportFormat::Html | ReportFormat::Md | ReportFormat::Docx
     ) {
-        let pii = o.mask.then(|| mask::Pii::new(snap));
-        vis.map_text(&|s| match &pii {
-            Some(p) => red.text(&p.text(&foca_analysis::pii::redact(s).0)),
+        vis.map_text(&|s| match &pii_redactor {
+            Some(p) => {
+                let r = red.text(s);
+                let (r, _) = foca_analysis::pii::redact(&r);
+                p.text(&red.text(&r))
+            }
             None => red.text(s),
         })
     } else {
@@ -638,6 +677,7 @@ pub fn build_report_with_visuals(
         .collect();
     let ctx = Ctx {
         snap,
+        raw_snap,
         log,
         o,
         t: i18n::strings(o.lang),

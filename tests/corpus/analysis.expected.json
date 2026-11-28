@@ -655,6 +655,7 @@
       "size": 2,
       "software": "android-samsung",
       "status": "analyzed",
+      "text_people": 1,
       "thumb_diff": false,
       "title": "screenshot",
       "url": "https://files.contoso.example/corpus/images/screenshot.png"

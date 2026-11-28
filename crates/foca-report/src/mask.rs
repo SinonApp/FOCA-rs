@@ -221,31 +221,56 @@ impl Pii {
     }
 }
 
-/// Replaces occurrences of `from` not surrounded by letters or digits (so `admin` does not
-/// touch `administrator`).
+/// Replaces occurrences of `from` (Unicode case-insensitively) not surrounded by letters or
+/// digits (so `admin` does not touch `administrator`).
 fn replace_word(s: &str, from: &str, to: &str) -> String {
-    if from.is_empty() || !s.contains(from) {
+    let from_lower = from.to_lowercase();
+    if from_lower.is_empty() || s.is_empty() {
+        return s.to_string();
+    }
+    let mut s_lower = String::with_capacity(s.len());
+    let mut bounds: Vec<(usize, usize)> = Vec::with_capacity(s.len());
+    for (orig_start, ch) in s.char_indices() {
+        let orig_end = orig_start + ch.len_utf8();
+        for lc in ch.to_lowercase() {
+            let n = lc.len_utf8();
+            s_lower.push(lc);
+            for _ in 0..n {
+                bounds.push((orig_start, orig_end));
+            }
+        }
+    }
+    if !s_lower.contains(&from_lower) {
         return s.to_string();
     }
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
-    while let Some(pos) = s[i..].find(from) {
-        let start = i + pos;
-        let end = start + from.len();
-        let before_ok = s[..start]
+    let mut last_orig = 0;
+    while let Some(pos) = s_lower[i..].find(&from_lower) {
+        let l_start = i + pos;
+        let l_end = l_start + from_lower.len();
+        let before_ok = s_lower[..l_start]
             .chars()
             .next_back()
             .is_none_or(|c| !c.is_alphanumeric());
-        let after_ok = s[end..].chars().next().is_none_or(|c| !c.is_alphanumeric());
-        out.push_str(&s[i..start]);
-        if before_ok && after_ok {
-            out.push_str(to);
-        } else {
-            out.push_str(from);
+        let after_ok = s_lower[l_end..]
+            .chars()
+            .next()
+            .is_none_or(|c| !c.is_alphanumeric());
+        let orig_start = bounds[l_start].0;
+        let orig_end = bounds[l_end - 1].1;
+        if orig_start >= last_orig {
+            out.push_str(&s[last_orig..orig_start]);
+            if before_ok && after_ok {
+                out.push_str(to);
+            } else {
+                out.push_str(&s[orig_start..orig_end]);
+            }
+            last_orig = orig_end;
         }
-        i = end;
+        i = l_end;
     }
-    out.push_str(&s[i..]);
+    out.push_str(&s[last_orig..]);
     out
 }
 
@@ -274,18 +299,32 @@ const CODE_KEYS: &[&str] = &[
     "finished_at",
     "at",
     "date",
+    "ver",
+    "cve",
+    "mitre",
+    "cpe",
+    "host",
+    "ip",
+    "url",
+    "ext",
+    "slug",
+    "plugin_of",
 ];
 
-fn mask_values(v: &mut serde_json::Value, key: &str, f: &dyn Fn(&str) -> String) {
+fn mask_values(v: &mut serde_json::Value, parent: &str, key: &str, f: &dyn Fn(&str) -> String) {
+    let skip = CODE_KEYS.contains(&key)
+        || (key == "name" && matches!(parent, "hosts" | "software" | "os" | "domains"));
     match v {
-        serde_json::Value::String(s) if !CODE_KEYS.contains(&key) => {
+        serde_json::Value::String(s) if !skip => {
             let m = f(s);
             if m != *s {
                 *s = m;
             }
         }
-        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| mask_values(x, key, f)),
-        serde_json::Value::Object(o) => o.iter_mut().for_each(|(k, x)| mask_values(x, k, f)),
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| mask_values(x, key, key, f)),
+        serde_json::Value::Object(o) => {
+            o.iter_mut().for_each(|(k, x)| mask_values(x, parent, k, f))
+        }
         _ => {}
     }
 }
@@ -299,11 +338,13 @@ pub fn mask_snapshot(snap: &Snapshot) -> Snapshot {
     let Ok(mut v) = serde_json::to_value(snap) else {
         return snap.clone();
     };
-    mask_values(&mut v, "", &|s| pii.text(&foca_analysis::pii::redact(s).0));
+    mask_values(&mut v, "", "", &|s| {
+        pii.text(&foca_analysis::pii::redact(s).0)
+    });
     serde_json::from_value(v).unwrap_or_else(|_| {
         // Never fall back to the full values: blank every text field instead.
         let mut v = serde_json::to_value(snap).unwrap_or_default();
-        mask_values(&mut v, "", &|_| String::new());
+        mask_values(&mut v, "", "", &|_| String::new());
         serde_json::from_value(v).unwrap_or_default()
     })
 }
@@ -377,5 +418,139 @@ mod tests {
             "{t}"
         );
         assert!(t.contains("xo.kovalenkox"));
+
+        // Unicode case-insensitive replacement.
+        let upper = p.text("АВТОР: ОЛЕНА КОВАЛЕНКО (O.KOVALENKO@CONTOSO.EXAMPLE)");
+        assert!(
+            !upper.contains("КОВАЛЕНКО") && !upper.contains("O.KOVALENKO@"),
+            "{upper}"
+        );
+    }
+
+    #[test]
+    fn mask_snapshot_preserves_code_keys_and_masks_stix_visuals_log() {
+        use foca_core::api::{Email, Finding, Host, Software};
+        let mut s = snap();
+        s.hosts.push(Host {
+            name: "o.kovalenko.corp.example".into(),
+            ip: "10.10.1.5".into(),
+            ..Default::default()
+        });
+        s.software.push(Software {
+            name: "Chrome".into(),
+            ver: "143.0.7499".into(),
+            ..Default::default()
+        });
+        s.emails.push(Email {
+            addr: "o.kovalenko@contoso.example".into(),
+            ..Default::default()
+        });
+        s.findings.push(Finding {
+            id: 1,
+            title: "Телефон +380501234567 ОЛЕНА КОВАЛЕНКО".into(),
+            sev: foca_core::Severity::High,
+            status: foca_core::FindingStatus::New,
+            host: "o.kovalenko.corp.example".into(),
+            category: "pii".into(),
+            source: "doc".into(),
+            module: "pii".into(),
+            active: true,
+            time: String::new(),
+            first_scan: None,
+            fixed_scan: None,
+            tags: vec![],
+            cve: vec![],
+            cvss: None,
+            mitre: String::new(),
+            description: "Пароль {{s:Buh2023!}} и IBAN UA213223130000026007233566001".into(),
+            recommendation: String::new(),
+            evidence: "pwd={{s:Buh2023!}}".into(),
+            request: String::new(),
+            url: Some("https://o.kovalenko.corp.example/doc.pdf".into()),
+            doc: None,
+            notes: vec![],
+            photos: vec![],
+            rel: Default::default(),
+            provenance: Default::default(),
+        });
+
+        // CODE_KEYS (url/host/ver) are preserved.
+        let m = mask_snapshot(&s);
+        assert_eq!(m.hosts[0].name, "o.kovalenko.corp.example");
+        assert_eq!(m.software[0].ver, "143.0.7499");
+        assert_eq!(
+            m.findings[0].url.as_deref(),
+            Some("https://o.kovalenko.corp.example/doc.pdf")
+        );
+        assert!(!m.findings[0].title.contains("КОВАЛЕНКО"));
+        assert!(!m.findings[0].title.contains("380501234567"));
+
+        // STIX never leaks raw PII (phone/IBAN) and drops masked ***@ emails.
+        let stix_art = crate::export::export(
+            &s,
+            crate::ExportKind::All,
+            crate::ExportFormat::Stix,
+            &crate::ExportOptions::default(),
+        );
+        let stix_txt = String::from_utf8_lossy(&stix_art.bytes);
+        assert!(!stix_txt.contains("380501234567"), "{stix_txt}");
+        assert!(!stix_txt.contains("26007233566001"), "{stix_txt}");
+        assert!(!stix_txt.contains("КОВАЛЕНКО"), "{stix_txt}");
+        assert!(!stix_txt.contains("***@"), "{stix_txt}");
+
+        // mask=true downgrades SecretMode::Full to Partial and masks Visuals + RequestLog.
+        let log = vec![crate::data::RequestEntry {
+            url: "https://corp.example/?user=o.kovalenko&tel=+380501234567".into(),
+            host: "corp.example".into(),
+            active: true,
+            error: Some("Олена Коваленко".into()),
+            ..Default::default()
+        }];
+        let mut vis = crate::Visuals::default();
+        vis.graph.nodes.push(crate::svg::GraphNode {
+            id: "n1".into(),
+            label: "Олена Коваленко +380501234567".into(),
+            kind: crate::svg::NodeKind::Person,
+            critical: false,
+        });
+        let opts = crate::ReportOptions {
+            mask: true,
+            ..Default::default()
+        };
+        let rep = crate::build_report_with_visuals(
+            &s,
+            &log,
+            &vis,
+            &opts,
+            time::OffsetDateTime::UNIX_EPOCH,
+        );
+        let html = String::from_utf8_lossy(&rep.bytes);
+        assert!(!html.contains("Buh2023!"), "full secret leaked");
+        assert!(
+            !html.contains("380501234567"),
+            "phone leaked in log/visuals"
+        );
+        assert!(
+            !html.contains("Коваленко"),
+            "name leaked in log/visuals"
+        );
+        assert_eq!(rep.opts["secrets"], "partial");
+
+        // RequestLog in export_with_log is masked when redact_pii = true.
+        let exp = crate::export::export_with_log(
+            &s,
+            &log,
+            crate::ExportKind::Log,
+            crate::ExportFormat::Csv,
+            &crate::ExportOptions {
+                redact_pii: true,
+                ..Default::default()
+            },
+        );
+        let csv = String::from_utf8_lossy(&exp.bytes);
+        assert!(
+            !csv.contains("Коваленко") && !csv.contains("380501234567"),
+            "{csv}"
+        );
     }
 }

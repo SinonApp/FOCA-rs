@@ -234,7 +234,7 @@ pub(crate) fn labels(lang: Lang) -> CustodyLabels {
 pub(crate) fn custody_rows(c: &Ctx) -> Vec<(String, String)> {
     let l = labels(c.o.lang);
     let ts = c.iso_time();
-    let digest = inputs_digest_of(c.snap, &c.red, c.o, c.log.len(), &c.res.finding_ids);
+    let digest = inputs_digest_of(c.raw_snap, &c.red, c.o, c.log.len(), &c.res.finding_ids);
     let fname = crate::report_file_name(
         c.snap,
         c.o,

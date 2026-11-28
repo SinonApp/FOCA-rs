@@ -184,6 +184,9 @@ enum Cmd {
         /// Secrets: hide | partial | full
         #[arg(long, default_value = "hide")]
         secrets: String,
+        /// Mask personal data and secrets (downgrades `full` secrets to `partial`)
+        #[arg(long)]
+        mask: bool,
         /// Confirmed findings only
         #[arg(long)]
         confirmed: bool,
@@ -215,7 +218,7 @@ enum Cmd {
         #[arg(long)]
         include_secrets: bool,
         /// Names → initials, e-mail addresses/logins → masks
-        #[arg(long)]
+        #[arg(long, alias = "mask")]
         redact_pii: bool,
         /// Login wordlist without variants (ivan.petrov → ipetrov, …)
         #[arg(long)]
@@ -887,6 +890,7 @@ fn run() -> Result<bool> {
             lang,
             template,
             secrets,
+            mask,
             confirmed,
             min_sev,
             company,
@@ -921,6 +925,7 @@ fn run() -> Result<bool> {
                 confirmed,
                 min_sev,
                 secrets,
+                mask,
                 company,
                 ..Default::default()
             };

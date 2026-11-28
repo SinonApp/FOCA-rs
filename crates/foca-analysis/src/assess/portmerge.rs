@@ -57,6 +57,12 @@ fn site(f: &Finding) -> Option<(String, Option<u16>)> {
     }
     let marker = format!("{h}:");
     let port = f.title.match_indices(&marker).find_map(|(i, m)| {
+        if i > 0 {
+            let prev_b = f.title.as_bytes()[i - 1];
+            if prev_b.is_ascii_alphanumeric() || prev_b == b'-' || prev_b == b'.' {
+                return None;
+            }
+        }
         let rest = &f.title[i + m.len()..];
         let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
         digits.parse::<u16>().ok()
@@ -246,9 +252,18 @@ pub fn merge_ports(fs: &mut Vec<Finding>, prev: &BTreeMap<u64, PrevFinding>) -> 
             let group: Vec<(Finding, Option<u16>)> =
                 members.iter().map(|(i, p)| (fs[*i].clone(), *p)).collect();
             let mut m = merge(merged_id, &host, group);
-            if !prev.contains_key(&m.id) {
-                carry(&mut m, &member_ids, prev);
+            let mut carry_from = Vec::with_capacity(member_ids.len() + 2);
+            carry_from.push(m.id);
+            let host_id = finding_id(&rule, &host);
+            if host_id != m.id && !present.contains(&host_id) {
+                carry_from.push(host_id);
             }
+            for &id in &member_ids {
+                if !carry_from.contains(&id) {
+                    carry_from.push(id);
+                }
+            }
+            carry(&mut m, &carry_from, prev);
             absorbed.extend(member_ids.iter().filter(|id| **id != m.id));
             drop.extend(members.iter().map(|(i, _)| *i));
             add.push(m);

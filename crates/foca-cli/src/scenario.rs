@@ -81,6 +81,7 @@ pub struct ScenarioReport {
     #[serde(default = "default_lang")]
     pub lang: String,
     pub custody: bool,
+    pub mask: bool,
     pub out: Option<PathBuf>,
 }
 
@@ -321,6 +322,7 @@ pub fn execute_scenario(
                                 "lang": lang_code,
                                 "min_sev": "all",
                                 "confirmed": false,
+                                "mask": rep.mask,
                             }
                         }),
                     )
@@ -358,7 +360,8 @@ pub fn execute_scenario(
         // documents count as data too.
         let risk = {
             let parsed: Vec<foca_core::api::Finding> =
-                serde_json::from_value(Value::Array(findings.clone())).unwrap_or_default();
+                serde_json::from_value(Value::Array(findings.clone()))
+                    .context("разбор находок снимка для расчёта риска")?;
             let has_data = !parsed.is_empty()
                 || snap["docs"].as_array().is_some_and(|d| !d.is_empty())
                 || snap["scans"].as_array().is_some_and(|s| !s.is_empty());

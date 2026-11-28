@@ -423,7 +423,7 @@ fn pii_values(p: &PiiFound) -> Vec<String> {
 }
 
 fn digits(s: &str) -> String {
-    s.chars().filter(char::is_ascii_alphanumeric).collect()
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// The sample line that holds `value` (formatting such as spaces ignored), else the first.
@@ -453,7 +453,12 @@ pub(crate) fn pii(an: &[&DocFacts], out: &mut Vec<Draft>) {
                     e.push((d, p));
                 }
             }
-            vals.insert((d.id, p.kind.clone()), v);
+            let slot = vals.entry((d.id, p.kind.clone())).or_default();
+            for x in v {
+                if !slot.contains(&x) {
+                    slot.push(x);
+                }
+            }
         }
     }
     let shared: BTreeMap<&(String, String), &Vec<(&DocFacts, &PiiFound)>> =
@@ -474,14 +479,14 @@ pub(crate) fn pii(an: &[&DocFacts], out: &mut Vec<Draft>) {
             if !v.is_empty() && own.is_empty() {
                 continue;
             }
-            out.push(pii_doc_draft(
-                d,
-                p,
-                title,
-                own.len().max(1) as u32,
-                &v,
-                &own,
-            ));
+            let mut draft = pii_doc_draft(d, p, title, own.len().max(1) as u32, &v, &own);
+            // A merged finding of these values (2+ documents) that fell back to this single
+            // document finding hands its triage over (filtered to stored ids at finalize).
+            draft.legacy.extend(
+                v.iter()
+                    .map(|x| finding_id("pii", &format!("{}|{x}", p.kind))),
+            );
+            out.push(draft);
         }
     }
     for ((kind, value), list) in shared {
