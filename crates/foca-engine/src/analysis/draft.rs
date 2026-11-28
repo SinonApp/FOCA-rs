@@ -10,6 +10,28 @@ pub const RULE_KEV: &str = "sw.kev";
 /// Known CVEs of a detected product version (offline NVD table, [`super::cves`]).
 pub const RULE_CVE: &str = "sw.cve";
 
+/// Id of the end-of-life finding of a document software or OS subject: software shares one
+/// finding per product family ([`foca_analysis::findings::eol_software_key`]).
+pub(crate) fn eol_id(
+    software: &[api::Software],
+    kind: foca_analysis::kev::SubjectKind,
+    id: &str,
+) -> Option<u64> {
+    use foca_analysis::kev::SubjectKind;
+    match kind {
+        SubjectKind::Software => {
+            let key = software
+                .iter()
+                .find(|s| s.id == id)
+                .map(foca_analysis::findings::eol_software_key)
+                .unwrap_or_else(|| id.to_string());
+            Some(finding_id("eol-software", &key))
+        }
+        SubjectKind::Os => Some(finding_id("eol-os", id)),
+        SubjectKind::Tech => None,
+    }
+}
+
 /// Keeps the triage of an earlier run (status, severity override, notes, photos, tags, first
 /// scan, time) on a regenerated finding.
 pub(crate) fn restore_triage(f: &mut api::Finding, prev: &PrevState) {

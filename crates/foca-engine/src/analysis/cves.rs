@@ -99,13 +99,23 @@ fn kev_target(ins: &Insights, m: &CveMatch) -> Option<u64> {
         })
 }
 
-/// Id of the EOL finding of a document software or OS subject.
-fn eol_target(m: &CveMatch) -> Option<u64> {
-    match m.kind {
-        SubjectKind::Software => Some(finding_id("eol-software", &m.id)),
-        SubjectKind::Os => Some(finding_id("eol-os", &m.id)),
-        SubjectKind::Tech => None,
+/// A website library's own finding (vulnerable library, else outdated version) for the same
+/// name and version: its NVD data joins it instead of a third finding.
+fn web_lib_target(a: &Analysis, m: &CveMatch) -> Option<u64> {
+    if m.kind != SubjectKind::Tech || m.ver.is_empty() {
+        return None;
     }
+    let name = m.name.to_lowercase();
+    let ver = m.ver.to_lowercase();
+    ["recon.vuln_js_lib", "recon.outdated_tech"]
+        .iter()
+        .find_map(|rule| {
+            a.findings.iter().find(|f| {
+                let t = f.title.to_lowercase();
+                f.provenance.rule == *rule && t.contains(&name) && t.contains(&ver)
+            })
+        })
+        .map(|f| f.id)
 }
 
 fn source_label(s: &str) -> &'static str {
@@ -322,7 +332,8 @@ pub fn apply(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
         let s = &m.summary;
         let target = kev_target(ins, m)
             .into_iter()
-            .chain(eol_target(m))
+            .chain(super::draft::eol_id(&a.software, m.kind, &m.id))
+            .chain(web_lib_target(a, m))
             .find(|id| a.findings.iter().any(|f| f.id == *id));
         if !s.version_known || s.matched == 0 {
             if let (false, Some(id)) = (s.version_known, target) {

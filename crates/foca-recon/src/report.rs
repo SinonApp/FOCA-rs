@@ -273,6 +273,39 @@ fn f(
     }
 }
 
+/// One finding per library version: an outdated-version finding of a library that also has a
+/// vulnerable-library finding (same name and version) moves into it.
+fn join_outdated_into_vulnerable_libs(out: &mut Vec<ReconFinding>) {
+    let libs: Vec<(usize, String)> = out
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| x.rule == "recon.vuln_js_lib")
+        .map(|(i, x)| (i, x.key.to_lowercase()))
+        .collect();
+    let mut gone: Vec<usize> = Vec::new();
+    for i in 0..out.len() {
+        if out[i].rule != "recon.outdated_tech" {
+            continue;
+        }
+        let key = out[i].key.to_lowercase();
+        let Some(&(li, _)) = libs.iter().find(|(_, k)| *k == key) else {
+            continue;
+        };
+        let (desc, ev) = (out[i].description.clone(), out[i].evidence.clone());
+        let lib = &mut out[li];
+        lib.description.push('\n');
+        lib.description.push_str(&desc);
+        if !ev.is_empty() {
+            lib.evidence.push('\n');
+            lib.evidence.push_str(&ev);
+        }
+        gone.push(i);
+    }
+    for i in gone.into_iter().rev() {
+        out.remove(i);
+    }
+}
+
 impl ReconReport {
     /// Recomputes the findings (e.g. after checking buckets).
     pub fn refresh_findings(&mut self) {
@@ -505,6 +538,7 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
             out.push(x);
         }
     }
+    join_outdated_into_vulnerable_libs(&mut out);
     // Source maps
     let mut map_seen = BTreeSet::new();
     let maps: Vec<String> =
@@ -624,6 +658,43 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outdated_library_joins_its_vulnerable_library_finding() {
+        let mut out = vec![
+            f(
+                "recon.outdated_tech",
+                "Bootstrap:3.3.5",
+                "Устаревшая версия Bootstrap 3.3.5",
+                Severity::Medium,
+                "www.example.com",
+            ),
+            f(
+                "recon.vuln_js_lib",
+                "bootstrap:3.3.5",
+                "Уязвимая JS-библиотека bootstrap 3.3.5",
+                Severity::Medium,
+                "www.example.com",
+            ),
+            f(
+                "recon.outdated_tech",
+                "PHP:5.6",
+                "Устаревшая версия PHP 5.6",
+                Severity::Medium,
+                "www.example.com",
+            ),
+        ];
+        out[0].description = "outdated note".into();
+        join_outdated_into_vulnerable_libs(&mut out);
+        assert_eq!(out.len(), 2);
+        assert!(out
+            .iter()
+            .any(|x| x.rule == "recon.vuln_js_lib" && x.description.contains("outdated note")));
+        assert!(
+            out.iter().any(|x| x.key == "PHP:5.6"),
+            "no library finding: stays"
+        );
+    }
     use crate::wellknown::{report_from_bodies, WellKnownKind};
 
     fn input() -> ReconInput {
@@ -747,10 +818,14 @@ mod tests {
         ] {
             assert!(rules.contains(&want), "{want}: {rules:?}");
         }
+        // the outdated jQuery joins its vulnerable-library finding when there is one
         assert!(r
             .findings
             .iter()
-            .any(|f| f.title == "Устаревшая версия jQuery 1.12.4"));
+            .any(|f| f.title == "Устаревшая версия jQuery 1.12.4"
+                || (f.rule == "recon.vuln_js_lib"
+                    && f.title.contains("1.12.4")
+                    && f.description.contains("jQuery"))));
         assert_eq!(r.findings[0].sev.rank(), Severity::Critical.rank());
         assert!(!rules.contains(&"recon.bucket_listing"));
         // After the bucket check.

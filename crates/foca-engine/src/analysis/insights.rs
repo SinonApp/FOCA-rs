@@ -148,6 +148,20 @@ pub fn reanalyze(db: &ProjectDb, scan_id: Option<&str>) -> Result<Vec<u64>, CmdE
         .collect())
 }
 
+/// Analysis of documents outside a project (`foca analyze`): the same insight findings,
+/// CVE merge and calibration as a project re-analysis, so counts and titles agree.
+pub fn analyze_offline(
+    inputs: &[DocInput],
+    scope: &foca_core::Scope,
+    prev: &PrevState,
+    now: OffsetDateTime,
+) -> Analysis {
+    let mut a = analyze(inputs, scope, prev);
+    let ins = insights::build(inputs, &a, &[], now);
+    apply(&mut a, &ins, prev, &crate::util::iso(now));
+    a
+}
+
 pub fn doc_inputs(docs: &[foca_store::project::StoredDoc]) -> Vec<DocInput<'_>> {
     docs.iter()
         .map(|d| DocInput {
@@ -272,6 +286,13 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
     let mut kev_order: Vec<(String, String, u8)> = Vec::new();
     let mut kev_subjects: BTreeMap<(String, String, u8), BTreeSet<String>> = BTreeMap::new();
     for k in &ins.kev {
+        // A product without any version (`Windows`, `Microsoft Office Word`) is no KEV match:
+        // every CVE of the product would count. The CVE summary of the product card keeps the
+        // context. Names that carry the version themselves (`Windows 7`, `Apache/2.4.49`)
+        // count as versioned.
+        if k.subject.ver.trim().is_empty() && !k.subject.name.chars().any(|c| c.is_ascii_digit()) {
+            continue;
+        }
         let probe = if k.subject.ver.is_empty() {
             k.subject.name.clone()
         } else {
@@ -299,7 +320,8 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
             kev_order.push(gkey);
             KevGroup {
                 product_label: &k.product_label,
-                probe: probe.clone(),
+                // shown without a repeated version (`Word 2007` + `2007`)
+                probe: foca_analysis::findings::sw_label(&k.subject.name, &k.subject.ver),
                 kind: k.subject.kind,
                 sev: k.sev,
                 confidence: k.confidence.clone(),
@@ -331,9 +353,17 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
             if !h.is_empty() && h != "-" {
                 entry.hosts.insert(h.to_string());
             }
-        } else {
+        } else if a
+            .software
+            .iter()
+            .any(|s| s.id == k.subject.id && s.side == "server")
+        {
+            // Server-side generators: the hosts that served their documents. Workstation
+            // software has no affected host (the document host is only where it was found).
             for did in &subj_docs {
-                if let Some(h) = doc_host(*did) {
+                if let Some(h) =
+                    doc_host(*did).filter(|h| !foca_analysis::util::is_storage_provider(h))
+                {
                     entry.hosts.insert(h);
                 }
             }
@@ -1015,6 +1045,49 @@ pub fn visuals(c: &Computed, crit: &[api::Finding]) -> foca_report::Visuals {
 mod kev_group_tests {
     use super::*;
     use foca_analysis::kev::{KevEntry, KevSubject, SubjectKind};
+
+    #[test]
+    fn product_without_any_version_gives_no_kev_finding() {
+        let subj = |name: &str| KevSubject {
+            kind: SubjectKind::Os,
+            id: "os1".into(),
+            name: name.into(),
+            ver: String::new(),
+            eol: false,
+            eol_date: None,
+            docs: 1,
+            context: String::new(),
+        };
+        let mk = |name: &str| foca_analysis::kev::KevMatch {
+            product_key: "windows".into(),
+            product_label: "Windows".into(),
+            subject: subj(name),
+            total: 25,
+            ransomware: 0,
+            after_eol: 0,
+            cves: vec![],
+            confidence: "possible".into(),
+            score: 40,
+            sev: Severity::High,
+            title: String::new(),
+            reason: String::new(),
+        };
+        let a = Analysis::default();
+        let ins = Insights {
+            kev: vec![mk("Windows")],
+            ..Default::default()
+        };
+        assert!(findings(&a, &ins, "2026-11-28T00:00:00Z", None)
+            .iter()
+            .all(|f| f.provenance.rule != RULE_KEV));
+        let ins = Insights {
+            kev: vec![mk("Windows 7")],
+            ..Default::default()
+        };
+        let f = findings(&a, &ins, "2026-11-28T00:00:00Z", None);
+        let k = f.iter().find(|f| f.provenance.rule == RULE_KEV).unwrap();
+        assert!(!k.title.contains("Windows 7 Windows 7"), "{}", k.title);
+    }
 
     #[test]
     fn multiple_techs_on_one_host_do_not_collide_and_same_tech_across_hosts_dedupes() {

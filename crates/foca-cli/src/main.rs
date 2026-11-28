@@ -729,7 +729,12 @@ fn run() -> Result<bool> {
                 .zip(&texts)
                 .map(|(d, t)| foca_analysis::DocInput::new(d).with_text(t.as_deref()))
                 .collect();
-            let mut a = foca_analysis::analyze(&inputs, &sc, &foca_analysis::PrevState::default());
+            let mut a = foca_engine::analyze_offline(
+                &inputs,
+                &sc,
+                &foca_analysis::PrevState::default(),
+                time::OffsetDateTime::now_utc(),
+            );
             let raws = if reveal_secrets {
                 Vec::new()
             } else {

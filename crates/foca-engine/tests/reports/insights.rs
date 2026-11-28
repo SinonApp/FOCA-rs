@@ -72,8 +72,9 @@ async fn passive_web_audit_insights_chain_and_report_diagrams() {
             "{unwanted} from archive headers: {rules:?}"
         );
     }
-    // insight findings: KEV with cautious wording, org chart, internal network map
-    for want in ["sw.kev", "org.structure", "net.internal_map"] {
+    // insight findings: org chart, internal network map; a KEV finding only with a version
+    // (a product name alone is no KEV match), always with cautious wording
+    for want in ["org.structure", "net.internal_map"] {
         assert!(rules.contains(&want), "{want} missing: {rules:?}");
     }
     for f in findings

@@ -58,10 +58,16 @@ async fn demo_case_imports_offline_with_all_features() {
         "doc.lineage",
         "doc.hidden_content",
         "doc.data_connection",
-        "pdf-revisions",
     ] {
         assert!(rules.contains(&want), "no {want} in {rules:?}");
     }
+    // older revisions of one document are one finding (removed text absorbs saved revisions)
+    assert!(
+        rules
+            .iter()
+            .any(|r| ["pdf-revisions", "doc.pdf_removed_text"].contains(r)),
+        "{rules:?}"
+    );
     assert!(rules.iter().any(|r| r.starts_with("doc.lnk_")), "{rules:?}");
     assert!(rules.iter().any(|r| r.starts_with("mail.")), "{rules:?}");
 

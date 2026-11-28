@@ -243,5 +243,9 @@ pub(crate) fn merge_facts(
     let ids: std::collections::BTreeSet<u64> = a.findings.iter().map(|f| f.id).collect();
     a.resolved
         .retain(|id| !ids.contains(id) && !dropped.contains(id));
-    a.dropped = dropped;
+    for id in dropped {
+        if !a.dropped.contains(&id) {
+            a.dropped.push(id);
+        }
+    }
 }

@@ -19,7 +19,7 @@ use foca_analysis::{Analysis, PrevState};
 use foca_core::api;
 use foca_core::Severity;
 
-use super::draft::{finding, restore_triage, RULE_CVE, RULE_KEV};
+use super::draft::{eol_id, finding, restore_triage, RULE_CVE, RULE_KEV};
 
 /// One finding for every outdated Microsoft Office version seen in documents.
 pub const RULE_OFFICE: &str = "sw.office_outdated";
@@ -63,14 +63,6 @@ pub(crate) fn cve_id(m: &CveMatch) -> u64 {
             kind_ord(m.kind)
         ),
     )
-}
-
-fn eol_id(kind: SubjectKind, id: &str) -> Option<u64> {
-    match kind {
-        SubjectKind::Software => Some(finding_id("eol-software", id)),
-        SubjectKind::Os => Some(finding_id("eol-os", id)),
-        SubjectKind::Tech => None,
-    }
 }
 
 /// Removes a finding that another one absorbed: the store deletes its row instead of marking
@@ -154,16 +146,19 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     }
     let mut comp: Vec<u64> = Vec::new();
     let mut listed: BTreeSet<String> = BTreeSet::new();
+    let sw = a.software.clone();
     let mut add = |id: Option<u64>, sid: &str, comp: &mut Vec<u64>| {
         if let Some(id) = id {
-            if a.findings.iter().any(|f| f.id == id) && !comp.contains(&id) {
-                comp.push(id);
+            if a.findings.iter().any(|f| f.id == id) {
+                if !comp.contains(&id) {
+                    comp.push(id);
+                }
                 listed.insert(sid.to_string());
             }
         }
     };
     for s in a.software.iter().filter(|s| ids.contains(&s.id)) {
-        add(eol_id(SubjectKind::Software, &s.id), &s.id, &mut comp);
+        add(eol_id(&sw, SubjectKind::Software, &s.id), &s.id, &mut comp);
     }
     for k in ins
         .kev
@@ -322,39 +317,60 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     a.findings.push(f);
 }
 
-/// Document software (not Office) and OS: one finding per product, capped at medium.
+/// Document software (not Office) and OS: one finding per product family (all versions of a
+/// product share the end-of-life finding), capped at medium.
 fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
     let office = office_ids(a);
-    let mut subjects: Vec<(SubjectKind, String)> = Vec::new();
+    // (kind, family eol id or subject id) -> subject ids
+    let mut groups: Vec<(SubjectKind, String, Vec<String>)> = Vec::new();
     for (kind, id) in ins
         .kev
         .iter()
         .map(|k| (k.subject.kind, k.subject.id.clone()))
         .chain(ins.cve.iter().map(|m| (m.kind, m.id.clone())))
     {
-        if kind != SubjectKind::Tech
-            && !office.contains(&id)
-            && !subjects.contains(&(kind, id.clone()))
-        {
-            subjects.push((kind, id));
+        if kind == SubjectKind::Tech || office.contains(&id) {
+            continue;
+        }
+        let fam = eol_id(&a.software, kind, &id)
+            .map(|x| x.to_string())
+            .unwrap_or_else(|| id.clone());
+        match groups.iter_mut().find(|g| g.0 == kind && g.1 == fam) {
+            Some(g) => {
+                if !g.2.contains(&id) {
+                    g.2.push(id);
+                }
+            }
+            None => groups.push((kind, fam, vec![id])),
         }
     }
-    for (kind, id) in subjects {
+    for (kind, _, members) in groups {
         let server = kind == SubjectKind::Software
-            && a.software.iter().any(|s| s.id == id && s.side == "server");
-        let mut ids: Vec<u64> = ins
-            .kev
-            .iter()
-            .filter(|k| k.subject.kind == kind && k.subject.id == id)
-            .map(kev_id)
-            .collect();
-        ids.extend(eol_id(kind, &id));
-        ids.extend(
-            ins.cve
+            && a.software
                 .iter()
-                .filter(|m| m.kind == kind && m.id == id)
-                .map(cve_id),
-        );
+                .any(|s| members.contains(&s.id) && s.side == "server");
+        // KEV first (the head keeps its id and triage, as before families), then the family
+        // end-of-life finding, then CVE findings.
+        let mut ids: Vec<u64> = Vec::new();
+        for id in &members {
+            ids.extend(
+                ins.kev
+                    .iter()
+                    .filter(|k| k.subject.kind == kind && &k.subject.id == id)
+                    .map(kev_id),
+            );
+        }
+        for id in &members {
+            ids.extend(eol_id(&a.software, kind, id));
+        }
+        for id in &members {
+            ids.extend(
+                ins.cve
+                    .iter()
+                    .filter(|m| m.kind == kind && &m.id == id)
+                    .map(cve_id),
+            );
+        }
         let present: Vec<u64> = ids
             .into_iter()
             .filter(|i| a.findings.iter().any(|f| f.id == *i))
@@ -409,7 +425,7 @@ fn calibrate_servers(a: &mut Analysis, ins: &Insights) {
             }
         }
         let mut ids = vec![cve_id(m)];
-        ids.extend(eol_id(m.kind, &m.id));
+        ids.extend(eol_id(&a.software, m.kind, &m.id));
         ids.extend(
             ins.kev
                 .iter()
@@ -536,7 +552,8 @@ mod tests {
         }
     }
 
-    fn eol_finding(id: &str, sev: Severity) -> api::Finding {
+    /// End-of-life finding of a software entry, keyed by its product family as in production.
+    fn eol_finding(sw: &[Software], id: &str, sev: Severity) -> api::Finding {
         let mut f = finding(
             "eol-software",
             id,
@@ -551,7 +568,7 @@ mod tests {
             NOW,
             None,
         );
-        f.id = finding_id("eol-software", id);
+        f.id = eol_id(sw, SubjectKind::Software, id).unwrap();
         f
     }
 
@@ -581,7 +598,8 @@ mod tests {
                 "www.example.com",
             ),
         ];
-        a.findings.push(eol_finding("word2010", Severity::Medium));
+        a.findings
+            .push(eol_finding(&a.software, "word2010", Severity::Medium));
         let ins = Insights {
             cve: vec![
                 m(
@@ -646,7 +664,8 @@ mod tests {
             "https://drive.google.com/file/d/x/view",
             "www.example.com",
         )];
-        a.findings.push(eol_finding("lo6", Severity::Medium));
+        a.findings
+            .push(eol_finding(&a.software, "lo6", Severity::Medium));
         let ins = Insights {
             cve: vec![
                 m(
@@ -664,7 +683,7 @@ mod tests {
         let lo = a
             .findings
             .iter()
-            .find(|f| f.id == finding_id("eol-software", "lo6"))
+            .find(|f| f.id == eol_id(&a.software, SubjectKind::Software, "lo6").unwrap())
             .unwrap();
         assert_eq!(lo.sev, Severity::Medium);
         assert!(lo.tags.contains(&"workstation".to_string()));
@@ -707,7 +726,7 @@ mod tests {
     #[test]
     fn out_of_scope_findings_are_context() {
         let mut a = Analysis::default();
-        let mut f = eol_finding("x", Severity::High);
+        let mut f = eol_finding(&[], "x", Severity::High);
         f.cvss = Some(8.1);
         f.tags.push(OUT_OF_SCOPE_TAG.into());
         a.findings.push(f);
