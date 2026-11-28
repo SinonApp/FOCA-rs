@@ -79,7 +79,7 @@ fn ndk_lib_dir(target: &str) -> Option<PathBuf> {
     }
     let ndk = ["ANDROID_NDK_HOME", "NDK_HOME", "ANDROID_NDK_ROOT"]
         .iter()
-        .find_map(|v| std::env::var_os(v))
+        .find_map(std::env::var_os)
         .map(PathBuf::from)?;
     let prebuilt = std::fs::read_dir(ndk.join("toolchains/llvm/prebuilt"))
         .ok()?

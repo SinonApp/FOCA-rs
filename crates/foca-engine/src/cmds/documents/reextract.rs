@@ -476,8 +476,8 @@ impl Engine {
                 let export = d.doc.url.as_ref().is_some_and(|u| exports.contains(u));
                 let (oc, nm) = (ocr.clone(), name.clone());
                 let r = tokio::task::spawn_blocking(move || parse_file(&p, &nm, export, &oc))
-                .await
-                .map_err(CmdError::internal)?;
+                    .await
+                    .map_err(CmdError::internal)?;
                 let g = lock(&db);
                 match r {
                     Ok((m, t)) => {

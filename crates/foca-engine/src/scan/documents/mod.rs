@@ -315,7 +315,8 @@ pub(super) async fn meta_pending(c: &Ctx, stage: usize) -> Result<(), Stop> {
     let mut done = 0usize;
     let mut it = todo.into_iter();
     let ocr_cancel = c.cancel.clone();
-    let ocr = c.e.ocr_job(None, Arc::new(move || ocr_cancel.is_cancelled()));
+    let ocr =
+        c.e.ocr_job(None, Arc::new(move || ocr_cancel.is_cancelled()));
     loop {
         // keep up to meta_concurrency parses in flight; pause/cancel is checked between documents
         while set.len() < c.e.cfg.meta_concurrency.max(1) {
