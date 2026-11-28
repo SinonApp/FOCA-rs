@@ -9,6 +9,7 @@ pub mod licenses;
 pub mod logs;
 pub(crate) mod mobile;
 pub mod ocr;
+pub mod ocr_models;
 pub mod plugins;
 #[cfg(feature = "report")]
 pub(crate) mod report;

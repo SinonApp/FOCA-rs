@@ -310,5 +310,11 @@
   "core.report.logo_format": "Logo: only PNG, JPEG and WebP are supported",
   "core.report.logo_too_large": "The logo is larger than 2 MB",
   "core.report.logo_too_big": "The logo is larger than 512 px on the long side",
-  "core.report.logo_corrupt": "The logo is damaged or cannot be read"
+  "core.report.logo_corrupt": "The logo is damaged or cannot be read",
+  "core.ocr.unknown_lang": "Unknown OCR language",
+  "core.ocr.bad_signature": "The OCR model list signature failed verification",
+  "core.ocr.pin_mismatch": "The OCR model hash does not match the one pinned in the app",
+  "core.ocr.hash_mismatch": "The downloaded OCR model is damaged (SHA-256)",
+  "core.ocr.io": "Writing the OCR model: {error}",
+  "core.ocr.net": "Downloading the OCR model: {error}"
 }

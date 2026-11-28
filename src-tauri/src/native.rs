@@ -190,10 +190,10 @@ pub(crate) mod direct {
 impl<R: Runtime> Native for AndroidNative<R> {
     fn call(&self, cmd: &str, args: Value) -> Result<Value, String> {
         match cmd {
-            // Monitoring (scan result and WorkManager schedule), report signing and on-device OCR are JNI only:
+            // Monitoring (scan result and WorkManager schedule) and report signing are JNI only:
             // there may be no Activity when a scheduled scan runs in the background.
             "scan_done_notify" | "status_notify" | "update_notify" | "monitor_schedule"
-            | "report_sign" | "report_sig_verify" | "ocr_recognize" | "web_screenshot" => {
+            | "report_sign" | "report_sig_verify" | "web_screenshot" => {
                 timed(cmd, "jni", || direct::call(cmd, &args))
             }
             // These work without an Activity (it may have been destroyed during a scan): direct JNI.

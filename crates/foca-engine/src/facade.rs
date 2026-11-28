@@ -51,7 +51,13 @@ impl Engine {
         let reports: Option<Arc<dyn ReportBuilder>> = None;
         let render = cfg.render.clone();
         let signer = cfg.signer.clone();
-        let ocr = cfg.ocr.clone();
+        let ocr: Option<Arc<dyn crate::OcrProvider>> = cfg.ocr.clone().or_else(|| {
+            foca_ocr::engine_available().then(|| {
+                Arc::new(crate::services::ocr::TesseractOcr::new(
+                    crate::services::ocr::model_dir(&cfg.data_dir),
+                )) as Arc<dyn crate::OcrProvider>
+            })
+        });
         let screenshotter = cfg.screenshotter.clone();
         let headless = cfg.headless;
         let events = Arc::new(Mutex::new(events));
@@ -110,7 +116,6 @@ impl Engine {
         sink: Option<Arc<dyn EventSink>>,
         render: Option<Arc<dyn foca_search::RenderFetch>>,
         signer: Option<Arc<dyn crate::ReportSigner>>,
-        ocr: Option<Arc<dyn crate::OcrProvider>>,
         screenshotter: Option<Arc<dyn crate::WebScreenshotter>>,
     ) {
         *lock(&self.inner.keys) = keys;
@@ -119,7 +124,6 @@ impl Engine {
         }
         *lock(&self.inner.render) = render;
         *lock(&self.inner.signer) = signer;
-        *lock(&self.inner.ocr) = ocr;
         *lock(&self.inner.screenshotter) = screenshotter;
         self.inner
             .headless
@@ -240,6 +244,9 @@ impl Engine {
             "update_check" => self.update_check(&a).await,
             "update_download" => self.update_download(&a).await,
             "update_cancel" => self.update_cancel(),
+            "ocr_status" => self.ocr_status(),
+            "ocr_model_download" => self.ocr_model_download(&a).await,
+            "ocr_model_remove" => self.ocr_model_remove(&a),
             "plugins_list" => self.plugins_list(),
             "plugin_install" => self.plugin_install(&a),
             "plugin_toggle" => self.plugin_toggle(&a),

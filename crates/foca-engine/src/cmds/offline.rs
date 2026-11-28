@@ -343,10 +343,11 @@ pub(crate) async fn import_offline(core: &Core, a: &Value) -> CmdResult {
     let mut duplicates = 0usize;
     let mut errors: Vec<Value> = warn;
     let mut cancelled = false;
-    let ocr_cfg = crate::services::ocr::OcrSettings::from_settings(
-        &core.store().settings_get().unwrap_or_default(),
+    let ocr_cancel = cancel.clone();
+    let ocr = core.ocr_job(
+        Some(&project),
+        std::sync::Arc::new(move || ocr_cancel.is_cancelled()),
     );
-    let ocr_prov = core.current_ocr();
     for (i, it) in items.into_iter().enumerate() {
         if cancel.is_cancelled() {
             cancelled = true;
@@ -374,21 +375,10 @@ pub(crate) async fn import_offline(core: &Core, a: &Value) -> CmdResult {
         }
         let name = it.name.clone();
         let container = it.container;
-        let dst_ocr = dst.clone();
-        let ocr_c = ocr_cfg.clone();
-        let ocr_p = ocr_prov.clone();
+        let ocr = ocr.clone();
         let job = tokio::task::spawn_blocking(move || {
-            let (m, mut t) = parse_one(&it.bytes, &it.name, container)?;
-            if let Some(ot) = crate::services::ocr::maybe_ocr(
-                &ocr_c,
-                ocr_p.as_deref(),
-                &dst_ocr,
-                &it.name,
-                &it.bytes,
-                t.as_deref(),
-            ) {
-                t = Some(ot);
-            }
+            let (mut m, mut t) = parse_one(&it.bytes, &it.name, container)?;
+            ocr.apply(&it.name, &it.bytes, &mut m, &mut t);
             Ok((m, t))
         });
         let r = match tokio::time::timeout(FILE_TIMEOUT, job).await {

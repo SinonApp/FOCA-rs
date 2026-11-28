@@ -70,6 +70,8 @@ pub struct Fx {
     pub removed_text: Vec<String>,
     pub revision_authors: Vec<String>,
     pub scan_without_text: bool,
+    /// Text of this document was recognised by OCR with this mean confidence (0-100).
+    pub ocr_confidence: Option<u8>,
     pub scan_suspicious_name: bool,
     pub connections: Vec<String>,
     /// A data connection kept a password (the value itself is never stored).
@@ -464,6 +466,9 @@ fn collect(m: &Metadata, fx: &mut Fx, via: &str, depth: u8) {
     }
     if m.scan_without_text {
         fx.scan_without_text = true;
+    }
+    if let Some(c) = m.fields.get("ocr.confidence").and_then(|v| v.parse().ok()) {
+        fx.ocr_confidence = Some(c);
     }
     // Data connections (XLSX connections/pivot caches, Visio data, chart external refs).
     let modelled = !m.connections.is_empty();
@@ -1321,10 +1326,21 @@ pub(crate) fn drafts(an: &[&DocFacts], out: &mut Vec<Draft>) {
             if !p.details.is_empty() {
                 ev.push(p.details.join(", "));
             }
+            if let Some(c) = x.ocr_confidence {
+                // OCR misreads digits: the reader must check values against the scan.
+                f.description.push_str(&format!(
+                    "\nТекст распознан OCR со скана (уверенность {c}%), сверьте значения с оригиналом."
+                ));
+                ev.push(format!("OCR: {c}%"));
+            }
             f.evidence = ev.join("\n");
             f.docs = vec![d.id];
             f.fields = vec![p.location.clone()];
-            f.tags = vec!["pii"];
+            f.tags = if x.ocr_confidence.is_some() {
+                vec!["pii", "ocr"]
+            } else {
+                vec!["pii"]
+            };
             out.push(f);
         }
         let (meet, links): (Vec<&LinkHit>, Vec<&LinkHit>) =

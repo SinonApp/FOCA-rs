@@ -1,4 +1,4 @@
-//! Signature bundle and plugin commands.
+//! Signature bundle, OCR model and plugin commands.
 
 use std::sync::Arc;
 
@@ -190,6 +190,92 @@ impl Engine {
         let today = self.now().date();
         let st = crate::services::sigbundle::rollback(&self.inner.cfg.data_dir, today)?;
         self.sig_json(st)
+    }
+
+    // ================= OCR language models =================
+
+    fn ocr_dir(&self) -> std::path::PathBuf {
+        crate::services::ocr::model_dir(&self.inner.cfg.data_dir)
+    }
+
+    /// `ocr_status {}` → engine availability, `settings.ocr.enabled` and the model catalog with
+    /// sizes and install state.
+    pub(crate) fn ocr_status(&self) -> CmdResult {
+        let enabled = crate::services::ocr::OcrSettings::from_settings(
+            &self.store().settings_get().unwrap_or_default(),
+        )
+        .enabled;
+        Ok(crate::services::ocr_models::status_json(
+            &self.ocr_dir(),
+            enabled,
+        ))
+    }
+
+    /// `ocr_model_download { lang }` → downloads one model through the app's proxy settings,
+    /// checks the signed manifest, the pinned SHA-256 and the file hash, then installs it. The
+    /// first installed model switches OCR on.
+    pub(crate) async fn ocr_model_download(&self, a: &Value) -> CmdResult {
+        use crate::services::ocr_models::{self, ModelError};
+        let lang = req_str(a, "lang")?;
+        let model = foca_ocr::models::find(lang).ok_or_else(|| {
+            CmdError::new(
+                ModelError::UnknownLang.code(),
+                ModelError::UnknownLang.to_string(),
+            )
+        })?;
+        let fail = |e: ModelError| CmdError::new(e.code(), e.to_string());
+        let base = self.inner.cfg.endpoints.ocr_models.trim_end_matches('/');
+        let net = self.net_client(Scope::default(), Arc::new(foca_net::NullSink))?;
+        let get = |file: &str| {
+            let url = format!("{base}/{file}");
+            let net = net.clone();
+            async move {
+                let r = net
+                    .send(foca_net::NetRequest::get(
+                        &url,
+                        "ocr_models",
+                        Access::Passive,
+                    )?)
+                    .await?
+                    .ensure_success()?;
+                r.bytes_limited(64 * 1024 * 1024).await
+            }
+        };
+        let net_err =
+            |e: foca_net::NetError| CmdError::new("net", format!("Загрузка модели OCR: {e}"));
+        let manifest = get(foca_ocr::models::MANIFEST).await.map_err(net_err)?;
+        let manifest = String::from_utf8_lossy(&manifest).into_owned();
+        let sig = get(foca_ocr::models::MANIFEST_SIG).await.map_err(net_err)?;
+        ocr_models::verify_manifest(
+            &manifest,
+            &String::from_utf8_lossy(&sig),
+            &crate::services::sigbundle::official_pubkey_bytes(),
+        )
+        .map_err(fail)?;
+        if foca_ocr::models::manifest_hash(&manifest, model.file) != Some(model.sha256) {
+            return Err(fail(ModelError::PinMismatch));
+        }
+        let bytes = get(model.file).await.map_err(net_err)?;
+        let dir = self.ocr_dir();
+        let first = foca_ocr::models::installed(&dir).is_empty();
+        ocr_models::install(&dir, model, &manifest, &bytes).map_err(fail)?;
+        tracing::info!(target: "foca::ocr", "модель OCR установлена: {}", model.lang);
+        if first {
+            self.store()
+                .settings_set(&json!({ "ocr": { "enabled": true } }))?;
+        }
+        self.ocr_status()
+    }
+
+    /// `ocr_model_remove { lang }` → deletes an installed model; OCR stays configured but is
+    /// not ready without models.
+    pub(crate) fn ocr_model_remove(&self, a: &Value) -> CmdResult {
+        use crate::services::ocr_models::{self, ModelError};
+        let lang = req_str(a, "lang")?;
+        let fail = |e: ModelError| CmdError::new(e.code(), e.to_string());
+        let model = foca_ocr::models::find(lang).ok_or_else(|| fail(ModelError::UnknownLang))?;
+        ocr_models::remove(&self.ocr_dir(), model).map_err(fail)?;
+        self.ocr_status()
     }
 
     // ================= Sandboxed plugin engine =================

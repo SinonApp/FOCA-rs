@@ -26,6 +26,8 @@ tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 # Direct JNI into Kotlin (scan service without an Activity); tao provides the app context via ndk-context.
 [target.'cfg(target_os = "android")'.dependencies]
+# On-device OCR: Tesseract 5 + Leptonica built from source with the NDK (scripts/build-tesseract.sh).
+foca-engine = { workspace = true, features = ["tesseract"] }
 jni = "0.21"
 ndk-context = "0.1"
 

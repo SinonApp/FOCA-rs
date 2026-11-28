@@ -342,27 +342,16 @@ fn ext_of(name: &str) -> String {
 fn analyze_file(
     bytes: &[u8],
     name: &str,
-    path_hint: Option<&std::path::Path>,
-    ocr_cfg: &crate::services::ocr::OcrSettings,
-    ocr_prov: Option<&dyn crate::OcrProvider>,
+    ocr: &crate::services::ocr::OcrJob,
     now: time::OffsetDateTime,
 ) -> Result<Value, String> {
     let lim = foca_meta::Limits::default();
     let fmt = foca_meta::detect(bytes);
-    let raw = crate::util::catch_panic(|| {
+    let mut raw = crate::util::catch_panic(|| {
         foca_meta::extract(bytes, Some(name), &lim).map_err(|e| e.to_string())
     })?;
     let mut text = foca_meta::text(bytes, &lim).ok();
-    if let Some(ot) = crate::services::ocr::maybe_ocr(
-        ocr_cfg,
-        ocr_prov,
-        path_hint.unwrap_or_else(|| std::path::Path::new(name)),
-        name,
-        bytes,
-        text.as_deref(),
-    ) {
-        text = Some(ot);
-    }
+    ocr.apply(name, bytes, &mut raw, &mut text);
     // personal data summary, as on import
     let meta = foca_analysis::pii::annotate(&raw, text.as_deref());
     let grade = foca_meta::grade_document(&meta);
@@ -586,24 +575,8 @@ pub(crate) async fn tool_file(core: &Core, a: &Value) -> CmdResult {
     let n2 = name.clone();
     let size = bytes.len();
     let sha = crate::util::hex(&crate::util::sha256(&bytes));
-    let path_opt = a
-        .get("path")
-        .and_then(Value::as_str)
-        .map(std::path::PathBuf::from);
-    let ocr_cfg = crate::services::ocr::OcrSettings::from_settings(
-        &core.store().settings_get().unwrap_or_default(),
-    );
-    let ocr_prov = core.current_ocr();
-    let job = tokio::task::spawn_blocking(move || {
-        analyze_file(
-            &bytes,
-            &n2,
-            path_opt.as_deref(),
-            &ocr_cfg,
-            ocr_prov.as_deref(),
-            now,
-        )
-    });
+    let ocr = core.ocr_job(None, Arc::new(|| false));
+    let job = tokio::task::spawn_blocking(move || analyze_file(&bytes, &n2, &ocr, now));
     let mut out = match tokio::time::timeout(left(deadline), job).await {
         Ok(Ok(Ok(v))) => {
             let mut v = v;

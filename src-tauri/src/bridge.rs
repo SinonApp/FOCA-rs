@@ -255,30 +255,6 @@ impl foca_engine::ReportSigner for NativeSigner {
     }
 }
 
-struct NativeOcr {
-    native: Arc<dyn Native>,
-}
-
-impl foca_engine::OcrProvider for NativeOcr {
-    fn recognize(&self, req: foca_engine::OcrRequest) -> Result<foca_engine::OcrResult, String> {
-        let args = serde_json::to_value(&req).map_err(|e| e.to_string())?;
-        let r = self.native.call("ocr_recognize", args)?;
-        Ok(foca_engine::OcrResult {
-            text: r
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            pages: r.get("pages").and_then(Value::as_u64).unwrap_or(1) as u32,
-            engine: r
-                .get("engine")
-                .and_then(Value::as_str)
-                .unwrap_or("mlkit")
-                .to_string(),
-        })
-    }
-}
-
 struct NativeScreenshotter {
     native: Arc<dyn Native>,
 }
@@ -417,11 +393,6 @@ impl Bridge {
                 native: self.native.clone(),
             }) as Arc<dyn foca_engine::ReportSigner>
         });
-        let ui_ocr: Option<Arc<dyn foca_engine::OcrProvider>> = self.native.real().then(|| {
-            Arc::new(NativeOcr {
-                native: self.native.clone(),
-            }) as Arc<dyn foca_engine::OcrProvider>
-        });
         let ui_screenshotter: Option<Arc<dyn foca_engine::WebScreenshotter>> =
             self.native.real().then(|| {
                 Arc::new(NativeScreenshotter {
@@ -444,7 +415,6 @@ impl Bridge {
             sink.clone(),
             ui_render.clone(),
             ui_signer.clone(),
-            ui_ocr.clone(),
             ui_screenshotter.clone(),
         ) {
             alog!("мост: подключён к живому фоновому ядру (headless handoff)");
@@ -480,7 +450,6 @@ impl Bridge {
         }
         cfg.render = ui_render;
         cfg.signer = ui_signer;
-        cfg.ocr = ui_ocr;
         cfg.screenshotter = ui_screenshotter;
         let engine = Engine::open(cfg, keys, sink)?;
         crate::headless::mark_ui_open(true);

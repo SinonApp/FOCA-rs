@@ -55,7 +55,7 @@ pub use analysis::{intel, redact, rules};
 pub use debug::TERMS_VERSION;
 pub use foca_recon::screenshot::{ScreenshotRaw, ScreenshotRequest, WebScreenshotter};
 pub use scan::sources::{DOC_SOURCE_IDS, HOST_SOURCE_IDS, INFRA_SOURCE_IDS};
-pub use services::ocr::{OcrProvider, OcrRequest, OcrResult};
+pub use services::ocr::{OcrControl, OcrProvider, OcrRequest, OcrResult};
 pub use services::{i18n, licenses, logs, ocr, plugins, resume, selfupdate, sigbundle};
 
 use std::collections::HashMap;
@@ -312,6 +312,8 @@ pub struct Endpoints {
     /// the v2 compatibility feed used while the v3 one answers HTTP 404.
     pub sig_feed: String,
     pub sig_feed_fallback: String,
+    /// Download base of the OCR language models (`<base>/SHA256SUMS`, `<base>/<lang>.traineddata`).
+    pub ocr_models: String,
 }
 
 impl Default for Endpoints {
@@ -342,6 +344,7 @@ impl Default for Endpoints {
             github_api: "https://api.github.com".into(),
             sig_feed: crate::services::sigbundle::DEFAULT_FEED_URL.into(),
             sig_feed_fallback: crate::services::sigbundle::FALLBACK_FEED_URL.into(),
+            ocr_models: foca_ocr::models::RELEASE_BASE.into(),
         }
     }
 }
@@ -409,7 +412,8 @@ pub struct EngineConfig {
     pub queue_start_delay: std::time::Duration,
     /// Optional cryptographic signer for report Chain of Custody manifests (`<file>.sig.json`).
     pub signer: Option<Arc<dyn ReportSigner>>,
-    /// Optional on-device OCR provider (Android ML Kit; called only when `settings.ocr.enabled` is true).
+    /// OCR provider override (tests). `None` uses the built-in Tesseract provider over
+    /// `<data_dir>/ocr/tessdata` when the engine is linked; called only when `settings.ocr.enabled`.
     pub ocr: Option<Arc<dyn OcrProvider>>,
     /// Optional isolated WebView screenshotter (never called in `Access::Passive`).
     pub screenshotter: Option<Arc<dyn WebScreenshotter>>,

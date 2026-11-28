@@ -163,10 +163,7 @@ impl Engine {
             .join(project)
             .join("files");
         std::fs::create_dir_all(&dir)?;
-        let ocr_cfg = crate::services::ocr::OcrSettings::from_settings(
-            &self.store().settings_get().unwrap_or_default(),
-        );
-        let ocr_prov = self.current_ocr();
+        let ocr = self.ocr_job(Some(project), Arc::new(|| false));
         let max_file = foca_meta::Limits::default().max_file;
         let mut out = Vec::new();
         for p in paths {
@@ -203,24 +200,14 @@ impl Engine {
                 local_path: Some(dst.to_string_lossy().into_owned()),
                 ..Default::default()
             })?;
-            let ocr_c = ocr_cfg.clone();
-            let ocr_p = ocr_prov.clone();
+            let ocr = ocr.clone();
             let r = tokio::task::spawn_blocking(move || {
                 crate::util::catch_panic(|| {
                     let lim = foca_meta::Limits::default();
-                    let m =
+                    let mut m =
                         foca_meta::extract(&bytes, Some(&name), &lim).map_err(|e| e.to_string())?;
                     let mut t = foca_meta::text(&bytes, &lim).ok();
-                    if let Some(ot) = crate::services::ocr::maybe_ocr(
-                        &ocr_c,
-                        ocr_p.as_deref(),
-                        &dst,
-                        &name,
-                        &bytes,
-                        t.as_deref(),
-                    ) {
-                        t = Some(ot);
-                    }
+                    ocr.apply(&name, &bytes, &mut m, &mut t);
                     Ok::<_, String>((m, t))
                 })
             })

@@ -43,6 +43,9 @@ pub struct ServeOpts {
     /// Local time offset in minutes (like the device utc_offset in the Android bridge)
     #[arg(long, default_value_t = 0, allow_hyphen_values = true)]
     pub utc_offset_min: i32,
+    /// Directory with OCR models (`<lang>.traineddata`) instead of `<data>/ocr/tessdata`
+    #[arg(long, env = "FOCA_OCR_DATA")]
+    pub ocr_data: Option<PathBuf>,
 }
 
 struct Ctx {
@@ -177,6 +180,11 @@ async fn serve(o: ServeOpts) -> Result<bool> {
     // Same as on Android (src-tauri/src/bridge.rs): exports and reports go to the private data
     // directory.
     cfg.export_dir = data.join("exports");
+    if let Some(dir) = &o.ocr_data {
+        cfg.ocr = Some(std::sync::Arc::new(foca_engine::ocr::TesseractOcr::new(
+            dir.clone(),
+        )));
+    }
     // Dates use the "device" local time; the offset is explicit (the harness browser runs in
     // the same zone).
     cfg.utc_offset = time::UtcOffset::from_whole_seconds(o.utc_offset_min * 60)

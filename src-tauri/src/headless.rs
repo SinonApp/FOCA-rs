@@ -114,7 +114,6 @@ pub fn attach_live_engine(
     ui_sink: Arc<dyn EventSink>,
     ui_render: Option<Arc<dyn RenderFetch>>,
     ui_signer: Option<Arc<dyn foca_engine::ReportSigner>>,
-    ui_ocr: Option<Arc<dyn foca_engine::OcrProvider>>,
     ui_screenshotter: Option<Arc<dyn foca_engine::WebScreenshotter>>,
 ) -> Option<Engine> {
     let want_dir = canonical_dir(data_dir);
@@ -130,7 +129,6 @@ pub fn attach_live_engine(
                     None,
                     ui_render,
                     ui_signer,
-                    ui_ocr,
                     ui_screenshotter,
                 );
                 resume::hand_over();

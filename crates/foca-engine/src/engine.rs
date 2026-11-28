@@ -126,6 +126,33 @@ impl Core {
         lock(&self.ocr).clone()
     }
 
+    /// OCR settings, provider and hooks for one run: progress goes out as `ocr` events, a scan
+    /// found while no model is installed raises one `ocr_needed` event per run.
+    pub(crate) fn ocr_job(
+        &self,
+        project: Option<&str>,
+        cancel: crate::services::ocr::CancelFn,
+    ) -> crate::services::ocr::OcrJob {
+        use crate::services::ocr::{OcrJob, OcrSettings};
+        let cfg = OcrSettings::from_settings(&self.store().settings_get().unwrap_or_default());
+        let mut job = OcrJob::plain(cfg, self.current_ocr());
+        job.cancel = cancel;
+        let (sink, proj) = (lock(&self.events).clone(), project.map(str::to_string));
+        job.progress = Arc::new(move |name, page, pages| {
+            sink.emit(&serde_json::json!({ "type": "ocr", "project": proj, "name": name, "page": page, "pages": pages }));
+        });
+        let (sink, proj) = (lock(&self.events).clone(), project.map(str::to_string));
+        let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        job.needed = Arc::new(move |name| {
+            if !asked.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                sink.emit(
+                    &serde_json::json!({ "type": "ocr_needed", "project": proj, "name": name }),
+                );
+            }
+        });
+        job
+    }
+
     #[allow(dead_code)]
     pub(crate) fn current_screenshotter(&self) -> Option<Arc<dyn crate::WebScreenshotter>> {
         lock(&self.screenshotter).clone()

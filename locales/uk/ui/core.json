@@ -310,5 +310,11 @@
   "core.report.logo_format": "Логотип: підтримуються лише PNG, JPEG і WebP",
   "core.report.logo_too_large": "Логотип більший за 2 МБ",
   "core.report.logo_too_big": "Логотип більший за 512 px за довшою стороною",
-  "core.report.logo_corrupt": "Логотип пошкоджений або не читається"
+  "core.report.logo_corrupt": "Логотип пошкоджений або не читається",
+  "core.ocr.unknown_lang": "Невідома мова OCR",
+  "core.ocr.bad_signature": "Підпис списку моделей OCR не пройшов перевірку",
+  "core.ocr.pin_mismatch": "Хеш моделі OCR не збігається з закріпленим у застосунку",
+  "core.ocr.hash_mismatch": "Завантажена модель OCR пошкоджена (SHA-256)",
+  "core.ocr.io": "Запис моделі OCR: {error}",
+  "core.ocr.net": "Завантаження моделі OCR: {error}"
 }

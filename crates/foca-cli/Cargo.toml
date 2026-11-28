@@ -10,7 +10,13 @@ authors.workspace = true
 name = "foca"
 path = "src/main.rs"
 
+[features]
+default = []
+# On-device OCR (`foca ocr`, `--ocr-data`): links Tesseract 5 built from source.
+tesseract = ["foca-engine/tesseract", "foca-ocr/tesseract"]
+
 [dependencies]
+foca-ocr.workspace = true
 foca-core.workspace = true
 foca-meta.workspace = true
 foca-analysis.workspace = true

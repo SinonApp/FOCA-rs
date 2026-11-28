@@ -113,8 +113,7 @@ fn parse_file(
     path: &Path,
     name: &str,
     export: bool,
-    ocr_c: &crate::services::ocr::OcrSettings,
-    ocr_p: Option<&dyn crate::OcrProvider>,
+    ocr: &crate::services::ocr::OcrJob,
 ) -> Result<(foca_core::Metadata, Option<String>), String> {
     crate::util::catch_panic(|| {
         let lim = foca_meta::Limits::default();
@@ -132,11 +131,7 @@ fn parse_file(
             crate::scan::documents::crawl::strip_export(&mut m);
         }
         let mut t = foca_meta::text(&b, &lim).ok();
-        if let Some(ot) =
-            crate::services::ocr::maybe_ocr(ocr_c, ocr_p, path, name, &b, t.as_deref())
-        {
-            t = Some(ot);
-        }
+        ocr.apply(name, &b, &mut m, &mut t);
         Ok((m, t))
     })
 }
@@ -419,10 +414,8 @@ impl Engine {
                 .map(|(u, _)| u)
                 .collect()
         };
-        let ocr_cfg = crate::services::ocr::OcrSettings::from_settings(
-            &self.store().settings_get().unwrap_or_default(),
-        );
-        let ocr_prov = self.current_ocr();
+        let ocr_cancel = cancel.clone();
+        let ocr = self.ocr_job(Some(project), Arc::new(move || ocr_cancel.is_cancelled()));
         let mut done = run["done"].as_u64().unwrap_or(0);
         let mut tally: BTreeMap<String, u64> =
             serde_json::from_value(run["tally"].clone()).unwrap_or_default();
@@ -481,10 +474,8 @@ impl Engine {
             }
             if let Some(p) = path.clone() {
                 let export = d.doc.url.as_ref().is_some_and(|u| exports.contains(u));
-                let (oc, op, nm) = (ocr_cfg.clone(), ocr_prov.clone(), name.clone());
-                let r = tokio::task::spawn_blocking(move || {
-                    parse_file(&p, &nm, export, &oc, op.as_deref())
-                })
+                let (oc, nm) = (ocr.clone(), name.clone());
+                let r = tokio::task::spawn_blocking(move || parse_file(&p, &nm, export, &oc))
                 .await
                 .map_err(CmdError::internal)?;
                 let g = lock(&db);

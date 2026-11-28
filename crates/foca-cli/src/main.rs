@@ -3,6 +3,7 @@
 //! * `foca extract <file...> [--json] [--text]`: document metadata;
 //! * `foca target <str...> [--json]`: target parsing;
 //! * `foca clean <in> <out>`: metadata removal (OOXML, JPEG);
+//! * `foca ocr <file...> --ocr-data dir [--json]`: on-device OCR (built with `--features tesseract`);
 //! * `foca analyze <dir|files...> [--scope d1,d2] [--json]`: extraction + analysis (people,
 //!   software, hosts, secrets, findings, risk) of local files;
 //! * `foca project new|list|import`: projects in the store (`--store`, defaults to
@@ -91,6 +92,23 @@ enum Cmd {
         /// Print full secret values in the JSON output (masked by default)
         #[arg(long)]
         reveal_secrets: bool,
+        /// Recognise scans without a text layer with the OCR models in this directory
+        #[arg(long, env = "FOCA_OCR_DATA")]
+        ocr_data: Option<PathBuf>,
+    },
+    /// On-device OCR of scanned PDFs, images and DOCX page images (needs `--features tesseract`)
+    Ocr {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Directory with `<lang>.traineddata` models (ukr, rus, eng)
+        #[arg(long, env = "FOCA_OCR_DATA")]
+        ocr_data: PathBuf,
+        /// Pages per document
+        #[arg(long, default_value_t = 10)]
+        max_pages: usize,
+        /// JSON lines output: {file, pages, total_pages, confidence, engine, ms, text}
+        #[arg(long)]
+        json: bool,
     },
     /// DNS records, SPF/DMARC/DKIM (mail spoofing), dangling CNAMEs; --whois adds RDAP/RIPEstat
     Dns {
@@ -635,12 +653,27 @@ fn run() -> Result<bool> {
             }
             Ok(ok)
         }
+        Cmd::Ocr {
+            files,
+            ocr_data,
+            max_pages,
+            json,
+        } => ocr_files(&files, &ocr_data, max_pages, json),
         Cmd::Analyze {
             inputs,
             scope,
             json,
             reveal_secrets,
+            ocr_data,
         } => {
+            let ocr = ocr_data.map(|dir| {
+                let prov = std::sync::Arc::new(foca_engine::ocr::TesseractOcr::new(dir));
+                let cfg = foca_engine::ocr::OcrSettings {
+                    enabled: true,
+                    ..Default::default()
+                };
+                foca_engine::ocr::OcrJob::plain(cfg, Some(prov))
+            });
             let files = collect_files(&inputs);
             anyhow::ensure!(!files.is_empty(), "файлы не найдены");
             let mut docs = Vec::new();
@@ -658,11 +691,15 @@ fn run() -> Result<bool> {
                     .and_then(|n| n.to_str())
                     .unwrap_or("file")
                     .to_string();
-                let meta = foca_meta::extract(&bytes, Some(&name), &limits);
+                let mut meta = foca_meta::extract(&bytes, Some(&name), &limits);
                 if let Err(e) = &meta {
                     eprintln!("{}: {e}", f.display());
                 }
-                texts.push(foca_meta::text(&bytes, &limits).ok());
+                let mut text = foca_meta::text(&bytes, &limits).ok();
+                if let (Some(job), Ok(m)) = (&ocr, &mut meta) {
+                    job.apply(&name, &bytes, m, &mut text);
+                }
+                texts.push(text);
                 docs.push(foca_core::Document {
                     id: i as u64 + 1,
                     ext: name.rsplit('.').next().unwrap_or("").to_lowercase(),
@@ -1040,6 +1077,47 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// `foca ocr`: recognises each file with the models in `dir` and prints the text.
+fn ocr_files(files: &[PathBuf], dir: &Path, max_pages: usize, json: bool) -> Result<bool> {
+    let langs = foca_ocr::models::installed_langs(dir);
+    let mut rec = foca_ocr::Recognizer::new(dir, &langs)
+        .map_err(|e| anyhow::anyhow!("OCR ({}): {e}", dir.display()))?;
+    let mut ok = true;
+    for f in files {
+        let bytes = std::fs::read(f).with_context(|| f.display().to_string())?;
+        let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+        let t0 = std::time::Instant::now();
+        match rec.recognize_document(name, &bytes, max_pages, &|| false, &mut |_, _| {}) {
+            Ok(r) if json => println!(
+                "{}",
+                serde_json::json!({
+                    "file": f.display().to_string(),
+                    "pages": r.pages,
+                    "total_pages": r.total_pages,
+                    "confidence": r.confidence,
+                    "engine": r.engine,
+                    "langs": r.langs,
+                    "ms": t0.elapsed().as_millis() as u64,
+                    "text": r.text,
+                })
+            ),
+            Ok(r) => println!(
+                "== {} ({} / {} pages, confidence {}%)\n{}",
+                f.display(),
+                r.pages,
+                r.total_pages,
+                r.confidence,
+                r.text
+            ),
+            Err(e) => {
+                ok = false;
+                eprintln!("{}: {e}", f.display());
+            }
+        }
+    }
+    Ok(ok)
 }
 
 #[cfg(test)]

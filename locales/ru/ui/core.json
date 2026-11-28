@@ -310,5 +310,11 @@
   "core.report.logo_format": "Логотип: поддерживаются только PNG, JPEG и WebP",
   "core.report.logo_too_large": "Логотип больше 2 МБ",
   "core.report.logo_too_big": "Логотип больше 512 px по длинной стороне",
-  "core.report.logo_corrupt": "Логотип повреждён или не читается"
+  "core.report.logo_corrupt": "Логотип повреждён или не читается",
+  "core.ocr.unknown_lang": "Неизвестный язык OCR",
+  "core.ocr.bad_signature": "Подпись списка моделей OCR не прошла проверку",
+  "core.ocr.pin_mismatch": "Хеш модели OCR не совпадает с закреплённым в приложении",
+  "core.ocr.hash_mismatch": "Скачанная модель OCR повреждена (SHA-256)",
+  "core.ocr.io": "Запись модели OCR: {error}",
+  "core.ocr.net": "Загрузка модели OCR: {error}"
 }

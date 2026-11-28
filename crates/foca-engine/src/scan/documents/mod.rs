@@ -314,10 +314,8 @@ pub(super) async fn meta_pending(c: &Ctx, stage: usize) -> Result<(), Stop> {
     let mut set = tokio::task::JoinSet::new();
     let mut done = 0usize;
     let mut it = todo.into_iter();
-    let ocr_cfg = crate::services::ocr::OcrSettings::from_settings(
-        &c.e.store().settings_get().unwrap_or_default(),
-    );
-    let ocr_prov = c.e.current_ocr();
+    let ocr_cancel = c.cancel.clone();
+    let ocr = c.e.ocr_job(None, Arc::new(move || ocr_cancel.is_cancelled()));
     loop {
         // keep up to meta_concurrency parses in flight; pause/cancel is checked between documents
         while set.len() < c.e.cfg.meta_concurrency.max(1) {
@@ -330,8 +328,7 @@ pub(super) async fn meta_pending(c: &Ctx, stage: usize) -> Result<(), Stop> {
                 .acquire_owned()
                 .await
                 .map_err(|e| Stop::Error(e.to_string()))?;
-            let ocr_c = ocr_cfg.clone();
-            let ocr_p = ocr_prov.clone();
+            let ocr = ocr.clone();
             set.spawn_blocking(move || {
                 let _p = permit;
                 // A panic while parsing one file becomes a parse error for that document instead of leaving it
@@ -358,16 +355,7 @@ pub(super) async fn meta_pending(c: &Ctx, stage: usize) -> Result<(), Stop> {
                                 crawl::strip_export(&mut m);
                             }
                             let mut t = foca_meta::text(&b, &lim).ok();
-                            if let Some(ot) = crate::services::ocr::maybe_ocr(
-                                &ocr_c,
-                                ocr_p.as_deref(),
-                                std::path::Path::new(&path),
-                                &name,
-                                &b,
-                                t.as_deref(),
-                            ) {
-                                t = Some(ot);
-                            }
+                            ocr.apply(&name, &b, &mut m, &mut t);
                             Ok((m, t))
                         })
                 });

@@ -440,13 +440,22 @@ async fn offline_import_limits_and_rules() {
 struct MockIpnOcr(std::sync::atomic::AtomicUsize);
 
 impl foca_engine::OcrProvider for MockIpnOcr {
-    fn recognize(&self, req: foca_engine::OcrRequest) -> Result<foca_engine::OcrResult, String> {
+    fn recognize(
+        &self,
+        req: &foca_engine::OcrRequest,
+        bytes: &[u8],
+        ctl: &foca_engine::OcrControl<'_>,
+    ) -> Result<foca_engine::OcrResult, String> {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(req.mime, "application/pdf");
+        assert!(bytes.starts_with(b"%PDF-"));
+        (ctl.progress)(1, 1);
         Ok(foca_engine::OcrResult {
             text: "Довідка працівника: Олександр Іваненко, код РНОКПП 3012345670, маркер OCR_MARKER_KYIV".into(),
             pages: 1,
-            engine: "mlkit-mock".into(),
+            engine: "tesseract-mock".into(),
+            confidence: 81,
+            langs: "ukr+rus+eng".into(),
         })
     }
 }
@@ -537,6 +546,26 @@ async fn offline_ocr_disabled_by_default_and_detects_ipn_without_network() {
         f["provenance"]["rule"] == "pii" && f["title"].as_str().unwrap_or("").contains("РНОКПП")
     });
     assert!(has_ipn_finding, "expected РНОКПП PII finding from OCR text");
+    // findings from recognised text say where the text came from
+    let ipn = snap_on["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| {
+            f["provenance"]["rule"] == "pii" && f["title"].as_str().unwrap_or("").contains("РНОКПП")
+        })
+        .unwrap();
+    assert!(
+        ipn["tags"].as_array().unwrap().iter().any(|t| t == "ocr"),
+        "{ipn}"
+    );
+    assert!(
+        ipn["description"]
+            .as_str()
+            .unwrap()
+            .contains("распознан OCR со скана (уверенность 81%)"),
+        "{ipn}"
+    );
     let snap_str = serde_json::to_string(&snap_on).unwrap();
     assert!(
         snap_str.contains("3012345670"),
