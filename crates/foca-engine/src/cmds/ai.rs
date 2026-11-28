@@ -868,6 +868,9 @@ impl Engine {
                 g.setting(AI_SUMMARY_KEY)?.as_ref(),
             );
             entry["id"] = json!(new_summary_id(&items, &created, &parsed.md));
+            entry["fingerprint"] = json!(crate::services::ai::findings_fingerprint(
+                &g.findings().unwrap_or_default()
+            ));
             history_push(&mut items, entry.clone());
             g.set_setting(AI_HISTORY_KEY, &Value::Array(items))?;
             g.set_setting(AI_SUMMARY_KEY, &entry)?;
@@ -919,8 +922,19 @@ impl Engine {
     }
 
     fn ai_history_json(&self, id: &str) -> CmdResult {
-        let (items, report_id) = self.ai_history(id)?;
+        let (mut items, report_id) = self.ai_history(id)?;
         let running = lock(&self.inner.ai_jobs).contains_key(id);
+        let current = {
+            let db = self.db(id)?;
+            let g = lock(&db);
+            crate::services::ai::findings_fingerprint(&g.findings().unwrap_or_default())
+        };
+        // `outdated`: written before the findings changed (summaries without a fingerprint come
+        // from versions that did not record one and count as outdated).
+        for it in &mut items {
+            let stale = it["fingerprint"].as_str() != Some(current.as_str());
+            it["outdated"] = json!(stale);
+        }
         Ok(json!({ "items": items, "report_id": report_id, "running": running }))
     }
 

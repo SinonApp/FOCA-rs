@@ -398,6 +398,19 @@ pub(crate) fn build_ai_request(
 
 /// Project setting with the latest AI summary (`{text, provider, model, created}`).
 pub(crate) const AI_SUMMARY_KEY: &str = "ai_summary";
+
+/// Fingerprint of the project findings an AI summary was written from: every live finding's
+/// id, severity and status. A summary whose fingerprint differs from the current one was
+/// generated before the data changed (re-analysis, scan, triage) and is marked outdated.
+pub(crate) fn findings_fingerprint(findings: &[foca_core::api::Finding]) -> String {
+    let mut rows: Vec<String> = findings
+        .iter()
+        .map(|f| format!("{}:{:?}:{:?}", f.id, f.sev, f.status))
+        .collect();
+    rows.sort_unstable();
+    let parts: Vec<&str> = rows.iter().map(String::as_str).collect();
+    format!("{:016x}", foca_analysis::util::stable_id(&parts))
+}
 /// Report options key the stored summary is passed under (`foca_report::AI_SUMMARY_DATA_KEY`).
 pub(crate) const AI_SUMMARY_DATA_KEY: &str = "ai_summary_data";
 

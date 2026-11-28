@@ -227,7 +227,16 @@ impl Engine {
         }
         if let Some(o) = opts.as_object_mut() {
             if !o.contains_key(AI_SUMMARY_DATA_KEY) {
-                if let Some(mut sum) = lock(&db).setting(AI_SUMMARY_KEY)?.filter(|v| !v.is_null()) {
+                // A summary written before the findings changed is left out: it may cite
+                // findings that are gone or counts that no longer hold.
+                let current = crate::services::ai::findings_fingerprint(
+                    &lock(&db).findings().unwrap_or_default(),
+                );
+                if let Some(mut sum) = lock(&db)
+                    .setting(AI_SUMMARY_KEY)?
+                    .filter(|v| !v.is_null())
+                    .filter(|v| v["fingerprint"].as_str() == Some(current.as_str()))
+                {
                     // The provider saw [CLIENT]/[CLIENT-DOMAIN]; the report names the client.
                     let (client, dom) = client_and_domain(&snap);
                     if let Some(t) = sum["text"].as_str() {
