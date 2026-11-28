@@ -107,10 +107,17 @@ fn groups<'a>(c: &Ctx<'a>) -> Groups<'a> {
     }
 }
 
+/// Document cell: the first document, plus `+N` when a finding joins several documents (the
+/// full list is in the finding's evidence).
 fn doc_name(c: &Ctx, f: &Finding) -> String {
-    f.doc
+    let first = f
+        .doc
         .and_then(|d| c.doc_names.get(&d).cloned())
-        .unwrap_or_else(|| "-".into())
+        .unwrap_or_else(|| "-".into());
+    match f.rel.docs.len() {
+        0 | 1 => first,
+        n => format!("{first} (+{})", n - 1),
+    }
 }
 
 fn rows(c: &Ctx, list: &[&Finding], html: bool) -> Vec<Vec<String>> {
