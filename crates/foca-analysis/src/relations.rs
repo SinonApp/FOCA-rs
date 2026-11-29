@@ -121,9 +121,27 @@ pub fn build(
             let n = node(format!("printer:{pr}"), "printer", pr);
             edge(&dn, &n, "printed_on");
         }
+        // Path graph: connect UNC shares (`\\SRV\Share`) to documents, file servers and authors.
+        for path in &d.paths {
+            if let Some((srv, Some(share), _)) = crate::util::unc_parts(path) {
+                let share_label = format!("\\\\{srv}\\{share}");
+                let shn = node(format!("share:{share_label}"), "share", &share_label);
+                let hn = node(format!("host:{srv}"), "host", &srv);
+                edge(&dn, &shn, "stored_on");
+                edge(&shn, &hn, "hosted_on");
+                if let Some(a) = d.author.as_deref() {
+                    let pn = node(format!("person:{a}"), "person", &pname(a));
+                    edge(&pn, &shn, "accessed_share");
+                }
+            }
+        }
         if let Some(os) = &d.os {
             let n = node(format!("os:{os}"), "os", os);
             edge(&dn, &n, "os");
+            for pc in &d.pcs {
+                let pcn = node(format!("pc:{pc}"), "pc", pc);
+                edge(&pcn, &n, "runs_os");
+            }
         }
     }
     for p in people {

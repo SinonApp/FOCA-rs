@@ -110,11 +110,22 @@ fn groups<'a>(c: &Ctx<'a>) -> Groups<'a> {
 /// Document cell: the first document, plus `+N` when a finding joins several documents (the
 /// full list is in the finding's evidence).
 fn doc_name(c: &Ctx, f: &Finding) -> String {
-    let first = f
+    let mut ids: Vec<u64> = Vec::new();
+    for id in f
         .doc
-        .and_then(|d| c.doc_names.get(&d).cloned())
+        .into_iter()
+        .chain(f.rel.docs.iter().copied())
+        .chain(f.provenance.docs.iter().copied())
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    let first = ids
+        .first()
+        .and_then(|d| c.doc_names.get(d).cloned())
         .unwrap_or_else(|| "-".into());
-    match f.rel.docs.len() {
+    match ids.len() {
         0 | 1 => first,
         n => format!("{first} (+{})", n - 1),
     }
@@ -123,11 +134,10 @@ fn doc_name(c: &Ctx, f: &Finding) -> String {
 fn rows(c: &Ctx, list: &[&Finding], html: bool) -> Vec<Vec<String>> {
     list.iter()
         .map(|f| {
-            let title = crate::ftext::localize(f, c.o.lang).title;
             let enc = |s: &str| if html { c.h(s) } else { c.m(s) };
             vec![
                 enc(&doc_name(c, f)),
-                enc(&title),
+                enc(&f.title),
                 if html {
                     format!(
                         "<span class=\"badge {}\">{}</span>",

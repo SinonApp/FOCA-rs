@@ -588,10 +588,27 @@ pub fn build_report_with_visuals(
                 })
                 .collect();
             for f in s.findings.iter_mut().filter(|f| dups.contains(&f.title)) {
-                let what = f
+                let mut ids: Vec<u64> = Vec::new();
+                for id in f
                     .doc
-                    .or_else(|| f.provenance.docs.first().copied())
-                    .and_then(|d| names.get(&d).cloned())
+                    .into_iter()
+                    .chain(f.rel.docs.iter().copied())
+                    .chain(f.provenance.docs.iter().copied())
+                {
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+                let what = ids
+                    .first()
+                    .and_then(|d| names.get(d).cloned())
+                    .map(|first| {
+                        if ids.len() > 1 {
+                            format!("{first} (+{})", ids.len() - 1)
+                        } else {
+                            first
+                        }
+                    })
                     .unwrap_or_else(|| f.host.clone());
                 if !what.is_empty() && !f.title.contains(&what) {
                     f.title = format!("{} · {what}", f.title);

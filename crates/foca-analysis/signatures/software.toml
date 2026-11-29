@@ -709,11 +709,48 @@ released = 2012
 eol = "2023-10-10"
 
 [[os]]
+id = "winserver{key}"
+cpe = "microsoft:windows_server_{key}"
+name = "Windows Server {version}"
+re = '(?i)Windows\s+Server\s+(?P<v>20(?:03|08|12|16|19|22|25)(?:\s*R2)?)'
+versions = [
+  { v = "2003", released = 2003, eol = "2015-07-14" },
+  { v = "2008", released = 2008, eol = "2020-01-14" },
+  { v = "2012", released = 2012, eol = "2023-10-10" },
+  { v = "2016", released = 2016, eol = "2027-01-12" },
+  { v = "2019", released = 2018, eol = "2029-01-09" },
+  { v = "2022", released = 2021 },
+  { v = "2025", released = 2024 },
+]
+
+[[os]]
+id = "win11"
+cpe = "microsoft:windows_11"
+name = "Windows 11"
+re = '(?i)^Windows\s+11(?:\s+(?P<v>\d{2}H\d|\d+\.\d+(?:\.\d+)?))?'
+released = 2021
+
+[[os]]
 id = "win10"
 cpe = "microsoft:windows_10 microsoft:windows_11"
 name = "Windows 10/11"
-re = '(?i)^Windows\s+10'
+re = '(?i)^Windows\s+10(?:\s+(?P<v>\d{2}H\d|\d+\.\d+(?:\.\d+)?))?'
 released = 2015
+
+[[os]]
+id = "winnt{ver_id}"
+cpe = "microsoft:windows_10 microsoft:windows_7"
+name = "Windows NT {version}"
+re = '(?i)\bWindows\s+NT\s+(?P<v>\d+\.\d+(?:\.\d+)?)'
+versions = [
+  { v = "5.1", id = "winxp", name = "Windows XP", released = 2001, eol = "2014-04-08" },
+  { v = "5.2", id = "winxp64", name = "Windows XP x64 / Server 2003", released = 2003, eol = "2015-07-14" },
+  { v = "6.0", id = "winvista", name = "Windows Vista / Server 2008", released = 2007, eol = "2020-01-14" },
+  { v = "6.1", id = "win7", name = "Windows 7 / Server 2008 R2", released = 2009, eol = "2020-01-14" },
+  { v = "6.2", id = "win8", name = "Windows 8 / Server 2012", released = 2012, eol = "2023-10-10" },
+  { v = "6.3", id = "win81", name = "Windows 8.1 / Server 2012 R2", released = 2013, eol = "2023-10-10" },
+  { v = "10.0", id = "win10", name = "Windows 10/11", released = 2015 },
+]
 
 [[os]]
 id = "ios{ver_id}"
@@ -733,10 +770,42 @@ versions = [
 ]
 
 [[os]]
+id = "ios{ver_id}"
+cpe = "apple:iphone_os apple:ipados"
+name = "iOS {version}"
+re = '(?i)\b(?:iOS|iPadOS)\s+(?P<v>\d+(?:\.\d+)*)'
+versions = [
+  { v = "12", released = 2018, eol = "2020-09-16" },
+  { v = "13", released = 2019, eol = "2021-09-20" },
+  { v = "14", released = 2020, eol = "2022-09-12" },
+  { v = "15", released = 2021, eol = "2023-09-18" },
+  { v = "16", released = 2022, eol = "2024-09-16" },
+  { v = "17", released = 2023, eol = "2025-09-15" },
+  { v = "18", released = 2024 },
+]
+
+[[os]]
 id = "ios"
 cpe = "apple:iphone_os"
 name = "iOS"
 re = '^Apple\s+(?:iPhone|iPad|iPod)'
+
+[[os]]
+id = "android{ver_id}"
+cpe = "google:android"
+name = "Android {version}"
+re = '(?i)\bAndroid\s+(?P<v>\d+(?:\.\d+)?)'
+versions = [
+  { v = "8", released = 2017, eol = "2021-10-01" },
+  { v = "9", released = 2018, eol = "2022-01-01" },
+  { v = "10", released = 2019, eol = "2023-02-01" },
+  { v = "11", released = 2020, eol = "2024-02-01" },
+  { v = "12", released = 2021, eol = "2025-03-31" },
+  { v = "13", released = 2022 },
+  { v = "14", released = 2023 },
+  { v = "15", released = 2024 },
+  { v = "16", released = 2025 },
+]
 
 [[os]]
 id = "android"
@@ -765,9 +834,64 @@ name = "macOS"
 re = '(?i)(?:\bMacintosh\b|\(Macintosh\)|\$MacOSX|Mac\s+OS)'
 
 [[os]]
+id = "ubuntu{ver_id}"
+cpe = "canonical:ubuntu_linux"
+name = "Ubuntu {version}"
+re = '(?i)\bUbuntu(?:/|\s+)(?P<v>\d{2}\.\d{2}(?:\.\d+)?)'
+versions = [
+  { v = "16.04", released = 2016, eol = "2021-04-30" },
+  { v = "18.04", released = 2018, eol = "2023-05-31" },
+  { v = "20.04", released = 2020, eol = "2025-05-31" },
+  { v = "22.04", released = 2022 },
+  { v = "24.04", released = 2024 },
+]
+
+[[os]]
+id = "debian{ver_id}"
+cpe = "debian:debian_linux"
+name = "Debian {version}"
+re = '(?i)\bDebian(?:/|\s+(?:GNU/Linux\s+)?)(?P<v>\d+(?:\.\d+)?)'
+versions = [
+  { v = "9", released = 2017, eol = "2022-06-30" },
+  { v = "10", released = 2019, eol = "2024-06-30" },
+  { v = "11", released = 2021 },
+  { v = "12", released = 2023 },
+  { v = "13", released = 2025 },
+]
+
+[[os]]
+id = "fedora{ver_id}"
+cpe = "fedoraproject:fedora"
+name = "Fedora {version}"
+re = '(?i)\bFedora(?:/|\s+(?:Linux\s+)?)(?P<v>\d+)'
+
+[[os]]
+id = "rhel{ver_id}"
+cpe = "redhat:enterprise_linux"
+name = "Red Hat Enterprise Linux {version}"
+re = '(?i)\b(?:Red\s+Hat(?:\s+Enterprise\s+Linux)?|RHEL)(?:/|\s+)(?P<v>\d+(?:\.\d+)?)'
+
+[[os]]
+id = "centos{ver_id}"
+cpe = "centos:centos"
+name = "CentOS {version}"
+re = '(?i)\bCentOS(?:\s+Linux)?(?:/|\s+)(?P<v>\d+(?:\.\d+)?)'
+versions = [
+  { v = "6", released = 2011, eol = "2020-11-30" },
+  { v = "7", released = 2014, eol = "2024-06-30" },
+  { v = "8", released = 2019, eol = "2021-12-31" },
+]
+
+[[os]]
+id = "alpine{ver_id}"
+cpe = "alpinelinux:alpine_linux"
+name = "Alpine Linux {version}"
+re = '(?i)\bAlpine(?:\s+Linux)?(?:/|\s+)(?P<v>\d+\.\d+(?:\.\d+)?)'
+
+[[os]]
 id = "linux"
 name = "Linux"
-re = '(?i)(?:\$Linux|\bLinux\b|\(X11\)|Ubuntu)'
+re = '(?i)(?:\$Linux|\bLinux\b|\(X11\)|Ubuntu|Debian|Fedora|CentOS|Red\s+Hat)'
 
 [[os]]
 id = "windows"
