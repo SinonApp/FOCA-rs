@@ -293,6 +293,8 @@ pub struct Doc {
     pub author: Option<String>,
     pub last_modified_by: Option<String>,
     pub software: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os: Option<String>,
     pub created_at: Option<String>,
     pub modified_at: Option<String>,
     pub folder: Option<String>,
@@ -538,6 +540,30 @@ pub struct CveSummary {
     pub until_year: Option<u16>,
 }
 
+/// Operating system detected from document metadata.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Os {
+    pub id: String,
+    pub name: String,
+    pub ver: String,
+    pub released: Option<i32>,
+    pub eol_date: Option<String>,
+    pub eol: bool,
+    pub docs: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doc_ids: Vec<u64>,
+    /// NVD CPE `vendor:product` keys (offline CVE table).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cpe: Vec<String>,
+    /// Date of the newest document from this OS (`YYYY-MM-DD`).
+    #[serde(default)]
+    pub last_doc: Option<String>,
+    /// Offline NVD CVE summary (an OS without a patch level has no version: count only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cve_sum: Option<CveSummary>,
+}
+
 /// `Host`. Extra field: `scope`, one of `in_scope` | `excluded` | `out_of_scope`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Host {
@@ -565,6 +591,15 @@ pub struct Pc {
     pub ip: Option<String>,
     pub source: String,
     pub docs: u32,
+    /// Dominant OS name observed on documents from this workstation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub os: Option<String>,
+    /// Dominant UTC offset observed on documents from this workstation (e.g. `UTC+02:00`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz: Option<String>,
+    /// Dominant locale or codepage hint (e.g. `uk-UA`, `cp1251`, `en-US`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
 }
 
 /// `Path`.
@@ -810,6 +845,8 @@ pub struct Snapshot {
     pub hosts: Vec<Host>,
     pub pcs: Vec<Pc>,
     pub software: Vec<Software>,
+    #[serde(default)]
+    pub os: Vec<Os>,
     pub paths: Vec<PathItem>,
     pub printers: Vec<Printer>,
     pub secrets: Vec<Secret>,

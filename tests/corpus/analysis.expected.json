@@ -589,6 +589,7 @@
       "lnk": null,
       "modified_at": "2024-08-02T11:06:00",
       "name": "photo.jpg",
+      "os": "ios166",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -649,6 +650,7 @@
       "lnk": null,
       "modified_at": null,
       "name": "screenshot.png",
+      "os": "android",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -679,6 +681,7 @@
       "lnk": null,
       "modified_at": "2024-03-14T18:42:00",
       "name": "annual.indd",
+      "os": "windows",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -815,6 +818,7 @@
       "lnk": null,
       "modified_at": "2024-03-14T16:42:00",
       "name": "leaflet.pub",
+      "os": "win10",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -842,6 +846,7 @@
       "lnk": null,
       "modified_at": "2024-03-14T16:42:00",
       "name": "letter.wps",
+      "os": "win10",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -869,6 +874,7 @@
       "lnk": null,
       "modified_at": "2024-03-14T16:42:00",
       "name": "network.vsd",
+      "os": "win10",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1209,6 +1215,7 @@
       "lnk": null,
       "modified_at": "2024-03-14T16:42:07",
       "name": "iphone.mov",
+      "os": "ios174",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1243,6 +1250,7 @@
       "lnk": null,
       "modified_at": null,
       "name": "photo.heic",
+      "os": "ios174",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1277,6 +1285,7 @@
       "lnk": null,
       "modified_at": "2024-03-14T16:43:00",
       "name": "survey.mp4",
+      "os": "windows",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1305,6 +1314,7 @@
       "lnk": null,
       "modified_at": null,
       "name": "encrypted.ods",
+      "os": "windows",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1336,6 +1346,7 @@
       "lnk": null,
       "modified_at": "2022-05-18T08:00:00",
       "name": "letter.odt",
+      "os": "windows",
       "printer": null,
       "rdp": null,
       "revisions": [
@@ -1377,6 +1388,7 @@
       "lnk": null,
       "modified_at": "2019-01-15T12:00:00",
       "name": "budget.xls",
+      "os": "win10",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1408,6 +1420,7 @@
       "lnk": null,
       "modified_at": "2019-03-01T17:45:10",
       "name": "legacy.doc",
+      "os": "win7",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1435,6 +1448,7 @@
       "lnk": null,
       "modified_at": null,
       "name": "slides.ppt",
+      "os": "macos",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1867,6 +1881,7 @@
       "lnk": null,
       "modified_at": "2007-02-09T16:27:49",
       "name": "exiftool-FlashPix.ppt",
+      "os": "macos",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1931,6 +1946,7 @@
       "lnk": null,
       "modified_at": "2009-10-24T01:48:00",
       "name": "exiftool-OOXML.docx",
+      "os": "macos",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1960,6 +1976,7 @@
       "lnk": null,
       "modified_at": "2010-04-19T11:18:04",
       "name": "exiftool-OpenDoc.ods",
+      "os": "windows",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -1990,6 +2007,7 @@
       "lnk": null,
       "modified_at": "2005-07-18T14:30:45",
       "name": "exiftool-PDF.pdf",
+      "os": "macos",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -2103,6 +2121,7 @@
       "lnk": null,
       "modified_at": "2008-01-04T09:15:00",
       "name": "poi-SampleDoc.doc",
+      "os": "winxp",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -2132,6 +2151,7 @@
       "lnk": null,
       "modified_at": "2008-01-04T11:56:04",
       "name": "poi-SampleSS.xls",
+      "os": "winxp",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -2161,6 +2181,7 @@
       "lnk": null,
       "modified_at": "2005-05-13T17:03:55",
       "name": "poi-basic_test_ppt_file.ppt",
+      "os": "winxp64",
       "printer": null,
       "rdp": null,
       "revisions": [],
@@ -10257,6 +10278,13 @@
   ],
   "os": [
     {
+      "doc_ids": [
+        15,
+        35,
+        36,
+        37,
+        56
+      ],
       "docs": 5,
       "eol": false,
       "eol_date": null,
@@ -10270,6 +10298,12 @@
       "cpe": [
         "apple:macos",
         "apple:mac_os_x"
+      ],
+      "doc_ids": [
+        40,
+        53,
+        55,
+        57
       ],
       "docs": 4,
       "eol": false,
@@ -10285,6 +10319,12 @@
         "microsoft:windows_10",
         "microsoft:windows_11"
       ],
+      "doc_ids": [
+        20,
+        21,
+        22,
+        38
+      ],
       "docs": 4,
       "eol": false,
       "eol_date": null,
@@ -10299,6 +10339,10 @@
         "apple:iphone_os",
         "apple:ipados"
       ],
+      "doc_ids": [
+        33,
+        34
+      ],
       "docs": 2,
       "eol": true,
       "eol_date": "2025-09-15",
@@ -10312,6 +10356,10 @@
       "cpe": [
         "microsoft:windows_xp"
       ],
+      "doc_ids": [
+        61,
+        62
+      ],
       "docs": 2,
       "eol": true,
       "eol_date": "2014-04-08",
@@ -10324,6 +10372,9 @@
     {
       "cpe": [
         "google:android"
+      ],
+      "doc_ids": [
+        14
       ],
       "docs": 1,
       "eol": false,
@@ -10339,6 +10390,9 @@
         "apple:iphone_os",
         "apple:ipados"
       ],
+      "doc_ids": [
+        12
+      ],
       "docs": 1,
       "eol": true,
       "eol_date": "2024-09-16",
@@ -10353,6 +10407,9 @@
         "microsoft:windows_7",
         "microsoft:windows_server_2008"
       ],
+      "doc_ids": [
+        39
+      ],
       "docs": 1,
       "eol": true,
       "eol_date": "2020-01-14",
@@ -10366,6 +10423,9 @@
       "cpe": [
         "microsoft:windows_xp",
         "microsoft:windows_server_2003"
+      ],
+      "doc_ids": [
+        63
       ],
       "docs": 1,
       "eol": true,
@@ -10555,8 +10615,11 @@
       "docs": 4,
       "ip": null,
       "kind": "server",
+      "locale": "cp1251",
       "name": "SRV-FILE01",
+      "os": "Windows 7 / Server 2008 R2",
       "source": "Пути в метаданных",
+      "tz": "UTC+00:00",
       "users": []
     },
     {
@@ -10564,7 +10627,9 @@
       "ip": null,
       "kind": "server",
       "name": "NAS02",
+      "os": "Windows",
       "source": "Пути в метаданных",
+      "tz": "UTC+00:00",
       "users": []
     },
     {
@@ -10573,6 +10638,7 @@
       "kind": "ws",
       "name": "BUH-PC-07",
       "source": "Серверы в метаданных",
+      "tz": "UTC+00:00",
       "users": []
     },
     {
@@ -10580,6 +10646,7 @@
       "ip": null,
       "kind": "ws",
       "name": "ENG-WS11",
+      "os": "iOS 16.6",
       "source": "EXIF HostComputer",
       "users": [
         "v.tkachenko"
@@ -10591,6 +10658,7 @@
       "kind": "server",
       "name": "FS01",
       "source": "Пути в метаданных",
+      "tz": "UTC+00:00",
       "users": []
     },
     {
@@ -10609,6 +10677,7 @@
       "kind": "server",
       "name": "SRV-PRN01",
       "source": "Пути в метаданных, Принтеры в метаданных",
+      "tz": "UTC+00:00",
       "users": []
     },
     {
@@ -10617,6 +10686,7 @@
       "kind": "server",
       "name": "SRV-SQL02",
       "source": "Серверы в метаданных",
+      "tz": "UTC+00:00",
       "users": []
     },
     {
@@ -10625,6 +10695,7 @@
       "kind": "ws",
       "name": "WS-042",
       "source": "Серверы в метаданных",
+      "tz": "UTC+00:00",
       "users": []
     }
   ],

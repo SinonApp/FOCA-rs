@@ -1915,6 +1915,7 @@ impl ProjectDb {
             hosts: self.entity_vec("hosts")?,
             pcs: self.entity_vec("pcs")?,
             software: self.entity_vec("software")?,
+            os: self.entity_vec("os")?,
             paths: self.entity_vec("paths")?,
             printers: self.entity_vec("printers")?,
             secrets: self.entity_vec("secrets")?,

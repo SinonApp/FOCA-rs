@@ -51,7 +51,7 @@ mod settings;
 mod update;
 mod util;
 
-pub use analysis::insights::analyze_offline;
+pub use analysis::insights::{analyze_offline, reanalyze};
 pub use analysis::{intel, redact, rules};
 pub use debug::TERMS_VERSION;
 pub use foca_recon::screenshot::{ScreenshotRaw, ScreenshotRequest, WebScreenshotter};

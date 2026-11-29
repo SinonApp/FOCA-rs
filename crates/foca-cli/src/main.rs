@@ -845,7 +845,9 @@ fn run() -> Result<bool> {
                             }
                         }
                     }
-                    let a = db.run_analysis(Some(&scan_id))?;
+                    let new_ids = foca_engine::reanalyze(&db, Some(&scan_id))
+                        .map_err(|e| anyhow::anyhow!("{}", e.message))?;
+                    let total_findings = db.findings()?.len() as u32;
                     let snapshot = db.scan_snapshot()?;
                     let started = db
                         .scans()?
@@ -864,8 +866,8 @@ fn run() -> Result<bool> {
                         docs: snapshot.docs.len() as u32,
                         hosts: snapshot.hosts.len() as u32,
                         people: snapshot.people.len() as u32,
-                        findings: a.findings.len() as u32,
-                        new_findings: a.findings.len() as u32,
+                        findings: total_findings,
+                        new_findings: new_ids.len() as u32,
                         snapshot,
                         ..Default::default()
                     })?;
@@ -874,10 +876,10 @@ fn run() -> Result<bool> {
                         println!("{}", serde_json::to_string_pretty(&sum)?);
                     } else {
                         println!(
-                            "проект {}: добавлено {added}, дубликатов {dup}, ошибок разбора {failed}",
-                            sum.id
+                            "проект {}: добавлено {added}, дубликатов {dup}, ошибок разбора {failed}, находок {total_findings} (новых {})",
+                            sum.id,
+                            new_ids.len()
                         );
-                        print_analysis(&a);
                     }
                 }
             }
