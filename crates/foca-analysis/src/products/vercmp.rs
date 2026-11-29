@@ -116,30 +116,59 @@ pub fn in_range(ver: &str, from_inc: &str, to_exc: &str) -> bool {
         && compare_versions(ver, to_exc) == Ordering::Less
 }
 
-/// Extracts a dotted version (`2.4.49`, `8.3.6`, `10.0.19045`) from a product display string or
-/// explicit version field. Single 4-digit marketing years (`2007`, `2010`, `2016`, `365`) without a
-/// dot are treated as marketing editions, not patch versions.
+/// Extracts a version (`2.4.49`, `8.3.6`, `10.0.19045`, `m143`, or an integer major version in
+/// `explicit_ver`) from a product display string or explicit version field. Single 4-digit
+/// marketing years (`2007`, `2010`, `2016`, `2019`) and `365` without a dot are treated as
+/// marketing editions, not patch versions.
 pub fn extract_semver(name: &str, explicit_ver: &str) -> Option<String> {
-    for candidate in [explicit_ver.trim(), name.trim()] {
+    let is_marketing_edition = |digits: &str| -> bool {
+        digits == "365"
+            || (digits.len() == 4
+                && digits
+                    .parse::<u32>()
+                    .is_ok_and(|y| (1990..=2099).contains(&y)))
+    };
+
+    for (idx, candidate) in [explicit_ver.trim(), name.trim()].into_iter().enumerate() {
         if candidate.is_empty() {
             continue;
         }
+        let is_explicit = idx == 0;
         for raw_tok in
             candidate.split(|c: char| c.is_whitespace() || matches!(c, '/' | '(' | ')' | ',' | ';'))
         {
             let tok = raw_tok.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-            if !tok.contains('.') {
+            if tok.is_empty() {
                 continue;
             }
-            let first = tok.chars().next().unwrap_or(' ');
-            if !first.is_ascii_digit() {
+            if tok.contains('.') {
+                let first = tok.chars().next().unwrap_or(' ');
+                if !first.is_ascii_digit() {
+                    continue;
+                }
+                let nums = tok
+                    .split('.')
+                    .filter(|p| p.chars().next().is_some_and(|c| c.is_ascii_digit()))
+                    .count();
+                if nums >= 2 {
+                    return Some(tok.to_string());
+                }
                 continue;
             }
-            let nums = tok
-                .split('.')
-                .filter(|p| p.chars().next().is_some_and(|c| c.is_ascii_digit()))
-                .count();
-            if nums >= 2 {
+            // Milestone / major version tokens like `m143` or `v142`
+            if let Some(rest) = tok.strip_prefix(['m', 'M', 'v', 'V']) {
+                if !rest.is_empty()
+                    && rest.chars().all(|c| c.is_ascii_digit())
+                    && !is_marketing_edition(rest)
+                {
+                    return Some(rest.to_string());
+                }
+            }
+            // Bare integer version in explicit_ver (e.g. `143`), excluding marketing years and `365`
+            if is_explicit
+                && tok.chars().all(|c| c.is_ascii_digit())
+                && !is_marketing_edition(tok)
+            {
                 return Some(tok.to_string());
             }
         }
@@ -534,5 +563,20 @@ mod tests {
         // Marketing year (Word 2010) is not a dotted semver -> Unknown (handled by EOL logic).
         let v4 = eval_product_version("ms_office", "Microsoft Office Word 2010", "");
         assert_eq!(v4, VersionEval::Unknown);
+    }
+
+    #[test]
+    fn extract_semver_handles_milestones_and_skips_editions() {
+        assert_eq!(
+            extract_semver("Chromium (Skia/PDF)", "m143").as_deref(),
+            Some("143")
+        );
+        assert_eq!(
+            extract_semver("Chromium (Skia/PDF) m122", "").as_deref(),
+            Some("122")
+        );
+        assert_eq!(extract_semver("Chromium", "143").as_deref(), Some("143"));
+        assert_eq!(extract_semver("Microsoft Office Word 2019", "2019"), None);
+        assert_eq!(extract_semver("Microsoft Word (Microsoft 365)", "365"), None);
     }
 }

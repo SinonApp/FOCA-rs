@@ -12,6 +12,10 @@ pub const RULE_CVE: &str = "sw.cve";
 
 /// Id of the end-of-life finding of a document software or OS subject: software shares one
 /// finding per product family ([`foca_analysis::findings::eol_software_key`]).
+///
+/// Only returns an EOL finding id when the software entry itself is end-of-life (`s.eol`),
+/// so non-EOL versions of the same family (e.g. Excel 2016 / Word 2019 alongside Word 2010)
+/// keep their own CVE finding instead of merging into the EOL finding.
 pub(crate) fn eol_id(
     software: &[api::Software],
     kind: foca_analysis::kev::SubjectKind,
@@ -20,11 +24,11 @@ pub(crate) fn eol_id(
     use foca_analysis::kev::SubjectKind;
     match kind {
         SubjectKind::Software => {
-            let key = software
-                .iter()
-                .find(|s| s.id == id)
-                .map(foca_analysis::findings::eol_software_key)
-                .unwrap_or_else(|| id.to_string());
+            let key = match software.iter().find(|s| s.id == id) {
+                Some(sw) if !sw.eol => return None,
+                Some(sw) => foca_analysis::findings::eol_software_key(sw),
+                None => id.to_string(),
+            };
             Some(finding_id("eol-software", &key))
         }
         SubjectKind::Os => Some(finding_id("eol-os", id)),

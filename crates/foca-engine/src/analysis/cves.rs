@@ -241,8 +241,9 @@ fn merge_into(f: &mut api::Finding, m: &CveMatch, s: &CveSummary) {
             f.tags.push(t.into());
         }
     }
-    if !f.provenance.fields.iter().any(|x| x.starts_with("nvd:")) {
-        f.provenance.fields.push(cve_list_field(s));
+    let field = cve_list_field(s);
+    if !f.provenance.fields.contains(&field) {
+        f.provenance.fields.push(field);
     }
 }
 

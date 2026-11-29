@@ -263,6 +263,35 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
         out.push(f);
     }
 
+    fn kev_subject_has_version(name: &str, ver: &str) -> bool {
+        let v = ver.trim();
+        if !v.is_empty() && v != "-" && foca_analysis::cve::norm_ver(v).is_some() {
+            return true;
+        }
+        if foca_analysis::vercmp::extract_semver(name, "").is_some() {
+            return true;
+        }
+        // Recognise explicit edition numbers in product names (`Windows 7`, `Windows 10`,
+        // `Word 2010`, `Server 2019`), while rejecting digits embedded in product names
+        // (`Microsoft 365`, `PDF24`, `7-Zip`, `Base64`, `HTML5`).
+        name.split(|c: char| c.is_whitespace() || matches!(c, '/' | '(' | ')' | ',' | ';'))
+            .any(|tok| {
+                let t = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+                if t.is_empty() || !t.chars().all(|c| c.is_ascii_digit()) {
+                    return false;
+                }
+                if t == "365" {
+                    return false;
+                }
+                if let Ok(n) = t.parse::<u32>() {
+                    // Explicit Windows/OS version numbers (7, 8, 10, 11) or 4-digit release years
+                    matches!(n, 7 | 8 | 10 | 11 | 95 | 98 | 2000) || (1995..=2035).contains(&n)
+                } else {
+                    false
+                }
+            })
+    }
+
     // CISA KEV: deduplicate by (product_key, version/probe, subject_kind) so different
     // technologies on the same host never collide while identical tech across multiple hosts
     // merges into one finding with attributed hosts.
@@ -286,11 +315,11 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
     let mut kev_order: Vec<(String, String, u8)> = Vec::new();
     let mut kev_subjects: BTreeMap<(String, String, u8), BTreeSet<String>> = BTreeMap::new();
     for k in &ins.kev {
-        // A product without any version (`Windows`, `Microsoft Office Word`) is no KEV match:
-        // every CVE of the product would count. The CVE summary of the product card keeps the
-        // context. Names that carry the version themselves (`Windows 7`, `Apache/2.4.49`)
-        // count as versioned.
-        if k.subject.ver.trim().is_empty() && !k.subject.name.chars().any(|c| c.is_ascii_digit()) {
+        // A product without any version (`Windows`, `Microsoft Office Word`, `Microsoft 365`,
+        // `PDF24`, `7-Zip`) is no KEV match: every CVE of the product would count. The CVE
+        // summary of the product card keeps the context. Names that carry a parsed version or
+        // explicit edition (`Windows 7`, `Apache/2.4.49`, `Word 2010`) count as versioned.
+        if !kev_subject_has_version(&k.subject.name, &k.subject.ver) {
             continue;
         }
         let probe = if k.subject.ver.is_empty() {
