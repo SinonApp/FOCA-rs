@@ -237,6 +237,132 @@ fn header_var(meta: &mut Metadata, var: &str, _code: &str, value: &str) {
     }
 }
 
+/// Returns `true` when the head begins with the ISO 10303-21 STEP / IFC header marker.
+pub(crate) fn looks_like_step(head: &str) -> bool {
+    head.trim_start_matches('\u{feff}')
+        .trim_start()
+        .starts_with("ISO-10303-21;")
+}
+
+/// Extracts single-quoted STEP string literals from a call argument slice (`'foo''bar'` -> `foo'bar`).
+fn step_strings(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && out.len() < 32 {
+        if bytes[i] == b'\'' {
+            i += 1;
+            let mut cur = String::new();
+            while i < bytes.len() {
+                if bytes[i] == b'\'' {
+                    if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        cur.push('\'');
+                        i += 2;
+                    } else {
+                        i += 1;
+                        break;
+                    }
+                } else {
+                    let ch = s[i..].chars().next().unwrap_or(' ');
+                    cur.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+            out.push(cur);
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Extracts metadata from an ISO 10303-21 STEP (`.step`/`.stp`) or IFC (`.ifc`) CAD/BIM file.
+pub fn extract_step(b: &[u8], _ctx: &Ctx) -> Result<Metadata, MetaError> {
+    crate::guard("step", || {
+        let head = decode_text(&b[..b.len().min(256 * 1024)]);
+        if !looks_like_step(&head) {
+            return Err(MetaError::malformed("step", "нет заголовка ISO-10303-21"));
+        }
+        let mut meta = Metadata::new(DocFormat::Step);
+        let hdr_end = head.find("ENDSEC;").unwrap_or(head.len());
+        let hdr = &head[..hdr_end];
+        let upper = hdr.to_ascii_uppercase();
+
+        let extract_call = |name: &str| -> Option<&str> {
+            let pos = upper.find(name)?;
+            let rest = &hdr[pos + name.len()..];
+            let open = rest.find('(')?;
+            let close = rest[open..].find(");")?;
+            Some(&rest[open + 1..open + close])
+        };
+
+        if let Some(args) = extract_call("FILE_NAME") {
+            let strs = step_strings(args);
+            if let Some(name) = strs.first().and_then(|s| clean_str(s)) {
+                meta.title = Some(truncate(&name, 512));
+                if name.contains('\\') || name.contains('/') {
+                    meta.fields.insert("cad:file_name".into(), truncate(&name, 512));
+                }
+            }
+            if let Some(ts) = strs.get(1).and_then(|s| clean_str(s)) {
+                meta.created = Some(truncate(&ts, 64));
+            }
+            if let Some(author) = strs.get(2).and_then(|s| clean_str(s)) {
+                meta.author = Some(truncate(&author, 256));
+                meta.add_person(&truncate(&author, 256), PersonRole::Author, "step:author");
+            }
+            if let Some(org) = strs.get(3).and_then(|s| clean_str(s)) {
+                meta.company = Some(truncate(&org, 256));
+            }
+            if let Some(pre) = strs.get(4).and_then(|s| clean_str(s)) {
+                meta.producer = Some(truncate(&pre, 256));
+            }
+            if let Some(orig) = strs.get(5).and_then(|s| clean_str(s)) {
+                meta.application = Some(truncate(&orig, 256));
+            }
+            if let Some(auth) = strs.get(6).and_then(|s| clean_str(s)) {
+                meta.fields
+                    .insert("cad:authorization".into(), truncate(&auth, 256));
+            }
+        }
+        if let Some(args) = extract_call("FILE_DESCRIPTION") {
+            let strs = step_strings(args);
+            let joined: Vec<String> = strs.into_iter().filter_map(|s| clean_str(&s)).collect();
+            if !joined.is_empty() {
+                meta.description = Some(truncate(&joined.join("; "), 1024));
+            }
+        }
+        if let Some(args) = extract_call("FILE_SCHEMA") {
+            let strs = step_strings(args);
+            let joined: Vec<String> = strs.into_iter().filter_map(|s| clean_str(&s)).collect();
+            if !joined.is_empty() {
+                meta.fields
+                    .insert("cad:schema".into(), truncate(&joined.join(", "), 256));
+            }
+        }
+        Ok(meta)
+    })
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::*;
+    use crate::Limits;
+
+    #[test]
+    fn step_ifc_header_extracts_author_org_app_and_schema() {
+        let sample = b"ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');\nFILE_NAME('C:\\\\Users\\\\o.k\\\\bridge.ifc','2025-03-10T11:22:33',('Olena Koval'),('ACME Engineering'),'IfcOpenShell 0.7','Autodesk Revit 2024','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+        assert!(looks_like_step(std::str::from_utf8(sample).unwrap()));
+        let m = crate::extract(sample, None, &Limits::default()).unwrap();
+        assert_eq!(m.format, DocFormat::Step);
+        assert_eq!(m.author.as_deref(), Some("Olena Koval"));
+        assert_eq!(m.company.as_deref(), Some("ACME Engineering"));
+        assert_eq!(m.application.as_deref(), Some("Autodesk Revit 2024"));
+        assert_eq!(m.producer.as_deref(), Some("IfcOpenShell 0.7"));
+        assert_eq!(m.fields.get("cad:schema").map(String::as_str), Some("IFC4"));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

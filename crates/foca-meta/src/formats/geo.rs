@@ -209,3 +209,165 @@ pub fn extract_gpx(b: &[u8], ctx: &Ctx) -> Result<Metadata, MetaError> {
     meta.stats.insert("geo_points".into(), acc.total);
     Ok(meta)
 }
+
+/// Returns `true` when the head looks like a GeoJSON document (RFC 7946).
+pub(crate) fn looks_like_geojson(head: &str) -> bool {
+    let t = head.trim_start_matches('\u{feff}').trim_start();
+    if !t.starts_with('{') || !t.contains("\"type\"") {
+        return false;
+    }
+    let has_geo_type = t.contains("\"FeatureCollection\"")
+        || t.contains("\"Feature\"")
+        || t.contains("\"Point\"")
+        || t.contains("\"LineString\"")
+        || t.contains("\"Polygon\"")
+        || t.contains("\"MultiPoint\"")
+        || t.contains("\"MultiLineString\"")
+        || t.contains("\"MultiPolygon\"")
+        || t.contains("\"GeometryCollection\"");
+    has_geo_type && (t.contains("\"features\"") || t.contains("\"coordinates\"") || t.contains("\"geometry\""))
+}
+
+const MAX_GEOJSON_BYTES: usize = 16 << 20;
+
+fn push_geojson_coords(v: &serde_json::Value, name: Option<&str>, src: &str, meta: &mut Metadata, acc: &mut Acc, depth: usize) {
+    if depth > 8 || meta.geo_points.len() >= MAX_POINTS {
+        return;
+    }
+    let Some(arr) = v.as_array() else { return };
+    if arr.len() >= 2 && arr[0].is_f64() && arr[1].is_f64() {
+        let (lon, lat) = (arr[0].as_f64().unwrap_or(999.0), arr[1].as_f64().unwrap_or(999.0));
+        if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
+            acc.push(
+                meta,
+                GeoPoint {
+                    lat,
+                    lon,
+                    alt: arr.get(2).and_then(|x| x.as_f64()),
+                    time: None,
+                    name: name.map(|n| truncate(n, 256)),
+                    source: src.into(),
+                },
+            );
+        }
+        return;
+    }
+    for item in arr {
+        push_geojson_coords(item, name, src, meta, acc, depth + 1);
+        if meta.geo_points.len() >= MAX_POINTS {
+            break;
+        }
+    }
+}
+
+/// Extracts metadata and coordinates from a GeoJSON (RFC 7946) file.
+pub fn extract_geojson(b: &[u8], _ctx: &Ctx) -> Result<Metadata, MetaError> {
+    if b.len() > MAX_GEOJSON_BYTES {
+        return Err(MetaError::malformed(
+            "geojson",
+            "превышает лимит разбора (16 МиБ)",
+        ));
+    }
+    let root: serde_json::Value =
+        serde_json::from_slice(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(b))
+            .map_err(|e| MetaError::malformed("geojson", e))?;
+    let mut meta = Metadata::new(DocFormat::GeoJson);
+    let mut acc = Acc { total: 0 };
+    if let Some(obj) = root.as_object() {
+        for (k, target) in [
+            ("name", "title"),
+            ("title", "title"),
+            ("description", "desc"),
+            ("author", "author"),
+            ("creator", "creator"),
+            ("generator", "app"),
+        ] {
+            if let Some(s) = obj.get(k).and_then(|v| v.as_str()).and_then(clean_str) {
+                match target {
+                    "title" => {
+                        meta.title.get_or_insert(truncate(&s, 512));
+                    }
+                    "desc" => {
+                        meta.description.get_or_insert(truncate(&s, 2048));
+                    }
+                    "author" => {
+                        meta.author.get_or_insert(truncate(&s, 256));
+                        meta.add_person(&truncate(&s, 256), PersonRole::Author, "geojson:author");
+                    }
+                    "creator" | "app" => {
+                        meta.application.get_or_insert(truncate(&s, 256));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(crs) = obj
+            .get("crs")
+            .and_then(|c| c.get("properties"))
+            .and_then(|p| p.get("name"))
+            .and_then(|v| v.as_str())
+            .and_then(clean_str)
+        {
+            meta.fields.insert("geo:crs".into(), truncate(&crs, 256));
+        }
+        if let Some(feats) = obj.get("features").and_then(|v| v.as_array()) {
+            meta.stats.insert("features".into(), feats.len() as u64);
+            for feat in feats {
+                let props = feat.get("properties").and_then(|v| v.as_object());
+                let fname = props.and_then(|p| {
+                    p.get("name")
+                        .or_else(|| p.get("title"))
+                        .or_else(|| p.get("NAME"))
+                        .and_then(|v| v.as_str())
+                        .and_then(clean_str)
+                });
+                if let Some(p) = props {
+                    for ak in ["author", "creator", "owner", "operator"] {
+                        if let Some(a) = p.get(ak).and_then(|v| v.as_str()).and_then(clean_str) {
+                            if meta.people.len() < 32 {
+                                meta.add_person(
+                                    &truncate(&a, 256),
+                                    PersonRole::Other,
+                                    "geojson:property",
+                                );
+                            }
+                        }
+                    }
+                }
+                if let Some(geom) = feat.get("geometry") {
+                    if let Some(coords) = geom.get("coordinates") {
+                        push_geojson_coords(coords, fname.as_deref(), "geojson", &mut meta, &mut acc, 0);
+                    }
+                }
+            }
+        } else if let Some(coords) = obj.get("coordinates") {
+            push_geojson_coords(coords, meta.title.as_deref().map(str::to_string).as_deref(), "geojson", &mut meta, &mut acc, 0);
+        } else if let Some(geom) = obj.get("geometry") {
+            if let Some(coords) = geom.get("coordinates") {
+                push_geojson_coords(coords, None, "geojson", &mut meta, &mut acc, 0);
+            }
+        }
+    }
+    meta.stats.insert("geo_points".into(), acc.total);
+    Ok(meta)
+}
+
+#[cfg(test)]
+mod geojson_tests {
+    use super::*;
+    use crate::Limits;
+
+    #[test]
+    fn geojson_extracts_points_crs_and_author() {
+        let data = br#"{"type":"FeatureCollection","name":"Kyiv Sites","author":"Ivan Petrenko","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:OGC:1.3:CRS84"}},"features":[{"type":"Feature","properties":{"name":"Office"},"geometry":{"type":"Point","coordinates":[30.5234,50.4501,179.0]}}]}"#;
+        assert!(looks_like_geojson(std::str::from_utf8(data).unwrap()));
+        let m = crate::extract(data, None, &Limits::default()).unwrap();
+        assert_eq!(m.format, DocFormat::GeoJson);
+        assert_eq!(m.title.as_deref(), Some("Kyiv Sites"));
+        assert_eq!(m.author.as_deref(), Some("Ivan Petrenko"));
+        assert_eq!(m.geo_points.len(), 1);
+        assert!((m.geo_points[0].lat - 50.4501).abs() < 1e-4);
+        assert!((m.geo_points[0].lon - 30.5234).abs() < 1e-4);
+        assert_eq!(m.fields.get("geo:crs").map(String::as_str), Some("urn:ogc:def:crs:OGC:1.3:CRS84"));
+    }
+}

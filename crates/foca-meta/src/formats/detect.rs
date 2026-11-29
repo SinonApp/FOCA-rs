@@ -296,8 +296,14 @@ fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
     if crate::formats::dev::looks_like_notebook(&head) {
         return DocFormat::Ipynb;
     }
+    if crate::formats::cad::looks_like_step(&head) {
+        return DocFormat::Step;
+    }
     if crate::formats::cad::looks_like_dxf(&head) {
         return DocFormat::Dxf;
+    }
+    if crate::formats::geo::looks_like_geojson(&head) {
+        return DocFormat::GeoJson;
     }
     if lower.contains("<kml") {
         return DocFormat::Kml;

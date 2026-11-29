@@ -119,6 +119,10 @@ pub enum DocFormat {
     Kmz,
     /// GPS exchange format.
     Gpx,
+    /// GeoJSON geographic features (RFC 7946).
+    GeoJson,
+    /// ISO 10303-21 STEP / IFC CAD and BIM exchange file (step, stp, ifc).
+    Step,
     /// JavaScript source map (JSON).
     SourceMap,
     /// Jupyter notebook (JSON).
@@ -208,6 +212,8 @@ impl DocFormat {
             DocFormat::Kml => "kml",
             DocFormat::Kmz => "kmz",
             DocFormat::Gpx => "gpx",
+            DocFormat::GeoJson => "geojson",
+            DocFormat::Step => "step",
             DocFormat::SourceMap => "map",
             DocFormat::Ipynb => "ipynb",
             DocFormat::Rtf => "rtf",

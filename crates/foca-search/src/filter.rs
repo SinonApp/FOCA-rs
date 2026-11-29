@@ -13,7 +13,7 @@ pub const DEFAULT_EXTS: &[&str] = &[
     // executables and packages, CAD and print files, archives, media, geodata, developer files
     "exe", "dll", "msi", "jar", "war", "ear", "apk", "aab", "dwg", "dxf", "eps", "ps", "ai", "emf",
     "wmf", "tar", "gz", "tgz", "bz2", "xz", "rar", "wav", "avi", "mkv", "webm", "wmv", "wma",
-    "flac", "ogg", "opus", "kml", "kmz", "gpx", "map", "ipynb",
+    "flac", "ogg", "opus", "kml", "kmz", "gpx", "geojson", "step", "stp", "ifc", "map", "ipynb",
     // plain text, tabular data and logs (boilerplate web .txt files are filtered out)
     "txt", "csv", "log",
 ];

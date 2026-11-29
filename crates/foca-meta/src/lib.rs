@@ -406,6 +406,8 @@ fn extract_ctx(bytes: &[u8], name_hint: Option<&str>, ctx: &Ctx) -> Result<Metad
         DocFormat::Kml => geo::extract_kml(bytes, ctx)?,
         DocFormat::Kmz => geo::extract_kmz(bytes, ctx)?,
         DocFormat::Gpx => geo::extract_gpx(bytes, ctx)?,
+        DocFormat::GeoJson => geo::extract_geojson(bytes, ctx)?,
+        DocFormat::Step => cad::extract_step(bytes, ctx)?,
         DocFormat::SourceMap => dev::extract_sourcemap(bytes)?,
         DocFormat::Ipynb => dev::extract_notebook(bytes)?,
         DocFormat::Rtf => rtf::extract(bytes, ctx)?,
@@ -481,7 +483,13 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         }
         DocFormat::Eml => eml::text(bytes, ctx),
         DocFormat::Msg => msg::text(bytes, ctx),
-        DocFormat::Ics | DocFormat::Vcf | DocFormat::Dxf | DocFormat::Kml | DocFormat::Gpx => {
+        DocFormat::Ics
+        | DocFormat::Vcf
+        | DocFormat::Dxf
+        | DocFormat::Kml
+        | DocFormat::Gpx
+        | DocFormat::GeoJson
+        | DocFormat::Step => {
             Ok(util::decode_text(bytes))
         }
         DocFormat::SourceMap => dev::sourcemap_text(bytes),

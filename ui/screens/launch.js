@@ -383,9 +383,9 @@
     ["Фото и видео", ["jpg", "png", "tiff", "heic", "mp4", "mov"]],
     ["Подключения, ярлыки, архивы", ["rdp", "ica", "lnk", "zip", "7z", "rar", "tar"]],
     ["Программы и пакеты", ["exe", "msi", "jar", "apk"]],
-    ["Чертежи и файлы печати", ["dwg", "dxf", "eps", "emf"]],
+    ["Чертежи и файлы печати", ["dwg", "dxf", "step", "eps", "emf"]],
     ["Аудио и видео", ["mp3", "wav", "avi", "mkv", "wmv", "flac", "ogg"]],
-    ["Геоданные и файлы разработчиков", ["kml", "gpx", "map", "ipynb", "log"]],
+    ["Геоданные и файлы разработчиков", ["kml", "gpx", "geojson", "map", "ipynb", "log"]],
   ];
   const DOC_TYPES = DOC_GROUPS.flatMap(g => g[1]);
   const DOC_DEFAULT = [
