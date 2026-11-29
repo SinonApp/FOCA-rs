@@ -417,6 +417,11 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
                 _ if s.sev.rank() < Severity::High.rank() => Severity::High,
                 _ => s.sev,
             };
+            let shown = if s.value.is_empty() {
+                s.masked.clone()
+            } else {
+                format!("{{{{s:{}}}}}", foca_core::api::escape_secret_marker(&s.value))
+            };
             if sev == Severity::Medium && public_client_key(s, host) {
                 let mut x = f(
                     "recon.js_secret",
@@ -427,14 +432,14 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
                 );
                 x.mitre = "T1552.001".into();
                 x.description = format!(
-                    "В общедоступном JavaScript ({}, строка {}) найден публичный клиентский ключ стороннего виджета{} (маска {}). Такие ключи передаются в браузер намеренно.",
+                    "В общедоступном JavaScript ({}, строка {}) найден публичный клиентский ключ стороннего виджета{}: {}. Такие ключи передаются в браузер намеренно.",
                     js.source_url,
                     s.line,
                     s.query_host
                         .as_deref()
                         .map(|h| format!(" ({h})"))
                         .unwrap_or_default(),
-                    s.masked
+                    shown
                 );
                 x.recommendation = "Публичный клиентский ключ стороннего виджета: проверьте, что он ограничен доменом.".into();
                 x.evidence = s.context.clone();
@@ -452,7 +457,10 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
                 host,
             );
             x.mitre = "T1552.001".into();
-            x.description = format!("В общедоступном JavaScript ({}, строка {}) найдено значение, похожее на «{}» (маска {}).", js.source_url, s.line, s.title, s.masked);
+            x.description = format!(
+                "В общедоступном JavaScript ({}, строка {}) найдено значение, похожее на «{}»: {}.",
+                js.source_url, s.line, s.title, shown
+            );
             x.recommendation = "Отозвать и перевыпустить ключ, убрать секреты из клиентского кода (выдавать через бэкенд), проверить журналы использования.".into();
             x.evidence = s.context.clone();
             x.url = Some(js.source_url.clone());
@@ -843,16 +851,17 @@ mod tests {
         let core = bl.to_finding("2026-11-21T00:00:00Z");
         assert_eq!(core.module, "recon");
         assert_eq!(core.id, bl.stable_id());
-        // Secrets do not leak into the serialized report.
-        let js = serde_json::to_string(&r).unwrap();
-        for raw in [
-            "AKIAZ7Q3LMN4PRS2TUV6",
-            "sk_live_4eC39HqLyjWDarjtT1zdp7dc",
-            "Zx81Kq0pLm2Nv7Rt5Yw3",
-            "ghp_aB3dE5gH7jK9mN1pQ3sT5vX7zA9cE1gI3kM5",
-        ] {
-            assert!(!js.contains(raw), "{raw}");
-        }
+        // Secrets in findings are wrapped in `{{s:…}}` markers so the UI displays full values
+        // while masked reports/exports and AI payloads redact them automatically.
+        let secret_findings: Vec<&ReconFinding> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule == "recon.js_secret")
+            .collect();
+        assert!(!secret_findings.is_empty());
+        assert!(secret_findings
+            .iter()
+            .all(|f| f.description.contains("{{s:") && f.evidence.contains("{{s:")));
         // The input is serializable (bytes as base64).
         let back: ReconInput =
             serde_json::from_str(&serde_json::to_string(&input()).unwrap()).unwrap();

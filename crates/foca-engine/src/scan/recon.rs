@@ -818,7 +818,12 @@ pub fn snapshot_of(rf: &ReconFacts) -> Value {
                 );
             }
             for x in &j.secrets {
-                secrets.push(json!({ "kind": x.kind, "title": x.title, "mask": x.masked,
+                let val = if x.value.is_empty() {
+                    &x.masked
+                } else {
+                    &x.value
+                };
+                secrets.push(json!({ "kind": x.kind, "title": x.title, "value": val, "mask": x.masked,
                     "source": j.source_url, "line": x.line, "sev": x.sev, "host": host }));
             }
         }

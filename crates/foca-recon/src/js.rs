@@ -37,7 +37,7 @@ pub struct Endpoint {
     pub line: usize,
 }
 
-/// A discovered secret (masked only).
+/// A discovered secret.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SecretHit {
     /// `aws_access_key`, `google_api_key`, `slack_token`, `github_token`, `stripe_secret`, `jwt`,
@@ -45,12 +45,16 @@ pub struct SecretHit {
     /// `slack_webhook`, `mailgun_key`, `aws_secret_key`, `generic_secret`.
     pub kind: String,
     pub title: String,
+    /// Full matched value (displayed in the app; wrapped in `{{s:…}}` markers in findings so
+    /// masked reports/exports and AI payloads redact it automatically).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub value: String,
     /// Mask: first 4 characters + `…` + last 2.
     pub masked: String,
-    /// `sha256(value)[..16]`, used for deduplication without storing the secret.
+    /// `sha256(value)[..16]`, used for deduplication without relying on the clear text.
     pub fingerprint: String,
     pub line: usize,
-    /// Line fragment with the value replaced by its mask.
+    /// Line fragment with each matched value wrapped as `{{s:…}}`.
     pub context: String,
     pub entropy: f64,
     pub sev: Severity,
@@ -206,10 +210,11 @@ pub fn find_secrets(text: &str) -> Vec<SecretHit> {
             } else {
                 mask_secret(v)
             };
+            let marker = format!("{{{{s:{}}}}}", foca_core::api::escape_secret_marker(v));
             // Record span before dedup/generic skip so duplicate or skipped generic hits
-            // overlapping another secret's context window still get masked.
+            // overlapping another secret's context window still get wrapped in `{{s:…}}`.
             let span_idx = spans.len();
-            spans.push((m.start(), m.end(), masked.clone()));
+            spans.push((m.start(), m.end(), marker));
             if !seen.insert((p.kind, fp.clone())) {
                 continue;
             }
@@ -221,6 +226,7 @@ pub fn find_secrets(text: &str) -> Vec<SecretHit> {
             out.push(SecretHit {
                 kind: p.kind.into(),
                 title: p.title.into(),
+                value: v.to_string(),
                 masked,
                 fingerprint: fp,
                 line: lines.at(m.start()),
@@ -730,6 +736,8 @@ pub(crate) mod tests {
         );
         let aws = s.iter().find(|h| h.kind == "aws_access_key").unwrap();
         assert_eq!(aws.masked, "AKIA…V6");
+        assert_eq!(aws.value, "AKIAZ7Q3LMN4PRS2TUV6");
+        assert!(aws.context.contains("{{s:AKIAZ7Q3LMN4PRS2TUV6}}"));
         let raw = [
             "AKIAZ7Q3LMN4PRS2TUV6",
             "ghp_",
@@ -737,13 +745,8 @@ pub(crate) mod tests {
             "MIIEvQ",
         ];
         for h in &s {
-            assert!(
-                !raw[2..]
-                    .iter()
-                    .any(|r| h.context.contains(r) || h.masked.contains(r)),
-                "{h:?}"
-            );
-            assert!(!h.context.contains("AKIAZ7Q3LMN4PRS2TUV6"));
+            assert!(!raw[2..].iter().any(|r| h.masked.contains(r)), "{h:?}");
+            assert!(h.context.contains("{{s:"), "{h:?}");
         }
     }
 
@@ -763,11 +766,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn duplicate_neighbour_secret_is_masked_and_stub_urls_skipped() {
+    fn duplicate_neighbour_secret_is_wrapped_and_stub_urls_skipped() {
         let js = r#"const a = "AKIAZ7Q3LMN4PRS2TUV6", b = "AKIAZ7Q3LMN4PRS2TUV6"; const u = `/gtm.js?id=${x}`;"#;
         let hits = find_secrets(js);
         assert_eq!(hits.len(), 1);
-        assert!(!hits[0].context.contains("AKIAZ7Q3LMN4PRS2TUV6"));
+        assert_eq!(
+            hits[0].context.matches("{{s:AKIAZ7Q3LMN4PRS2TUV6}}").count(),
+            2,
+            "{:?}",
+            hits[0].context
+        );
         let eps = extract_endpoints(js, Some("https://ex.com"));
         assert!(!eps
             .iter()

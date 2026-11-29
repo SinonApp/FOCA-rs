@@ -53,10 +53,14 @@ fn stix_escape(s: &str) -> String {
     out
 }
 
-fn sanitize_line(red: &Redactor, pii: &Pii, s: &str) -> String {
+fn sanitize_line(red: &Redactor, pii: Option<&Pii>, s: &str) -> String {
     let r = red.text(s);
-    let (r, _) = foca_analysis::pii::redact(&r);
-    let masked = pii.text(&red.text(&r));
+    let masked = if let Some(pii) = pii {
+        let (r, _) = foca_analysis::pii::redact(&r);
+        pii.text(&red.text(&r))
+    } else {
+        r
+    };
     masked
         .chars()
         .filter(|c| !c.is_control() || *c == ' ')
@@ -85,12 +89,11 @@ fn sev_confidence(s: Severity) -> u64 {
     }
 }
 
-fn valid_stix_url(red: &Redactor, pii: &Pii, raw: &str) -> Option<String> {
+fn valid_stix_url(red: &Redactor, pii: Option<&Pii>, raw: &str) -> Option<String> {
     let raw = raw.trim();
-    // A URL that carried a secret or personal data is dropped as a whole: a masked URL
-    // (`?token=[…]`, `••••`) is not an indicator anyone can match, and comparing with the
-    // source does not depend on the placeholder text of a particular locale or mode.
-    if sanitize_line(red, pii, raw) != raw {
+    // When masking is enabled, a URL that carried a secret or personal data is dropped as a whole:
+    // a masked URL (`?token=[…]`, `••••`) is not an indicator anyone can match.
+    if pii.is_some() && sanitize_line(red, pii, raw) != raw {
         return None;
     }
     safe::safe_href(raw).map(str::to_string)
@@ -149,10 +152,26 @@ impl BundleBuilder {
     }
 }
 
-/// Builds a STIX 2.1 JSON bundle from `snap`. Raw secrets are always redacted via `SecretMode::Hide`.
+/// Builds a STIX 2.1 JSON bundle from `snap` with secret and PII masking enabled.
 pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
-    let red = Redactor::new(snap, SecretMode::Hide, Lang::Ru);
-    let pii = Pii::new(snap);
+    export_bundle_with_mask(snap, pretty, true)
+}
+
+/// Builds a STIX 2.1 JSON bundle from `snap`. When `mask` is `true`, secrets are hidden via
+/// `SecretMode::Hide` and personal data is redacted via [`Pii`] and `foca_analysis::pii::redact`;
+/// when `mask` is `false`, full values are exported.
+pub fn export_bundle_with_mask(snap: &Snapshot, pretty: bool, mask: bool) -> (Vec<u8>, usize) {
+    let red = Redactor::new(
+        snap,
+        if mask {
+            SecretMode::Hide
+        } else {
+            SecretMode::Full
+        },
+        Lang::Ru,
+    );
+    let pii_owned = mask.then(|| Pii::new(snap));
+    let pii = pii_owned.as_ref();
     let ts = timestamp_or_default(snap);
     let mut b = BundleBuilder::new();
 
@@ -173,7 +192,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
     } else {
         &snap.project.name
     };
-    let org_name = sanitize_line(&red, &pii, org_raw);
+    let org_name = sanitize_line(&red, pii, org_raw);
     let org_id = if !org_name.is_empty() {
         let oid = stix_id("identity", &org_name);
         b.push(json!({
@@ -195,7 +214,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
     let mut host_ids: BTreeMap<String, String> = BTreeMap::new();
 
     for h in &snap.hosts {
-        let name = sanitize_line(&red, &pii, &h.name).to_ascii_lowercase();
+        let name = sanitize_line(&red, pii, &h.name).to_ascii_lowercase();
         if name.is_empty() || h.scope == "excluded" {
             continue;
         }
@@ -259,7 +278,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
         .map(|d| d.url.as_str())
         .chain(snap.findings.iter().filter_map(|f| f.url.as_deref()))
     {
-        if let Some(clean_u) = valid_stix_url(&red, &pii, u) {
+        if let Some(clean_u) = valid_stix_url(&red, pii, u) {
             let uid = stix_id("url", &clean_u);
             b.push(json!({
                 "type": "url",
@@ -273,7 +292,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
 
     // 4. Email SCOs.
     for e in &snap.emails {
-        let addr = sanitize_line(&red, &pii, &e.addr).to_ascii_lowercase();
+        let addr = sanitize_line(&red, pii, &e.addr).to_ascii_lowercase();
         if addr.contains('@')
             && !addr.contains("***@")
             && !addr.contains("скрыт")
@@ -291,7 +310,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
 
     // 5. File SCOs for analyzed documents (limit 250).
     for d in snap.docs.iter().filter(|d| !d.deleted).take(250) {
-        let fname = sanitize_line(&red, &pii, &d.name);
+        let fname = sanitize_line(&red, pii, &d.name);
         if fname.is_empty() {
             continue;
         }
@@ -307,11 +326,11 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
 
     // 6. Software SCOs.
     for s in &snap.software {
-        let name = sanitize_line(&red, &pii, &s.name);
+        let name = sanitize_line(&red, pii, &s.name);
         if name.is_empty() {
             continue;
         }
-        let ver = sanitize_line(&red, &pii, &s.ver);
+        let ver = sanitize_line(&red, pii, &s.ver);
         let sid = stix_id("software", &format!("{name}:{ver}"));
         let mut obj = json!({
             "type": "software",
@@ -339,7 +358,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
         )
     }) {
         for cve in &f.cve {
-            let cve_clean = sanitize_line(&red, &pii, cve).to_ascii_uppercase();
+            let cve_clean = sanitize_line(&red, pii, cve).to_ascii_uppercase();
             if cve_clean.starts_with("CVE-") {
                 let vid = stix_id("vulnerability", &cve_clean);
                 b.push(json!({
@@ -360,8 +379,8 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
             }
         }
 
-        let host_clean = sanitize_line(&red, &pii, &f.host).to_ascii_lowercase();
-        let url_clean = f.url.as_deref().and_then(|u| valid_stix_url(&red, &pii, u));
+        let host_clean = sanitize_line(&red, pii, &f.host).to_ascii_lowercase();
+        let url_clean = f.url.as_deref().and_then(|u| valid_stix_url(&red, pii, u));
 
         let pattern = if let Some(u) = &url_clean {
             format!("[url:value = '{}']", stix_escape(u))
@@ -379,14 +398,14 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
         };
 
         let ind_id = stix_id("indicator", &format!("{}:{}", f.id, pattern));
-        let title = sanitize_line(&red, &pii, &f.title);
-        let desc = sanitize_line(&red, &pii, &f.description);
+        let title = sanitize_line(&red, pii, &f.title);
+        let desc = sanitize_line(&red, pii, &f.description);
         let mut labels = vec![format!("sev:{}", crate::data::sev_id(f.sev))];
         if !f.category.is_empty() {
-            labels.push(sanitize_line(&red, &pii, &f.category));
+            labels.push(sanitize_line(&red, pii, &f.category));
         }
         if !f.provenance.rule.is_empty() {
-            labels.push(sanitize_line(&red, &pii, &f.provenance.rule));
+            labels.push(sanitize_line(&red, pii, &f.provenance.rule));
         }
 
         b.push(json!({
@@ -413,7 +432,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
             b.relate(&ind_id, "based-on", &uid, &ts, &producer_id);
         }
         for cve in &f.cve {
-            let k = sanitize_line(&red, &pii, cve).to_ascii_uppercase();
+            let k = sanitize_line(&red, pii, cve).to_ascii_uppercase();
             if let Some(vid) = vuln_ids.get(&k).cloned() {
                 b.relate(&ind_id, "indicates", &vid, &ts, &producer_id);
             }
@@ -421,7 +440,7 @@ pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
     }
 
     if project_refs.len() > 1 || (!project_refs.is_empty() && !b.objects.is_empty()) {
-        let proj_clean = sanitize_line(&red, &pii, &snap.project.name);
+        let proj_clean = sanitize_line(&red, pii, &snap.project.name);
         let valid_refs: Vec<String> = project_refs
             .into_iter()
             .filter(|id| b.seen_ids.contains(id))
