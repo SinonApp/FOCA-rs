@@ -42,6 +42,106 @@ fn is_heading_word(w: &str) -> bool {
     WORDS.iter().any(|x| w.eq_ignore_ascii_case(x))
 }
 
+/// Street, place and institution words that immediately precede a commemorative name
+/// (`Calle Miguel de Cervantes`, `IES Juan Ramón Jiménez`, `Rue François Mitterand`,
+/// `Via A. Moro`, `Lycée Léo Lagrange`), which names a place/school rather than a staff member.
+fn is_place_or_inst_prefix(w: &str) -> bool {
+    const WORDS: &[&str] = &[
+        // ES
+        "calle", "av", "avda", "avenida", "plaza", "pza", "paseo", "camino", "carretera", "ctra",
+        "ronda", "travesía", "travesia", "glorieta", "ies", "ceip", "cp", "cra", "cifp",
+        "colegio", "instituto", "escuela", "biblioteca", "hospital", "centro", "teatro", "museo",
+        "parque", "estadio", "auditorio", "palacio", "iglesia", "catedral", "basílica",
+        "basilica", "ermita", "monasterio", "puente", "estación", "estacion", "aeropuerto",
+        "universidad", "fundación", "fundacion",
+        // FR
+        "rue", "avenue", "boulevard", "bd", "place", "impasse", "allée", "allee", "chemin",
+        "cours", "quai", "square", "passage", "route", "lycée", "lycee", "collège", "college",
+        "école", "ecole", "université", "universite", "bibliothèque", "bibliotheque", "hôpital",
+        "hopital", "théâtre", "theatre", "musée", "musee", "parc", "stade", "gare", "mairie",
+        "commune", "quartier", "résidence", "residence", "cité", "cite",
+        // IT
+        "via", "viale", "piazza", "piazzale", "corso", "largo", "vicolo", "strada", "frazione",
+        "località", "localita", "lido", "istituto", "scuola", "liceo", "università", "universita",
+        "ospedale", "parco", "stadio", "chiesa", "stazione",
+        // PL
+        "ul", "ulica", "al", "aleja", "pl", "plac", "os", "osiedle", "rynek", "szkoła", "szkola",
+        "liceum", "uniwersytet", "szpital", "teatr", "muzeum", "dworzec",
+        // DE
+        "straße", "strasse", "platz", "weg", "gasse", "ring", "schule", "gymnasium",
+        "universität", "universitat", "krankenhaus", "klinik", "theater", "museum", "park",
+        "bahnhof", "stiftung",
+        // EN / generic geo & saints
+        "mount", "mt", "lake", "river", "fort", "port", "cape", "st", "saint", "san", "santa",
+        "santo", "são", "sao", "sankt", "school", "university", "library", "station", "airport",
+        "bridge", "hotel", "church", "cathedral", "building", "house", "hall", "centre", "center",
+        "academy", "clinic",
+    ];
+    let f = fold(w);
+    WORDS.contains(&f.as_str())
+}
+
+/// Street, geographic, building or company-form suffixes (`William St`, `Fraser Valley`,
+/// `Alba Marina Stabilimenti`, `I. Rynek`).
+fn is_place_or_org_suffix(w: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "street", "st", "road", "rd", "avenue", "ave", "boulevard", "blvd", "drive", "dr",
+        "lane", "ln", "way", "close", "court", "ct", "place", "square", "crescent", "terrace",
+        "gardens", "park", "bridge", "valley", "river", "lake", "bay", "island", "creek",
+        "harbour", "harbor", "hill", "hills", "mount", "mountain", "beach", "point", "station",
+        "airport", "school", "college", "university", "hospital", "library", "museum", "centre",
+        "center", "building", "house", "hall", "tower", "church", "strasse", "straße", "platz",
+        "weg", "allee", "schule", "gymnasium", "klinik", "stabilimenti", "rynek", "proceedings",
+        "ifmp", "gmbh", "ltd", "llc", "inc", "corp", "plc", "ag", "kg", "ohg",
+    ];
+    let f = fold(w);
+    WORDS.contains(&f.as_str())
+}
+
+/// Roman numerals that appear as monarch/pope/street regnal numbers (`Carlos III`, `Alfonso XIII`),
+/// not surnames of living people.
+fn is_roman_numeral(w: &str) -> bool {
+    matches!(
+        fold(w).as_str(),
+        "ii" | "iii"
+            | "iv"
+            | "vi"
+            | "vii"
+            | "viii"
+            | "ix"
+            | "xi"
+            | "xii"
+            | "xiii"
+            | "xiv"
+            | "xv"
+            | "xvi"
+            | "xvii"
+            | "xviii"
+    )
+}
+
+/// Initialisms that look like `A.B.` initials (`U.K. Shell`, `B.V. Rosarium`, `U.S. Army`).
+fn is_non_person_inits(inits: &str) -> bool {
+    matches!(
+        inits,
+        "U.K."
+            | "U.S."
+            | "U.S.A."
+            | "E.U."
+            | "B.V."
+            | "N.V."
+            | "S.A."
+            | "S.L."
+            | "S.R.L."
+            | "S.P.A."
+            | "A.G."
+            | "P.O."
+            | "N.B."
+            | "E.G."
+            | "I.E."
+    )
+}
+
 fn surname_ok(t: &Tok, v: &Vocab) -> bool {
     let r = registry();
     t.kind == Kind::Word
@@ -56,6 +156,8 @@ fn surname_ok(t: &Tok, v: &Vocab) -> bool {
         && !r.stop(t.text)
         && !r.honorific(t.text)
         && !r.function_word(t.text)
+        && !is_place_or_org_suffix(t.text)
+        && !is_roman_numeral(t.text)
         && !v.common(t.text)
 }
 
@@ -194,6 +296,7 @@ fn match_at(
     }
     // Given [Middle | I.]* [particles] Surname [Suffix].
     if given_ok(a)
+        && !(lang == "fr" && matches!(fold(a.text).as_str(), "les" | "des"))
         && !(r.ambiguous(a.text)
             && t.get(i + 1)
                 .is_some_and(|n| n.kind != Kind::Init && !is_upper(n.text)))
@@ -283,20 +386,24 @@ fn match_at(
                 break;
             }
         }
-        if let Some((parts, last)) = tail(line, t, k, v, lang) {
-            let sur = &t[last.min(t.len() - 1)];
-            if r.given(sur.text).is_none()
-                && (inits.len() >= 4 || r.surname_suffix(sur.text) || sur.text.chars().count() >= 4)
-            {
-                return Some((
-                    mk(
-                        format!("{inits} {}", parts.join(" ")),
-                        NameForm::Initials,
-                        a.s,
-                        t[last].e,
-                    ),
-                    last + 1 - i,
-                ));
+        if !is_non_person_inits(&inits) {
+            if let Some((parts, last)) = tail(line, t, k, v, lang) {
+                let sur = &t[last.min(t.len() - 1)];
+                if r.given(sur.text).is_none()
+                    && (inits.len() >= 4
+                        || r.surname_suffix(sur.text)
+                        || sur.text.chars().count() >= 4)
+                {
+                    return Some((
+                        mk(
+                            format!("{inits} {}", parts.join(" ")),
+                            NameForm::Initials,
+                            a.s,
+                            t[last].e,
+                        ),
+                        last + 1 - i,
+                    ));
+                }
             }
         }
     }
@@ -337,6 +444,49 @@ fn match_at(
     None
 }
 
+/// `true` when the token immediately before `i` (or one short preposition before it, like
+/// `de`/`del`/`la`/`du`/`des`) is a street, place or institution prefix on the same phrase.
+fn preceded_by_place(line: &str, t: &[Tok], i: usize) -> bool {
+    if i == 0 {
+        return false;
+    }
+    let clean_gap = |a: &Tok, b: &Tok| -> bool {
+        let g = &line[a.e..b.s];
+        g.len() <= 5
+            && !g.contains([',', ';', ':', '\t', '|', '(', ')', '[', ']'])
+            && g.chars()
+                .all(|c| c.is_whitespace() || matches!(c, '.' | '/' | '-' | '\'' | '’' | '«' | '"'))
+    };
+    let p1 = &t[i - 1];
+    if !clean_gap(p1, &t[i]) {
+        return false;
+    }
+    if is_place_or_inst_prefix(p1.text) {
+        return true;
+    }
+    // `Calle de Miguel de Cervantes`, `Plaza del Rey`, `Rue du Docteur ...`, `École d'Art`
+    if i >= 2
+        && matches!(
+            fold(p1.text).as_str(),
+            "de" | "del" | "la" | "el" | "los" | "las" | "du" | "des" | "d" | "di" | "della" | "dei"
+        )
+        && clean_gap(&t[i - 2], p1)
+        && is_place_or_inst_prefix(t[i - 2].text)
+    {
+        return true;
+    }
+    false
+}
+
+/// `true` when the token immediately after `last_idx` is a street/place/company suffix
+/// (`John Smith Street`, `Carl von Ossietzky Universität`, `A. Smith GmbH`).
+fn followed_by_place_or_org(line: &str, t: &[Tok], last_idx: usize) -> bool {
+    let Some(next) = t.get(last_idx + 1) else {
+        return false;
+    };
+    spaced(line, &t[last_idx], next) && is_place_or_org_suffix(next.text)
+}
+
 pub fn find(line: &str, t: &[Tok], v: &Vocab, lang: &'static str) -> Vec<Found> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -347,7 +497,10 @@ pub fn find(line: &str, t: &[Tok], v: &Vocab, lang: &'static str) -> Vec<Found> 
         }
         match match_at(line, t, i, v, lang) {
             Some((f, used)) => {
-                out.push(f);
+                let last_idx = (i + used).saturating_sub(1).min(t.len() - 1);
+                if !preceded_by_place(line, t, i) && !followed_by_place_or_org(line, t, last_idx) {
+                    out.push(f);
+                }
                 i += used.max(1);
             }
             None => i += 1,
