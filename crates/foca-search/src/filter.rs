@@ -14,6 +14,8 @@ pub const DEFAULT_EXTS: &[&str] = &[
     "exe", "dll", "msi", "jar", "war", "ear", "apk", "aab", "dwg", "dxf", "eps", "ps", "ai", "emf",
     "wmf", "tar", "gz", "tgz", "bz2", "xz", "rar", "wav", "avi", "mkv", "webm", "wmv", "wma",
     "flac", "ogg", "opus", "kml", "kmz", "gpx", "map", "ipynb",
+    // plain text, tabular data and logs (boilerplate web .txt files are filtered out)
+    "txt", "csv", "log",
 ];
 
 /// Extension filter.
@@ -65,6 +67,64 @@ impl Default for ExtFilter {
     }
 }
 
+/// Boilerplate `.txt` file names that appear on almost every web site and are not documents
+/// (well-known/crawler directives, license banners, search-engine verification tokens).
+const JUNK_TXT_NAMES: &[&str] = &[
+    "robots.txt",
+    "ads.txt",
+    "app-ads.txt",
+    "sellers.txt",
+    "humans.txt",
+    "security.txt",
+    "llms.txt",
+    "llms-full.txt",
+    "ai.txt",
+    "crossdomain.txt",
+    "sitemap.txt",
+    "urllist.txt",
+    "readme.txt",
+    "license.txt",
+    "licence.txt",
+    "changelog.txt",
+    "changes.txt",
+    "history.txt",
+    "authors.txt",
+    "contributors.txt",
+    "notice.txt",
+    "third_party.txt",
+    "credits.txt",
+    "install.txt",
+    "upgrade.txt",
+    "wp-config-sample.txt",
+    "apple-developer-merchantid-domain-association.txt",
+];
+
+/// Returns `true` for boilerplate `.txt` URLs that should not be downloaded as documents.
+pub fn is_junk_text_url(url: &str) -> bool {
+    let raw = archived_original(url).unwrap_or(url);
+    let path = match Url::parse(raw) {
+        Ok(u) => u.path().to_ascii_lowercase(),
+        Err(_) => raw.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase(),
+    };
+    if path.contains("/.well-known/") {
+        return true;
+    }
+    let last = percent_decode(path.rsplit('/').next().unwrap_or("")).to_ascii_lowercase();
+    if JUNK_TXT_NAMES.contains(&last.as_str()) {
+        return true;
+    }
+    if last.ends_with(".license.txt")
+        || last.ends_with("-license.txt")
+        || last.starts_with("yandex_")
+        || last.starts_with("google-site-verification")
+        || (last.starts_with("google") && last.len() == 26 && last.ends_with(".txt"))
+        || last.starts_with("bing") && last.ends_with("auth.txt")
+    {
+        return true;
+    }
+    false
+}
+
 impl ExtFilter {
     pub fn new<I, S>(exts: I) -> Self
     where
@@ -105,7 +165,7 @@ impl ExtFilter {
 
     /// Returns the URL's extension if it passes the filter.
     pub fn matches(&self, url: &str) -> Option<String> {
-        ext_of_url(url).filter(|e| self.exts.contains(e))
+        ext_of_url(url).filter(|e| self.exts.contains(e) && (e != "txt" || !is_junk_text_url(url)))
     }
 
     /// Builds a case-insensitive regex matching URLs that end in one of the extensions, for the
@@ -276,6 +336,31 @@ mod tests {
             file_name_of_url("https://a.ua/x/%D0%B7%D0%B2%D1%96%D1%82%201.docx"),
             "звіт 1.docx"
         );
+    }
+
+    #[test]
+    fn txt_csv_log_enabled_and_boilerplate_txt_filtered() {
+        let f = ExtFilter::default();
+        for (u, e) in [
+            ("https://a.ua/uploads/contacts.csv", "csv"),
+            ("https://a.ua/docs/report.txt", "txt"),
+            ("https://a.ua/backup/error.log", "log"),
+        ] {
+            assert_eq!(f.matches(u).as_deref(), Some(e), "{u}");
+        }
+        for junk in [
+            "https://a.ua/robots.txt",
+            "https://a.ua/ads.txt",
+            "https://a.ua/humans.txt",
+            "https://a.ua/llms.txt",
+            "https://a.ua/.well-known/security.txt",
+            "https://a.ua/readme.txt",
+            "https://a.ua/static/app.min.js.LICENSE.txt",
+            "https://a.ua/yandex_1234567890abcdef.txt",
+            "https://web.archive.org/web/20250101000000id_/https://a.ua/robots.txt",
+        ] {
+            assert_eq!(f.matches(junk), None, "should filter junk: {junk}");
+        }
     }
 
     #[test]

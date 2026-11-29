@@ -376,7 +376,7 @@
   const DOC_GROUPS = [
     [
       "Документы и таблицы",
-      ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "rtf", "odt", "ods", "odp", "sxw"],
+      ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "rtf", "odt", "ods", "odp", "sxw", "txt", "csv"],
     ],
     ["Схемы и вёрстка", ["vsdx", "vsd", "pub", "indd", "svg", "wpd", "wps"]],
     ["Почта, календари, контакты", ["eml", "msg", "ics", "vcf"]],
@@ -385,7 +385,7 @@
     ["Программы и пакеты", ["exe", "msi", "jar", "apk"]],
     ["Чертежи и файлы печати", ["dwg", "dxf", "eps", "emf"]],
     ["Аудио и видео", ["mp3", "wav", "avi", "mkv", "wmv", "flac", "ogg"]],
-    ["Геоданные и файлы разработчиков", ["kml", "gpx", "map", "ipynb"]],
+    ["Геоданные и файлы разработчиков", ["kml", "gpx", "map", "ipynb", "log"]],
   ];
   const DOC_TYPES = DOC_GROUPS.flatMap(g => g[1]);
   const DOC_DEFAULT = [
@@ -419,6 +419,10 @@
     "kml",
     "gpx",
     "ipynb",
+    // 2.0.0-beta.5: plain text, tabular exports and logs (junk .txt files are filtered by the core).
+    "txt",
+    "csv",
+    "log",
   ];
   DOC_GROUPS.forEach((g, i) => lzField(g, 0, `launch.docgrp_${i}`));
   // User-Agent profiles: same ids as the core and Settings → Network (foca-net::ua); the value goes to
