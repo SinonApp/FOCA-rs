@@ -71,7 +71,7 @@ The pictures come from the built-in demo project. Its domains and addresses are 
    ```
 3. Install on Android 7.0 or newer (64-bit ARM).
 
-2.0.0-beta.4.1 installs over 2.0.0-beta.4, 2.0.0-beta.3, 2.0.0-beta.2 and 2.0.0-beta.1 and keeps your projects: all betas use the same signing key. The 2.0 betas are signed with a new key, so if you have a 1.x or 2.0 preview build installed, export your projects, uninstall it, install the beta and import them again: Android will not update an app across signing keys.
+2.0.0-beta.5 installs over 2.0.0-beta.1–2.0.0-beta.4.1 and keeps your projects: all betas use the same signing key. The 2.0 betas are signed with a new key, so if you have a 1.x or 2.0 preview build installed, export your projects, uninstall it, install the beta and import them again: Android will not update an app across signing keys.
 
 ## Quick start
 

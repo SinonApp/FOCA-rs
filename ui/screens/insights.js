@@ -262,15 +262,46 @@
     });
   }
 
-  // ================= /p/graph: layered graph =================
-  const G = { layers: null, expanded: new Set(), chain: false, zoom: 1, nodes: [] };
+  // ================= /p/graph: layered graph (Infra-First) =================
+  const G = {
+    layers: null,
+    expanded: new Set(),
+    colCaps: {},
+    query: "",
+    chain: false,
+    zoom: 1,
+    nodes: [],
+    edges: [],
+  };
   function resetGraph() {
-    Object.assign(G, { layers: null, expanded: new Set(), chain: false, zoom: 1, nodes: [] });
+    Object.assign(G, {
+      layers: null,
+      expanded: new Set(),
+      colCaps: {},
+      query: "",
+      chain: false,
+      zoom: 1,
+      nodes: [],
+      edges: [],
+    });
     CH.res = null;
   }
   const INFRA_LAYERS = ["pcs", "servers", "pki_domains"];
   const COL_CAP = 30;
   const activeLayers = () => G.layers || INFRA_LAYERS;
+  const VIRTUAL_PRINTER_RE =
+    /pdf|xps document writer|metafile to eps|send to onenote|onenote|print to file|^fax$/i;
+  const KIND_PRIO = { host: 0, server: 0, pc: 0, domain: 0, forest: 0, pki: 1, ca: 1, share: 2, printer: 3 };
+  const shortOsBadge = os => {
+    const s = String(os || "");
+    if (!s) return "";
+    if (/Windows 10\/11/i.test(s)) return "Win 10/11";
+    if (/Windows 7/i.test(s)) return "Win 7/2008R2";
+    if (/Windows 8/i.test(s)) return "Win 8/2012";
+    if (/Windows Vista/i.test(s)) return "Win Vista";
+    if (/Windows XP/i.test(s)) return "Win XP";
+    return short(s, 14);
+  };
   // Expanded clusters: the members and their real edges come from the same view without grouping; edges to
   // members of still-collapsed clusters are redirected to the cluster node.
   function compose(base, full) {
@@ -294,13 +325,21 @@
     });
     return { nodes, edges: [...seen.values()] };
   }
-  const COLW = 160,
-    NW = 136,
-    NH = 44,
-    GAP = 12,
+  const COLW = 192,
+    NW = 166,
+    NH = 50,
+    GAP = 10,
     TOP = 34;
   function layout(nodes, edges) {
-    const order = LAYERS.map(l => l[0]).filter(l => nodes.some(n => n.layer === l));
+    const q = (G.query || "").trim().toLowerCase();
+    const visibleNodes = nodes.filter(n => {
+      if (n.kind === "printer" && !String(n.label || "").startsWith("\\\\") && VIRTUAL_PRINTER_RE.test(n.label || ""))
+        return false;
+      if (q && !String(n.label || "").toLowerCase().includes(q) && !String(n.id || "").toLowerCase().includes(q))
+        return false;
+      return true;
+    });
+    const order = LAYERS.map(l => l[0]).filter(l => visibleNodes.some(n => n.layer === l));
     const deg = new Map();
     edges.forEach(e => {
       deg.set(e.from, (deg.get(e.from) || 0) + 1);
@@ -310,21 +349,27 @@
     const overflow = new Map();
     let rows = 0;
     order.forEach((l, ci) => {
-      const col = nodes
+      const cap = G.colCaps[l] || COL_CAP;
+      const col = visibleNodes
         .filter(n => n.layer === l)
         .sort(
-          (a, b) => (deg.get(b.id) || 0) - (deg.get(a.id) || 0) || String(a.label).localeCompare(b.label),
+          (a, b) =>
+            (KIND_PRIO[a.kind] ?? 5) - (KIND_PRIO[b.kind] ?? 5) ||
+            (deg.get(b.id) || 0) - (deg.get(a.id) || 0) ||
+            String(a.label).localeCompare(b.label),
         );
-      const shown = col.slice(0, COL_CAP);
-      if (col.length > COL_CAP) overflow.set(l, col.length - COL_CAP);
-      rows = Math.max(rows, shown.length + (col.length > COL_CAP ? 1 : 0));
+      const shown = col.slice(0, cap);
+      if (col.length > cap) overflow.set(l, { left: col.length - cap, shown: shown.length });
+      rows = Math.max(rows, shown.length + (col.length > cap ? 1 : 0));
       shown.forEach((n, ri) => pos.set(n.id, { x: 10 + ci * COLW, y: TOP + ri * (NH + GAP), n }));
     });
-    return { order, pos, overflow, w: 10 + order.length * COLW, h: TOP + rows * (NH + GAP) + 10 };
+    return { order, pos, overflow, deg, w: Math.max(220, 10 + order.length * COLW), h: TOP + rows * (NH + GAP) + 12 };
   }
   function graphSvg(view, hl) {
-    const { order, pos, overflow, w, h } = layout(view.nodes, view.edges);
+    const { order, pos, overflow, deg, w, h } = layout(view.nodes, view.edges);
     G.nodes = view.nodes;
+    G.edges = view.edges;
+    const pcMap = new Map((F.db.pcs || []).map(p => [String(p.name || "").toLowerCase(), p]));
     const hlE = new Set();
     if (hl) for (let i = 1; i < hl.length; i++) hlE.add(hl[i - 1] + ">" + hl[i]).add(hl[i] + ">" + hl[i - 1]);
     const hlN = new Set(hl || []);
@@ -340,7 +385,7 @@
           const x = p.x + NW,
             y1 = p.y + NH / 2,
             y2 = q.y + NH / 2;
-          d = `M${x} ${y1} C${x + 26} ${y1} ${x + 26} ${y2} ${x} ${y2}`;
+          d = `M${x} ${y1} C${x + 22} ${y1} ${x + 22} ${y2} ${x} ${y2}`;
         } else {
           const x1 = p.x + NW,
             y1 = p.y + NH / 2,
@@ -355,7 +400,7 @@
           hlE.has(e.from + ">" + e.to) ? "hl" : "",
         ].join(" ");
         const arrow = e.kind === "derived_from" ? ` marker-end="url(#ins-arr)"` : "";
-        return `<path class="${cls}" d="${d}" stroke-width="${Math.min(4, 1 + Math.log2(e.weight || 1))}"${arrow}/>`;
+        return `<path class="${cls}" d="${d}" stroke-width="${Math.min(3.5, 1 + Math.log2(e.weight || 1))}"${arrow}/>`;
       })
       .join("");
     const nodes = view.nodes
@@ -363,11 +408,23 @@
         const p = pos.get(n.id);
         if (!p) return "";
         const grp = n.members && n.members.length;
-        const label = short(grp ? groupLabel(n) : n.label, grp ? 13 : 15);
-        const cls = ["ins-n", grp ? "grp" : "", hlN.has(n.id) ? "hl" : "", crit.has(n.id) ? "crit" : ""].join(
-          " ",
-        );
-        return `<g class="${cls}" data-act="ins-node:${i}" role="button" tabindex="0" aria-label="${esc(grp ? label : kindLabel(n.kind) + ": " + n.label)}" transform="translate(${p.x} ${p.y})"><title>${esc(n.label)}</title><rect width="${NW}" height="${NH}" rx="10"/><use href="#i-${kindIc(n.kind)}" x="8" y="13" width="18" height="18" class="ins-ni"/><text x="32" y="27">${esc(label)}</text>${grp ? `<text class="ins-plus" x="${NW - 14}" y="28">${G.expanded.has(n.id) ? "−" : "+"}</text>` : ""}</g>`;
+        const label = short(grp ? groupLabel(n) : n.label, grp ? 16 : 18);
+        const pe = n.kind === "pc" ? pcMap.get(String(n.label || "").toLowerCase()) : null;
+        const sub = grp
+          ? `${n.count} · ${kindLabel(n.kind)}`
+          : pe && (pe.os || pe.tz)
+            ? [shortOsBadge(pe.os), pe.tz].filter(Boolean).join(" · ")
+            : `${kindLabel(n.kind)}${deg.get(n.id) ? ` · ${deg.get(n.id)}` : ""}`;
+        const cls = [
+          "ins-n",
+          `ins-k-${n.kind}`,
+          grp ? "grp" : "",
+          hlN.has(n.id) ? "hl" : "",
+          crit.has(n.id) ? "crit" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return `<g class="${cls}" data-act="ins-node:${i}" role="button" tabindex="0" aria-label="${esc(grp ? label : kindLabel(n.kind) + ": " + n.label)}" transform="translate(${p.x} ${p.y})"><title>${esc(n.label)}</title><rect class="ins-bg" width="${NW}" height="${NH}" rx="10"/><rect class="ins-bar" x="0" y="0" width="4" height="${NH}" rx="2"/><use href="#i-${kindIc(n.kind)}" x="12" y="16" width="18" height="18" class="ins-ni"/><text class="ins-nt" x="36" y="23">${esc(label)}</text><text class="ins-ns" x="36" y="39">${esc(short(sub, 20))}</text>${grp ? `<text class="ins-plus" x="${NW - 14}" y="29">${G.expanded.has(n.id) ? "−" : "+"}</text>` : ""}</g>`;
       })
       .join("");
     const heads = order
@@ -377,12 +434,12 @@
       })
       .join("");
     const moreBadges = [...overflow.entries()]
-      .map(([l, n]) => {
+      .map(([l, info]) => {
         const ci = order.indexOf(l);
         if (ci < 0) return "";
         const x = 10 + ci * COLW;
-        const y = TOP + COL_CAP * (NH + GAP);
-        return `<g class="ins-n grp" transform="translate(${x} ${y})"><rect width="${NW}" height="${NH}" rx="10"/><text x="14" y="27">+${n} ${esc(F.t("insights.more_short", "ещё"))}</text></g>`;
+        const y = TOP + info.shown * (NH + GAP);
+        return `<g class="ins-n grp" data-act="ins-col-more:${esc(l)}" role="button" tabindex="0" transform="translate(${x} ${y})"><rect class="ins-bg" width="${NW}" height="${NH}" rx="10"/><text class="ins-nt" x="14" y="30">+${info.left} ${esc(F.t("insights.more_short", "ещё"))}</text></g>`;
       })
       .join("");
     const z = G.zoom;
@@ -458,13 +515,14 @@
             : "";
           return `${mode}
         <div class="chips ins-layers" role="group" aria-label="${esc(F.t("insights.layers_aria", "Слои графа"))}">${chips}</div>
+        <div class="ins-gsearch"><input id="ins-gsearch" class="inp" type="search" value="${esc(G.query)}" placeholder="${esc(F.t("insights.search_nodes", "Фильтр узлов (ПК, сервер, домен, автор)…"))}" aria-label="${esc(F.t("insights.search_nodes", "Фильтр узлов (ПК, сервер, домен, автор)…"))}"></div>
         ${g.hidden ? `<p class="fhint ins-hidden">${ic("filter")} ${esc(F.t("insights.hidden_by_filter", { n: plural(g.hidden, F.t("insights.node", "узел"), F.t("insights.node_few", "узла"), F.t("insights.node_many", "узлов")) }, "Скрыто фильтром: {n}"))}</p>` : ""}
         ${CH.res ? chainCard(CH.res, CH.from, CH.idx) : chainHint}
         ${
           view.nodes.length
             ? `<div class="card ins-gwrap">${graphSvg(view, hl)}</div>
-        <div class="ins-gtools"><button class="btn sm" data-act="ins-zoom:-1" aria-label="${esc(F.t("insights.zoom_out", "Уменьшить"))}">${ic("zoom-out")}</button><button class="btn sm" data-act="ins-zoom:0" aria-label="${esc(F.t("insights.zoom_100", "Масштаб 100%"))}">${Math.round(G.zoom * 100)}%</button><button class="btn sm" data-act="ins-zoom:1" aria-label="${esc(F.t("insights.zoom_in", "Увеличить"))}">${ic("zoom-in")}</button>${G.expanded.size ? `<button class="btn sm" data-act="ins-collapse">${ic("minus")}${esc(F.t("insights.collapse_all", "Свернуть всё"))}</button>` : ""}</div>
-        <div class="ins-legend"><span><i class="crit"></i>${esc(F.t("insights.legend_crit", "есть критичная находка"))}</span><span><i class="grp"></i>${esc(F.t("insights.legend_grp", "кластер: нажмите, чтобы раскрыть"))}</span><span><i class="dash"></i>${esc(F.t("insights.legend_line", "одна линия версий"))}</span></div>`
+        <div class="ins-gtools"><button class="btn sm" data-act="ins-zoom:-1" aria-label="${esc(F.t("insights.zoom_out", "Уменьшить"))}">${ic("zoom-out")}</button><button class="btn sm" data-act="ins-zoom:0" aria-label="${esc(F.t("insights.zoom_100", "Масштаб 100%"))}">${Math.round(G.zoom * 100)}%</button><button class="btn sm" data-act="ins-zoom:1" aria-label="${esc(F.t("insights.zoom_in", "Увеличить"))}">${ic("zoom-in")}</button><button class="btn sm" data-act="ins-fit">${ic("v2-fit")}${esc(F.t("insights.fit", "Вписать"))}</button>${G.expanded.size ? `<button class="btn sm" data-act="ins-collapse">${ic("minus")}${esc(F.t("insights.collapse_all", "Свернуть всё"))}</button>` : ""}</div>
+        <div class="ins-legend"><span><i class="k-pc"></i>${esc(F.t("graph.pcs", "ПК"))}</span><span><i class="k-host"></i>${esc(F.t("data.server", "Сервер"))}</span><span><i class="k-share"></i>UNC</span><span><i class="k-domain"></i>PKI / AD</span><span><i class="crit"></i>${esc(F.t("insights.legend_crit", "есть критичная находка"))}</span><span><i class="grp"></i>${esc(F.t("insights.legend_grp", "кластер: нажмите, чтобы раскрыть"))}</span></div>`
             : ui.empty({
                 icon: "filter",
                 title: F.t("insights.all_hidden", "Все слои скрыты"),
@@ -475,6 +533,20 @@
         },
         { loading: "cards" },
       ),
+    mount: page => {
+      const inp = page.querySelector("#ins-gsearch");
+      if (inp) {
+        inp.addEventListener("input", () => {
+          G.query = inp.value;
+          F.render(true);
+          const next = F.page() && F.page().querySelector("#ins-gsearch");
+          if (next) {
+            next.focus();
+            next.setSelectionRange(next.value.length, next.value.length);
+          }
+        });
+      }
+    },
   });
   Object.assign(F.actions, {
     "ins-layer": k => {
@@ -491,6 +563,21 @@
     },
     "ins-zoom": d => {
       G.zoom = +d === 0 ? 1 : Math.max(0.5, Math.min(2, G.zoom + +d * 0.25));
+      F.render(true);
+    },
+    "ins-fit": () => {
+      const wrap = F.page() && F.page().querySelector(".ins-gwrap");
+      const svg = wrap && wrap.querySelector(".ins-svg");
+      if (wrap && svg) {
+        const vb = (svg.getAttribute("viewBox") || "").split(" ").map(Number);
+        if (vb[2] > 0) G.zoom = Math.max(0.45, Math.min(1.25, (wrap.clientWidth - 16) / vb[2]));
+      } else {
+        G.zoom = 1;
+      }
+      F.render(true);
+    },
+    "ins-col-more": l => {
+      G.colCaps[l] = (G.colCaps[l] || COL_CAP) + 30;
       F.render(true);
     },
     "ins-collapse": () => {
@@ -532,10 +619,25 @@
         return;
       }
       const p = entityPath(n.id);
+      const pe = n.kind === "pc" ? (F.db.pcs || []).find(x => String(x.name).toLowerCase() === String(n.label).toLowerCase()) : null;
+      const radialPath =
+        n.kind === "pc" || n.kind === "host" || n.kind === "person"
+          ? `/p/graph/${n.kind}/${encodeURIComponent(n.id.replace(/^\w+:/, ""))}`
+          : null;
+      const nbCount = (G.edges || []).filter(e => e.from === n.id || e.to === n.id).length;
+      const rows = [
+        `<div class="kvr"><div class="k">${esc(F.t("insights.type", "Тип"))}</div><div class="v">${esc(kindLabel(n.kind))}</div></div>`,
+        `<div class="kvr"><div class="k">${esc(F.t("insights.layer_label", "Слой"))}</div><div class="v">${esc((LAYERS.find(l => l[0] === n.layer) || [0, n.layer])[1])}</div></div>`,
+        ...(pe && pe.os ? [`<div class="kvr"><div class="k">${esc(F.t("data.os_label", "ОС"))}</div><div class="v">${esc(pe.os)}</div></div>`] : []),
+        ...(pe && (pe.tz || pe.locale)
+          ? [`<div class="kvr"><div class="k">${esc(F.t("data.tz_locale", "Таймзона / локаль"))}</div><div class="v">${esc([pe.tz, pe.locale].filter(Boolean).join(" · "))}</div></div>`]
+          : []),
+        `<div class="kvr"><div class="k">${esc(F.t("insights.neighbors_n", "Связей в графе"))}</div><div class="v">${nbCount}</div></div>`,
+      ].join("");
       F.sheet({
         title: short(n.label, 40),
-        html: `<div class="kv"><div class="kvr"><div class="k">${esc(F.t("insights.type", "Тип"))}</div><div class="v">${esc(kindLabel(n.kind))}</div></div><div class="kvr"><div class="k">${esc(F.t("insights.layer_label", "Слой"))}</div><div class="v">${esc((LAYERS.find(l => l[0] === n.layer) || [0, n.layer])[1])}</div></div></div>`,
-        footer: `<button class="btn tonal" data-act="ins-chain:n:${esc(n.id)}">${ic("link")}${esc(F.t("insights.chain", "Цепочка связи"))}</button>${p ? `<button class="btn primary" data-act="go:${p}">${esc(F.t("common.open", "Открыть"))}</button>` : ""}`,
+        html: `<div class="kv">${rows}</div>`,
+        footer: `<button class="btn tonal" data-act="ins-chain:n:${esc(n.id)}">${ic("link")}${esc(F.t("insights.chain", "Цепочка связи"))}</button>${radialPath ? `<button class="btn tonal" data-act="go:${radialPath}">${ic("graph")}${esc(F.t("insights.radial_graph", "Фокус"))}</button>` : ""}${p ? `<button class="btn primary" data-act="go:${p}">${esc(F.t("common.open", "Открыть"))}</button>` : ""}`,
       });
     },
   });

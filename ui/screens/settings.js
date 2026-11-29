@@ -439,7 +439,7 @@
         ${item("download", "var(--accent)", F.t("update.title", "Обновления"), F.t("update.row_sub", "Проверка и установка новых версий с GitHub"), "/settings/update")}
         ${item("bug", "", F.t("settings.debug", "Отладка"), F.t("settings.debug_sub", "Журналы, запросы, сбои, устройство"), "/settings/debug")}
         ${item("info", "var(--accent)", F.t("settings.help", "Помощь"), F.t("settings.help_sub", "Офлайн-справка и глоссарий"), "/help")}
-        ${item("info", "", F.t("settings.about", "О программе"), `FOCA-rs ${aboutMeta.version || "2.0.0-beta.4.1"} · GPL-3.0`, "/settings/about", F.betaChip ? F.betaChip() : "")}
+        ${item("info", "", F.t("settings.about", "О программе"), `FOCA-rs ${aboutMeta.version || "2.0.0-beta.5"} · GPL-3.0`, "/settings/about", F.betaChip ? F.betaChip() : "")}
       </div>`;
   }
   F.route("/settings", {
@@ -920,7 +920,7 @@
       ],
       honest: [
         F.t("settings.ua_honest", "Честный FOCA-rs"),
-        "FOCA-rs/" + ((F.state.aboutMeta && F.state.aboutMeta.version) || F.APP_VERSION || "2.0.0-beta.4.1"),
+        "FOCA-rs/" + ((F.state.aboutMeta && F.state.aboutMeta.version) || F.APP_VERSION || "2.0.0-beta.5"),
       ],
       custom: [F.t("settings.custom", "Свой"), custom || ""],
     }[id];
@@ -2607,6 +2607,18 @@
   // the version in src-tauri/tauri.conf.json or a language lacks a line, so the note cannot go stale.
   const CHANGES = [
     [
+      "2.0.0-beta.5",
+      "2026-11-29",
+      [
+        "Офлайн-OCR на устройстве (Tesseract 5) в обеих сборках Android: распознавание сканов на украинском, русском и английском",
+        "70+ форматов: добавлены GeoJSON, STEP/IFC, HAR, SQLite 3, MS Access (.mdb/.accdb), BitTorrent, AVIF/JXL, .txt/.csv/.log, EML DKIM/List-Id и маркеры macOS в ZIP",
+        "Реальные версии ОС (Windows 10/11, 8, 7, Vista, XP, macOS, Linux с EOL и CVE) и карточка рабочей станции с часовым поясом и локалью",
+        "Граф связей Infra-First по умолчанию, цветные карточки слоёв, поиск узлов и ускорение загрузки аналитики с кэшированием в ядре",
+        "Фильтр «Из метаданных / Из текста» в «Людях» и порционная пагинация списков на проектах с 1\u00a0000+ документов",
+        "Точность на реальном корпусе (1\u00a0088 файлов): −75% ложных ПДн, точный подбор CVE, устранение O(N²) пауз и STIX-маскирование",
+      ],
+    ],
+    [
       "2.0.0-beta.4.1",
       "2026-11-27",
       [
@@ -2657,7 +2669,7 @@
   // Exposed for checks: the version the in-app note describes.
   F.whatsNew = { version: CHANGES[0][0], date: CHANGES[0][1], count: CHANGES[0][2].length };
   // Build version shown until platform_device_info answers (bumped with tauri.conf.json).
-  const APP_VERSION_FALLBACK = "2.0.0-beta.4.1";
+  const APP_VERSION_FALLBACK = "2.0.0-beta.5";
   const aboutMeta = (F.state.aboutMeta = F.state.aboutMeta || {
     version: APP_VERSION_FALLBACK,
     flavor: "foss",

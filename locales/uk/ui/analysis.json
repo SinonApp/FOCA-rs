@@ -1130,5 +1130,9 @@
   "insights.cl_printer_author": "Той самий принтер і автор",
   "insights.cl_camera_serial": "Та сама камера",
   "forensics.checksum_valid": "Контрольна сума правильна",
-  "insights.more_short": "ще"
+  "insights.more_short": "ще",
+  "insights.search_nodes": "Фільтр вузлів (ПК, сервер, домен, автор)…",
+  "insights.fit": "Вмістити",
+  "insights.radial_graph": "Фокус",
+  "insights.neighbors_n": "Звʼязків у графі"
 }

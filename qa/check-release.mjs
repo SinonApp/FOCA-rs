@@ -4,9 +4,11 @@
 // - every note line has a text in ru, uk and en.
 // node qa/check-release.mjs
 import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
-const root = new URL("..", import.meta.url).pathname;
-const read = p => fs.readFileSync(root + p, "utf8");
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = p => fs.readFileSync(path.join(root, p), "utf8");
 let fails = 0;
 const log = (ok, name, data) => {
   if (!ok) fails++;

@@ -6734,7 +6734,7 @@
     const asset = `FOCA-rs-${DEMO_UPD_VERSION}-${flavor === "play" ? "play" : "foss"}-arm64.apk`;
     const s = demoUpdSettings();
     return {
-      current: "2.0.0-beta.4.1",
+      current: "2.0.0-beta.5",
       flavor,
       settings: demoUpdSettings(),
       checked_at: u.checked_at || "",
@@ -10403,7 +10403,7 @@
     return {
       project,
       format_rev: RX_REV,
-      version: "2.0.0-beta.4.1",
+      version: "2.0.0-beta.5",
       docs: docs.length,
       files,
       missing,
@@ -10503,7 +10503,7 @@
         started: run.started,
         finished: `${TODAY}T12:01:00`,
         format_rev: RX_REV,
-        version: "2.0.0-beta.4.1",
+        version: "2.0.0-beta.5",
         total: run.total,
         processed: run.done,
         reparsed: t.reparsed || 0,
@@ -11201,7 +11201,7 @@
       sdk: 36,
       rom: "HyperOS 2.0",
       abi: "arm64-v8a, armeabi-v7a",
-      app_version: "2.0.0-beta.4.1",
+      app_version: "2.0.0-beta.5",
       flavor: "foss",
       mem_total_mb: 7642,
       mem_avail_mb: 2318,

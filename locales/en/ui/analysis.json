@@ -1130,5 +1130,9 @@
   "insights.cl_printer_author": "Same printer and author",
   "insights.cl_camera_serial": "Same camera",
   "forensics.checksum_valid": "Checksum valid",
-  "insights.more_short": "more"
+  "insights.more_short": "more",
+  "insights.search_nodes": "Filter nodes (PC, server, domain, author)…",
+  "insights.fit": "Fit",
+  "insights.radial_graph": "Focus",
+  "insights.neighbors_n": "Graph links"
 }

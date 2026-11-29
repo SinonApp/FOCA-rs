@@ -1027,5 +1027,11 @@
   "settings.ocr_downloaded": "OCR model installed",
   "settings.ocr_dl_fail": "Could not download the model",
   "settings.ocr_rm_fail": "Could not remove the model",
-  "reports.ai_outdated": "outdated, not added to the report"
+  "reports.ai_outdated": "outdated, not added to the report",
+  "settings.chg_2_0_0_beta_5_0": "On-device Tesseract 5 OCR in both Android builds for Ukrainian, Russian and English scans",
+  "settings.chg_2_0_0_beta_5_1": "70+ formats: GeoJSON, STEP/IFC, HAR, SQLite 3, MS Access (.mdb/.accdb), BitTorrent, AVIF/JXL, .txt/.csv/.log, EML DKIM/List-Id and ZIP macOS markers",
+  "settings.chg_2_0_0_beta_5_2": "Real OS versions (Windows 10/11, 8, 7, Vista, XP, macOS, Linux with EOL/CVE) and workstation cards with timezone and locale",
+  "settings.chg_2_0_0_beta_5_3": "Infra-First relationship graph by default, colour-coded layer cards, node search and cached analytics in the core",
+  "settings.chg_2_0_0_beta_5_4": "Metadata vs. text filter in People and 150-item pagination across lists for 1,000+ document projects",
+  "settings.chg_2_0_0_beta_5_5": "Audited on 1,088 real files: 75% fewer PII false positives, tighter CVE matching, O(N²) stalls removed and STIX masking"
 }
