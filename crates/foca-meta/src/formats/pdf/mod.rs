@@ -166,7 +166,7 @@ impl<'a> Pdf<'a> {
         }
         // 3. object streams
         let mut extra = Vec::new();
-        for o in &pdf.objs {
+        'objstm: for o in &pdf.objs {
             if let Obj::Stream(d, s, e) = &o.obj {
                 if dname(d, "Type") != Some("ObjStm") {
                     continue;
@@ -187,6 +187,11 @@ impl<'a> Pdf<'a> {
                     }
                 }
                 for (onum, off) in pairs {
+                    if pdf.objs.len() + extra.len() >= max_objs {
+                        // Tagged PDFs (e.g. statistical yearbooks) can hold >200k StructElem
+                        // objects in ObjStm streams; stop expanding instead of failing the file.
+                        break 'objstm;
+                    }
                     let Some(start) = first.checked_add(off) else {
                         continue;
                     };
@@ -199,11 +204,6 @@ impl<'a> Pdf<'a> {
                             pos: o.pos,
                             obj,
                         });
-                    }
-                    if pdf.objs.len() + extra.len() > max_objs {
-                        return Err(MetaError::TooManyEntries(format!(
-                            "PDF: больше {max_objs} объектов"
-                        )));
                     }
                 }
             }

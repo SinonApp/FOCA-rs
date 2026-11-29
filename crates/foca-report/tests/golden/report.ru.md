@@ -662,9 +662,9 @@ xl/connections.xml: [скрыто]
 **Доказательство:**
 
 ```text
-signed.pdf: 1234567899
-signed_hidden.docx: 1234567899
-signed_modified.pdf: 1234567899
+signed.pdf: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa
+signed_hidden.docx: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa
+signed_modified.pdf: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa
 ```
 
 **URL:** https://files.contoso.example/corpus/forensics/signed.pdf

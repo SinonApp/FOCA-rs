@@ -2219,7 +2219,7 @@
           "name": "signed_modified.pdf"
         }
       ],
-      "evidence": "signed.pdf: 1234567899\nsigned_hidden.docx: 1234567899\nsigned_modified.pdf: 1234567899",
+      "evidence": "signed.pdf: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa\nsigned_hidden.docx: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa\nsigned_modified.pdf: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "files.contoso.example",

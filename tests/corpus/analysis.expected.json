@@ -3892,7 +3892,7 @@
       "cvss": null,
       "description": "Одно и то же значение найдено в 3 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
       "doc": 8,
-      "evidence": "signed.pdf: 1234567899\nsigned_hidden.docx: 1234567899\nsigned_modified.pdf: 1234567899",
+      "evidence": "signed.pdf: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa\nsigned_hidden.docx: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa\nsigned_modified.pdf: SN=Петренко, GN=Іван, CN=Іван Петренко, serialNumber=TINUA-1234567899, organizationIdentifier=NTRUA-12345678, E=ivan.petrenko@exa",
       "first_scan": "corpus-s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
