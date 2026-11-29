@@ -15,6 +15,7 @@ mod erase;
 mod live;
 pub mod lock;
 pub mod project;
+mod project_fast;
 pub mod revisions;
 pub mod schema;
 pub mod search;

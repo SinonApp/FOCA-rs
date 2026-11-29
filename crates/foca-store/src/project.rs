@@ -349,7 +349,7 @@ fn rule_errors(e: &[RuleError]) -> String {
         .join("; ")
 }
 
-fn in_list(ids: &[u64]) -> String {
+pub(crate) fn in_list(ids: &[u64]) -> String {
     ids.iter()
         .map(|i| i.to_string())
         .collect::<Vec<_>>()
@@ -728,7 +728,7 @@ impl ProjectDb {
         Ok(())
     }
 
-    fn row_doc(r: &Row) -> rusqlite::Result<(StoredDoc, Option<String>)> {
+    pub(crate) fn row_doc(r: &Row) -> rusqlite::Result<(StoredDoc, Option<String>)> {
         let meta: Option<String> = r.get(10)?;
         let deleted: Option<String> = r.get(12)?;
         Ok((
@@ -779,13 +779,6 @@ impl ProjectDb {
             out.push(d);
         }
         Ok(out)
-    }
-
-    pub fn document(&self, id: u64) -> Result<StoredDoc> {
-        self.documents(true)?
-            .into_iter()
-            .find(|d| d.doc.id == id)
-            .ok_or_else(|| StoreError::NotFound(format!("документ {id}")))
     }
 
     fn record_undo(&self, action: &str, payload: &Value) -> Result<()> {

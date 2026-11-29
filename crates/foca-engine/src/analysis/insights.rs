@@ -57,8 +57,8 @@ pub struct Computed {
     pub insights: Insights,
     /// CT history records (`infra` kind `ct`) for the chronology.
     pub ct: Vec<(String, Value)>,
-    /// Stored findings from the project DB (used by `attack_paths` alongside `analysis`).
-    pub stored_findings: Vec<api::Finding>,
+    /// Precomputed attack paths report (shared by `insights_get` and `attack_paths_get`).
+    pub attack_paths: AttackPathReport,
 }
 
 /// Merges secret rules from an installed signature bundle into `prev.rules`.
@@ -105,22 +105,67 @@ pub(crate) fn build_insights(
 }
 
 /// Recomputes the analysis and the insights from the project (read only).
+/// Fast path: when persisted entities already exist in SQLite, omits `text_excerpt` blobs so
+/// PII/secret/NER full-text regex scans are not repeated on every graph or analytics open.
 pub fn compute(db: &ProjectDb, now: OffsetDateTime) -> Result<Computed, CmdError> {
-    let docs = db.analysis_documents()?;
+    let stored_findings = db.findings().unwrap_or_default();
+    let entity_list = |kind: &str| -> Option<Value> { db.entity(kind).ok() };
+    let stored_people: Vec<api::Person> = entity_list("people")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_secrets: Vec<api::Secret> = entity_list("secrets")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_software: Vec<api::Software> = entity_list("software")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_os: Vec<api::Os> = entity_list("os")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_graph: Option<foca_analysis::relations::Graph> =
+        entity_list("graph").and_then(|v| serde_json::from_value(v).ok());
+    let has_persisted = !stored_findings.is_empty()
+        || !stored_people.is_empty()
+        || stored_graph.as_ref().is_some_and(|g| !g.nodes.is_empty());
+
+    let docs = if has_persisted {
+        db.analysis_documents_meta_only()?
+    } else {
+        db.analysis_documents()?
+    };
     let mut prev = db.prev_state(None)?;
-    apply_bundle_rules(db, &mut prev);
+    if !has_persisted {
+        apply_bundle_rules(db, &mut prev);
+    }
     prev.now = prev.now.or(Some(now));
     let inputs = doc_inputs(&docs);
     let mut a = analyze(&inputs, &db.core_scope()?, &prev);
     let nf: NetFacts = facts::get(db, facts::K_NET);
     facts::merge_facts(&mut a, &nf, None, &prev);
+    if has_persisted {
+        if !stored_people.is_empty() {
+            a.people = stored_people;
+        }
+        if !stored_secrets.is_empty() {
+            a.secrets = stored_secrets;
+        }
+        if !stored_software.is_empty() {
+            a.software = stored_software;
+        }
+        if !stored_os.is_empty() {
+            a.os = stored_os;
+        }
+        if let Some(g) = stored_graph.filter(|g| !g.nodes.is_empty()) {
+            a.graph = g;
+        }
+    }
     let ins = build_insights(db, &inputs, &a, now);
-    let stored_findings = db.findings().unwrap_or_default();
+    let ap = build_attack_paths_merged(&a, &stored_findings);
     Ok(Computed {
         analysis: a,
         insights: ins,
         ct: db.infra_list("ct").unwrap_or_default(),
-        stored_findings,
+        attack_paths: ap,
     })
 }
 
@@ -817,7 +862,6 @@ pub fn view(c: &Computed, args: &Value) -> Value {
         .into_iter()
         .map(|(lane, year, label)| json!({ "lane": lane, "year": year, "label": label }))
         .collect();
-    let ap = attack_paths_report(c);
     json!({
         "org": ins.org,
         "correlation": ins.correlation,
@@ -829,7 +873,7 @@ pub fn view(c: &Computed, args: &Value) -> Value {
         "layers": layers.iter().map(|l| l.as_str()).collect::<Vec<_>>(),
         "timeline": timeline,
         "activity": c.analysis.activity,
-        "attack_paths": ap,
+        "attack_paths": &c.attack_paths,
         "counts": {
             "departments": ins.org.departments.len(),
             "people": ins.org.people.len(),
@@ -844,13 +888,14 @@ pub fn view(c: &Computed, args: &Value) -> Value {
     })
 }
 
-/// Computes `AttackPathReport` merging persisted DB findings with analyzed documents/hosts.
-pub fn attack_paths_report(c: &Computed) -> AttackPathReport {
-    let a = &c.analysis;
-    if c.stored_findings.is_empty() {
+fn build_attack_paths_merged(
+    a: &Analysis,
+    stored_findings: &[api::Finding],
+) -> AttackPathReport {
+    if stored_findings.is_empty() {
         attack_paths::build_attack_paths(a)
     } else {
-        let mut combined = c.stored_findings.clone();
+        let mut combined = stored_findings.to_vec();
         let existing: BTreeSet<u64> = combined.iter().map(|f| f.id).collect();
         for f in &a.findings {
             if !existing.contains(&f.id) {

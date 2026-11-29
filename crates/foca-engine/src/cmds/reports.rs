@@ -109,13 +109,36 @@ impl Engine {
         Ok(v)
     }
 
+    fn computed_insights(
+        &self,
+        id: &str,
+        db: &foca_store::ProjectDb,
+    ) -> Result<std::sync::Arc<crate::analysis::insights::Computed>, CmdError> {
+        let tok = db.cache_token()?;
+        {
+            let cache = lock(&self.inner.insights_cache);
+            if let Some((cached_tok, c)) = cache.get(id) {
+                if *cached_tok == tok {
+                    return Ok(std::sync::Arc::clone(c));
+                }
+            }
+        }
+        let c = std::sync::Arc::new(crate::analysis::insights::compute(db, self.now())?);
+        let mut cache = lock(&self.inner.insights_cache);
+        if cache.len() >= 2 && !cache.contains_key(id) {
+            cache.clear();
+        }
+        cache.insert(id.to_string(), (tok, std::sync::Arc::clone(&c)));
+        Ok(c)
+    }
+
     /// `insights_get { project, layers?, min_group? }`: org chart, lineage, anomalies, KEV,
     /// internal network map, clustered graph view, chronology by year and the 7×24 activity.
     pub(crate) fn insights_get(&self, a: &Value) -> CmdResult {
         let id = self.project_arg(a)?;
         let db = self.db(&id)?;
         let db = lock(&db);
-        let c = crate::analysis::insights::compute(&db, self.now())?;
+        let c = self.computed_insights(&id, &db)?;
         Ok(crate::analysis::insights::view(&c, a))
     }
 
@@ -146,7 +169,7 @@ impl Engine {
             }
         };
         let limit = util::arg_u64(a, "limit").unwrap_or(3) as usize;
-        let c = crate::analysis::insights::compute(&db, self.now())?;
+        let c = self.computed_insights(&id, &db)?;
         Ok(crate::analysis::insights::chains(&c, &start, limit))
     }
 
@@ -155,9 +178,8 @@ impl Engine {
         let id = self.project_arg(a)?;
         let db = self.db(&id)?;
         let db = lock(&db);
-        let c = crate::analysis::insights::compute(&db, self.now())?;
-        let rep = crate::analysis::insights::attack_paths_report(&c);
-        serde_json::to_value(rep).map_err(Into::into)
+        let c = self.computed_insights(&id, &db)?;
+        serde_json::to_value(&c.attack_paths).map_err(Into::into)
     }
 
     pub(crate) fn report_build(&self, a: &Value) -> CmdResult {
@@ -350,7 +372,7 @@ impl Engine {
             return Value::Null;
         };
         let db = lock(&db);
-        match crate::analysis::insights::compute(&db, self.now()) {
+        match self.computed_insights(id, &db) {
             Ok(c) => {
                 let v = crate::analysis::insights::visuals(&c, &snap.findings);
                 if v.is_empty() {

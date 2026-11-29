@@ -112,20 +112,7 @@ impl Engine {
         let db = lock(&db);
         let (h, map) = self.finding_hash(&db, a)?;
         let f = db.finding(h)?;
-        let docs = db.documents(true)?;
-        let doc_names: Vec<String> = f
-            .provenance
-            .docs
-            .iter()
-            .filter_map(|did| docs.iter().find(|d| d.doc.id == *did))
-            .map(|d| {
-                if d.doc.name.is_empty() {
-                    d.doc.url.clone().unwrap_or_default()
-                } else {
-                    d.doc.name.clone()
-                }
-            })
-            .collect();
+        let doc_names = db.doc_names_by_ids(&f.provenance.docs)?;
         let pb = foca_analysis::playbooks::for_finding(&f, &doc_names, &lang);
         let mut v = serde_json::to_value(pb)?;
         v["id"] = json!(map.get(f.id));

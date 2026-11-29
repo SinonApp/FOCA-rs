@@ -69,6 +69,10 @@ pub struct Core {
     /// In-memory session cache of cloud AI models fetched via `ai_models_list`, keyed by
     /// `"{provider}|{base_url}"`.
     pub(crate) ai_models_cache: Mutex<HashMap<String, Vec<Value>>>,
+    /// Per-project cache of computed analytics (`insights_get`, `chain_get`, `attack_paths_get`),
+    /// invalidated automatically whenever `ProjectDb::cache_token()` changes.
+    pub(crate) insights_cache:
+        Mutex<HashMap<String, (String, Arc<crate::analysis::insights::Computed>)>>,
     /// Running document re-analysis jobs by project id (`project_reextract`).
     pub(crate) reextract_jobs: Mutex<HashMap<String, ReJob>>,
     /// Running `ai_summarize` requests by project id (one per project; `ai_cancel` fires the token).

@@ -1,13 +1,13 @@
 //! Relation graph: document ↔ person ↔ computer ↔ host ↔ software ↔ e-mail ↔ printer.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use foca_core::api::{Email, Person, Software};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::DocFacts;
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Node {
     /// `doc:12`, `person:a.bondar`, `pc:BUH-PC07`, `host:srv.corp`, `sw:word2013`,
     /// `email:x@y`, `printer:\\SRV\P`, `os:win7`.
@@ -16,7 +16,7 @@ pub struct Node {
     pub label: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Edge {
     pub from: String,
     pub to: String,
@@ -25,7 +25,7 @@ pub struct Edge {
     pub kind: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Graph {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
@@ -76,12 +76,30 @@ pub fn build(
             kind: kind.into(),
         });
     };
-    let pname = |l: &str| {
-        people
-            .iter()
-            .find(|p| p.login == l)
-            .map(|p| p.name.clone())
-            .unwrap_or_else(|| l.to_string())
+    let people_by_login: BTreeMap<&str, &str> = people
+        .iter()
+        .map(|p| (p.login.as_str(), p.name.as_str()))
+        .collect();
+    let sw_by_id: BTreeMap<&str, &str> = software
+        .iter()
+        .map(|x| (x.id.as_str(), x.name.as_str()))
+        .collect();
+    let pname = |l: &str| -> String {
+        people_by_login
+            .get(l)
+            .copied()
+            .unwrap_or(l)
+            .to_string()
+    };
+    let is_virtual_printer = |pr: &str| -> bool {
+        let low = pr.to_ascii_lowercase();
+        !low.starts_with("\\\\")
+            && (low.contains("pdf")
+                || low.contains("xps document writer")
+                || low.contains("onenote")
+                || low.contains("print to file")
+                || low.contains("metafile to eps")
+                || low == "fax")
     };
     for d in docs.iter().filter(|d| d.analyzed) {
         let dn = node(format!("doc:{}", d.id), "doc", &d.name);
@@ -97,12 +115,8 @@ pub fn build(
             edge(&pn, &dn, kind);
         }
         for s in &d.software {
-            let label = software
-                .iter()
-                .find(|x| &x.id == s)
-                .map(|x| x.name.clone())
-                .unwrap_or_else(|| s.clone());
-            let sn = node(format!("sw:{s}"), "software", &label);
+            let label = sw_by_id.get(s.as_str()).copied().unwrap_or(s.as_str());
+            let sn = node(format!("sw:{s}"), "software", label);
             edge(&dn, &sn, "created_with");
         }
         for pc in &d.pcs {
@@ -118,6 +132,9 @@ pub fn build(
             edge(&dn, &n, "hosted_on");
         }
         for pr in &d.printers {
+            if is_virtual_printer(pr) {
+                continue;
+            }
             let n = node(format!("printer:{pr}"), "printer", pr);
             edge(&dn, &n, "printed_on");
         }

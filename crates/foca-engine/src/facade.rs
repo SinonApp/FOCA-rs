@@ -91,6 +91,7 @@ impl Engine {
                 queue_halt: std::sync::atomic::AtomicBool::new(false),
                 queue_progress: Mutex::new(None),
                 ai_models_cache: Mutex::new(HashMap::new()),
+                insights_cache: Mutex::new(HashMap::new()),
                 ai_jobs: Mutex::new(HashMap::new()),
                 reextract_jobs: Mutex::new(HashMap::new()),
                 dork_jobs: Mutex::new(HashMap::new()),
