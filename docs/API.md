@@ -75,10 +75,17 @@ Headless data invariant verification: `node qa/data-invariants.mjs`.
 - The `project` parameter on data commands is the project ID; `F.api` automatically injects the active project.
 - The core never returns plaintext API keys: only `mask` (`"BSAq…ab12"`).
 - **Secrets and personal values from documents** reach the UI in full (2.0.0-beta.5): `secrets[].value`, evidence
-  with `{{s:<value>}}` markers (no `secret_refs`), PII samples, phones, link tokens, rule matches and the КЕП
-  `rnokpp`. Logs, crash reports, the request journal and the Debug log export mask them; `report_build` /
-  `export_build` mask them only with `opts.mask: true`; `ai_preview` masks them while `redact.pii` / `redact.secrets`
-  are on. `secret_reveal` stays for compatibility. The PIN is stored as a hash and never sent to the UI.
+  with `{{s:<value>}}` markers (`\}` / `\\` escaped via `escape_secret_marker`, no `secret_refs`), PII samples, phones,
+  link tokens, rule matches and the КЕП `rnokpp`. Logs, crash reports, the request journal and the Debug log export mask
+  them; `report_build` / `export_build` (including STIX 2.1 `export_bundle_with_mask` and CLI `--mask`) mask them only
+  with `opts.mask: true`; `ai_preview` masks them while `redact.pii` / `redact.secrets` are on. `secret_reveal` stays
+  for compatibility. The PIN is stored as a hash and never sent to the UI.
+- **CVE matching, OS and CLI import (2.0.0-beta.5)**: `Snapshot.os` carries versioned OS records (`id`, `name`, `ver`,
+  `eol`, `eol_date`, `docs`, `doc_ids`, `cve_sum`) and `Doc.os` links each document to its OS id; `Pc` carries optional
+  `os`, `tz` and `locale`. Software `cve` counts only bounded NVD range matches (major-branched products skip open-lower
+  ranges across older majors; Office `AppVersion 16` leaves edition open and prefers app-specific CPE keys over
+  `microsoft:office`). `foca project import` runs `foca_engine::reanalyze` so CLI-imported projects receive full CVE,
+  insight and risk calibration.
 - **`project_list` freshness**: after any mutation (finding triage, document deletion, scope change, project metadata
   edit, scan event), `api.js` reloads `project_list` and emits `F.emit("db", {kind:"projects"})` so project cards never
   go stale.

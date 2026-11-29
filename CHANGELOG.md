@@ -5,9 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
-## Unreleased
+## 2.0.0-beta.5: 2026-11-29
 
 ### Added
+
+- New pure-Rust parsers and metadata extractors: GeoJSON (including integer coordinates), STEP/IFC CAD/BIM headers (with `FILE_NAME` paths), HTTP Archive (`.har`, 16 MiB cap, `user:pass@` stripped from hosts), SQLite 3 (`.sqlite`/`.sqlite3`/`.db`, case-insensitive `CREATE TABLE` scan), MS Access (`.mdb`/`.accdb`, Jet 3/4 and ACE 12–16 engine versions, codepage, encryption flag, catalog tables and paths), BitTorrent (`.torrent`), AVIF and JPEG XL (`.jxl`) in default scan extensions, EML `DKIM-Signature` domain / `List-Id`, and macOS OS fingerprinting from ZIP `__MACOSX`/`.DS_Store` entries.
+- Plain text, CSV and log files (`.txt`, `.csv`, `.log`) added to scan extensions with a boilerplate web `.txt` filter (`robots.txt`, `ads.txt`, `security.txt`, etc.).
+- Real versioned operating systems in the UI (`Snapshot.os`, `Doc.os`): Windows 10/11, Windows 8 / Server 2012, Windows 7 / Server 2008 R2, Windows Vista, Windows XP, macOS and Linux with EOL and CVE badges instead of a generic "Microsoft Windows" placeholder; scanners and MFPs no longer appear under Operating Systems.
+- Workstation timezone and locale aggregation (`Pc.os`, `Pc.tz`, `Pc.locale` from `pdf:Lang`, `os:locale_hint`, `ole:CodePage`, `access:codepage` and document UTC offsets) shown on the workstation card alongside users, software/CVE, UNC shares, printers and documents.
+- Infra-First mobile relationship graph: defaults to infrastructure layers (PCs with OS/timezone, hosts and UNC shares, software, printers, metadata authors), while documents and text-mentioned people stay behind counter toggle chips so projects with 1,000+ files stay fast.
+- Source filter in *Data → People* (`All` / `From metadata` / `From text`) and 150-item pagination ("Show more") across Findings, Data tabs (people, phones, emails, hosts, paths, secrets), Timeline and Diff.
+- STIX 2.1 masking (`export_bundle_with_mask`) and `--mask` flag in CLI export; full `{{s:...}}` secret marker preservation for site recon secrets with proper `\}` / `\\` unescaping and Android 13+ `sensitive: true` clipboard flag when copying finding evidence.
+
+### Fixed
+
+- `foca project import` now runs `foca_engine::reanalyze` (matching offline import in the app) so imported projects compute CVE counts, insights and calibrated risk scores.
+- Eliminated O(N²) stalls in `natid`, `titles`, `textpeople`, `contacts` and `secrets` (a real-world single-line GeoJSON/text file dropped from >240s timeout to 2.16s) and in UI selectors (`segPeople`, `segPhones`, `segHosts`, `segSecrets`, `sel.js::diff()`).
+- Tightened CVE matching: major-branched open-lower ranges (`is_major_branched_key` for Adobe, Foxit, Apple OS, Android, browsers, PDF-XChange, ABBYY), `office_editions("16")` no longer assumes Office 2016, app-specific Office keys take priority over `microsoft:office`, and `s.cve` counts only bounded matches.
+- Cut PII false positives by 75.6% on a 1,088-document real-world corpus: card digit grouping (`valid_card_grouping`), exact Maestro IIN/length rules, narrower `CARD_WORDS`, URL and 5+-column table guards, Cyrillic context for unmarked Ukrainian RNOKPP, and `U+` codepoint filtering in phone extraction.
+- Reduced false positives in Latin person extraction (street/institution/org-form/Roman-numeral/article filters, Polish NFD normalization, EU street markers) and dropped bare 40-hex SHA-1 hashes from the `gl-sourcegraph-access-token` secret rule.
+- Softened PDF `/ObjStm` expansion limits so large legitimate statistical PDFs parse without failing, and hardened parser/UI edge cases: graph node checks before adding edges, `F.api.open_url` in Updates, `ev.summary` preservation in Re-extract snackbar, `provenance` and `report_delete` sync in `api.js`, virtual printer detection, `Printer.host` links, Linux vs macOS path labels, `NOSW` filtering in `relFrom`, `Pc.kind` in `pcRow`, `settings.work_hours` in `hourChart`, `risk()` `crit` level, and word-boundary matching in `docsOfPc()`.
+
+### Previously in Unreleased (included in 2.0.0-beta.5)
 
 - On-device OCR with Tesseract 5 in both Android builds: scanned PDF pages (rendered at 300 dpi), images and DOCX page pictures are deskewed and recognised in Ukrainian, Russian and English on the phone. Words hyphenated across lines are joined and "ґ" is restored from a curated word list. Recognised text feeds the same people, contact, PII and secret detectors; PII findings from it carry the tag `ocr`, the recognition confidence and a note to check values against the scan.
 - OCR language models on demand (about 4 MB each): *Settings → Signature databases & OCR* lists the languages with sizes and downloads or removes them through the app proxy. Each model is checked against a signed manifest (`ocr-models-v1` release) and a SHA-256 pinned in the app. OCR turns on with the first model; a scan found without models brings a prompt to download them.

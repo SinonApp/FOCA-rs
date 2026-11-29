@@ -11,7 +11,7 @@
 </div>
 
 > [!WARNING]
-> **2.0.0-beta.4.1 is a beta.** Expect rough edges. If something breaks or looks wrong, please [open an issue](https://github.com/SinonApp/FOCA-rs/issues/new/choose). In the app, *Settings → About → Report a problem* saves the logs and opens the issue form for you.
+> **2.0.0-beta.5 is a beta.** Expect rough edges. If something breaks or looks wrong, please [open an issue](https://github.com/SinonApp/FOCA-rs/issues/new/choose). In the app, *Settings → About → Report a problem* saves the logs and opens the issue form for you.
 
 FOCA-rs is an Android app for OSINT and document metadata reconnaissance. You give it a domain, URL or IP range you are allowed to assess. It finds the organisation's public documents and attack surface, pulls metadata out of the files (authors, logins, internal paths, servers, printers, software versions), turns that into findings with severity and standard references, and writes an offline report. The default profile is passive: it reads only third-party sources such as web archives, certificate logs and search engines, and sends nothing to the target. Everything runs on the phone, with a Rust core and a Tauri 2 interface. The idea comes from the desktop tool [FOCA](https://github.com/ElevenPaths/FOCA); FOCA-rs is a separate implementation written from scratch.
 
@@ -26,7 +26,7 @@ FOCA-rs is an Android app for OSINT and document metadata reconnaissance. You gi
 - Offline analysis of a local folder or ZIP, and files shared to FOCA-rs from other apps through the Android share menu.
 
 ### Analyse
-- Metadata and forensics for 65 file types: OOXML, ODF, PDF (revisions, hidden text, bad redactions, form fields), legacy Office (with VBA strings and data connections), images (EXIF/GPS, maker notes, AI generator markers, C2PA), audio and video, e-mail, RDP/ICA, LNK, Windows executables and installers, Java and Android packages, AutoCAD drawings, PostScript, KML/GPX, source maps, notebooks and archives (ZIP, 7z, TAR, gzip, RAR).
+- Metadata and forensics for 70+ file types: OOXML, ODF, PDF (revisions, hidden text, bad redactions, form fields), legacy Office (with VBA strings and data connections), images (EXIF/GPS, maker notes, AI generator markers, C2PA, AVIF, JPEG XL), audio and video, e-mail (including DKIM/List-Id), RDP/ICA, LNK, Windows executables and installers, Java and Android packages, CAD/BIM (AutoCAD DWG/DXF, STEP/IFC), PostScript, geodata (KML/GPX/GeoJSON), developer and database files (source maps, Jupyter notebooks, HAR, SQLite 3, MS Access `.mdb`/`.accdb`, BitTorrent, `.txt`/`.csv`/`.log`) and archives (ZIP with macOS markers, 7z, TAR, gzip, RAR).
 - Documents that share a template path, a build folder, a printer and author or a camera are grouped as one author or workstation. Database servers, mail relays and build machines found in documents join the internal network map.
 - Site technologies from about 7,600 fingerprints: headers, HTML, JavaScript files, stylesheets, page text, the TLS issuer and robots.txt, plus JavaScript globals and the DOM read in the hidden browser on Android. WordPress, Drupal and Joomla plugins and themes, Magento and PrestaShop modules are found with their versions.
 - Digital signatures, including Ukrainian qualified signatures (КЕП).
@@ -62,11 +62,11 @@ The pictures come from the built-in demo project. Its domains and addresses are 
 ## Install
 
 1. Download an APK from [Releases](https://github.com/SinonApp/FOCA-rs/releases). Beta builds are marked as pre-releases.
-   - `FOCA-rs-2.0.0-beta.4.1-foss-arm64.apk`: no Google components.
-   - `FOCA-rs-2.0.0-beta.4.1-play-arm64.apk`: the same app in a separate release file (from 2.0.0-beta.5 both builds are identical and recognise scans with on-device Tesseract OCR).
+   - `FOCA-rs-2.0.0-beta.5-foss-arm64.apk`: no Google components.
+   - `FOCA-rs-2.0.0-beta.5-play-arm64.apk`: identical build in a separate release file (both builds recognise scans with on-device Tesseract OCR).
 2. Check the signature before installing:
    ```bash
-   apksigner verify --print-certs FOCA-rs-2.0.0-beta.4.1-*.apk
+   apksigner verify --print-certs FOCA-rs-2.0.0-beta.5-*.apk
    # SHA-256: see release notes
    ```
 3. Install on Android 7.0 or newer (64-bit ARM).
