@@ -194,10 +194,14 @@ fn scan_inner(text: &str, place: &str, dedup: bool, max_hits: Option<usize>) -> 
     }
     let lower = text.to_lowercase();
     let has_digits = text.bytes().any(|b| b.is_ascii_digit());
+    let has_cyrillic = text
+        .chars()
+        .any(|ch| ('\u{0400}'..='\u{04FF}').contains(&ch));
     let ctx = Ctx {
         text,
         place,
         multiline: text.contains('\n'),
+        has_cyrillic,
         dedup,
         max_hits,
     };
@@ -230,6 +234,7 @@ struct Ctx<'a> {
     text: &'a str,
     place: &'a str,
     multiline: bool,
+    has_cyrillic: bool,
     dedup: bool,
     max_hits: Option<usize>,
 }
@@ -503,7 +508,12 @@ pub fn card_brand(num: &str) -> Option<&'static str> {
         "Discover"
     } else if p(2) == 62 && (16..=19).contains(&n) {
         "UnionPay"
-    } else if (p(2) == 50 || (56..=69).contains(&p(2))) && (12..=19).contains(&n) {
+    } else if (matches!(
+        p(4),
+        5018 | 5020 | 5038 | 5893 | 6304 | 6759 | 6761 | 6762 | 6763
+    ) || matches!(p(2), 50 | 56..=58 | 67))
+        && (16..=19).contains(&n)
+    {
         "Maestro"
     } else {
         return None;
@@ -578,8 +588,23 @@ const IDCARD_WORDS: &[&str] = &[
     "документ №",
 ];
 const CARD_WORDS: &[&str] = &[
-    "карт*",
-    "card*",
+    "картк*",
+    "карточ*",
+    "номер карт*",
+    "№ карт*",
+    "банківськ* карт*",
+    "банковск* карт*",
+    "платіжн* карт*",
+    "платежн* карт*",
+    "кредитн* карт*",
+    "дебетов* карт*",
+    "credit card",
+    "debit card",
+    "payment card",
+    "bank card",
+    "card number",
+    "card no",
+    "card #",
     "visa",
     "mastercard",
     "№ рахунку",
@@ -662,15 +687,70 @@ fn iban(c: &Ctx, out: &mut Vec<PiiHit>) {
     }
 }
 
+/// Standard payment-card digit groupings when separated by spaces or dashes. Rejects arbitrary
+/// table columns joined by spaces (`506 132756 16186 500`).
+fn valid_card_grouping(raw: &str) -> bool {
+    let sep = if raw.contains(' ') {
+        ' '
+    } else if raw.contains('-') {
+        '-'
+    } else {
+        return true; // contiguous digits
+    };
+    let lens: Vec<usize> = raw.split(sep).map(str::len).collect();
+    matches!(
+        lens.as_slice(),
+        [4, 4, 4, 4]
+            | [4, 6, 5]
+            | [4, 6, 4]
+            | [4, 4, 4, 4, 1..=3]
+            | [4, 4, 4, 1]
+            | [4, 4, 4, 3]
+    )
+}
+
 fn cards(c: &Ctx, out: &mut Vec<PiiHit>) {
     for m in re_card().find_iter(c.text) {
         let raw = m.as_str();
-        // Separators must be consistent: none, only spaces or only dashes.
-        if raw.contains(' ') && raw.contains('-') {
+        // Separators must be consistent: none, only spaces or only dashes, and in standard card
+        // groups (4-4-4-4, 4-6-5, etc.) so space-separated table columns are not stitched together.
+        if (raw.contains(' ') && raw.contains('-')) || !valid_card_grouping(raw) {
             continue;
         }
         if glued(c.text, m.start(), m.end()) {
             continue;
+        }
+        // Reject numbers embedded in URLs (`/viaf/41602426393524`, `-4942697814001-mm`).
+        let prev_b = c.text[..m.start()].bytes().next_back();
+        let next_b = c.text[m.end()..].bytes().next();
+        if prev_b.is_some_and(|b| matches!(b, b'/' | b'=' | b'?' | b'&'))
+            || (prev_b == Some(b'-')
+                && c.text[..m.start().saturating_sub(1)]
+                    .bytes()
+                    .next_back()
+                    .is_some_and(|b| b.is_ascii_alphanumeric()))
+            || (next_b == Some(b'-')
+                && c.text[m.end() + 1..]
+                    .bytes()
+                    .next()
+                    .is_some_and(|b| b.is_ascii_alphanumeric()))
+        {
+            continue;
+        }
+        // Space-grouped card (`4267 4590 4860 5073`) adjacent to another space-separated numeric
+        // column (`... 5213 5338`) is a multi-column statistical table row, not a card number.
+        if raw.contains(' ') {
+            let before_col = c.text[..m.start()]
+                .strip_suffix(' ')
+                .and_then(|s| s.bytes().next_back())
+                .is_some_and(|b| b.is_ascii_digit());
+            let after_col = c.text[m.end()..]
+                .strip_prefix(' ')
+                .and_then(|s| s.bytes().next())
+                .is_some_and(|b| b.is_ascii_digit());
+            if before_col || after_col {
+                continue;
+            }
         }
         let num = digits(raw);
         if !(12..=19).contains(&num.len()) || num.bytes().all(|b| b == num.as_bytes()[0]) {
@@ -711,7 +791,11 @@ fn rnokpp(c: &Ctx, out: &mut Vec<PiiHit>) {
         if glued(c.text, m.start(), m.end()) || !rnokpp_valid(v) {
             continue;
         }
-        if c.text[..m.start()].ends_with('+') {
+        if c.text[..m.start()]
+            .bytes()
+            .next_back()
+            .is_some_and(|b| matches!(b, b'+' | b'=' | b'/' | b'#' | b'?' | b'&'))
+        {
             continue;
         }
         // Land registry numbers `NNNNNNNNNN:NN:NNN:NNNN` and other colon-joined codes.
@@ -720,7 +804,7 @@ fn rnokpp(c: &Ctx, out: &mut Vec<PiiHit>) {
             continue;
         }
         let ctx = c.near(m.start(), m.end(), RNOKPP_WORDS);
-        if !ctx && c.near_wide(m.start(), m.end(), NOT_RNOKPP_WORDS) {
+        if !ctx && (!c.has_cyrillic || c.near_wide(m.start(), m.end(), NOT_RNOKPP_WORDS)) {
             continue;
         }
         // Without a context word demand a plausible birth date: the first five digits are
@@ -843,7 +927,15 @@ fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
     for m in re_phone_intl().find_iter(c.text) {
         let raw = m.as_str();
         let d = digits(raw);
-        if d.starts_with("380") || !(8..=15).contains(&d.len()) || glued(c.text, m.start(), m.end())
+        // Reject Unicode codepoint ranges (`U+2016-2017`) and alphanumeric prefixes before `+`.
+        let prev_alnum = c.text[..m.start()]
+            .chars()
+            .next_back()
+            .is_some_and(|ch| ch.is_alphanumeric());
+        if prev_alnum
+            || d.starts_with("380")
+            || !(8..=15).contains(&d.len())
+            || glued(c.text, m.start(), m.end())
         {
             continue;
         }
@@ -870,8 +962,16 @@ fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
 }
 
 fn line_of(text: &str, s: usize, e: usize) -> &str {
-    let ls = text[..s].rfind('\n').map(|i| i + 1).unwrap_or(0);
-    let le = text[e..].find('\n').map(|i| e + i).unwrap_or(text.len());
+    let mut win_s = s.saturating_sub(256);
+    while !text.is_char_boundary(win_s) {
+        win_s += 1;
+    }
+    let mut win_e = (e + 256).min(text.len());
+    while !text.is_char_boundary(win_e) {
+        win_e -= 1;
+    }
+    let ls = text[win_s..s].rfind('\n').map_or(win_s, |i| win_s + i + 1);
+    let le = text[e..win_e].find('\n').map_or(win_e, |i| e + i);
     &text[ls..le]
 }
 
