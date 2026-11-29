@@ -412,6 +412,7 @@ fn extract_ctx(bytes: &[u8], name_hint: Option<&str>, ctx: &Ctx) -> Result<Metad
         DocFormat::Ipynb => dev::extract_notebook(bytes)?,
         DocFormat::Har => dev::extract_har(bytes)?,
         DocFormat::Sqlite => dev::extract_sqlite(bytes)?,
+        DocFormat::Access => dev::extract_access(bytes)?,
         DocFormat::Torrent => dev::extract_torrent(bytes)?,
         DocFormat::Rtf => rtf::extract(bytes, ctx)?,
         DocFormat::Gif | DocFormat::Webp | DocFormat::Jxl | DocFormat::Jp2 => {
@@ -538,7 +539,8 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         | DocFormat::Webp
         | DocFormat::Jxl
         | DocFormat::Jp2
-        | DocFormat::Raw => extract_ctx(bytes, None, ctx).map(|m| metadata_text(&m)),
+        | DocFormat::Raw
+        | DocFormat::Access => extract_ctx(bytes, None, ctx).map(|m| metadata_text(&m)),
         DocFormat::Txt => Ok(formats::text::plain::text(bytes)),
         // without a name a text file has no signature: plain text is returned as is
         DocFormat::Unknown

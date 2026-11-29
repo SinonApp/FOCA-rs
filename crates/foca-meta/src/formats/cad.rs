@@ -301,7 +301,9 @@ pub fn extract_step(b: &[u8], _ctx: &Ctx) -> Result<Metadata, MetaError> {
             if let Some(name) = strs.first().and_then(|s| clean_str(s)) {
                 meta.title = Some(truncate(&name, 512));
                 if name.contains('\\') || name.contains('/') {
-                    meta.fields.insert("cad:file_name".into(), truncate(&name, 512));
+                    let norm = name.replace("\\\\", "\\");
+                    meta.fields.insert("cad:file_name".into(), truncate(&norm, 512));
+                    crate::paths::add_path(&mut meta, &norm, "step:file_name");
                 }
             }
             if let Some(ts) = strs.get(1).and_then(|s| clean_str(s)) {
@@ -360,6 +362,11 @@ mod step_tests {
         assert_eq!(m.application.as_deref(), Some("Autodesk Revit 2024"));
         assert_eq!(m.producer.as_deref(), Some("IfcOpenShell 0.7"));
         assert_eq!(m.fields.get("cad:schema").map(String::as_str), Some("IFC4"));
+        assert!(
+            m.paths.iter().any(|p| p.path.contains("bridge.ifc")),
+            "expected STEP FILE_NAME path in meta.paths, got {:?}",
+            m.paths
+        );
     }
 }
 

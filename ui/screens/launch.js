@@ -380,12 +380,12 @@
     ],
     ["Схемы и вёрстка", ["vsdx", "vsd", "pub", "indd", "svg", "wpd", "wps"]],
     ["Почта, календари, контакты", ["eml", "msg", "ics", "vcf"]],
-    ["Фото и видео", ["jpg", "png", "tiff", "heic", "mp4", "mov"]],
+    ["Фото и видео", ["jpg", "png", "tiff", "heic", "avif", "jxl", "mp4", "mov"]],
     ["Подключения, ярлыки, архивы", ["rdp", "ica", "lnk", "zip", "7z", "rar", "tar"]],
     ["Программы и пакеты", ["exe", "msi", "jar", "apk"]],
     ["Чертежи и файлы печати", ["dwg", "dxf", "step", "eps", "emf"]],
     ["Аудио и видео", ["mp3", "wav", "avi", "mkv", "wmv", "flac", "ogg"]],
-    ["Геоданные и файлы разработчиков", ["kml", "gpx", "geojson", "map", "ipynb", "har", "sqlite", "torrent", "log"]],
+    ["Геоданные и файлы разработчиков", ["kml", "gpx", "geojson", "map", "ipynb", "har", "sqlite", "accdb", "torrent", "log"]],
   ];
   const DOC_TYPES = DOC_GROUPS.flatMap(g => g[1]);
   const DOC_DEFAULT = [

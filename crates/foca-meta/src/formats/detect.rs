@@ -46,6 +46,9 @@ pub(crate) fn detect_with_hint(bytes: &[u8], name_hint: Option<&str>) -> DocForm
     if crate::formats::dev::is_sqlite(b) {
         return DocFormat::Sqlite;
     }
+    if crate::formats::dev::is_access(b) {
+        return DocFormat::Access;
+    }
     if crate::formats::dev::is_torrent(b) {
         return DocFormat::Torrent;
     }

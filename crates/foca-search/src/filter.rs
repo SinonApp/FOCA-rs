@@ -14,7 +14,7 @@ pub const DEFAULT_EXTS: &[&str] = &[
     "exe", "dll", "msi", "jar", "war", "ear", "apk", "aab", "dwg", "dxf", "eps", "ps", "ai", "emf",
     "wmf", "tar", "gz", "tgz", "bz2", "xz", "rar", "wav", "avi", "mkv", "webm", "wmv", "wma",
     "flac", "ogg", "opus", "kml", "kmz", "gpx", "geojson", "step", "stp", "ifc", "map", "ipynb",
-    "har", "sqlite", "sqlite3", "db", "torrent",
+    "har", "sqlite", "sqlite3", "db", "mdb", "accdb", "torrent", "avif", "jxl",
     // plain text, tabular data and logs (boilerplate web .txt files are filtered out)
     "txt", "csv", "log",
 ];
@@ -28,7 +28,7 @@ pub struct ExtFilter {
 /// Image extensions (EXIF/XMP metadata). Sources give them a separate, smaller quota so images
 /// do not crowd out documents.
 pub const IMAGE_EXTS: &[&str] = &[
-    "jpg", "jpeg", "png", "tif", "tiff", "heic", "gif", "svg", "webp", "mp4", "mov", "m4v", "wav",
+    "jpg", "jpeg", "png", "tif", "tiff", "heic", "avif", "jxl", "gif", "svg", "webp", "mp4", "mov", "m4v", "wav",
     "avi", "mkv", "webm", "wmv", "wma", "flac", "ogg", "opus", "mp3",
 ];
 

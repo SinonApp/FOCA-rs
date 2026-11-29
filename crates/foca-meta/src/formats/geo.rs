@@ -235,7 +235,7 @@ fn push_geojson_coords(v: &serde_json::Value, name: Option<&str>, src: &str, met
         return;
     }
     let Some(arr) = v.as_array() else { return };
-    if arr.len() >= 2 && arr[0].is_f64() && arr[1].is_f64() {
+    if arr.len() >= 2 && arr[0].as_f64().is_some() && arr[1].as_f64().is_some() {
         let (lon, lat) = (arr[0].as_f64().unwrap_or(999.0), arr[1].as_f64().unwrap_or(999.0));
         if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
             acc.push(
@@ -369,5 +369,15 @@ mod geojson_tests {
         assert!((m.geo_points[0].lat - 50.4501).abs() < 1e-4);
         assert!((m.geo_points[0].lon - 30.5234).abs() < 1e-4);
         assert_eq!(m.fields.get("geo:crs").map(String::as_str), Some("urn:ogc:def:crs:OGC:1.3:CRS84"));
+    }
+
+    #[test]
+    fn geojson_extracts_integer_coordinates() {
+        let data = br#"{"type":"Point","coordinates":[30,50]}"#;
+        let m = crate::extract(data, None, &Limits::default()).unwrap();
+        assert_eq!(m.format, DocFormat::GeoJson);
+        assert_eq!(m.geo_points.len(), 1);
+        assert!((m.geo_points[0].lon - 30.0).abs() < 1e-6);
+        assert!((m.geo_points[0].lat - 50.0).abs() < 1e-6);
     }
 }

@@ -343,10 +343,15 @@ pub(crate) fn looks_like_har(head: &str) -> bool {
     t.starts_with('{') && t.contains("\"log\"") && (t.contains("\"entries\"") || t.contains("\"creator\""))
 }
 
+const MAX_HAR_BYTES: usize = 16 << 20;
+
 /// Extracts metadata from an HTTP Archive (`.har`) JSON capture.
 pub fn extract_har(b: &[u8]) -> Result<Metadata, MetaError> {
-    if b.len() > 32 << 20 {
-        return Err(MetaError::malformed("har", "превышает лимит разбора (32 МиБ)"));
+    if b.len() > MAX_HAR_BYTES {
+        return Err(MetaError::TooLarge {
+            size: b.len() as u64,
+            limit: MAX_HAR_BYTES as u64,
+        });
     }
     let root = parse(b, "har")?;
     let log = root
@@ -392,11 +397,13 @@ pub fn extract_har(b: &[u8]) -> Result<Metadata, MetaError> {
             if meta.links.len() < 500 {
                 Metadata::add_unique(&mut meta.links, &truncate(url, 2048));
             }
-            if let Some(host) = url
+            if let Some(auth) = url
                 .split("://")
                 .nth(1)
-                .and_then(|r| r.split(['/', ':', '?', '#']).next())
+                .and_then(|r| r.split(['/', '?', '#']).next())
             {
+                let host_port = auth.rsplit('@').next().unwrap_or(auth);
+                let host = host_port.split(':').next().unwrap_or(host_port);
                 if host.contains('.') && meta.servers.len() < 200 {
                     meta.add_server(host, "har:request");
                 }
@@ -429,6 +436,12 @@ pub fn extract_har(b: &[u8]) -> Result<Metadata, MetaError> {
 
 /// Text from HAR request URLs and headers (for secret scanning).
 pub fn har_text(b: &[u8]) -> Result<String, MetaError> {
+    if b.len() > MAX_HAR_BYTES {
+        return Err(MetaError::TooLarge {
+            size: b.len() as u64,
+            limit: MAX_HAR_BYTES as u64,
+        });
+    }
     let root = parse(b, "har")?;
     let mut out = String::new();
     for e in root
@@ -508,20 +521,23 @@ pub fn extract_sqlite(b: &[u8]) -> Result<Metadata, MetaError> {
         meta.application = Some(sw.clone());
         Metadata::add_unique(&mut meta.software, &sw);
     }
-    // Scan the first 256 KiB for `CREATE TABLE <name>` declarations in sqlite_master.
+    // Scan the first 256 KiB for `CREATE TABLE <name>` declarations in sqlite_master (case-insensitive).
     let head = String::from_utf8_lossy(&b[..b.len().min(256 * 1024)]);
+    let head_low = head.to_ascii_lowercase();
     let mut tables: Vec<String> = Vec::new();
-    let mut rest = head.as_ref();
-    while tables.len() < 128 {
-        let Some(pos) = rest.find("CREATE TABLE") else {
+    let mut offset = 0usize;
+    while tables.len() < 128 && offset < head_low.len() {
+        let Some(pos) = head_low[offset..].find("create table") else {
             break;
         };
-        rest = &rest[pos + 12..];
-        let trimmed = rest.trim_start();
-        let trimmed = trimmed
-            .strip_prefix("IF NOT EXISTS")
-            .unwrap_or(trimmed)
-            .trim_start();
+        offset += pos + 12;
+        let rest_orig = head[offset..].trim_start();
+        let rest_low = head_low[offset..].trim_start();
+        let trimmed = if rest_low.starts_with("if not exists") {
+            rest_orig[13..].trim_start()
+        } else {
+            rest_orig
+        };
         let name: String = trimmed
             .trim_start_matches(['"', '`', '[', '\''])
             .chars()
@@ -535,6 +551,148 @@ pub fn extract_sqlite(b: &[u8]) -> Result<Metadata, MetaError> {
         meta.stats.insert("tables".into(), tables.len() as u64);
         meta.fields
             .insert("sqlite:tables".into(), truncate(&tables.join(", "), 2048));
+    }
+    Ok(meta)
+}
+
+// ------------------------------------------------------------------ MS Access (.mdb / .accdb)
+
+const ACCESS_JET_MAGIC: &[u8; 20] = b"\x00\x01\x00\x00Standard Jet DB\x00";
+const ACCESS_ACE_MAGIC: &[u8; 20] = b"\x00\x01\x00\x00Standard ACE DB\x00";
+/// Maximum bytes scanned for table names and paths in an Access database.
+const MAX_ACCESS_SCAN: usize = 512 * 1024;
+/// Jet 3.x / 4.x XOR mask for the database password field at offset `0x42`.
+const JET3_XOR_MASK: [u8; 14] = [
+    0x86, 0xFB, 0xEC, 0x37, 0x5D, 0x44, 0x9C, 0xFA, 0xC6, 0x5E, 0x28, 0xE6, 0x13, 0xB6,
+];
+
+pub(crate) fn is_access(b: &[u8]) -> bool {
+    b.len() >= 24 && (b.starts_with(ACCESS_JET_MAGIC) || b.starts_with(ACCESS_ACE_MAGIC))
+}
+
+/// Pure-Rust metadata parser for Microsoft Access Jet (`.mdb`) and ACE (`.accdb`) files.
+pub fn extract_access(b: &[u8]) -> Result<Metadata, MetaError> {
+    if !is_access(b) {
+        return Err(MetaError::malformed("access", "нет заголовка Jet/ACE"));
+    }
+    let mut meta = Metadata::new(DocFormat::Access);
+    let is_ace = b.starts_with(ACCESS_ACE_MAGIC);
+    let ver_byte = b[20];
+    let (engine, sw, page_size): (&str, &str, u32) = match (is_ace, ver_byte) {
+        (false, 0x00) => ("Jet 3.x", "Microsoft Access 97 (Jet 3.x)", 2048),
+        (false, 0x01) => ("Jet 4.0", "Microsoft Access 2000-2003 (Jet 4.0)", 4096),
+        (true, 0x02) => ("ACE 12", "Microsoft Access 2007 (ACE 12)", 4096),
+        (true, 0x03) => ("ACE 14", "Microsoft Access 2010 (ACE 14)", 4096),
+        (true, 0x04) => ("ACE 15", "Microsoft Access 2013 (ACE 15)", 4096),
+        (true, 0x05) => ("ACE 16", "Microsoft Access 2016+ (ACE 16)", 4096),
+        (true, _) => ("ACE", "Microsoft Access (ACE)", 4096),
+        (false, _) => ("Jet", "Microsoft Access (Jet)", 4096),
+    };
+    meta.fields.insert("access:engine".into(), engine.into());
+    meta.stats.insert("page_size".into(), u64::from(page_size));
+    meta.application = Some(sw.into());
+    Metadata::add_unique(&mut meta.software, sw);
+    meta.os = Some("Microsoft Windows".into());
+
+    // Code page at 0x3C (u16 LE) on Jet 3/4.
+    if b.len() >= 0x3E {
+        let cp = u16::from_le_bytes([b[0x3C], b[0x3D]]);
+        if matches!(
+            cp,
+            850 | 852 | 866 | 932 | 936 | 949 | 950 | 1250..=1258 | 65001
+        ) {
+            let label = crate::formats::office::office_info::codepage_name(cp)
+                .map_or_else(|| cp.to_string(), |n| format!("{cp} ({n})"));
+            meta.fields.insert("access:codepage".into(), label);
+        }
+    }
+
+    // Password / encryption check.
+    if !is_ace && b.len() >= 0x42 + JET3_XOR_MASK.len() {
+        let slice = &b[0x42..0x42 + JET3_XOR_MASK.len()];
+        let all_zero = slice.iter().all(|&x| x == 0);
+        let matches_mask = slice == JET3_XOR_MASK;
+        if !all_zero && !matches_mask {
+            let unmasked: Vec<u8> = slice
+                .iter()
+                .zip(JET3_XOR_MASK.iter())
+                .map(|(a, m)| a ^ m)
+                .collect();
+            if unmasked
+                .iter()
+                .take(4)
+                .any(|&c| c.is_ascii_graphic() && c != 0)
+            {
+                meta.encrypted = true;
+                meta.fields.insert("access:encrypted".into(), "true".into());
+            }
+        }
+    } else if is_ace && b.len() >= 0x2F0 {
+        // ACE encrypted databases carry a non-zero crypto info header flag / salt block around 0x298..0x2B0.
+        let crypto_hdr = &b[0x298..0x2A8];
+        if crypto_hdr.iter().any(|&x| x != 0)
+            && b[..b.len().min(4096)]
+                .windows(22)
+                .any(|w| w.eq_ignore_ascii_case(b"Microsoft Enhanced RSA") || w == b"AES")
+        {
+            meta.encrypted = true;
+            meta.fields.insert("access:encrypted".into(), "true".into());
+        }
+    }
+
+    // Bounded scan of the first 512 KiB for catalog table names and embedded file/UNC paths.
+    let scan = &b[..b.len().min(MAX_ACCESS_SCAN)];
+    let mut tables: Vec<String> = Vec::new();
+    let push_table = |tables: &mut Vec<String>, s: &str| {
+        if tables.len() >= 128 || s.len() < 3 || s.len() > 64 {
+            return;
+        }
+        if s.starts_with("MSys")
+            || s.starts_with("USys")
+            || s.starts_with("f_")
+            || s.starts_with("~TMP")
+            || matches!(
+                s,
+                "Tables" | "Forms" | "Reports" | "Modules" | "Scripts" | "Relationships" | "Databases"
+            )
+        {
+            return;
+        }
+        if s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !tables.iter().any(|t| t == s)
+        {
+            tables.push(s.to_string());
+        }
+    };
+
+    // Scan UTF-16LE identifiers (Jet 4 / ACE store MSysObjects names in UTF-16LE) and paths.
+    let mut i = 0usize;
+    while i + 6 <= scan.len() {
+        if scan[i].is_ascii_graphic() && scan[i + 1] == 0 {
+            let mut s = String::new();
+            let mut j = i;
+            while j + 1 < scan.len() && scan[j + 1] == 0 && (0x20..=0x7E).contains(&scan[j]) && s.len() < 256 {
+                s.push(scan[j] as char);
+                j += 2;
+            }
+            if s.len() >= 4 {
+                if s.starts_with("\\\\") || (s.len() >= 4 && s.as_bytes()[1] == b':' && s.as_bytes()[2] == b'\\') {
+                    crate::paths::add_path(&mut meta, &s, "access:catalog");
+                } else if s.starts_with("tbl") || s.starts_with("TBL") || s.contains('_') {
+                    push_table(&mut tables, &s);
+                }
+            }
+            i = j + 2;
+        } else {
+            i += 1;
+        }
+    }
+    if !tables.is_empty() {
+        meta.stats.insert("tables".into(), tables.len() as u64);
+        meta.fields
+            .insert("access:tables".into(), truncate(&tables.join(", "), 2048));
     }
     Ok(meta)
 }
@@ -725,6 +883,71 @@ mod tests {
         assert_eq!(mt.application.as_deref(), Some("qBittorrent 4.6."));
         assert_eq!(mt.title.as_deref(), Some("backup.tar"));
         assert!(mt.servers.iter().any(|s| s.name == "tracker.corp.example"));
+    }
+
+    #[test]
+    fn har_strips_userinfo_and_enforces_size_limit() {
+        let har = br#"{"log":{"version":"1.2","entries":[{"request":{"url":"https://alice:s3cr3t@db.internal.corp:8443/v1"}}]}}"#;
+        let m = crate::extract(har, None, &Limits::default()).unwrap();
+        assert!(
+            m.servers.iter().any(|s| s.name == "db.internal.corp"),
+            "expected stripped host, got {:?}",
+            m.servers
+        );
+        assert!(!m.servers.iter().any(|s| s.name.contains("alice")));
+
+        let huge = vec![b' '; MAX_HAR_BYTES + 1];
+        assert!(matches!(extract_har(&huge), Err(MetaError::TooLarge { .. })));
+        assert!(matches!(har_text(&huge), Err(MetaError::TooLarge { .. })));
+    }
+
+    #[test]
+    fn sqlite_create_table_is_case_insensitive() {
+        let mut sq = vec![0u8; 256];
+        sq[..16].copy_from_slice(SQLITE_MAGIC);
+        sq[16..18].copy_from_slice(&4096u16.to_be_bytes());
+        sq[56..60].copy_from_slice(&1u32.to_be_bytes());
+        sq[96..100].copy_from_slice(&3_045_001u32.to_be_bytes());
+        let ddl = b"create table if not exists audit_log (id int)";
+        sq[120..120 + ddl.len()].copy_from_slice(ddl);
+        let m = crate::extract(&sq, None, &Limits::default()).unwrap();
+        assert_eq!(m.fields.get("sqlite:tables").map(String::as_str), Some("audit_log"));
+    }
+
+    #[test]
+    fn access_mdb_and_accdb_extract_version_codepage_tables_and_paths() {
+        // Jet 4.0 (.mdb) with cp1251, UTF-16LE table name and UNC path
+        let mut mdb = vec![0u8; 4096];
+        mdb[..20].copy_from_slice(ACCESS_JET_MAGIC);
+        mdb[20] = 0x01; // Jet 4.0
+        mdb[0x3C..0x3E].copy_from_slice(&1251u16.to_le_bytes());
+        let tbl: Vec<u8> = "tbl_employees"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        mdb[256..256 + tbl.len()].copy_from_slice(&tbl);
+        let unc: Vec<u8> = "\\\\filesrv\\finance\\payroll.mdb"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        mdb[512..512 + unc.len()].copy_from_slice(&unc);
+
+        let m = crate::extract(&mdb, None, &Limits::default()).unwrap();
+        assert_eq!(m.format, DocFormat::Access);
+        assert_eq!(m.fields.get("access:engine").map(String::as_str), Some("Jet 4.0"));
+        assert!(m.fields.get("access:codepage").is_some_and(|v| v.starts_with("1251")));
+        assert_eq!(m.fields.get("access:tables").map(String::as_str), Some("tbl_employees"));
+        assert!(m.paths.iter().any(|p| p.path.contains("payroll.mdb")));
+        assert!(!m.encrypted);
+
+        // ACE 16 (.accdb)
+        let mut accdb = vec![0u8; 4096];
+        accdb[..20].copy_from_slice(ACCESS_ACE_MAGIC);
+        accdb[20] = 0x05; // ACE 16
+        let ma = crate::extract(&accdb, None, &Limits::default()).unwrap();
+        assert_eq!(ma.format, DocFormat::Access);
+        assert_eq!(ma.fields.get("access:engine").map(String::as_str), Some("ACE 16"));
+        assert_eq!(ma.application.as_deref(), Some("Microsoft Access 2016+ (ACE 16)"));
     }
 
     #[test]

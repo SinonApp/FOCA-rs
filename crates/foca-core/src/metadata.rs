@@ -131,6 +131,8 @@ pub enum DocFormat {
     Har,
     /// SQLite 3 database file (`.sqlite`, `.sqlite3`, `.db`).
     Sqlite,
+    /// Microsoft Access database file (`.mdb`, `.accdb`, Jet/ACE).
+    Access,
     /// BitTorrent metainfo file (`.torrent`, Bencode).
     Torrent,
     /// Rich Text Format document.
@@ -224,6 +226,7 @@ impl DocFormat {
             DocFormat::Ipynb => "ipynb",
             DocFormat::Har => "har",
             DocFormat::Sqlite => "sqlite",
+            DocFormat::Access => "accdb",
             DocFormat::Torrent => "torrent",
             DocFormat::Rtf => "rtf",
             DocFormat::Gif => "gif",
