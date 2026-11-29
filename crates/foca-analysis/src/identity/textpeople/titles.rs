@@ -305,8 +305,7 @@ fn sig_marks(s: &str) -> bool {
 /// The name sits in a bibliography entry or a citation (`12. Петренко І.В. Назва // Журнал.
 /// 2020. С. 12`, `Carter E. Title. Vol. 3, pp. 1-9`): the person is a cited author.
 pub fn cited(c: &Ctx) -> bool {
-    const MARKS: [&str; 18] = [
-        "//",
+    const MARKS: [&str; 16] = [
         " / ",
         "[текст]",
         "посіб",
@@ -314,7 +313,6 @@ pub fn cited(c: &Ctx) -> bool {
         "вид-во",
         "к.:",
         "м.:",
-        "с. ",
         "pp.",
         "vol.",
         "et al",
@@ -327,7 +325,18 @@ pub fn cited(c: &Ctx) -> bool {
     ];
     let line = c.lines[c.li].trim_start();
     let l = line.to_lowercase();
-    if MARKS.iter().any(|m| l.contains(m)) {
+    // `//` is a Slavic bibliography separator (`Назва // Журнал`), not a URL scheme (`https://`).
+    let has_bib_slash = l
+        .match_indices("//")
+        .any(|(i, _)| !l[..i].ends_with(':'));
+    // `с. 12` is a page number in a citation, not a village name (`с. Петрівка`).
+    let has_bib_page = l.match_indices("с. ").any(|(i, _)| {
+        l[i + "с. ".len()..]
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_digit())
+    });
+    if has_bib_slash || has_bib_page || MARKS.iter().any(|m| l.contains(m)) {
         return true;
     }
     // `12. Name Title...`, `12.Name`, `12) Name`: a numbered entry followed by a year, a

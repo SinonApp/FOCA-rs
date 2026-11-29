@@ -67,6 +67,17 @@ fn has_street_marker(l: &str) -> bool {
         "road",
         "straße",
         "strasse",
+        "rue ",
+        "boulevard",
+        "ul.",
+        "al.",
+        "os.",
+        "calle",
+        "avenida",
+        "plaza",
+        "via ",
+        "piazza",
+        "corso ",
     ];
     let lo = l.to_lowercase();
     M.iter().any(|m| lo.contains(m))
