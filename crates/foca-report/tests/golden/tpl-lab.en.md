@@ -36,7 +36,7 @@ Study open sources about «contoso.example» with OSINT methods: collect publish
 ## 4. Course of the study
 
 1. Document collection: 67 (65 analysed).
-2. Metadata extraction: people 24, e-mail addresses 25, hosts 27, software 33.
+2. Metadata extraction: people 24, e-mail addresses 25, hosts 28, software 33.
 3. Analysis: findings 90 (critical 4, high 24, medium 36, low 22, info 4).
 4. Network requests: 5 (passive 2, active 2).
 

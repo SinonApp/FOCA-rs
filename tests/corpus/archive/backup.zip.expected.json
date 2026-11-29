@@ -219,6 +219,7 @@
           }
         ],
         "fields": {
+          "eml:dkim-signature": "v=1; a=rsa-sha256; d=example.com; s=selector1; h=from:to; bh=x; b=y",
           "eml:dkim_domain": "example.com",
           "eml:dkim_selector": "selector1",
           "eml:internal_hosts": "EXCH01.corp.example.test, ws-042.corp.example.test",
@@ -291,6 +292,10 @@
           }
         ],
         "servers": [
+          {
+            "name": "example.com",
+            "source": "eml:dkim"
+          },
           {
             "name": "exch01.corp.example.test",
             "source": "eml:message-id"

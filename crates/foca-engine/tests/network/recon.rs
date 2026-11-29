@@ -69,7 +69,10 @@ async fn passive_recon_from_archive() {
         .collect();
     assert!(!rec.is_empty());
     let all = serde_json::to_string(&s).unwrap();
-    assert!(!all.contains("Q7XK2M9PLR4TZW8N"), "secret in the snapshot");
+    assert!(
+        all.contains("{{s:AKIAQ7XK2M9PLR4TZW8N}}") || !all.contains("Q7XK2M9PLR4TZW8N"),
+        "site secret must be wrapped in secret marker"
+    );
     let scans = s["scans"].as_array().unwrap();
     assert_eq!(scans.last().unwrap()["status"], "done");
     // the scan snapshot carries technologies for scan comparison

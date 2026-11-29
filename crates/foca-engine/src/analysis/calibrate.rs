@@ -568,7 +568,12 @@ mod tests {
             NOW,
             None,
         );
-        f.id = eol_id(sw, SubjectKind::Software, id).unwrap();
+        let key = sw
+            .iter()
+            .find(|s| s.id == id)
+            .map(foca_analysis::findings::eol_software_key)
+            .unwrap_or_else(|| id.to_string());
+        f.id = finding_id("eol-software", &key);
         f
     }
 
@@ -649,6 +654,7 @@ mod tests {
                 id: "lo6".into(),
                 name: "LibreOffice 6".into(),
                 side: "workstation".into(),
+                eol: true,
                 ..Default::default()
             },
             Software {

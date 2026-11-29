@@ -6462,7 +6462,7 @@
       "cvss": 3.7,
       "description": "Текст или поля документа «backup.zip» раскрывают внутреннюю адресацию сети: 10.20.30.42, 10.20.0.15, 192.168.10.17, 10.20.0.16.",
       "doc": 1,
-      "evidence": "текст, строка 32: {{s:10.20.30.42}}, 10.20.0.15\nтекст, строка 32: 10.20.30.42, {{s:10.20.0.15}}\nтекст, строка 52: {{s:192.168.10.17}}, 10.20.0.16\nтекст, строка 52: 192.168.10.17, {{s:10.20.0.16}}",
+      "evidence": "текст, строка 33: {{s:10.20.30.42}}, 10.20.0.15\nтекст, строка 33: 10.20.30.42, {{s:10.20.0.15}}\nтекст, строка 53: {{s:192.168.10.17}}, 10.20.0.16\nтекст, строка 53: 192.168.10.17, {{s:10.20.0.16}}",
       "first_scan": "corpus-s1",
       "fixed_scan": null,
       "host": "files.contoso.example",
@@ -6476,8 +6476,8 @@
           1
         ],
         "fields": [
-          "текст, строка 32",
-          "текст, строка 52"
+          "текст, строка 33",
+          "текст, строка 53"
         ],
         "rule": "internal-addresses"
       },
@@ -7532,6 +7532,11 @@
         "to": "host:fs01.corp.example.test"
       },
       {
+        "from": "doc:1",
+        "kind": "stored_on",
+        "to": "share:\\\\FS01.corp.example.test\\finance$ by i.petrenko"
+      },
+      {
         "from": "doc:10",
         "kind": "hosted_on",
         "to": "host:files.contoso.example"
@@ -7563,6 +7568,11 @@
       },
       {
         "from": "doc:12",
+        "kind": "stored_on",
+        "to": "share:\\\\SRV-FILE01\\photo"
+      },
+      {
+        "from": "doc:12",
         "kind": "created_with",
         "to": "sw:ios166"
       },
@@ -7585,6 +7595,11 @@
         "from": "doc:13",
         "kind": "on_pc",
         "to": "pc:SRV-FILE01"
+      },
+      {
+        "from": "doc:13",
+        "kind": "stored_on",
+        "to": "share:\\\\SRV-FILE01\\scan$"
       },
       {
         "from": "doc:13",
@@ -7630,6 +7645,11 @@
         "from": "doc:15",
         "kind": "os",
         "to": "os:windows"
+      },
+      {
+        "from": "doc:15",
+        "kind": "stored_on",
+        "to": "share:\\\\FS01.corp.example.test\\design"
       },
       {
         "from": "doc:15",
@@ -7720,6 +7740,11 @@
         "from": "doc:25",
         "kind": "on_pc",
         "to": "pc:BUH-PC-07"
+      },
+      {
+        "from": "doc:25",
+        "kind": "stored_on",
+        "to": "share:\\\\FS01.corp.example.test\\buh$"
       },
       {
         "from": "doc:26",
@@ -7898,6 +7923,16 @@
       },
       {
         "from": "doc:37",
+        "kind": "stored_on",
+        "to": "share:\\\\NAS02\\hr"
+      },
+      {
+        "from": "doc:37",
+        "kind": "stored_on",
+        "to": "share:\\\\home\\tmelnyk"
+      },
+      {
+        "from": "doc:37",
         "kind": "created_with",
         "to": "sw:lo72"
       },
@@ -7930,6 +7965,11 @@
         "from": "doc:39",
         "kind": "on_pc",
         "to": "pc:SRV-FILE01"
+      },
+      {
+        "from": "doc:39",
+        "kind": "stored_on",
+        "to": "share:\\\\SRV-FILE01\\public"
       },
       {
         "from": "doc:39",
@@ -7988,6 +8028,16 @@
       },
       {
         "from": "doc:42",
+        "kind": "stored_on",
+        "to": "share:\\\\SRV-FILE01\\public"
+      },
+      {
+        "from": "doc:42",
+        "kind": "stored_on",
+        "to": "share:\\\\SRV-PRN01\\Canon C5535 2F"
+      },
+      {
+        "from": "doc:42",
         "kind": "created_with",
         "to": "sw:word2013"
       },
@@ -8010,6 +8060,11 @@
         "from": "doc:43",
         "kind": "printed_on",
         "to": "printer:HP LaserJet Pro M404 (BUH)"
+      },
+      {
+        "from": "doc:43",
+        "kind": "stored_on",
+        "to": "share:\\\\NAS02\\finance"
       },
       {
         "from": "doc:43",
@@ -8080,6 +8135,11 @@
         "from": "doc:50",
         "kind": "on_pc",
         "to": "pc:FS01"
+      },
+      {
+        "from": "doc:50",
+        "kind": "stored_on",
+        "to": "share:\\\\FS01\\rooms"
       },
       {
         "from": "doc:51",
@@ -8303,6 +8363,11 @@
       },
       {
         "from": "doc:67",
+        "kind": "stored_on",
+        "to": "share:\\\\FS01.corp.example.test\\it"
+      },
+      {
+        "from": "doc:67",
         "kind": "created_with",
         "to": "sw:visio"
       },
@@ -8322,6 +8387,26 @@
         "to": "host:files.contoso.example"
       },
       {
+        "from": "pc:ENG-WS11",
+        "kind": "runs_os",
+        "to": "os:ios166"
+      },
+      {
+        "from": "pc:NAS02",
+        "kind": "runs_os",
+        "to": "os:windows"
+      },
+      {
+        "from": "pc:SRV-FILE01",
+        "kind": "runs_os",
+        "to": "os:ios166"
+      },
+      {
+        "from": "pc:SRV-FILE01",
+        "kind": "runs_os",
+        "to": "os:win7"
+      },
+      {
         "from": "person:a.bondar",
         "kind": "mentioned",
         "to": "doc:37"
@@ -8335,6 +8420,16 @@
         "from": "person:a.bondar",
         "kind": "author",
         "to": "doc:42"
+      },
+      {
+        "from": "person:a.bondar",
+        "kind": "accessed_share",
+        "to": "share:\\\\SRV-FILE01\\public"
+      },
+      {
+        "from": "person:a.bondar",
+        "kind": "accessed_share",
+        "to": "share:\\\\SRV-PRN01\\Canon C5535 2F"
       },
       {
         "from": "person:admin",
@@ -8490,6 +8585,11 @@
         "from": "person:i.petrenko",
         "kind": "has_email",
         "to": "email:ivan.petrenko@example.com"
+      },
+      {
+        "from": "person:i.petrenko",
+        "kind": "accessed_share",
+        "to": "share:\\\\FS01.corp.example.test\\it"
       },
       {
         "from": "person:i.petrenko-2",
@@ -8682,6 +8782,16 @@
         "to": "email:o.kovalenko@example.com"
       },
       {
+        "from": "person:o.kovalenko",
+        "kind": "accessed_share",
+        "to": "share:\\\\FS01.corp.example.test\\design"
+      },
+      {
+        "from": "person:o.kovalenko",
+        "kind": "accessed_share",
+        "to": "share:\\\\SRV-FILE01\\public"
+      },
+      {
         "from": "person:p.harvey",
         "kind": "author",
         "to": "doc:51"
@@ -8712,6 +8822,11 @@
         "to": "email:s.lysenko@contoso.example"
       },
       {
+        "from": "person:s.lysenko",
+        "kind": "accessed_share",
+        "to": "share:\\\\NAS02\\finance"
+      },
+      {
         "from": "person:scan",
         "kind": "author",
         "to": "doc:13"
@@ -8720,6 +8835,11 @@
         "from": "person:scan",
         "kind": "uses_pc",
         "to": "pc:MFP-2F"
+      },
+      {
+        "from": "person:scan",
+        "kind": "accessed_share",
+        "to": "share:\\\\SRV-FILE01\\scan$"
       },
       {
         "from": "person:t.melnyk",
@@ -8735,6 +8855,16 @@
         "from": "person:t.melnyk",
         "kind": "mentioned",
         "to": "doc:46"
+      },
+      {
+        "from": "person:t.melnyk",
+        "kind": "accessed_share",
+        "to": "share:\\\\NAS02\\hr"
+      },
+      {
+        "from": "person:t.melnyk",
+        "kind": "accessed_share",
+        "to": "share:\\\\home\\tmelnyk"
       },
       {
         "from": "person:user.name",
@@ -8760,6 +8890,71 @@
         "from": "person:v.tkachenko",
         "kind": "uses_pc",
         "to": "pc:ENG-WS11"
+      },
+      {
+        "from": "person:v.tkachenko",
+        "kind": "accessed_share",
+        "to": "share:\\\\SRV-FILE01\\photo"
+      },
+      {
+        "from": "share:\\\\FS01.corp.example.test\\buh$",
+        "kind": "hosted_on",
+        "to": "host:FS01.corp.example.test"
+      },
+      {
+        "from": "share:\\\\FS01.corp.example.test\\design",
+        "kind": "hosted_on",
+        "to": "host:FS01.corp.example.test"
+      },
+      {
+        "from": "share:\\\\FS01.corp.example.test\\finance$ by i.petrenko",
+        "kind": "hosted_on",
+        "to": "host:FS01.corp.example.test"
+      },
+      {
+        "from": "share:\\\\FS01.corp.example.test\\it",
+        "kind": "hosted_on",
+        "to": "host:FS01.corp.example.test"
+      },
+      {
+        "from": "share:\\\\FS01\\rooms",
+        "kind": "hosted_on",
+        "to": "host:FS01"
+      },
+      {
+        "from": "share:\\\\NAS02\\finance",
+        "kind": "hosted_on",
+        "to": "host:NAS02"
+      },
+      {
+        "from": "share:\\\\NAS02\\hr",
+        "kind": "hosted_on",
+        "to": "host:NAS02"
+      },
+      {
+        "from": "share:\\\\SRV-FILE01\\photo",
+        "kind": "hosted_on",
+        "to": "host:SRV-FILE01"
+      },
+      {
+        "from": "share:\\\\SRV-FILE01\\public",
+        "kind": "hosted_on",
+        "to": "host:SRV-FILE01"
+      },
+      {
+        "from": "share:\\\\SRV-FILE01\\scan$",
+        "kind": "hosted_on",
+        "to": "host:SRV-FILE01"
+      },
+      {
+        "from": "share:\\\\SRV-PRN01\\Canon C5535 2F",
+        "kind": "hosted_on",
+        "to": "host:SRV-PRN01"
+      },
+      {
+        "from": "share:\\\\home\\tmelnyk",
+        "kind": "hosted_on",
+        "to": "host:home"
       }
     ],
     "nodes": [
@@ -9159,6 +9354,31 @@
         "label": "192.168.10.17"
       },
       {
+        "id": "host:FS01",
+        "kind": "host",
+        "label": "FS01"
+      },
+      {
+        "id": "host:FS01.corp.example.test",
+        "kind": "host",
+        "label": "FS01.corp.example.test"
+      },
+      {
+        "id": "host:NAS02",
+        "kind": "host",
+        "label": "NAS02"
+      },
+      {
+        "id": "host:SRV-FILE01",
+        "kind": "host",
+        "label": "SRV-FILE01"
+      },
+      {
+        "id": "host:SRV-PRN01",
+        "kind": "host",
+        "label": "SRV-PRN01"
+      },
+      {
         "id": "host:exch01.corp.example.test",
         "kind": "host",
         "label": "exch01.corp.example.test"
@@ -9172,6 +9392,11 @@
         "id": "host:fs01.corp.example.test",
         "kind": "host",
         "label": "fs01.corp.example.test"
+      },
+      {
+        "id": "host:home",
+        "kind": "host",
+        "label": "home"
       },
       {
         "id": "host:sql01.corp.example.test",
@@ -9414,6 +9639,66 @@
         "label": "\\\\SRV-PRN01\\Canon C5535 2F"
       },
       {
+        "id": "share:\\\\FS01.corp.example.test\\buh$",
+        "kind": "share",
+        "label": "\\\\FS01.corp.example.test\\buh$"
+      },
+      {
+        "id": "share:\\\\FS01.corp.example.test\\design",
+        "kind": "share",
+        "label": "\\\\FS01.corp.example.test\\design"
+      },
+      {
+        "id": "share:\\\\FS01.corp.example.test\\finance$ by i.petrenko",
+        "kind": "share",
+        "label": "\\\\FS01.corp.example.test\\finance$ by i.petrenko"
+      },
+      {
+        "id": "share:\\\\FS01.corp.example.test\\it",
+        "kind": "share",
+        "label": "\\\\FS01.corp.example.test\\it"
+      },
+      {
+        "id": "share:\\\\FS01\\rooms",
+        "kind": "share",
+        "label": "\\\\FS01\\rooms"
+      },
+      {
+        "id": "share:\\\\NAS02\\finance",
+        "kind": "share",
+        "label": "\\\\NAS02\\finance"
+      },
+      {
+        "id": "share:\\\\NAS02\\hr",
+        "kind": "share",
+        "label": "\\\\NAS02\\hr"
+      },
+      {
+        "id": "share:\\\\SRV-FILE01\\photo",
+        "kind": "share",
+        "label": "\\\\SRV-FILE01\\photo"
+      },
+      {
+        "id": "share:\\\\SRV-FILE01\\public",
+        "kind": "share",
+        "label": "\\\\SRV-FILE01\\public"
+      },
+      {
+        "id": "share:\\\\SRV-FILE01\\scan$",
+        "kind": "share",
+        "label": "\\\\SRV-FILE01\\scan$"
+      },
+      {
+        "id": "share:\\\\SRV-PRN01\\Canon C5535 2F",
+        "kind": "share",
+        "label": "\\\\SRV-PRN01\\Canon C5535 2F"
+      },
+      {
+        "id": "share:\\\\home\\tmelnyk",
+        "kind": "share",
+        "label": "\\\\home\\tmelnyk"
+      },
+      {
         "id": "sw:acro11",
         "kind": "software",
         "label": "Adobe Acrobat Pro XI"
@@ -9638,6 +9923,19 @@
       "sev": "ok",
       "source": ".ica-файл",
       "tech": "Citrix ICA"
+    },
+    {
+      "cloud": "-",
+      "first_scan": "corpus-s1",
+      "internal": false,
+      "ip": "-",
+      "name": "example.com",
+      "role": "-",
+      "scope": "out_of_scope",
+      "services": [],
+      "sev": "ok",
+      "source": "Серверы в метаданных",
+      "tech": "-"
     },
     {
       "cloud": "-",
@@ -10867,7 +11165,7 @@
       "sev": "low",
       "type": "host",
       "value": "10.20.30.42",
-      "where": "текст, строка 32"
+      "where": "текст, строка 33"
     },
     {
       "doc": 1,
@@ -10878,7 +11176,7 @@
       "sev": "low",
       "type": "host",
       "value": "192.168.10.17",
-      "where": "текст, строка 52"
+      "where": "текст, строка 53"
     },
     {
       "doc": 1,
@@ -10889,7 +11187,7 @@
       "sev": "low",
       "type": "host",
       "value": "10.20.0.15",
-      "where": "текст, строка 32"
+      "where": "текст, строка 33"
     },
     {
       "doc": 1,
@@ -10900,7 +11198,7 @@
       "sev": "low",
       "type": "host",
       "value": "10.20.0.16",
-      "where": "текст, строка 52"
+      "where": "текст, строка 53"
     },
     {
       "doc": 29,

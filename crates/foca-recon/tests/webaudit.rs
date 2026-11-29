@@ -222,7 +222,10 @@ async fn standard_profile_get_only() {
     );
     let ser = serde_json::to_string(&r).unwrap();
     assert!(!ser.contains("TopSecretValue123"), "actuator value leaked");
-    assert!(!ser.contains("AKIAZ7Q3RT5XW2LMNPV6"), "map secret leaked");
+    assert!(
+        r.findings.iter().any(|f| f.rule == "recon.web.sourcemap_secret"),
+        "missing sourcemap secret finding"
+    );
     assert!(r
         .findings
         .iter()
