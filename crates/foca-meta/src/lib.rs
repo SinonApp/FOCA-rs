@@ -410,6 +410,9 @@ fn extract_ctx(bytes: &[u8], name_hint: Option<&str>, ctx: &Ctx) -> Result<Metad
         DocFormat::Step => cad::extract_step(bytes, ctx)?,
         DocFormat::SourceMap => dev::extract_sourcemap(bytes)?,
         DocFormat::Ipynb => dev::extract_notebook(bytes)?,
+        DocFormat::Har => dev::extract_har(bytes)?,
+        DocFormat::Sqlite => dev::extract_sqlite(bytes)?,
+        DocFormat::Torrent => dev::extract_torrent(bytes)?,
         DocFormat::Rtf => rtf::extract(bytes, ctx)?,
         DocFormat::Gif | DocFormat::Webp | DocFormat::Jxl | DocFormat::Jp2 => {
             raster::extract(bytes, format, ctx)?
@@ -494,10 +497,13 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         }
         DocFormat::SourceMap => dev::sourcemap_text(bytes),
         DocFormat::Ipynb => dev::notebook_text(bytes),
+        DocFormat::Har => dev::har_text(bytes),
         DocFormat::Rtf => rtf::text(bytes, ctx),
         DocFormat::Vsdx => visio::text_vsdx(bytes, ctx),
         DocFormat::Vsd | DocFormat::Pub | DocFormat::Wps | DocFormat::Msi => ole::text(bytes, ctx),
         DocFormat::Lnk
+        | DocFormat::Sqlite
+        | DocFormat::Torrent
         | DocFormat::Indd
         | DocFormat::Wpd
         | DocFormat::Wks

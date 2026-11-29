@@ -43,6 +43,12 @@ pub(crate) fn detect_with_hint(bytes: &[u8], name_hint: Option<&str>) -> DocForm
     if crate::formats::binary::pe::is_pe(b) {
         return DocFormat::Exe;
     }
+    if crate::formats::dev::is_sqlite(b) {
+        return DocFormat::Sqlite;
+    }
+    if crate::formats::dev::is_torrent(b) {
+        return DocFormat::Torrent;
+    }
     if let Some(f) = detect_new_binary(b, name_hint) {
         return f;
     }
@@ -295,6 +301,9 @@ fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
     }
     if crate::formats::dev::looks_like_notebook(&head) {
         return DocFormat::Ipynb;
+    }
+    if crate::formats::dev::looks_like_har(&head) {
+        return DocFormat::Har;
     }
     if crate::formats::cad::looks_like_step(&head) {
         return DocFormat::Step;

@@ -127,6 +127,12 @@ pub enum DocFormat {
     SourceMap,
     /// Jupyter notebook (JSON).
     Ipynb,
+    /// HTTP Archive capture (`.har`, JSON).
+    Har,
+    /// SQLite 3 database file (`.sqlite`, `.sqlite3`, `.db`).
+    Sqlite,
+    /// BitTorrent metainfo file (`.torrent`, Bencode).
+    Torrent,
     /// Rich Text Format document.
     Rtf,
     /// GIF image (comments, XMP and ICC application extensions).
@@ -216,6 +222,9 @@ impl DocFormat {
             DocFormat::Step => "step",
             DocFormat::SourceMap => "map",
             DocFormat::Ipynb => "ipynb",
+            DocFormat::Har => "har",
+            DocFormat::Sqlite => "sqlite",
+            DocFormat::Torrent => "torrent",
             DocFormat::Rtf => "rtf",
             DocFormat::Gif => "gif",
             DocFormat::Webp => "webp",

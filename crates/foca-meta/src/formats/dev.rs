@@ -336,9 +336,396 @@ fn scan_text(meta: &mut Metadata, t: &str, source: &str, budget: &mut usize) {
     }
 }
 
+// ------------------------------------------------------------------ HAR (HTTP Archive)
+
+pub(crate) fn looks_like_har(head: &str) -> bool {
+    let t = head.trim_start_matches('\u{feff}').trim_start();
+    t.starts_with('{') && t.contains("\"log\"") && (t.contains("\"entries\"") || t.contains("\"creator\""))
+}
+
+/// Extracts metadata from an HTTP Archive (`.har`) JSON capture.
+pub fn extract_har(b: &[u8]) -> Result<Metadata, MetaError> {
+    if b.len() > 32 << 20 {
+        return Err(MetaError::malformed("har", "превышает лимит разбора (32 МиБ)"));
+    }
+    let root = parse(b, "har")?;
+    let log = root
+        .get("log")
+        .and_then(Value::as_object)
+        .ok_or_else(|| MetaError::malformed("har", "нет объекта log"))?;
+    let mut meta = Metadata::new(DocFormat::Har);
+    if let Some(v) = log.get("version").and_then(Value::as_str).and_then(clean_str) {
+        meta.fields.insert("har:version".into(), truncate(&v, 32));
+    }
+    for (key, is_app) in [("creator", true), ("browser", false)] {
+        if let Some(obj) = log.get(key).and_then(Value::as_object) {
+            let name = obj.get("name").and_then(Value::as_str).and_then(clean_str);
+            let ver = obj.get("version").and_then(Value::as_str).and_then(clean_str);
+            if let Some(n) = name {
+                let full = match ver {
+                    Some(v) => format!("{n} {v}"),
+                    None => n,
+                };
+                let full = truncate(&full, 256);
+                Metadata::add_unique(&mut meta.software, &full);
+                if is_app {
+                    meta.application.get_or_insert(full);
+                }
+            }
+        }
+    }
+    let entries = log
+        .get("entries")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    meta.stats.insert("entries".into(), entries.len() as u64);
+    let mut times: Vec<String> = Vec::new();
+    let mut auth_headers = 0u64;
+    for e in entries.iter().take(5000) {
+        if let Some(ts) = e.get("startedDateTime").and_then(Value::as_str) {
+            if times.len() < 5000 {
+                times.push(truncate(ts, 64));
+            }
+        }
+        if let Some(url) = e.pointer("/request/url").and_then(Value::as_str) {
+            if meta.links.len() < 500 {
+                Metadata::add_unique(&mut meta.links, &truncate(url, 2048));
+            }
+            if let Some(host) = url
+                .split("://")
+                .nth(1)
+                .and_then(|r| r.split(['/', ':', '?', '#']).next())
+            {
+                if host.contains('.') && meta.servers.len() < 200 {
+                    meta.add_server(host, "har:request");
+                }
+            }
+        }
+        if let Some(hdrs) = e.pointer("/request/headers").and_then(Value::as_array) {
+            for h in hdrs.iter().take(128) {
+                if let Some(n) = h.get("name").and_then(Value::as_str) {
+                    if n.eq_ignore_ascii_case("authorization")
+                        || n.eq_ignore_ascii_case("cookie")
+                        || n.eq_ignore_ascii_case("x-api-key")
+                    {
+                        auth_headers += 1;
+                    }
+                }
+            }
+        }
+    }
+    if auth_headers > 0 {
+        meta.stats.insert("auth_headers".into(), auth_headers);
+        meta.warnings.push(format!(
+            "HAR содержит {auth_headers} заголовков авторизации/Cookie"
+        ));
+    }
+    times.sort();
+    meta.created = times.first().cloned();
+    meta.modified = times.last().cloned();
+    Ok(meta)
+}
+
+/// Text from HAR request URLs and headers (for secret scanning).
+pub fn har_text(b: &[u8]) -> Result<String, MetaError> {
+    let root = parse(b, "har")?;
+    let mut out = String::new();
+    for e in root
+        .pointer("/log/entries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(5000)
+    {
+        if out.len() >= MAX_TEXT {
+            break;
+        }
+        if let Some(u) = e.pointer("/request/url").and_then(Value::as_str) {
+            out.push_str(u);
+            out.push('\n');
+        }
+        for h in e
+            .pointer("/request/headers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(64)
+        {
+            if let (Some(n), Some(v)) = (
+                h.get("name").and_then(Value::as_str),
+                h.get("value").and_then(Value::as_str),
+            ) {
+                if out.len() + n.len() + v.len() + 4 > MAX_TEXT {
+                    break;
+                }
+                out.push_str(n);
+                out.push_str(": ");
+                out.push_str(v);
+                out.push('\n');
+            }
+        }
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------------ SQLite 3
+
+pub(crate) const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
+
+pub(crate) fn is_sqlite(b: &[u8]) -> bool {
+    b.len() >= 100 && b.starts_with(SQLITE_MAGIC)
+}
+
+/// Extracts header metadata and table names from a SQLite 3 database file.
+pub fn extract_sqlite(b: &[u8]) -> Result<Metadata, MetaError> {
+    if !is_sqlite(b) {
+        return Err(MetaError::malformed("sqlite", "нет заголовка SQLite format 3"));
+    }
+    let mut meta = Metadata::new(DocFormat::Sqlite);
+    let raw_ps = u16::from_be_bytes([b[16], b[17]]);
+    let page_size: u64 = if raw_ps == 1 { 65536 } else { u64::from(raw_ps) };
+    meta.stats.insert("page_size".into(), page_size);
+    let pages = u32::from_be_bytes([b[28], b[29], b[30], b[31]]);
+    if pages > 0 {
+        meta.stats.insert("pages".into(), u64::from(pages));
+    }
+    let enc = match u32::from_be_bytes([b[56], b[57], b[58], b[59]]) {
+        1 => "UTF-8",
+        2 => "UTF-16LE",
+        3 => "UTF-16BE",
+        _ => "",
+    };
+    if !enc.is_empty() {
+        meta.fields.insert("sqlite:encoding".into(), enc.into());
+    }
+    let ver_num = u32::from_be_bytes([b[96], b[97], b[98], b[99]]);
+    if ver_num >= 3_000_000 {
+        let maj = ver_num / 1_000_000;
+        let min = (ver_num / 1_000) % 1_000;
+        let pat = ver_num % 1_000;
+        let sw = format!("SQLite {maj}.{min}.{pat}");
+        meta.application = Some(sw.clone());
+        Metadata::add_unique(&mut meta.software, &sw);
+    }
+    // Scan the first 256 KiB for `CREATE TABLE <name>` declarations in sqlite_master.
+    let head = String::from_utf8_lossy(&b[..b.len().min(256 * 1024)]);
+    let mut tables: Vec<String> = Vec::new();
+    let mut rest = head.as_ref();
+    while tables.len() < 128 {
+        let Some(pos) = rest.find("CREATE TABLE") else {
+            break;
+        };
+        rest = &rest[pos + 12..];
+        let trimmed = rest.trim_start();
+        let trimmed = trimmed
+            .strip_prefix("IF NOT EXISTS")
+            .unwrap_or(trimmed)
+            .trim_start();
+        let name: String = trimmed
+            .trim_start_matches(['"', '`', '[', '\''])
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            .collect();
+        if !name.is_empty() && !tables.contains(&name) {
+            tables.push(name);
+        }
+    }
+    if !tables.is_empty() {
+        meta.stats.insert("tables".into(), tables.len() as u64);
+        meta.fields
+            .insert("sqlite:tables".into(), truncate(&tables.join(", "), 2048));
+    }
+    Ok(meta)
+}
+
+// ------------------------------------------------------------------ BitTorrent (.torrent)
+
+pub(crate) fn is_torrent(b: &[u8]) -> bool {
+    if b.len() < 16 || b[0] != b'd' {
+        return false;
+    }
+    let head = &b[..b.len().min(512)];
+    head.windows(10).any(|w| w == b"8:announce") || head.windows(6).any(|w| w == b"4:info")
+}
+
+#[derive(Debug)]
+enum BVal<'a> {
+    Int(i64),
+    Bytes(&'a [u8]),
+    List(Vec<BVal<'a>>),
+    Dict(Vec<(&'a [u8], BVal<'a>)>),
+}
+
+fn parse_bencode<'a>(b: &'a [u8], pos: &mut usize, depth: usize, nodes: &mut usize) -> Option<BVal<'a>> {
+    if depth > 12 || *nodes > 20_000 || *pos >= b.len() {
+        return None;
+    }
+    *nodes += 1;
+    match b[*pos] {
+        b'i' => {
+            *pos += 1;
+            let end = b[*pos..].iter().position(|&c| c == b'e')? + *pos;
+            let n = std::str::from_utf8(&b[*pos..end]).ok()?.parse::<i64>().ok()?;
+            *pos = end + 1;
+            Some(BVal::Int(n))
+        }
+        b'l' => {
+            *pos += 1;
+            let mut v = Vec::new();
+            while *pos < b.len() && b[*pos] != b'e' {
+                v.push(parse_bencode(b, pos, depth + 1, nodes)?);
+            }
+            if *pos >= b.len() {
+                return None;
+            }
+            *pos += 1;
+            Some(BVal::List(v))
+        }
+        b'd' => {
+            *pos += 1;
+            let mut v = Vec::new();
+            while *pos < b.len() && b[*pos] != b'e' {
+                let BVal::Bytes(k) = parse_bencode(b, pos, depth + 1, nodes)? else {
+                    return None;
+                };
+                let val = parse_bencode(b, pos, depth + 1, nodes)?;
+                v.push((k, val));
+            }
+            if *pos >= b.len() {
+                return None;
+            }
+            *pos += 1;
+            Some(BVal::Dict(v))
+        }
+        b'0'..=b'9' => {
+            let colon = b[*pos..].iter().position(|&c| c == b':')? + *pos;
+            let len: usize = std::str::from_utf8(&b[*pos..colon]).ok()?.parse().ok()?;
+            let start = colon + 1;
+            let end = start.checked_add(len)?;
+            if end > b.len() {
+                return None;
+            }
+            *pos = end;
+            Some(BVal::Bytes(&b[start..end]))
+        }
+        _ => None,
+    }
+}
+
+/// Extracts metadata from a BitTorrent (`.torrent`) bencoded file.
+pub fn extract_torrent(b: &[u8]) -> Result<Metadata, MetaError> {
+    if !is_torrent(b) {
+        return Err(MetaError::malformed("torrent", "неверный формат bencode"));
+    }
+    let mut pos = 0;
+    let mut nodes = 0;
+    let BVal::Dict(root) = parse_bencode(b, &mut pos, 0, &mut nodes)
+        .ok_or_else(|| MetaError::malformed("torrent", "повреждённый bencode"))?
+    else {
+        return Err(MetaError::malformed("torrent", "корень не словарь"));
+    };
+    let get_str = |d: &[(&[u8], BVal)], k: &[u8]| -> Option<String> {
+        d.iter().find(|(dk, _)| *dk == k).and_then(|(_, v)| match v {
+            BVal::Bytes(bs) => clean_str(&String::from_utf8_lossy(bs)),
+            _ => None,
+        })
+    };
+    let mut meta = Metadata::new(DocFormat::Torrent);
+    if let Some(cb) = get_str(&root, b"created by") {
+        let cb = truncate(&cb, 256);
+        meta.application = Some(cb.clone());
+        Metadata::add_unique(&mut meta.software, &cb);
+    }
+    if let Some(cm) = get_str(&root, b"comment") {
+        meta.description = Some(truncate(&cm, 2048));
+    }
+    if let Some((_, BVal::Int(ts))) = root.iter().find(|(k, _)| *k == b"creation date") {
+        if let Some(iso) = crate::util::unix_to_iso(*ts) {
+            meta.created = Some(iso);
+        }
+    }
+    if let Some(ann) = get_str(&root, b"announce") {
+        Metadata::add_unique(&mut meta.links, &truncate(&ann, 2048));
+        if let Some(host) = ann
+            .split("://")
+            .nth(1)
+            .and_then(|r| r.split(['/', ':', '?']).next())
+        {
+            if host.contains('.') {
+                meta.add_server(host, "torrent:announce");
+            }
+        }
+    }
+    if let Some((_, BVal::Dict(info))) = root.iter().find(|(k, _)| *k == b"info") {
+        if let Some(name) = get_str(info, b"name") {
+            meta.title = Some(truncate(&name, 512));
+        }
+        if let Some((_, BVal::List(files))) = info.iter().find(|(k, _)| *k == b"files") {
+            meta.stats.insert("files".into(), files.len() as u64);
+            for f in files.iter().take(500) {
+                let BVal::Dict(fd) = f else { continue };
+                let size = fd.iter().find(|(k, _)| *k == b"length").and_then(|(_, v)| match v {
+                    BVal::Int(n) if *n >= 0 => Some(*n as u64),
+                    _ => None,
+                });
+                if let Some((_, BVal::List(parts))) = fd.iter().find(|(k, _)| *k == b"path") {
+                    let joined: Vec<String> = parts
+                        .iter()
+                        .filter_map(|p| match p {
+                            BVal::Bytes(bs) => Some(String::from_utf8_lossy(bs).into_owned()),
+                            _ => None,
+                        })
+                        .collect();
+                    if !joined.is_empty() {
+                        meta.attachments.push(foca_core::Attachment {
+                            name: truncate(&joined.join("/"), 512),
+                            size,
+                            mime: None,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Ok(meta)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Limits;
+
+    #[test]
+    fn har_sqlite_and_torrent_extract_metadata() {
+        // HAR
+        let har = br#"{"log":{"version":"1.2","creator":{"name":"WebInspector","version":"537.36"},"browser":{"name":"Chrome","version":"130.0"},"entries":[{"startedDateTime":"2025-02-01T10:00:00Z","request":{"url":"https://api.corp.example/v1/users","headers":[{"name":"Authorization","value":"Bearer tok123"}]}}]}}"#;
+        let mh = crate::extract(har, None, &Limits::default()).unwrap();
+        assert_eq!(mh.format, DocFormat::Har);
+        assert_eq!(mh.application.as_deref(), Some("WebInspector 537.36"));
+        assert!(mh.servers.iter().any(|s| s.name == "api.corp.example"));
+        assert_eq!(mh.stats.get("auth_headers").copied(), Some(1));
+
+        // SQLite 3
+        let mut sq = vec![0u8; 256];
+        sq[..16].copy_from_slice(SQLITE_MAGIC);
+        sq[16..18].copy_from_slice(&4096u16.to_be_bytes());
+        sq[56..60].copy_from_slice(&1u32.to_be_bytes());
+        sq[96..100].copy_from_slice(&3_045_001u32.to_be_bytes());
+        sq[120..153].copy_from_slice(b"CREATE TABLE users (id INT, name)");
+        let ms = crate::extract(&sq, None, &Limits::default()).unwrap();
+        assert_eq!(ms.format, DocFormat::Sqlite);
+        assert_eq!(ms.application.as_deref(), Some("SQLite 3.45.1"));
+        assert_eq!(ms.fields.get("sqlite:tables").map(String::as_str), Some("users"));
+
+        // BitTorrent
+        let tor = b"d8:announce31:http://tracker.corp.example/ann10:created by16:qBittorrent 4.6.13:creation datei1700000000e4:infod4:name10:backup.tar12:piece lengthi16384eee";
+        let mt = crate::extract(tor, None, &Limits::default()).unwrap();
+        assert_eq!(mt.format, DocFormat::Torrent);
+        assert_eq!(mt.application.as_deref(), Some("qBittorrent 4.6."));
+        assert_eq!(mt.title.as_deref(), Some("backup.tar"));
+        assert!(mt.servers.iter().any(|s| s.name == "tracker.corp.example"));
+    }
 
     #[test]
     fn npm_names() {

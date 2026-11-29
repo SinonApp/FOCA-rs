@@ -249,6 +249,7 @@ pub(crate) fn expand_exts(v: &[String]) -> Vec<String> {
             "ogg" => &["opus"],
             "kml" => &["kmz"],
             "step" => &["stp", "ifc"],
+            "sqlite" => &["sqlite3", "db"],
             _ => &[],
         };
         for x in std::iter::once(e.as_str()).chain(rel.iter().copied()) {
