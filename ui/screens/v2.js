@@ -158,16 +158,18 @@
       aria-label="${esc(F.t("graph.zoom_out", "Отдалить"))}">${ic("minus")}</button><button class="ib" data-act="${pre}-z:fit"
       aria-label="${esc(F.t("graph.show_all", "Показать всё"))}">${ic("v2-fit")}</button></div>`;
 
-  // ================= NEIGHBOUR GRAPH =================
+  // ================= NEIGHBOUR GRAPH (Infra-First by default) =================
   const GT = () => ({
-    person: { l: F.t("app.people", "Люди"), one: F.t("data.person_2", "Человек"), ic: "user" },
-    doc: { l: F.t("app.documents", "Документы"), one: F.t("app.document", "Документ"), ic: "doc" },
     pc: { l: F.t("graph.pcs", "ПК"), one: F.t("data.computer", "Компьютер"), ic: "monitor" },
     host: { l: F.t("app.hosts", "Хосты"), one: F.t("data.host_2", "Хост"), ic: "server" },
     software: { l: F.t("data.software", "ПО"), one: F.t("graph.program", "Программа"), ic: "app" },
+    printer: { l: F.t("data.printers", "Принтеры"), one: F.t("data.printer_2", "Принтер"), ic: "printer" },
+    person: { l: F.t("app.people", "Люди"), one: F.t("data.person_2", "Человек"), ic: "user" },
+    doc: { l: F.t("app.documents", "Документы"), one: F.t("app.document", "Документ"), ic: "doc" },
   });
-  const CAP = { person: 4, doc: 4, pc: 2, host: 3, software: 3 };
-  const TORDER = ["person", "pc", "host", "software", "doc"];
+  const CAP = { pc: 3, host: 3, software: 3, printer: 2, person: 4, doc: 4 };
+  const TORDER = ["pc", "host", "software", "printer", "person", "doc"];
+  const INFRA_DEFAULT_TYPES = ["pc", "host", "software", "printer", "person"];
   let GR = null;
   F.on("db", () => {
     GR = null;
@@ -229,20 +231,36 @@
         data: h,
       }),
     );
-    const pcK = name =>
-      hostSet.has(name)
-        ? key("host", name)
-        : add("pc", name, {
-            label: name,
-            full: name,
-            sub: F.t("data.workstation", "Рабочая станция"),
-            data: { name },
-          });
+    const pcByName = new Map((F.db.pcs || []).map(p => [p.name, p]));
+    const pcK = name => {
+      if (hostSet.has(name)) return key("host", name);
+      const pe = pcByName.get(name) || { name };
+      const sub = [pe.os || (pe.kind === "server" ? F.t("data.server_internal", "Сервер (внутренний)") : F.t("data.workstation", "Рабочая станция")), pe.tz]
+        .filter(Boolean)
+        .join(" · ");
+      return add("pc", name, {
+        label: name,
+        full: name,
+        sub,
+        data: pe,
+      });
+    };
+    const printerIdx = new Map();
+    (demo.printers || []).forEach((pr, i) => {
+      printerIdx.set(pr.name, i);
+      const pk = add("printer", i, {
+        label: pr.name.replace(/^\\\\[^\\]+\\/, ""),
+        full: pr.name,
+        sub: pr.host ? `${F.t("data.network_2", "Сетевой ·")} ${pr.host}` : F.t("data.printer_2", "Принтер"),
+        data: pr,
+      });
+      if (pr.host) link(pk, pcK(pr.host), 2);
+    });
     demo.software.forEach((s, i) =>
       add("software", i, {
         label: shortSw(s.name),
         full: s.name,
-        sub: `${esc(F.t("about.version", "Версия"))} ${s.ver}${s.eol ? F.t("graph.end_support", " · поддержка завершена") : ""}`,
+        sub: `${F.t("about.version", "Версия")} ${s.ver}${s.eol ? F.t("graph.end_support", " · поддержка завершена") : ""}`,
         sev: s.eol ? "warn" : "",
         data: s,
       }),
@@ -268,10 +286,11 @@
           sev: d.findings.includes("secret") ? "crit" : "",
           data: d,
         });
-        const pk = d.author ? key("person", d.user.login) : null,
-          sk = d.software ? key("software", demo.software.indexOf(d.sw)) : null,
-          hk = hostSet.has(d.host) ? key("host", d.host) : null,
-          ck = d.author && d.user.pc && d.user.pc !== "-" ? pcK(d.user.pc) : null;
+        const pk = d.author && d.user && nodes.has(key("person", d.user.login)) ? key("person", d.user.login) : null,
+          si = d.software && d.sw && !d.sw.none ? demo.software.indexOf(d.sw) : -1,
+          sk = si >= 0 && nodes.has(key("software", si)) ? key("software", si) : null,
+          hk = hostSet.has(d.host) && nodes.has(key("host", d.host)) ? key("host", d.host) : null,
+          ck = d.author && d.user && d.user.pc && d.user.pc !== "-" ? pcK(d.user.pc) : null;
         link(k, pk);
         link(k, sk);
         link(k, hk);
@@ -286,12 +305,18 @@
           link(k, key("host", inner));
           link(ck, key("host", inner));
         }
+        if (d.printer && d.printer !== "-" && printerIdx.has(d.printer)) {
+          const prk = key("printer", printerIdx.get(d.printer));
+          link(k, prk);
+          link(ck, prk);
+          link(pk, prk);
+        }
       });
     return (GR = { N: nodes, A: adj, key });
   }
   const entPath = n =>
     n.type === "doc" ? `/p/doc/${n.id}` : `/p/entity/${n.type}/${encodeURIComponent(n.id)}`;
-  function neighbors(k, types) {
+  function neighbors(k, types, showTextPeople = false) {
     const { N: nodes, A: adj } = graph();
     const m = adj.get(k) || new Map();
     const out = [];
@@ -299,7 +324,12 @@
     for (const t of TORDER) {
       if (!types.has(t)) continue;
       const all = [...m.entries()]
-        .filter(([x]) => nodes.get(x).type === t)
+        .filter(([x]) => {
+          const n = nodes.get(x);
+          if (!n || n.type !== t) return false;
+          if (t === "person" && !showTextPeople && n.data && n.data.src_kind === "text") return false;
+          return true;
+        })
         .sort(
           (a, b) =>
             b[1] - a[1] ||
@@ -336,6 +366,8 @@
           })
           .join(" ")}" stroke-linejoin="round"/>`;
       }
+      case "printer":
+        return `<rect class="v2g-sh" x="${-r * 0.9}" y="${-r * 0.9}" width="${1.8 * r}" height="${1.8 * r}" rx="3"/>`;
       case "doc":
         return `<path class="v2g-sh"
           d="M${-r * 0.78} ${-r}H${r * 0.3}L${r * 0.78} ${-r * 0.52}V${r}H${-r * 0.78}Z"
@@ -375,7 +407,8 @@
         y="${r + (isC ? 19 : 16)}">${esc(trunc(n.label, isC ? maxCh + 6 : maxCh))}</text></g>`;
   }
 
-  const graphState = () => (state.g = state.g || { hist: [], types: new Set(TORDER), peek: false });
+  const graphState = () =>
+    (state.g = state.g || { hist: [], types: new Set(INFRA_DEFAULT_TYPES), showTextPeople: false, peek: false });
   F.route("/p/graph/:type/:id", {
     title: () => F.t("data.relationship_graph", "Граф связей"),
     tab: "data",
@@ -423,14 +456,20 @@
             gs.hist = [k0];
             gs.peek = false;
           }
+          const textPeopleCount = (F.db.people || []).filter(u => u.src_kind === "text").length;
+          const docCount = F.sel.docsLive().filter(d => d.status_code === "analyzed").length;
           return `
         <div class="chips v2g-chips" role="group"
           aria-label="${esc(F.t("graph.node_types", "Типы узлов"))}">${TORDER.map(
             t => `<button class="chip v2-t-${t} ${gs.types.has(t) ? "on" : ""}"
           data-act="v2g-type:${t}" aria-pressed="${gs.types.has(t)}"><svg class="v2g-chs"
           viewBox="-20 -20 40 40"
-          aria-hidden="true">${shapeSvg(t, 15)}</svg>${GT()[t].l}</button>`,
-          ).join("")}</div>
+          aria-hidden="true">${shapeSvg(t, 15)}</svg>${GT()[t].l}${t === "doc" && !gs.types.has("doc") && docCount ? ` (${docCount})` : ""}</button>`,
+          ).join("")}${
+            textPeopleCount
+              ? `<button class="chip ${gs.showTextPeople ? "on" : ""}" data-act="v2g-text-people" aria-pressed="${gs.showTextPeople}">${esc(F.t("graph.from_text_n", { n: textPeopleCount }, "Из текста ({n})"))}</button>`
+              : ""
+          }</div>
         <div class="v2g-trail" id="v2g-trail"></div>
         <div class="v2g-wrap card" id="v2g-wrap">
           <svg class="v2g-svg" id="v2g-svg" role="img"
@@ -504,7 +543,7 @@
     }
     function draw(from) {
       const center = gs.hist[gs.hist.length - 1];
-      const nb = neighbors(center, gs.types);
+      const nb = neighbors(center, gs.types, gs.showTextPeople);
       const positions = layout(center, nb);
       const nodesG = page.querySelector("#v2g-nodes"),
         edgesG = page.querySelector("#v2g-e");
@@ -631,7 +670,7 @@
                   title: `${GT()[t].l} · ${arr.length}`,
                   sub: esc(
                     shown.map(([x]) => nodes.get(x).label).join(", ") +
-                      (arr.length > 3 ? ` ${esc(F.t("graph.and", "и ещё"))} ${arr.length - 3}` : ""),
+                      (arr.length > 3 ? ` ${F.t("graph.and", "и ещё")} ${arr.length - 3}` : ""),
                   ),
                   act: `v2g-list:${t}`,
                 });
@@ -692,15 +731,21 @@
           [F.t("data.role", "Роль"), data.role],
           [F.t("data.software", "ПО"), data.tech],
         ];
-      if (n.type === "pc")
+      if (n.type === "pc") {
+        const pcUsers = (F.db.people || []).filter(u => u.pc === data.name);
+        const pcDocs = F.sel.docsOfPc ? F.sel.docsOfPc(data.name) : [];
+        const tzLoc = [data.tz, data.locale].filter(Boolean).join(" · ");
         facts = [
-          [
-            F.t("data.users", "Пользователи"),
-            F.db.people
-              .filter(u => u.pc === data.name)
-              .map(u => u.name)
-              .join(", ") || "-",
-          ],
+          ...(data.os ? [[F.t("data.os_label", "ОС"), data.os]] : []),
+          ...(tzLoc ? [[F.t("data.tz_locale", "Таймзона / локаль"), tzLoc]] : []),
+          [F.t("data.users", "Пользователи"), pcUsers.map(u => u.name).join(", ") || "-"],
+          [F.t("data.documents_count", "Документов"), String(pcDocs.length || data.docs || 0)],
+        ];
+      }
+      if (n.type === "printer")
+        facts = [
+          [F.t("data.print_server", "Сервер печати"), data.host || "-"],
+          [F.t("data.documents_count", "Документов"), String(data.n || data.docs || 0)],
         ];
       if (n.type === "software")
         facts = [
@@ -778,12 +823,21 @@
       const g = graphState();
       g.types.has(t) ? g.types.delete(t) : g.types.add(t);
       F.page()
-        .querySelectorAll(".v2g-chips .chip")
+        .querySelectorAll(".v2g-chips .chip[data-act^='v2g-type:']")
         .forEach(b => {
           const on = g.types.has(b.dataset.act.split(":")[1]);
           b.classList.toggle("on", on);
           b.setAttribute("aria-pressed", on);
         });
+      g.draw(null);
+    },
+    "v2g-text-people": (_, el) => {
+      const g = graphState();
+      g.showTextPeople = !g.showTextPeople;
+      if (el) {
+        el.classList.toggle("on", g.showTextPeople);
+        el.setAttribute("aria-pressed", g.showTextPeople);
+      }
       g.draw(null);
     },
     "v2g-z": m => {
@@ -815,6 +869,7 @@
             pc: F.t("graph.rectangle_workstations_from", "Прямоугольник: рабочие станции из путей"),
             host: F.t("graph.diamond_servers_subdomains", "Ромб: серверы и поддомены"),
             software: F.t("graph.hexagon_creator_programs", "Шестиугольник: программы-создатели"),
+            printer: F.t("graph.square_printers", "Квадрат: сетевые и локальные принтеры"),
             doc: F.t("graph.sheet_published_files", "Лист: опубликованные файлы"),
           }[t],
         }),
@@ -1785,7 +1840,13 @@
         </div>`
         }
         ${ui.secH(F.t("timeline.event_feed", "Лента событий"), ev.length)}
-        ${ev.length ? `<div class="v2t-feed">${ev.map(e => `<div class="v2t-ev ${e.sev || ""}"><div class="v2t-dot">${ic(e.ic)}</div><div class="v2t-eb"><div class="v2t-et"><span class="mono">${e.m}.${e.y}</span><span class="pill ${EV_PILL[e.sev] || "mute"}">${e.k}</span></div><div class="v2t-tt">${esc(e.t)}</div><div class="v2t-ts">${esc(e.s)}</div></div></div>`).join("")}</div>` : ui.empty({ icon: "history", title: F.t("timeline.no_events_period", "Нет событий за период"), text: F.t("timeline.widen_period_see_changes", "Расширьте период, чтобы увидеть изменения.") })}`;
+        ${(() => {
+          const lim = state.tlLimit || 150;
+          const shown = ev.slice(0, lim);
+          return ev.length
+            ? `<div class="v2t-feed">${shown.map(e => `<div class="v2t-ev ${esc(e.sev || "")}"><div class="v2t-dot">${ic(e.ic)}</div><div class="v2t-eb"><div class="v2t-et"><span class="mono">${esc(e.m)}.${esc(e.y)}</span><span class="pill ${EV_PILL[e.sev] || "mute"}">${esc(e.k)}</span></div><div class="v2t-tt">${esc(e.t)}</div><div class="v2t-ts">${esc(e.s)}</div></div></div>`).join("")}</div>${ev.length > lim ? `<button class="btn text dt-more" data-act="v2t-more">${esc(F.t("data.show_more_n", { n: Math.min(150, ev.length - lim), left: ev.length - lim }, "Показать ещё {n} (осталось {left})"))}</button>` : ""}`
+            : ui.empty({ icon: "history", title: F.t("timeline.no_events_period", "Нет событий за период"), text: F.t("timeline.widen_period_see_changes", "Расширьте период, чтобы увидеть изменения.") });
+        })()}`;
         },
         {
           loading: "cards",
@@ -2550,17 +2611,22 @@
                 .map(([g, l, i]) => {
                   const arr = vis.filter(c => c.g === g);
                   if (!arr.length) return "";
+                  const dlim = st.limit || 150;
+                  const sorted = arr.sort((x, y) => "+~-".indexOf(x.k) - "+~-".indexOf(y.k));
                   return (
-                    ui.secH(l, arr.length) +
-                    `<div class="list">${arr
-                      .sort((x, y) => "+~-".indexOf(x.k) - "+~-".indexOf(y.k))
-                      .map(
-                        c =>
-                          `<div class="row v2d-row v2d-${DK()[c.k][1]}"><div class="v2d-mk"
-                          aria-label="${DK()[c.k][3]}">${ic(DK()[c.k][2])}</div><div class="body"><div class="t">${esc(c.t)}</div><div class="s">${esc(c.s)}</div>${c.was ? `<div class="v2d-ch"><s>${esc(c.was)}</s>${ic("chev")}<b>${esc(c.now)}</b></div>` : ""}${c.sev === "crit" && c.k !== "-" ? `<div class="v2d-sev">${ui.sev("crit")}</div>` : ""}</div></div>`,
-                      )
-                      .join("")}</div>`
-                  );
+                      ui.secH(l, arr.length) +
+                      `<div class="list">${sorted
+                        .slice(0, dlim)
+                        .map(
+                          c =>
+                            `<div class="row v2d-row v2d-${DK()[c.k][1]}"><div class="v2d-mk"
+                            aria-label="${DK()[c.k][3]}">${ic(DK()[c.k][2])}</div><div class="body"><div class="t">${esc(c.t)}</div><div class="s">${esc(c.s)}</div>${c.was ? `<div class="v2d-ch"><s>${esc(c.was)}</s>${ic("chev")}<b>${esc(c.now)}</b></div>` : ""}${c.sev === "crit" && c.k !== "-" ? `<div class="v2d-sev">${ui.sev("crit")}</div>` : ""}</div></div>`,
+                        )
+                        .join("")}</div>` +
+                      (sorted.length > dlim
+                        ? `<button class="btn text dt-more" data-act="v2d-more">${esc(F.t("data.show_more_n", { n: Math.min(150, sorted.length - dlim), left: sorted.length - dlim }, "Показать ещё {n} (осталось {left})"))}</button>`
+                        : "")
+                    );
                 })
                 .join("")
             : ui.empty({
@@ -2607,7 +2673,17 @@
     "v2d-set": v => {
       const [side, id] = v.split(",");
       DIFF()[side] = +id;
+      DIFF().limit = 150;
       F.closeSheet();
+      F.render(true);
+    },
+    "v2d-more": () => {
+      const st = DIFF();
+      st.limit = (st.limit || 150) + 150;
+      F.render(true);
+    },
+    "v2t-more": () => {
+      state.tlLimit = (state.tlLimit || 150) + 150;
       F.render(true);
     },
   });

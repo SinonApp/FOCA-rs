@@ -402,11 +402,40 @@
     else F.go(path);
   };
 
+  const DATA_PAGE = 150;
+  const pageLim = seg => (state.limits && state.limits[seg]) || DATA_PAGE;
+  const moreBtn = (seg, total) => {
+    const lim = pageLim(seg);
+    if (total <= lim) return "";
+    const left = total - lim;
+    return `<button class="btn text dt-more" data-act="dt-more:${seg}">${esc(F.t("data.show_more_n", { n: Math.min(DATA_PAGE, left), left }, "Показать ещё {n} (осталось {left})"))}</button>`;
+  };
+  F.actions["dt-more"] = seg => {
+    state.limits = state.limits || {};
+    state.limits[seg] = pageLim(seg) + DATA_PAGE;
+    F.render(true);
+  };
+  F.actions["dt-people-src"] = src => {
+    state.peopleSrc = src;
+    if (state.limits) state.limits.people = DATA_PAGE;
+    F.render(true);
+  };
+
   // ---------- People ----------
   function segPeople() {
     const so = sortOf("people");
-    const list = people
-      .map(p => ({ p, n: personDocs(p.login).length }))
+    const srcF = state.peopleSrc || "all";
+    const metaN = people.filter(p => p.src_kind !== "text").length;
+    const textN = people.length - metaN;
+    const docCounts = new Map();
+    LD().forEach(d => {
+      if (d.author) docCounts.set(d.author, (docCounts.get(d.author) || 0) + 1);
+    });
+    const filtered = people.filter(p =>
+      srcF === "all" ? true : srcF === "meta" ? p.src_kind !== "text" : p.src_kind === "text",
+    );
+    const list = filtered
+      .map(p => ({ p, n: typeof p.docs === "number" ? p.docs : docCounts.get(p.login) || 0 }))
       .sort((a, b) =>
         so === "name"
           ? cmpName(a.p.name, b.p.name)
@@ -414,12 +443,13 @@
             ? cmpName(a.p.role, b.p.role) || b.n - a.n
             : b.n - a.n || cmpName(a.p.name, b.p.name),
       );
+    const lim = pageLim("people");
     return (
       sortBar(
         "people",
         0,
         plural(
-          people.length,
+          filtered.length,
           F.t("data.person", "человек"),
           F.t("data.people", "человека"),
           F.t("data.person_many", "человек"),
@@ -428,46 +458,55 @@
           aria-label="${esc(F.t("data.export_login_dictionary", "Экспорт словаря логинов"))}">${ic("export")}<span>${esc(F.t("data.login_dictionary", "Словарь логинов"))}</span></button><button class="dt-sortb" data-act="dt-wordlist:logins"
           aria-label="${esc(F.t("data.dictionary_generator", "Генератор словарей"))}">${ic("spark")}<span>${esc(F.t("data.generator", "Генератор"))}</span></button>`,
       ) +
-      (org => (org ? org + ui.secH(F.t("data.all_people", "Все люди"), people.length) : ""))(
+      (textN > 0
+        ? `<div class="chips" role="group" aria-label="${esc(F.t("data.people_source_filter", "Источник людей"))}">${[
+            ["all", `${F.t("common.all", "Все")} (${people.length})`],
+            ["meta", `${F.t("data.from_metadata", "Из метаданных")} (${metaN})`],
+            ["text", `${F.t("data.from_text", "Из текста")} (${textN})`],
+          ]
+            .map(
+              ([k, l]) =>
+                `<button class="chip ${srcF === k ? "on" : ""}" data-act="dt-people-src:${k}" aria-pressed="${srcF === k}">${esc(l)}</button>`,
+            )
+            .join("")}</div>`
+        : "") +
+      (org => (org ? org + ui.secH(F.t("data.all_people", "Все люди"), filtered.length) : ""))(
         F.ins ? F.ins.orgHtml() : "",
       ) +
       `<div class="list">${list
-        .slice(0, state.peopleAll ? list.length : PEOPLE_PAGE)
+        .slice(0, lim)
         .map(({ p, n }) =>
           navRow({
             lead: avatar(p),
             title: esc(p.name),
             sub: `${esc(personSub(p))} · <span class="mono">${esc(p.login)}</span>`,
-            tail: n
-              ? `<span class="dt-num">${n}</span><span>${esc(F.t("data.docs", "док."))}</span>`
-              : `<span class="pill mute">${esc(F.t("data.text", "в тексте"))}</span>`,
+            tail:
+              p.src_kind === "text"
+                ? `<span class="pill mute">${esc(F.t("data.text", "в тексте"))}</span>`
+                : n
+                  ? `<span class="dt-num">${n}</span><span>${esc(F.t("data.docs", "док."))}</span>`
+                  : `<span class="pill mute">${esc(F.t("data.text", "в тексте"))}</span>`,
             path: F.dataEntityPath("person", p.login),
           }),
         )
         .join("")}</div>` +
-      (list.length > PEOPLE_PAGE && !state.peopleAll
-        ? `<button class="btn text dt-more" data-act="dt-people-all">${esc(F.t("data.show_all_n", { n: list.length }, "Показать всех ({n})"))}</button>`
-        : "")
+      moreBtn("people", list.length)
     );
   }
-  // Text-derived people can number in the thousands: render a first page, then all on request.
-  const PEOPLE_PAGE = 200;
-  F.actions["dt-people-all"] = () => {
-    state.peopleAll = true;
-    F.render(true);
-  };
   /** Role line of a person: position from the text (with the unit) or the metadata role. */
   const personSub = p => [p.title || p.role, p.unit].filter(Boolean).join(" · ") || "-";
 
   // ---------- Phones ----------
   function segPhones() {
     const list = F.db.phones || [];
-    const owner = l => people.find(u => u.login === l);
+    const byLogin = new Map(people.map(u => [u.login, u]));
+    const lim = pageLim("phones");
     return (
       ui.secH(F.t("data.phones", "Телефоны"), list.length) +
       `<div class="list">${list
+        .slice(0, lim)
         .map(x => {
-          const o = x.login && owner(x.login);
+          const o = x.login && byLogin.get(x.login);
           const sub = [
             x.country,
             o ? o.name : "",
@@ -487,7 +526,8 @@
             path: o ? F.dataEntityPath("person", o.login) : x.src_doc ? `/p/doc/${x.src_doc}` : null,
           });
         })
-        .join("")}</div>`
+        .join("")}</div>` +
+      moreBtn("phones", list.length)
     );
   }
 
@@ -540,7 +580,17 @@
         .join("")}</div>
       ${
         list.length
-          ? `<div class="list">${list.map(e => navRow({ lead: ui.leadIcon(e.role ? "users" : "mail", e.found ? "var(--ok)" : "var(--info)"), title: `<span class="dt-addr">${esc(e.addr).replace("@", "<wbr>@")}</span>`, sub: `${pill(e)}<span class="dt-src">${e.role ? F.t("data.role_3", "Служебный · ") : ""}${esc(e.src)}</span>`, path: F.dataEntityPath("email", e.addr) })).join("")}</div>`
+          ? `<div class="list">${list
+              .slice(0, pageLim("emails"))
+              .map(e =>
+                navRow({
+                  lead: ui.leadIcon(e.role ? "users" : "mail", e.found ? "var(--ok)" : "var(--info)"),
+                  title: `<span class="dt-addr">${esc(e.addr).replace("@", "<wbr>@")}</span>`,
+                  sub: `${pill(e)}<span class="dt-src">${e.role ? F.t("data.role_3", "Служебный · ") : ""}${esc(e.src)}</span>`,
+                  path: F.dataEntityPath("email", e.addr),
+                }),
+              )
+              .join("")}</div>${moreBtn("emails", list.length)}`
           : ui.empty({
               icon: "mail",
               title: F.t("data.no_addresses", "Нет адресов"),
@@ -659,32 +709,42 @@
               ? isInternal(a) - isInternal(b) || SEVORD[a.sev] - SEVORD[b.sev]
               : SEVORD[a.sev] - SEVORD[b.sev] || cmpName(a.name, b.name),
       );
+    const hostScopePill = h =>
+      h.scope === "excluded"
+        ? `<span class="pill warn">${esc(F.t("scope.excluded", "Исключён"))}</span>`
+        : h.scope === "out_of_scope"
+          ? `<span class="pill mute">${esc(F.t("scope.outside_scope", "Вне области"))}</span>`
+          : h.scope === "in_scope"
+            ? ""
+            : scopePill(h.name);
     const row = h =>
       navRow({
         lead: ui.leadIcon(isInternal(h) ? "monitor" : "server", SEVC[h.sev]),
         title: esc(h.name),
-        sub: `<span class="mono">${esc(h.ip)}</span> · ${esc(h.role)}<div class="dt-tags">${ui.sev(h.sev)}${infraPills(h)}${h.cloud !== "-" && !h.cdn ? `<span class="pill mute">${ic("globe")}${esc(h.cloud)}</span>` : ""}${isInternal(h) ? `<span class="pill vio">${ic("lock")}${esc(F.t("data.internal", "Внутренний"))}</span>` : scopePill(h.name)}</div>`,
+        sub: `<span class="mono">${esc(h.ip)}</span> · ${esc(h.role)}<div class="dt-tags">${ui.sev(h.sev)}${infraPills(h)}${h.cloud !== "-" && !h.cdn ? `<span class="pill mute">${ic("globe")}${esc(h.cloud)}</span>` : ""}${isInternal(h) ? `<span class="pill vio">${ic("lock")}${esc(F.t("data.internal", "Внутренний"))}</span>` : hostScopePill(h)}</div>`,
         path: F.dataEntityPath("host", h.name),
       });
     const nInt = demo.hosts.filter(isInternal).length;
+    const lim = pageLim("hosts");
     const bar =
       sortBar(
         "hosts",
         0,
         `${plural(demo.hosts.length, F.t("data.host", "хост"), F.t("data.hosts", "хоста"), F.t("data.host_many", "хостов"))} ${F.t("data.nint_internal", { nInt }, "· {nInt} внутр.")}`,
       ) + (F.infra ? F.infra.enumSummary() : "");
-    if (so === "type")
+    if (so === "type") {
+      const extList = list.filter(h => !isInternal(h));
+      const intList = list.filter(isInternal);
       return (
         bar +
-        ui.secH(F.t("data.external", "Внешние"), demo.hosts.length - nInt) +
-        `<div class="list">${list
-          .filter(h => !isInternal(h))
-          .map(row)
-          .join("")}</div>` +
-        ui.secH(F.t("data.internal_from_metadata", "Внутренние (из метаданных)"), nInt) +
-        `<div class="list">${list.filter(isInternal).map(row).join("")}</div>`
+        ui.secH(F.t("data.external", "Внешние"), extList.length) +
+        `<div class="list">${extList.slice(0, lim).map(row).join("")}</div>` +
+        ui.secH(F.t("data.internal_from_metadata", "Внутренние (из метаданных)"), intList.length) +
+        `<div class="list">${intList.slice(0, lim).map(row).join("")}</div>` +
+        moreBtn("hosts", Math.max(extList.length, intList.length))
       );
-    return bar + `<div class="list">${list.map(row).join("")}</div>`;
+    }
+    return bar + `<div class="list">${list.slice(0, lim).map(row).join("")}</div>` + moreBtn("hosts", list.length);
   }
 
   // ---------- Offline NVD CVE summary (software, OS and technology cards) ----------
@@ -913,6 +973,7 @@
   // ---------- OS, derived from document metadata ----------
   const OS_IC = {
     windows: "monitor",
+    macos: "monitor",
     linux: "server",
     ios: "camera",
     android: "camera",
@@ -935,8 +996,21 @@
           F.t("data.system_many", "систем"),
         ),
       ) +
-      `<div class="list">${l.map(o => navRow({ lead: ui.leadIcon(OS_IC[o.family] || "monitor"), title: esc(o.name), sub: `${plural(o.docs, F.t("projects.document", "документ"), F.t("projects.documents", "документа"), F.t("projects.document_many", "документов"))} · ${esc(o.src.join(", "))}`, path: F.dataEntityPath("os", o.id) })).join("")}</div>
-      <p class="fhint">${ic("info")} ${esc(F.t("data.os_detected_from_application", "ОС определяется по полям Application/Producer, EXIF Software и служебным файлам (.lnk, .rdp)."))}</p>`
+      `<div class="list">${l
+        .map(o => {
+          const pills = [];
+          if (o.eol) pills.push(`<span class="pill warn">${esc(F.t("data.eol_short", "EOL"))}</span>`);
+          if (o.cve > 0) pills.push(`<span class="pill crit">${o.cve} CVE</span>`);
+          return navRow({
+            lead: ui.leadIcon(OS_IC[o.family] || "monitor", o.eol ? "var(--warn)" : ""),
+            title: esc(o.name),
+            sub: `${plural(o.docs, F.t("projects.document", "документ"), F.t("projects.documents", "документа"), F.t("projects.document_many", "документов"))} · ${esc(o.src.join(", "))}`,
+            trail: pills.join(" "),
+            path: F.dataEntityPath("os", o.id),
+          });
+        })
+        .join("")}</div>
+      <p class="fhint">${ic("info")} ${esc(F.t("data.os_detected_from_application", "ОС определяется по метаданным документов, EXIF и служебным файлам (.lnk, .rdp)."))}</p>`
     );
   }
 
@@ -952,11 +1026,14 @@
   F.dataSecretValue = secretValue;
   function segSecrets() {
     const order = secrets.slice().sort((a, b) => SEVORD[a.sev] - SEVORD[b.sev]);
+    const docById = new Map(demo.docs.map(x => [x.id, x]));
+    const lim = pageLim("secrets");
     return `<p class="fhint">${ic("info")} ${esc(F.clipAutoClear() ? F.t("data.secrets_clip_note", "Значения показаны полностью. Скопированный секрет удаляется из буфера обмена через 30 с.") : F.t("data.secrets_full_note", "Значения показаны полностью, как в документах."))}</p>
       <div class="dt-seclist">${order
+        .slice(0, lim)
         .map(s => {
-          const d = demo.docs.find(x => x.id === s.doc);
-          const [tl, ti] = SECT()[s.type];
+          const d = docById.get(s.doc);
+          const [tl, ti] = SECT()[s.type] || [esc(s.type || F.t("data.secret", "Секрет")), "key"];
           const hb = (state.hibpRes || {})[s.id];
           const hbHtml = hb
             ? hb.err
@@ -980,7 +1057,7 @@
           }
         </div>`;
         })
-        .join("")}</div>`;
+        .join("")}</div>${moreBtn("secrets", order.length)}`;
   }
   // Fingerprint confirmation for the user's own key fields (monitor tokens) uses the shared mechanism.
   F.dataConfirmFinger = (then, what, el) => F.confirmFinger(then, what, el);
@@ -1009,47 +1086,74 @@
   };
 
   // ---------- Paths, printers ----------
+  const VIRTUAL_PRINTER_RE =
+    /pdf|microsoft xps document writer|metafile to eps converter|send to onenote|onenote|fax|print to file/i;
+  const isVirtualPrinter = name => VIRTUAL_PRINTER_RE.test(String(name || ""));
   const pathKind = p =>
     p.startsWith("\\\\")
       ? F.t("data.network_share_unc", "Сетевая папка (UNC)")
       : p.startsWith("/")
-        ? F.t("data.macos_path", "Путь macOS")
+        ? /^\/(Users|Applications|Library|Volumes)\//i.test(p)
+          ? F.t("data.macos_path", "Путь macOS")
+          : F.t("data.unix_path", "Путь Linux / Unix")
         : F.t("data.local_windows_path", "Локальный путь Windows");
   const pathUser = p => {
-    const m = p.match(/[\\/]Users[\\/]([^\\/]+)/i);
+    const m =
+      p.match(/[\\/]Users[\\/]([^\\/]+)/i) ||
+      p.match(/Documents and Settings[\\/]([^\\/]+)/i) ||
+      p.match(/^\/home\/([^\\/]+)/i);
     if (!m) return null;
-    return people.find(
-      u =>
-        u.login.toLowerCase() === m[1].toLowerCase() ||
-        u.login.replace(".", "") === m[1].toLowerCase() ||
-        (m[1] === "Administrator" && u.login === "admin"),
+    const raw = m[1].toLowerCase();
+    return (
+      people.find(
+        u =>
+          u.login.toLowerCase() === raw ||
+          u.login.replace(".", "").toLowerCase() === raw ||
+          (raw === "administrator" && u.login === "admin"),
+      ) || { login: m[1], name: m[1], _raw: true }
     );
   };
   const pathHost = p => {
     const m = p.match(/^\\\\([^\\]+)/);
     return m ? m[1] : null;
   };
-  const printerHost = n => pathHost(n);
+  const printerHost = p => (typeof p === "object" && p && p.host) || pathHost(typeof p === "object" && p ? p.name : p);
   function segPaths() {
     const so = sortOf("paths");
-    const list = demo.folders
-      .map((p, i) => ({ p, i, n: LD().filter(d => d.folder === p).length }))
-      .sort((a, b) => (so === "name" ? cmpName(a.p, b.p) : b.n - a.n));
+    const dbPaths = F.db.paths || [];
+    const list = (
+      dbPaths.length
+        ? dbPaths.map((x, i) => ({
+            p: x.path,
+            i,
+            n: x.docs || 0,
+            user: x.user || null,
+            host: x.host || null,
+          }))
+        : demo.folders.map((p, i) => ({
+            p,
+            i,
+            n: LD().filter(d => d.folder === p).length,
+            user: null,
+            host: null,
+          }))
+    ).sort((a, b) => (so === "name" ? cmpName(a.p, b.p) : b.n - a.n));
     return (
       sortBar(
         "paths",
         0,
         plural(
-          demo.folders.length,
+          list.length,
           F.t("data.path", "путь"),
           F.t("data.paths_2", "пути"),
           F.t("data.path_many", "путей"),
         ),
       ) +
       `<div class="list">${list
-        .map(({ p, i, n }) => {
-          const u = pathUser(p),
-            h = pathHost(p);
+        .slice(0, pageLim("paths"))
+        .map(({ p, i, n, user, host }) => {
+          const u = user ? { login: user } : pathUser(p),
+            h = host || pathHost(p);
           return navRow({
             lead: ui.leadIcon(h ? "net" : "path"),
             title: `<span class="mono dt-path">${esc(p)}</span>`,
@@ -1057,7 +1161,8 @@
             path: F.dataEntityPath("path", i),
           });
         })
-        .join("")}</div>`
+        .join("")}</div>` +
+      moreBtn("paths", list.length)
     );
   }
   function segPrinters() {
@@ -1078,11 +1183,11 @@
       ) +
       `<div class="list">${list
         .map(({ p, i }) => {
-          const h = printerHost(p.name);
+          const h = printerHost(p);
           return navRow({
             lead: ui.leadIcon("printer"),
             title: esc(p.name.replace(/^\\\\[^\\]+\\/, "")),
-            sub: `${h ? `${esc(F.t("data.network_2", "Сетевой ·"))} ${esc(h)}` : /PDF/.test(p.name) ? F.t("data.virtual", "Виртуальный") : F.t("data.local", "Локальный")} · ${plural(p.n, F.t("projects.document", "документ"), F.t("projects.documents", "документа"), F.t("projects.document_many", "документов"))}`,
+            sub: `${h ? `${esc(F.t("data.network_2", "Сетевой ·"))} ${esc(h)}` : isVirtualPrinter(p.name) ? F.t("data.virtual", "Виртуальный") : F.t("data.local", "Локальный")} · ${plural(p.n, F.t("projects.document", "документ"), F.t("projects.documents", "документа"), F.t("projects.document_many", "документов"))}`,
             path: F.dataEntityPath("printer", i),
           });
         })
@@ -1628,16 +1733,16 @@
     el.setAttribute("aria-expanded", open);
     el.querySelector("span").textContent = open
       ? F.t("data.collapse", "Свернуть")
-      : `${esc(F.t("data.show_more", "Показать ещё"))} ${g.querySelectorAll(".row").length - 4}`;
+      : `${F.t("data.show_more", "Показать ещё")} ${g.querySelectorAll(".row").length - 4}`;
     el.querySelector("use").setAttribute("href", open ? "#i-chev-up" : "#i-chev-down");
   };
   const uniq = a => [...new Set(a)];
   const swIdx = s => demo.software.indexOf(s);
   const relFrom = docs => {
-    const sws = uniq(docs.map(d => d.sw));
-    const hosts = uniq(docs.map(d => d.host));
-    const prs = uniq(docs.map(d => d.printer).filter(x => x !== "-"));
-    const fol = uniq(docs.map(d => d.folder).filter(x => x !== "-"));
+    const sws = uniq(docs.map(d => d.sw).filter(s => s && !s.none && swIdx(s) >= 0));
+    const hosts = uniq(docs.map(d => d.host).filter(Boolean));
+    const prs = uniq(docs.map(d => d.printer).filter(x => x && x !== "-"));
+    const fol = uniq(docs.map(d => d.folder).filter(x => x && x !== "-"));
     return {
       sw: sws.map(s =>
         navRow({
@@ -1676,15 +1781,18 @@
       ),
     };
   };
-  const pcRow = pc =>
-    navRow({
-      lead: ui.leadIcon(/^SRV|MAIL/.test(pc) ? "server" : "monitor"),
+  const pcRow = pc => {
+    const e = F.sel.entity("pc", pc);
+    const srv = e ? e.kind === "server" : /^SRV|MAIL/i.test(pc);
+    return navRow({
+      lead: ui.leadIcon(srv ? "server" : "monitor"),
       title: esc(pc),
-      sub: /^SRV|MAIL/.test(pc)
+      sub: srv
         ? F.t("data.server_internal", "Сервер (внутренний)")
         : F.t("data.workstation", "Рабочая станция"),
       path: F.dataEntityPath("pc", pc),
     });
+  };
 
   function head({ lead, name, type, pills = "", facts = [] }) {
     return `<div class="card pad dt-ehead">
@@ -1734,6 +1842,9 @@
   };
 
   function hourChart(docs) {
+    const wh = (F.db.settings && F.db.settings.work_hours) || {};
+    const wFrom = Number.isFinite(wh.from) ? wh.from : 8;
+    const wTo = Number.isFinite(wh.to) ? wh.to : 19;
     const hours = Array(24).fill(0);
     docs.forEach(d => {
       const m = d.created.match(/ (\d+):/);
@@ -1743,18 +1854,19 @@
     if (!max)
       return `<p class="lead">${esc(F.t("data.no_data_document_creation_times", "Нет данных о времени создания документов."))}</p>`;
     const peak = hours.indexOf(max);
-    const late = hours.slice(19).reduce((a, b) => a + b, 0) + hours.slice(0, 8).reduce((a, b) => a + b, 0);
+    const isOff = h => (wFrom < wTo ? h < wFrom || h >= wTo : h >= wTo && h < wFrom);
+    const late = hours.reduce((a, v, i) => a + (isOff(i) ? v : 0), 0);
     return `<div class="card pad dt-hours"><div class="dt-hbars" role="img"
       aria-label="${F.t("data.activity_hour_peak_at_peak_00", { peak, late }, "Активность по часам: пик в {peak}:00, вне рабочего времени {late} док.")}">${hours
         .map(
           (v, i) => `<i style="height:${Math.max(4, (v / max) * 100)}%"
-      class="${i < 8 || i >= 19 ? "off" : ""} ${v === max ? "pk" : ""}"></i>`,
+      class="${isOff(i) ? "off" : ""} ${v === max ? "pk" : ""}"></i>`,
         )
         .join("")}</div>
       <div class="dt-haxis"
         aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
       <div class="dt-hleg"
-        aria-hidden="true"><span><i></i>8:00-19:00</span><span><i class="off"></i>${esc(F.t("data.outside_working_hours", "Вне рабочего времени"))}</span></div>
+        aria-hidden="true"><span><i></i>${wFrom}:00-${wTo}:00</span><span><i class="off"></i>${esc(F.t("data.outside_working_hours", "Вне рабочего времени"))}</span></div>
       <p class="dt-hnote">${F.t("data.peak_peak_00_next_00_late_based", { peak, next: peak + 1, late: late ? ` ${F.t("data.late_outside_working_hours", { late: plural(late, F.t("projects.document", "документ"), F.t("projects.documents", "документа"), F.t("projects.document_many", "документов")) }, "· {late} вне рабочего времени")}` : "" }, "Пик: {peak}:00-{next}:00{late}. По времени создания документов.")}</p></div>`;
   }
 
@@ -2068,12 +2180,29 @@
 
   function rPc(id) {
     const users = people.filter(p => p.pc === id);
-    const docs = LD().filter(d => d.user.pc === id || d.folder.includes("\\" + id + "\\"));
+    const docs = F.sel.docsOfPc ? F.sel.docsOfPc(id) : LD().filter(d => d.user.pc === id || d.folder.includes("\\" + id + "\\"));
     const host = hostByName(id);
     const fnd = F.sel.related("pc", id).findings;
     const rel = relFrom(docs);
     const pe = F.sel.entity("pc", id);
-    const server = pe ? pe.kind === "server" : /^SRV|MAIL/.test(id);
+    const server = pe ? pe.kind === "server" : /^SRV|MAIL/i.test(id);
+    const pcOs = (pe && pe.os) || (() => {
+      const counts = new Map();
+      docs.forEach(d => {
+        if (d.os) counts.set(d.os, (counts.get(d.os) || 0) + 1);
+      });
+      if (!counts.size) return "";
+      const topId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      const o = F.sel.os().find(x => x.id === topId);
+      return o ? o.name : topId;
+    })();
+    const pcTz = (pe && pe.tz) || "";
+    const pcLocale = (pe && pe.locale) || "";
+    const tzLoc = [pcTz, pcLocale].filter(Boolean).join(" · ");
+    const pcSwCve = uniq(docs.map(d => d.sw).filter(s => s && !s.none)).reduce(
+      (sum, s) => sum + (s.cve || 0),
+      0,
+    );
     return {
       label: id,
       icon: server ? "server" : "monitor",
@@ -2082,8 +2211,15 @@
           lead: ui.leadIcon(server ? "server" : "monitor"),
           name: esc(id),
           type: "pc",
-          pills: `<span class="pill mute">${server ? F.t("data.server", "Сервер") : F.t("data.workstation", "Рабочая станция")}</span><span class="pill vio">${ic("lock")}${esc(F.t("data.internal", "Внутренний"))}</span>`,
+          pills:
+            `<span class="pill mute">${server ? F.t("data.server", "Сервер") : F.t("data.workstation", "Рабочая станция")}</span>` +
+            `<span class="pill vio">${ic("lock")}${esc(F.t("data.internal", "Внутренний"))}</span>` +
+            (pcOs ? `<span class="pill mute">${esc(pcOs)}</span>` : "") +
+            (tzLoc ? `<span class="pill mute">${esc(tzLoc)}</span>` : "") +
+            (pcSwCve > 0 ? `<span class="pill crit">${pcSwCve} CVE</span>` : ""),
           facts: [
+            [F.t("data.os_label", "ОС"), pcOs ? esc(pcOs) : "-"],
+            [F.t("data.tz_locale", "Таймзона / локаль"), tzLoc ? esc(tzLoc) : "-"],
             [F.t("data.users_count", "Пользователей"), users.length || "-"],
             [F.t("data.documents_count", "Документов"), docs.length || "-"],
             [F.t("data.findings_count", "Находок"), fnd.length || "-"],
@@ -2092,7 +2228,7 @@
         }) +
         searchBtns(id) +
         ui.secH(F.t("data.where_appears", "Где встречается")) +
-        `<div class="kv">${kvr(F.t("data.pc_name", "Имя ПК"), `<span class="mono">${esc(id)}</span>`, id)}${kvr(F.t("data.fields", "Поля"), pcFields(id, docs, pe))}${kvr(F.t("data.domain", "Домен"), esc(netbios()))}</div>` +
+        `<div class="kv">${kvr(F.t("data.pc_name", "Имя ПК"), `<span class="mono">${esc(id)}</span>`, id)}${pcOs ? kvr(F.t("data.os_label", "ОС"), esc(pcOs)) : ""}${pcTz ? kvr(F.t("data.timezone", "Таймзона"), esc(pcTz)) : ""}${pcLocale ? kvr(F.t("data.locale", "Локаль / кодовая страница"), esc(pcLocale)) : ""}${kvr(F.t("data.fields", "Поля"), pcFields(id, docs, pe))}${kvr(F.t("data.domain", "Домен"), esc(netbios()))}</div>` +
         (host
           ? `<div class="list dt-gap">${navRow({ lead: ui.leadIcon("server"), title: `${esc(F.t("data.host_card", "Карточка хоста"))} ${esc(host.name)}`, sub: esc(host.ip), path: F.dataEntityPath("host", host.name) })}</div>`
           : "") +
@@ -2100,17 +2236,17 @@
           ? ui.secH(F.t("data.users", "Пользователи")) +
             `<div class="list">${users.map(personRow).join("")}</div>`
           : "") +
+        relatedBlock({
+          [F.t("data.software", "ПО")]: ["app", rel.sw],
+          [F.t("data.paths", "Пути и UNC-шары")]: ["path", rel.paths],
+          [F.t("data.printers", "Принтеры")]: ["printer", rel.printers],
+        }) +
         (fnd.length ? ui.secH(F.t("nav.findings", "Находки"), fnd.length) + findRows(fnd) : "") +
         docsBlock(
           docs,
           F.t("data.documents_from_pc", "Документы с этого ПК"),
           users.length ? { author: users.map(u => u.login) } : null,
-        ) +
-        relatedBlock({
-          [F.t("data.software", "ПО")]: ["app", rel.sw],
-          [F.t("data.printers", "Принтеры")]: ["printer", rel.printers],
-          [F.t("data.paths", "Пути")]: ["path", rel.paths],
-        }),
+        ),
     };
   }
 
@@ -2202,7 +2338,7 @@
     const printer = /^\d+$/.test(id) ? demo.printers[+id] : demo.printers.find(x => x.name === id);
     if (!printer) return null;
     const docs = LD().filter(d => d.printer === printer.name);
-    const host = printerHost(printer.name);
+    const host = printerHost(printer);
     const users = uniq(docs.map(d => d.user.login))
       .map(l => people.find(x => x.login === l))
       .filter(Boolean);
@@ -2214,7 +2350,7 @@
           lead: ui.leadIcon("printer"),
           name: esc(printer.name.replace(/^\\\\[^\\]+\\/, "")),
           type: "printer",
-          pills: `<span class="pill mute">${host ? F.t("data.network_3", "Сетевой") : /PDF/.test(printer.name) ? F.t("data.virtual", "Виртуальный") : F.t("data.local", "Локальный")}</span>`,
+          pills: `<span class="pill mute">${host ? F.t("data.network_3", "Сетевой") : isVirtualPrinter(printer.name) ? F.t("data.virtual", "Виртуальный") : F.t("data.local", "Локальный")}</span>`,
           facts: [
             [F.t("data.documents_count", "Документов"), printer.n],
             [F.t("data.print_server", "Сервер печати"), host ? esc(host) : "-"],
@@ -2222,7 +2358,7 @@
         }) +
         searchBtns(printer.name) +
         ui.secH(F.t("data.where_appears", "Где встречается")) +
-        `<div class="kv">${kvr(F.t("data.full_name", "Полное имя"), `<span class="mono">${esc(printer.name)}</span>`, printer.name)}${host ? kvLink(F.t("data.server", "Сервер"), esc(host), F.dataEntityPath("host", host)) : ""}${kvr(F.t("data.field", "Поле"), F.t("data.printer_docx_xlsx_metadata", "Printer (метаданные docx/xlsx)"))}</div>` +
+        `<div class="kv">${kvr(F.t("data.full_name", "Полное имя"), `<span class="mono">${esc(printer.name)}</span>`, printer.name)}${host ? kvLink(F.t("data.server", "Сервер"), esc(host), F.dataEntityPath(hostByName(host) ? "host" : "pc", host)) : ""}${kvr(F.t("data.field", "Поле"), F.t("data.printer_docx_xlsx_metadata", "Printer (метаданные docx/xlsx)"))}</div>` +
         docsBlock(docs, F.t("app.documents", "Документы"), null) +
         relatedBlock({
           [F.t("data.rel_people", "Люди")]: ["users", users.map(personRow)],
@@ -2235,10 +2371,17 @@
   }
 
   function rPath(id) {
-    const path = /^\d+$/.test(id) ? demo.folders[+id] : id;
+    const dbPaths = F.db.paths || [];
+    const item = /^\d+$/.test(id)
+      ? dbPaths[+id] || { path: demo.folders[+id] }
+      : dbPaths.find(x => x.path === id) || { path: id };
+    const path = item && item.path;
+    if (!path) return null;
     const docs = LD().filter(d => d.folder === path);
-    const user = pathUser(path),
-      host = pathHost(path);
+    const user =
+      (item.user && (people.find(u => u.login === item.user) || { login: item.user, name: item.user, _raw: true })) ||
+      pathUser(path);
+    const host = item.host || pathHost(path);
     return {
       label: path.split(/[\\/]/).filter(Boolean).pop() || path,
       icon: "path",
@@ -2249,13 +2392,13 @@
           type: "path",
           pills: `<span class="pill mute">${pathKind(path)}</span>`,
           facts: [
-            [F.t("data.documents_count", "Документов"), docs.length || "-"],
+            [F.t("data.documents_count", "Документов"), docs.length || item.docs || "-"],
             [F.t("data.user", "Пользователь"), user ? esc(user.login) : "-"],
           ],
         }) +
         searchBtns(path) +
         ui.secH(F.t("data.where_appears", "Где встречается")) +
-        `<div class="kv">${kvr(F.t("data.path_2", "Путь"), `<span class="mono">${esc(path)}</span>`, path)}${host ? kvLink(F.t("data.server", "Сервер"), esc(host), F.dataEntityPath(hostByName(host) ? "host" : "pc", host)) : ""}${user ? kvLink(F.t("data.user", "Пользователь"), esc(user.name), F.dataEntityPath("person", user.login)) : ""}${kvr(F.t("data.field", "Поле"), F.t("data.template_file_path_metadata", "Template / путь к файлу в метаданных"))}</div>` +
+        `<div class="kv">${kvr(F.t("data.path_2", "Путь"), `<span class="mono">${esc(path)}</span>`, path)}${host ? kvLink(F.t("data.server", "Сервер"), esc(host), F.dataEntityPath(hostByName(host) ? "host" : "pc", host)) : ""}${user ? (user._raw ? kvr(F.t("data.user", "Пользователь"), esc(user.name)) : kvLink(F.t("data.user", "Пользователь"), esc(user.name), F.dataEntityPath("person", user.login))) : ""}${kvr(F.t("data.field", "Поле"), F.t("data.template_file_path_metadata", "Template / путь к файлу в метаданных"))}</div>` +
         docsBlock(docs, F.t("app.documents", "Документы"), null) +
         relatedBlock({
           [F.t("data.rel_people", "Люди")]: [
@@ -2331,10 +2474,13 @@
       icon: "monitor",
       html:
         head({
-          lead: ui.leadIcon(OS_IC[os.family] || "monitor"),
+          lead: ui.leadIcon(OS_IC[os.family] || "monitor", os.eol ? "var(--warn)" : ""),
           name: esc(os.name),
           type: "os",
-          pills: os.src.map(s => `<span class="pill mute">${esc(s)}</span>`).join(""),
+          pills:
+            os.src.map(s => `<span class="pill mute">${esc(s)}</span>`).join("") +
+            (os.eol ? `<span class="pill warn">${esc(F.t("data.eol_short", "EOL"))}</span>` : "") +
+            (os.cve > 0 ? `<span class="pill crit">${os.cve} CVE</span>` : ""),
           facts: [
             [F.t("data.documents_count", "Документов"), docs.length],
             [F.t("data.users_count", "Пользователей"), users.length || "-"],

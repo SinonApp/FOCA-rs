@@ -242,10 +242,13 @@
     if (!counted.some(f => f.sev === "crit")) score = Math.min(score, counted.every(isExposure) ? 75 : 89);
     return score;
   };
-  // Findings are counted once a scan has finished, or has been stopped after the Analysis stage.
+  // Findings are counted once a scan has finished, or has recorded findings after the Analysis stage.
   const analyzedScans = scans =>
     (scans || []).some(
-      s => s.status === "done" || STAGE_IDS.indexOf(s.stage) > STAGE_IDS.indexOf("analysis"),
+      s =>
+        s.status === "done" ||
+        (s.findings || 0) > 0 ||
+        (s.snapshot && (s.snapshot.findings || []).length > 0),
     );
   /**
    * Report selection.
@@ -436,33 +439,44 @@
         cls: "none",
         icon: "dot",
       };
-    const score = RL.riskScore(list || db().findings || []);
-    return score >= 70
+    const findingsList = list || db().findings || [];
+    const score = RL.riskScore(findingsList);
+    const level = RL.riskLevel(score, RL.hasCrit(findingsList));
+    return level === "crit"
       ? {
           score,
-          level: "high",
-          label: tr("projects.high", "высокий"),
-          title: tr("sel.high_leak_risk", "Высокий риск утечки"),
+          level: "crit",
+          label: tr("projects.critical", "критический"),
+          title: tr("sel.critical_leak_risk", "Критический риск утечки"),
           cls: "crit",
           icon: "alert",
         }
-      : score >= 40
+      : level === "high"
         ? {
             score,
-            level: "mid",
-            label: tr("projects.medium", "средний"),
-            title: tr("sel.medium_risk", "Средний риск"),
-            cls: "warn",
-            icon: "info",
+            level: "high",
+            label: tr("projects.high", "высокий"),
+            title: tr("sel.high_leak_risk", "Высокий риск утечки"),
+            cls: "crit",
+            icon: "alert",
           }
-        : {
-            score,
-            level: "low",
-            label: tr("projects.low", "низкий"),
-            title: tr("sel.low_risk", "Низкий риск"),
-            cls: "ok",
-            icon: "check",
-          };
+        : level === "mid"
+          ? {
+              score,
+              level: "mid",
+              label: tr("projects.medium", "средний"),
+              title: tr("sel.medium_risk", "Средний риск"),
+              cls: "warn",
+              icon: "info",
+            }
+          : {
+              score,
+              level: "low",
+              label: tr("projects.low", "низкий"),
+              title: tr("sel.low_risk", "Низкий риск"),
+              cls: "ok",
+              icon: "check",
+            };
   }
 
   // ---------- entities and relations (built from the data) ----------
@@ -508,17 +522,20 @@
   }
   const authorOf = doc =>
     (db().people || []).find(p => p.login === (doc.author || (doc.user && doc.user.login)));
-  const docsOfPc = name =>
-    docsLive().filter(x => {
+  const docsOfPc = name => {
+    const escaped = String(name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = escaped ? new RegExp(`(^|[^a-zA-Z0-9_-])${escaped}(?=$|[^a-zA-Z0-9_-])`, "i") : null;
+    return docsLive().filter(x => {
       const a = authorOf(x);
       return (
         (a && a.pc === name) ||
-        (x.folder || "").includes(name) ||
-        (x.printer || "").includes(name) ||
+        (re && re.test(x.folder || "")) ||
+        (re && re.test(x.printer || "")) ||
         (x.rdp && x.rdp.gateway === name) ||
         (x.lnk && x.lnk.machine === name)
       );
     });
+  };
   function related(type, id) {
     const data = db(),
       ent = entity(type, id);
@@ -562,7 +579,14 @@
         .filter(Boolean);
     };
     if (type === "person") {
-      const ids = docSet(docsLive().filter(x => x.author === ent.login));
+      const ids = docSet(
+        docsLive().filter(
+          x =>
+            x.author === ent.login ||
+            x.last_modified_by === ent.login ||
+            (ent.src_doc != null && x.id === ent.src_doc),
+        ),
+      );
       fromDocs(rel.docs);
       rel.people = [];
       rel.pcs = ent.pc && ent.pc !== "-" && entity("pc", ent.pc) ? [entity("pc", ent.pc)] : [];
@@ -709,12 +733,13 @@
     const sa = snapA.snapshot,
       sb = snapB.snapshot,
       data = db();
+    const docById = new Map((data.docs || []).map(y => [y.id, y]));
     const ia = new Set(sa.docs),
       ib = new Set(sb.docs);
     sb.docs
       .filter(i => !ia.has(i))
       .forEach(i => {
-        const x = (data.docs || []).find(y => y.id === i);
+        const x = docById.get(i);
         if (x && !x.deleted)
           items.push({
             g: "docs",
@@ -729,7 +754,7 @@
       sa.docs
         .filter(i => !ib.has(i))
         .forEach(i => {
-          const x = (data.docs || []).find(y => y.id === i);
+          const x = docById.get(i);
           items.push({
             g: "docs",
             k: "-",
@@ -911,7 +936,7 @@
       .forEach(x => {
         const k = add("doc", x.id, { label: x.name, data: x });
         const pk = x.author && nodes.has(key("person", x.author)) ? key("person", x.author) : null,
-          sk = x.software ? key("software", x.software) : null,
+          sk = x.software && nodes.has(key("software", x.software)) ? key("software", x.software) : null,
           hk = nodes.has(key("host", x.host)) ? key("host", x.host) : null;
         link(k, pk);
         link(k, sk);
@@ -959,11 +984,16 @@
     return { node: g.N.get(k), neighbors: nb, has: kk => g.N.has(kk), all: g };
   }
 
-  // ---------- operating systems, derived from document metadata ----------
-  // Application/Producer of office and PDF files → Windows; LibreOffice → Linux; EXIF Software of phones →
-  // iOS/Android;
-  // scanner and camera firmware separately; .lnk → Windows (shortcut), .rdp → Windows Server (terminal
-  // server).
+  // ---------- operating systems, from core `db().os` with fallback for .lnk/.rdp / legacy snapshots ----------
+  const osFamily = (id, name) => {
+    const s = low(`${id || ""} ${name || ""}`);
+    if (/windows|win\d|winnt|server\s*20\d\d/.test(s)) return "windows";
+    if (/macos|mac\s*os|os\s*x|darwin/.test(s)) return "macos";
+    if (/linux|ubuntu|debian|centos|fedora|redhat|rhel|suse|alpine|arch|mint|kali/.test(s)) return "linux";
+    if (/\bios\b|ipados|iphone|ipad/.test(s)) return "ios";
+    if (/android/.test(s)) return "android";
+    return "other";
+  };
   const OS_BY_SW = sw => {
     if (!sw) return null;
     if (/^(word|excel|ppt|acro|pdflib|ps)/.test(sw.id))
@@ -971,21 +1001,73 @@
     if (sw.id === "lo72") return ["Linux", "linux", "Application (LibreOffice)"];
     if (/^ios/.test(sw.id)) return [sw.name, "ios", "EXIF Software"];
     if (/^android/.test(sw.id)) return [sw.name.replace(/\s*\(.*\)/, ""), "android", "EXIF Software"];
-    if (sw.kind === "scanner")
-      return [
-        `${tr("sel.mfp_firmware_name", { name: sw.name.split(" ")[0] }, "Прошивка МФУ ({name})")}`,
-        "embedded",
-        "PDF Producer",
-      ];
-    if (sw.kind === "camera")
-      return [
-        `${tr("sel.camera_firmware_name", { name: sw.name.split(" ")[0] }, "Прошивка камеры ({name})")}`,
-        "embedded",
-        "EXIF Software",
-      ];
     return null;
   };
   function os() {
+    const liveAnalyzed = docsLive().filter(analyzed);
+    const liveIds = new Set(liveAnalyzed.map(d => d.id));
+    const coreOs = db().os || [];
+    if (coreOs.length) {
+      const out = [];
+      const covered = new Set();
+      coreOs.forEach(o => {
+        const rawIds =
+          o.doc_ids && o.doc_ids.length
+            ? o.doc_ids.filter(i => liveIds.has(i))
+            : liveAnalyzed.filter(d => d.os === o.id).map(d => d.id);
+        const doc_ids = uniq(rawIds);
+        if (!doc_ids.length) return;
+        doc_ids.forEach(i => covered.add(i));
+        const cveSum = o.cve_sum || null;
+        const cveCount = cveSum
+          ? (cveSum.critical || 0) + (cveSum.high || 0) + (cveSum.medium || 0) + (cveSum.low || 0)
+          : 0;
+        out.push({
+          id: o.id,
+          name: o.name,
+          ver: o.ver || "",
+          family: osFamily(o.id, o.name),
+          eol: !!o.eol,
+          eol_date: o.eol_date || null,
+          cve: cveCount,
+          cve_sum: cveSum,
+          src: [o.ver ? `${tr("sel.metadata_core", "Метаданные")} · ${o.ver}` : tr("sel.metadata_core", "Метаданные")],
+          docs: doc_ids.length,
+          doc_ids,
+        });
+      });
+      // Fallback only for .lnk / .rdp documents not already covered by core OS entries.
+      const extra = new Map();
+      const addExtra = (name, family, src, d) => {
+        if (covered.has(d.id)) return;
+        const found = extra.get(name) || {
+          id: low(name)
+            .replace(/[^a-zа-я0-9]+/gi, "-")
+            .replace(/^-|-$/g, ""),
+          name,
+          ver: "",
+          family,
+          eol: false,
+          eol_date: null,
+          cve: 0,
+          cve_sum: null,
+          src: [],
+          docs: 0,
+          doc_ids: [],
+        };
+        if (!found.src.includes(src)) found.src.push(src);
+        found.docs++;
+        found.doc_ids.push(d.id);
+        extra.set(name, found);
+      };
+      liveAnalyzed.forEach(d => {
+        if (d.ext === "lnk")
+          addExtra("Microsoft Windows", "windows", tr("sel.lnk_shortcut", "Ярлык .lnk"), d);
+        else if (d.ext === "rdp")
+          addExtra("Windows Server", "windows", tr("sel.rdp_file", "Файл .rdp"), d);
+      });
+      return [...out, ...extra.values()].sort((a, b) => b.docs - a.docs);
+    }
     const byName = new Map();
     const swBy = Object.fromEntries((db().software || []).map(s => [s.id, s]));
     const add = (name, family, src, d) => {
@@ -995,7 +1077,12 @@
           .replace(/[^a-zа-я0-9]+/gi, "-")
           .replace(/^-|-$/g, ""),
         name,
+        ver: "",
         family,
+        eol: false,
+        eol_date: null,
+        cve: 0,
+        cve_sum: null,
         src: [],
         docs: 0,
         doc_ids: [],
@@ -1005,15 +1092,13 @@
       found.doc_ids.push(d.id);
       byName.set(k, found);
     };
-    docsLive()
-      .filter(analyzed)
-      .forEach(d => {
-        if (d.ext === "lnk")
-          return add("Microsoft Windows", "windows", tr("sel.lnk_shortcut", "Ярлык .lnk"), d);
-        if (d.ext === "rdp") return add("Windows Server", "windows", tr("sel.rdp_file", "Файл .rdp"), d);
-        const o = OS_BY_SW(swBy[d.software]);
-        if (o) add(o[0], o[1], o[2], d);
-      });
+    liveAnalyzed.forEach(d => {
+      if (d.ext === "lnk")
+        return add("Microsoft Windows", "windows", tr("sel.lnk_shortcut", "Ярлык .lnk"), d);
+      if (d.ext === "rdp") return add("Windows Server", "windows", tr("sel.rdp_file", "Файл .rdp"), d);
+      const o = OS_BY_SW(swBy[d.software]);
+      if (o) add(o[0], o[1], o[2], d);
+    });
     return [...byName.values()].sort((a, b) => b.docs - a.docs);
   }
 

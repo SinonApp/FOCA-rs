@@ -323,7 +323,7 @@
     "upd-page": () => {
       const url = (U.view && U.view.update && U.view.update.html_url) || RELEASES_URL;
       const safe = url.startsWith(RELEASES_URL) ? url : RELEASES_URL;
-      if (F.api.platform_open_url) F.api.platform_open_url({ url: safe }).catch(() => F.snack(safe));
+      if (F.api.open_url) F.api.open_url(safe).catch(() => F.snack(safe));
       else F.snack(safe);
     },
   });

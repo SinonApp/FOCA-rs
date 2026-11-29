@@ -189,6 +189,7 @@
     db.patterns = snap.patterns || [];
     db.hosts = (snap.hosts || []).map(hostView);
     db.pcs = (snap.pcs || []).map(x => localized({ ...x }, { source: FT.hostSource }));
+    db.os = snap.os || [];
     db.paths = snap.paths || [];
     db.printers = (snap.printers || []).map(p => ({ ...p, n: p.docs }));
     db.secrets = (snap.secrets || []).map(x => secretView(x));
@@ -261,6 +262,7 @@
           time,
           rel: { people: [], pcs: [], docs: [], ...(f.rel || {}) },
           provenance: {
+            ...(f.provenance || {}),
             get source() {
               return FT.source(f.source);
             },
@@ -878,8 +880,12 @@
         F.emit("db", { kind: "reports" });
       }),
     report_delete: id => {
-      F.db.reports = F.db.reports.filter(r => r.id !== +id);
-      return run("report_delete", { project: cur(), id: +id });
+      const rid = +id;
+      F.db.reports = F.db.reports.filter(r => r.id !== rid);
+      const idx = REPORTS_VIEW.history.findIndex(r => r.id === rid);
+      if (idx >= 0) REPORTS_VIEW.history.splice(idx, 1);
+      F.emit("db", { kind: "reports" });
+      return run("report_delete", { project: cur(), id: rid });
     },
     // --- Android platform (docs/API.md, "Platform commands"; stubs in demo mode) ---
     platform_share: o => run("platform_share", { project: cur(), ...o }),

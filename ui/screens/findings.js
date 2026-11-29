@@ -281,7 +281,16 @@
       ${filterChips()}
       ${
         list.length
-          ? `<div class="fd-list ${sel ? "selecting" : ""}">${list.map(cardHtml).join("")}</div>`
+          ? (() => {
+              const lim = state.limit || 150;
+              const shown = list.slice(0, lim);
+              return (
+                `<div class="fd-list ${sel ? "selecting" : ""}">${shown.map(cardHtml).join("")}</div>` +
+                (list.length > lim
+                  ? `<button class="btn text dt-more" data-act="fd-more">${esc(F.t("data.show_more_n", { n: Math.min(150, list.length - lim), left: list.length - lim }, "Показать ещё {n} (осталось {left})"))}</button>`
+                  : "")
+              );
+            })()
           : ui.empty({
               icon: state.seg === "false" ? "x" : "filter",
               title: activeCount(state.f)
@@ -528,6 +537,10 @@
   }
 
   Object.assign(F.actions, {
+    "fd-more": () => {
+      state.limit = (state.limit || 150) + 150;
+      F.render(true);
+    },
     "fd-sel-exit": () => exitSel(),
     "fd-sel-all": () => {
       const ids = visible().map(x => x.id);
@@ -796,16 +809,77 @@
   };
 
   // Secrets in evidence are shown in full (highlighted), like every other value in the app.
+  // Matches Rust core's `find_secret_marker_end` / `unescape_secret_marker` (`\}` and trailing `\\`).
+  function unescapeSecretMarker(s) {
+    if (!s.includes("\\")) return s;
+    let out = "";
+    for (let i = 0; i < s.length; ) {
+      if (s[i] === "\\") {
+        let m = 0;
+        while (i + m < s.length && s[i + m] === "\\") m++;
+        i += m;
+        if (i < s.length && s[i] === "}") {
+          out += "\\".repeat(Math.floor(m / 2)) + "}";
+          i++;
+        } else if (i === s.length) {
+          out += "\\".repeat(Math.floor(m / 2));
+        } else {
+          out += "\\".repeat(m);
+        }
+      } else {
+        out += s[i++];
+      }
+    }
+    return out;
+  }
+  function findSecretMarkerEnd(s, start) {
+    let bs = 0;
+    for (let i = start; i < s.length; i++) {
+      const c = s[i];
+      if (c === "\\") bs++;
+      else if (c === "}") {
+        if (bs % 2 === 1) bs = 0;
+        else if (s[i + 1] === "}") return i;
+        else bs = 0;
+      } else bs = 0;
+    }
+    return -1;
+  }
+  function parseSecretMarkers(text) {
+    const str = String(text || "");
+    const segs = [];
+    let pos = 0;
+    while (pos < str.length) {
+      const idx = str.indexOf(S0, pos);
+      if (idx < 0) {
+        segs.push({ secret: false, text: str.slice(pos) });
+        break;
+      }
+      if (idx > pos) segs.push({ secret: false, text: str.slice(pos, idx) });
+      const bodyStart = idx + S0.length;
+      const end = findSecretMarkerEnd(str, bodyStart);
+      if (end < 0) {
+        segs.push({ secret: false, text: str.slice(idx) });
+        break;
+      }
+      segs.push({ secret: true, text: unescapeSecretMarker(str.slice(bodyStart, end)) });
+      pos = end + S1.length;
+    }
+    return segs;
+  }
+  const stripSecretMarkers = text =>
+    parseSecretMarkers(text)
+      .map(s => s.text)
+      .join("");
   const hibpRes = {};
   function evidenceHtml(f) {
-    const parts = f.evidence.split(S0);
+    const segs = parseSecretMarkers(f.evidence);
     let hasSecret = false;
-    const body = parts
-      .map((p, i) => {
-        if (!i) return esc(p);
-        const [sec, rest] = p.split(S1);
+    const body = segs
+      .map(s => {
+        if (!s.secret) return esc(s.text);
         hasSecret = true;
-        return `<span class="secret" data-secret="ev${f.id}">${esc(sec)}</span>` + esc(rest || "");
+        return `<span class="secret" data-secret="ev${f.id}">${esc(s.text)}</span>`;
       })
       .join("");
     return `<div class="fd-ev">
@@ -843,9 +917,7 @@
   // document with its own evidence line: the core writes them as "<file name>: <evidence>".
   function joinedDocs(finding, docs) {
     if (docs.length < 2) return [];
-    const lines = String(finding.evidence || "")
-      .replace(/\{\{s:([^}]*)\}\}/g, "$1")
-      .split("\n");
+    const lines = stripSecretMarkers(finding.evidence || "").split("\n");
     return docs.map(d => {
       const pre = `${d.name}: `;
       const line = lines.find(l => l.startsWith(pre));
@@ -969,7 +1041,7 @@
     const rel = [
       ...related.people.map(u =>
         relRow({
-          lead: `<div class="avatar" style="background:${u.color}">${esc(
+          lead: `<div class="avatar" style="background:${esc(u.color)}">${esc(
             u.name
               .split(" ")
               .map(w => w[0])
@@ -1302,11 +1374,11 @@
     },
     "fd-copy-ev": id => {
       const f = byId(id);
-      const txt = f.evidence
-        .split(S0)
-        .map((p, i) => (i ? p.split(S1).join("") : p))
-        .join("");
-      F.actions.copy(txt);
+      if (!f) return;
+      const segs = parseSecretMarkers(f.evidence);
+      const hasSecret = segs.some(s => s.secret);
+      const txt = segs.map(s => s.text).join("");
+      F.actions.copy(txt, { sensitive: hasSecret });
     },
     "fd-hibp": id => {
       const f = byId(id);

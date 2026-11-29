@@ -315,18 +315,18 @@
     }
     foot.innerHTML = footerHtml();
   }
-  function open(ids, scope) {
-    const id = pid();
+  function open(ids, scope, saved) {
+    const id = (saved && saved.project) || pid();
     if (!id) return;
     const s = ST.status[id];
-    const running = s && s.running;
+    const running = saved && saved.result ? null : s && s.running;
     ST.sheet = {
       project: id,
       ids: ids || null,
       scope: scope || "all",
       status: null,
       running,
-      result: null,
+      result: (saved && saved.result) || null,
       error: null,
     };
     ST.mode = "stored";
@@ -373,15 +373,17 @@
       paint();
     }
     if (end) {
-      if (ev.stage === "done" && (!sh || !sh.el))
+      if (ev.stage === "done" && (!sh || !sh.el)) {
+        const saved = { project: ev.project, result: ev.summary || {} };
         F.snack(
           F.t(
             "reextract.snack_done",
             { n: (ev.summary || {}).new_findings || 0 },
             "Повторный анализ готов, новых находок: {n}",
           ),
-          { label: F.t("reextract.open", "Итог"), action: () => open() },
+          { label: F.t("reextract.open", "Итог"), action: () => open(null, "all", saved) },
         );
+      }
       if (ev.stage === "yielded")
         F.snack(
           F.t(

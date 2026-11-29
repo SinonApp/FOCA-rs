@@ -1477,8 +1477,9 @@
         el.innerHTML = ic(s.classList.contains("masked") ? "eye" : "eye-off");
       }
     },
-    copy: txt => {
-      F.clipCopy(txt);
+    copy: (txt, opts) => {
+      const sensitive = !!(opts && typeof opts === "object" && "sensitive" in opts && opts.sensitive);
+      F.clipCopy(txt, { sensitive });
       F.snack(
         F.clipAutoClear()
           ? F.t("app.copied", "Скопировано · буфер очистится через 30\u00a0с")
