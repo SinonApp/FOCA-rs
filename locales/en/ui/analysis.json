@@ -1129,5 +1129,6 @@
   "insights.cl_build_folder": "Shared build folder",
   "insights.cl_printer_author": "Same printer and author",
   "insights.cl_camera_serial": "Same camera",
-  "forensics.checksum_valid": "Checksum valid"
+  "forensics.checksum_valid": "Checksum valid",
+  "insights.more_short": "more"
 }

@@ -268,7 +268,9 @@
     Object.assign(G, { layers: null, expanded: new Set(), chain: false, zoom: 1, nodes: [] });
     CH.res = null;
   }
-  const activeLayers = () => G.layers || LAYERS.map(l => l[0]);
+  const INFRA_LAYERS = ["pcs", "servers", "pki_domains"];
+  const COL_CAP = 30;
+  const activeLayers = () => G.layers || INFRA_LAYERS;
   // Expanded clusters: the members and their real edges come from the same view without grouping; edges to
   // members of still-collapsed clusters are redirected to the cluster node.
   function compose(base, full) {
@@ -305,6 +307,7 @@
       deg.set(e.to, (deg.get(e.to) || 0) + 1);
     });
     const pos = new Map();
+    const overflow = new Map();
     let rows = 0;
     order.forEach((l, ci) => {
       const col = nodes
@@ -312,13 +315,15 @@
         .sort(
           (a, b) => (deg.get(b.id) || 0) - (deg.get(a.id) || 0) || String(a.label).localeCompare(b.label),
         );
-      rows = Math.max(rows, col.length);
-      col.forEach((n, ri) => pos.set(n.id, { x: 10 + ci * COLW, y: TOP + ri * (NH + GAP), n }));
+      const shown = col.slice(0, COL_CAP);
+      if (col.length > COL_CAP) overflow.set(l, col.length - COL_CAP);
+      rows = Math.max(rows, shown.length + (col.length > COL_CAP ? 1 : 0));
+      shown.forEach((n, ri) => pos.set(n.id, { x: 10 + ci * COLW, y: TOP + ri * (NH + GAP), n }));
     });
-    return { order, pos, w: 10 + order.length * COLW, h: TOP + rows * (NH + GAP) + 10 };
+    return { order, pos, overflow, w: 10 + order.length * COLW, h: TOP + rows * (NH + GAP) + 10 };
   }
   function graphSvg(view, hl) {
-    const { order, pos, w, h } = layout(view.nodes, view.edges);
+    const { order, pos, overflow, w, h } = layout(view.nodes, view.edges);
     G.nodes = view.nodes;
     const hlE = new Set();
     if (hl) for (let i = 1; i < hl.length; i++) hlE.add(hl[i - 1] + ">" + hl[i]).add(hl[i] + ">" + hl[i - 1]);
@@ -371,8 +376,17 @@
         return `<text class="ins-col" x="${10 + order.indexOf(l) * COLW}" y="18">${esc(L ? L[1] : l)}</text>`;
       })
       .join("");
+    const moreBadges = [...overflow.entries()]
+      .map(([l, n]) => {
+        const ci = order.indexOf(l);
+        if (ci < 0) return "";
+        const x = 10 + ci * COLW;
+        const y = TOP + COL_CAP * (NH + GAP);
+        return `<g class="ins-n grp" transform="translate(${x} ${y})"><rect width="${NW}" height="${NH}" rx="10"/><text x="14" y="27">+${n} ${esc(F.t("insights.more_short", "ещё"))}</text></g>`;
+      })
+      .join("");
     const z = G.zoom;
-    return `<svg class="ins-svg" width="${Math.round(w * z)}" height="${Math.round(h * z)}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(F.t("insights.graph_aria", "Граф связей по слоям"))}"><defs><marker id="ins-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>${heads}${edges}${nodes}</svg>`;
+    return `<svg class="ins-svg" width="${Math.round(w * z)}" height="${Math.round(h * z)}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(F.t("insights.graph_aria", "Граф связей по слоям"))}"><defs><marker id="ins-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>${heads}${edges}${nodes}${moreBadges}</svg>`;
   }
   // Nodes of documents/hosts that have critical or high findings (highlighted in the graph).
   function critNodes() {

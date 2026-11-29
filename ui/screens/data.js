@@ -1004,8 +1004,7 @@
           return navRow({
             lead: ui.leadIcon(OS_IC[o.family] || "monitor", o.eol ? "var(--warn)" : ""),
             title: esc(o.name),
-            sub: `${plural(o.docs, F.t("projects.document", "документ"), F.t("projects.documents", "документа"), F.t("projects.document_many", "документов"))} · ${esc(o.src.join(", "))}`,
-            trail: pills.join(" "),
+            sub: `${plural(o.docs, F.t("projects.document", "документ"), F.t("projects.documents", "документа"), F.t("projects.document_many", "документов"))} · ${esc(o.src.join(", "))}${pills.length ? `<div class="dt-tags">${pills.join("")}</div>` : ""}`,
             path: F.dataEntityPath("os", o.id),
           });
         })
