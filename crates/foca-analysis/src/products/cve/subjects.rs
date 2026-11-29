@@ -100,9 +100,10 @@ pub fn annotate(a: &mut Analysis, db: &CveDb) {
                 let top = c
                     .cves
                     .iter()
+                    .filter(|r| !r.unbounded)
                     .map(|r| (r.id.clone(), r.cvss.unwrap_or(0.0)))
                     .collect();
-                (c.matched, top)
+                (c.matched.saturating_sub(c.unbounded), top)
             })
             .unwrap_or_default();
         s.cve = n;

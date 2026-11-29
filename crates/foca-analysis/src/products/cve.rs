@@ -268,8 +268,26 @@ pub struct CveQuery {
     pub until_year: Option<u16>,
 }
 
-fn is_browser_key(k: &str) -> bool {
-    matches!(k, "google:chrome" | "mozilla:firefox" | "microsoft:edge")
+/// Products whose NVD CPE ranges routinely omit `versionStartIncluding` when describing a
+/// fix on a specific major release line (`< 11.0.23` for Acrobat XI, `< 143.0.7499.192` for
+/// Chrome 143, `< 15.2` for macOS 15, `< 2024.2` for Foxit 2024).
+fn is_major_branched_key(k: &str) -> bool {
+    matches!(
+        k,
+        "google:chrome"
+            | "mozilla:firefox"
+            | "microsoft:edge"
+            | "google:android"
+            | "apple:macos"
+            | "apple:mac_os_x"
+            | "apple:iphone_os"
+            | "apple:ipados"
+            | "apple:tvos"
+            | "apple:visionos"
+            | "pdf-xchange:pdf-xchange_editor"
+            | "abbyy:finereader"
+    ) || k.starts_with("adobe:")
+        || k.starts_with("foxit:")
 }
 
 /// Leading numeric major version of a normalized version string (`"143.0.7499.192"` -> `Some(143)`).
@@ -283,12 +301,13 @@ fn major_num(v: &str) -> Option<u64> {
 
 /// Matches a version candidate against an NVD range for product `k`.
 ///
-/// Browser CVEs in NVD (Chrome, Firefox, Edge) overwhelmingly omit `versionStartIncluding`,
-/// producing open-lower-bound ranges `< hi` for every future branch. Restrict such open-lo
-/// ranges to the same major branch so e.g. Chromium `m143` does not absorb thousands of
-/// CVEs from branches `144..158`.
+/// For major-branched products (browsers, Adobe, Foxit, Apple OS, Android, etc.), NVD
+/// overwhelmingly omits `versionStartIncluding`, producing open-lower-bound ranges `< hi`
+/// for every future branch. Restrict such open-lo ranges to the same major branch so an
+/// older release line (e.g. Acrobat 10.0.0, Chromium `m143`, Foxit 9.7, InDesign 17.1) does
+/// not absorb hundreds of CVEs from later branches.
 fn range_matches_product(k: &str, r: &VerRange, c: &str) -> bool {
-    if is_browser_key(k) {
+    if is_major_branched_key(k) {
         if let VerRange::Between(None, Some((hi, _))) = r {
             if major_num(c) != major_num(hi) {
                 return false;
@@ -339,7 +358,9 @@ pub fn office_editions(ver: &str) -> Vec<String> {
         "12" => &["2007"],
         "14" => &["2010"],
         "15" => &["2013"],
-        "16" => &["2016"],
+        // OOXML AppVersion `16.0000` is shared by Office 2016, 2019, 2021, 2024 and Microsoft
+        // 365; do not falsely map it to Office 2016 (explicit `"2016"` matches the 4-digit arm).
+        "16" => &[],
         y if y.len() == 4 => return vec![y.to_string()],
         _ => &[],
     };
@@ -523,25 +544,51 @@ impl CveDb {
             return None;
         }
         let ver = query_version(q);
-        // CVE index -> (matched bounded range, any bounded entry, unbounded entry)
-        let mut per: std::collections::BTreeMap<u32, (Option<String>, bool, bool)> =
-            std::collections::BTreeMap::new();
-        for k in &keys {
-            let cands = Self::candidates(k, ver);
-            for (i, a, b) in self.products.get(k).into_iter().flatten() {
-                let e = per.entry(*i).or_default();
-                for (raw, r) in self.ranges_of(*a, *b) {
-                    if r == VerRange::All {
-                        e.2 |= !cands.is_empty();
-                        continue;
-                    }
-                    e.1 = true;
-                    if e.0.is_none() && cands.iter().any(|c| range_matches_product(k, &r, c)) {
-                        e.0 = Some(raw.to_string());
+        // When a specific Microsoft Office app key (`microsoft:word`, `microsoft:excel`, ...) is
+        // queried alongside the suite key `microsoft:office`, prefer the app key so Excel/Outlook/
+        // SharePoint suite CVEs do not inflate Word/PowerPoint counts. Fall back to
+        // `microsoft:office` only when the specific app key has no bounded matches for this
+        // edition (e.g. Office 2019/2021 where NVD tagged CVEs only on `microsoft:office`).
+        let has_office_suite = keys.iter().any(|k| k == "microsoft:office");
+        let has_office_app = keys
+            .iter()
+            .any(|k| is_office_key(k) && k != "microsoft:office");
+        let scan_keys = |ks: &[String]| -> std::collections::BTreeMap<u32, (Option<String>, bool, bool)> {
+            let mut per: std::collections::BTreeMap<u32, (Option<String>, bool, bool)> =
+                std::collections::BTreeMap::new();
+            for k in ks {
+                let cands = Self::candidates(k, ver);
+                for (i, a, b) in self.products.get(k).into_iter().flatten() {
+                    let e = per.entry(*i).or_default();
+                    for (raw, r) in self.ranges_of(*a, *b) {
+                        if r == VerRange::All {
+                            e.2 |= !cands.is_empty();
+                            continue;
+                        }
+                        e.1 = true;
+                        if e.0.is_none() && cands.iter().any(|c| range_matches_product(k, &r, c)) {
+                            e.0 = Some(raw.to_string());
+                        }
                     }
                 }
             }
-        }
+            per
+        };
+        let per = if has_office_suite && has_office_app && ver.is_some() {
+            let app_only: Vec<String> = keys
+                .iter()
+                .filter(|k| k.as_str() != "microsoft:office")
+                .cloned()
+                .collect();
+            let app_per = scan_keys(&app_only);
+            if app_per.values().any(|(range, _, _)| range.is_some()) {
+                app_per
+            } else {
+                scan_keys(&keys)
+            }
+        } else {
+            scan_keys(&keys)
+        };
         let known: Vec<u32> = per.keys().copied().collect();
         let hits = per
             .into_iter()

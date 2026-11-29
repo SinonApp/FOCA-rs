@@ -140,16 +140,39 @@ fn matcher_plugins_by_slug() {
 fn office_versions_map_to_marketing_editions() {
     let d = db();
     let keys = ["microsoft:office", "microsoft:word", "microsoft:365_apps"];
-    // `16.0` documents: Office 2016 and Microsoft 365 Apps (no version in NVD: unbounded).
-    let s = d.lookup(&q(&keys, Some("16"))).unwrap();
+    // Explicit `2016` maps to Office 2016 and Microsoft 365 Apps (unbounded).
+    let s = d.lookup(&q(&keys, Some("2016"))).unwrap();
     assert_eq!(ids(&s), vec!["CVE-2099-0004", "CVE-2099-0006"]);
     assert_eq!(s.unbounded, 1);
+    // `16.0000` is shared by Office 2016/2019/2021/2024/365 and must not falsely map to 2016.
+    assert!(office_editions("16.0000").is_empty());
+    assert_eq!(d.lookup(&q(&keys, Some("16"))).unwrap().matched, 0);
     let s = d.lookup(&q(&keys, Some("2010"))).unwrap();
     assert_eq!(ids(&s), vec!["CVE-2099-0005"]);
     let s = d.lookup(&q(&keys, Some("14"))).unwrap();
     assert_eq!(ids(&s), vec!["CVE-2099-0005"]);
     assert_eq!(d.lookup(&q(&keys, Some("15"))).unwrap().matched, 0);
-    assert_eq!(office_editions("16.0000"), vec!["2016"]);
+    assert_eq!(office_editions("2016"), vec!["2016"]);
+}
+
+#[test]
+fn major_branched_open_lo_does_not_leak_across_branches() {
+    let db = CveDb::parse_text(
+        "# foca-nvd v1 snapshot=2099-06-01 epss=2099-05-31 cves=3 products=1 ranges=3 site=0 plugin=0 doc=3 os=0
+C\t2099-0001\t2012\t9.8\t31\t787\t\t9000
+C\t2099-0002\t2017\t8.8\t31\t787\t\t8000
+C\t2099-0003\t2024\t7.8\t31\t787\t\t7000
+P\tadobe:acrobat\td
+0\t[,10.1.16)
+1\t[,11.0.23)
+1\t[,24.001.20604)
+",
+    )
+    .unwrap();
+    let s = db.lookup(&q(&["adobe:acrobat"], Some("10.0.0"))).unwrap();
+    assert_eq!(ids(&s), vec!["CVE-2099-0001"]);
+    let s11 = db.lookup(&q(&["adobe:acrobat"], Some("11.0.10"))).unwrap();
+    assert_eq!(ids(&s11), vec!["CVE-2099-0002"]);
 }
 
 #[test]
