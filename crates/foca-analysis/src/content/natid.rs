@@ -86,8 +86,18 @@ lazy_re!(re_passport_no, r"\b([A-Z]{0,2}[0-9][A-Z0-9]{5,8})\b");
 
 /// Lower-cased text around a match (60 characters before, 25 after) on the same line.
 fn around(text: &str, s: usize, e: usize) -> String {
-    let ls = text[..s].rfind('\n').map(|i| i + 1).unwrap_or(0);
-    let le = text[e..].find('\n').map(|i| e + i).unwrap_or(text.len());
+    // 60 UTF-8 characters fit in at most 240 bytes, 25 in 100 bytes; bounding the window keeps
+    // `rfind`/`find` O(1) even on multi-megabyte single-line minified JSON/CSV files.
+    let mut win_s = s.saturating_sub(240);
+    while !text.is_char_boundary(win_s) {
+        win_s += 1;
+    }
+    let mut win_e = (e + 100).min(text.len());
+    while !text.is_char_boundary(win_e) {
+        win_e -= 1;
+    }
+    let ls = text[win_s..s].rfind('\n').map_or(win_s, |i| win_s + i + 1);
+    let le = text[e..win_e].find('\n').map_or(win_e, |i| e + i);
     let b: String = {
         let part = &text[ls..s];
         let n = part.chars().count();
@@ -646,11 +656,18 @@ pub fn scan_ids(text: &str) -> Vec<IdHit> {
         }
     }
     for m in re_passport_no().find_iter(text) {
+        if m.as_str().chars().filter(char::is_ascii_digit).count() < 5 {
+            continue;
+        }
         let (s, e) = (m.start(), m.end());
         if out.iter().any(|h| h.start < e && s < h.end) {
             continue;
         }
-        let ls = text[..s].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let mut win_s = s.saturating_sub(120);
+        while !text.is_char_boundary(win_s) {
+            win_s += 1;
+        }
+        let ls = text[win_s..s].rfind('\n').map_or(win_s, |i| win_s + i + 1);
         let before: String = {
             let p = &text[ls..s];
             let n = p.chars().count();
@@ -659,9 +676,7 @@ pub fn scan_ids(text: &str) -> Vec<IdHit> {
                 .collect::<String>()
                 .to_lowercase()
         };
-        if PASSPORT_WORDS.iter().any(|w| before.contains(w))
-            && m.as_str().chars().filter(char::is_ascii_digit).count() >= 5
-        {
+        if PASSPORT_WORDS.iter().any(|w| before.contains(w)) {
             push(&mut out, "passport", "passport", s, e, m.as_str().into());
         }
     }

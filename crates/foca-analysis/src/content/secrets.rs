@@ -199,6 +199,16 @@ impl Rules {
     /// Finds secrets in text. `place` names the location (text, a custom field); for multi-line
     /// text the line number is appended.
     pub fn scan(&self, text: &str, place: &str) -> Vec<SecretHit> {
+        const MAX_SCAN_BYTES: usize = 4 * 1024 * 1024;
+        let text = if text.len() <= MAX_SCAN_BYTES {
+            text
+        } else {
+            let mut end = MAX_SCAN_BYTES;
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            &text[..end]
+        };
         let mut out: Vec<SecretHit> = Vec::new();
         if text.len() < 4 {
             return out;
@@ -300,8 +310,16 @@ impl Rule {
             }
         }
         if !self.allow_line.is_empty() {
-            let ls = text[..at].rfind('\n').map_or(0, |i| i + 1);
-            let le = text[at..].find('\n').map_or(text.len(), |i| at + i);
+            let mut win_s = at.saturating_sub(512);
+            while !text.is_char_boundary(win_s) {
+                win_s += 1;
+            }
+            let mut win_e = (at + 512).min(text.len());
+            while !text.is_char_boundary(win_e) {
+                win_e -= 1;
+            }
+            let ls = text[win_s..at].rfind('\n').map_or(win_s, |i| win_s + i + 1);
+            let le = text[at..win_e].find('\n').map_or(win_e, |i| at + i);
             let line = &text[ls..le];
             return self.allow_line.iter().any(|r| r.is_match(line));
         }
@@ -311,11 +329,18 @@ impl Rule {
 
 /// Returns the line around the match with the secret wrapped as `{{s:…}}` (the UI highlights it).
 fn context(text: &str, start: usize, end: usize) -> String {
-    let ls = text[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
-    let le = text[end..]
-        .find('\n')
-        .map(|i| end + i)
-        .unwrap_or(text.len());
+    let mut win_s = start.saturating_sub(320);
+    while !text.is_char_boundary(win_s) {
+        win_s += 1;
+    }
+    let mut win_e = (end + 320).min(text.len());
+    while !text.is_char_boundary(win_e) {
+        win_e -= 1;
+    }
+    let ls = text[win_s..start]
+        .rfind('\n')
+        .map_or(win_s, |i| win_s + i + 1);
+    let le = text[end..win_e].find('\n').map_or(win_e, |i| end + i);
     let mut before = &text[ls..start];
     let mut after = &text[end..le];
     // Keep the context short on very long lines.

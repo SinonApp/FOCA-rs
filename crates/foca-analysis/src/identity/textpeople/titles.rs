@@ -105,15 +105,40 @@ fn title_line(s: &str) -> bool {
     !t.is_empty() && t.chars().count() <= 90 && !positions_in(t).is_empty()
 }
 
+/// Last `max` bytes of `s`, advanced to a UTF-8 character boundary.
+fn tail_bytes(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut i = s.len() - max;
+    while !s.is_char_boundary(i) {
+        i += 1;
+    }
+    &s[i..]
+}
+
+/// First `max` bytes of `s`, backed up to a UTF-8 character boundary.
+fn head_bytes(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut i = max;
+    while !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    &s[..i]
+}
+
 /// Position, academic title and degree: before the name on its line (closest first), right
 /// after it as an apposition (`Петренко І.В., доцент`), or on the line above when the name
 /// stands alone.
 pub fn title(c: &Ctx) -> Option<String> {
+    let before_win = tail_bytes(c.before, 360);
     let before: String = {
-        let n = c.before.chars().count();
-        c.before.chars().skip(n.saturating_sub(90)).collect()
+        let n = before_win.chars().count();
+        before_win.chars().skip(n.saturating_sub(90)).collect()
     };
-    let after: String = c.after.chars().take(70).collect();
+    let after: String = head_bytes(c.after, 280).chars().take(70).collect();
     let after_ok = {
         let a = after.trim_start();
         a.starts_with(',') || a.starts_with('–') || a.starts_with('-') || a.starts_with('(')
@@ -230,7 +255,7 @@ fn unit_in(s: &str) -> Option<String> {
 /// Unit: from the text before the name on its line (`завідувач кафедри цивільного права`),
 /// the title line above, or the nearest unit heading within the previous lines.
 pub fn unit(c: &Ctx) -> Option<String> {
-    if let Some(u) = unit_in(c.before) {
+    if let Some(u) = unit_in(tail_bytes(c.before, 512)) {
         return Some(u);
     }
     if c.alone && c.li > 0 {
@@ -324,6 +349,11 @@ pub fn cited(c: &Ctx) -> bool {
         "моногр",
     ];
     let line = c.lines[c.li].trim_start();
+    // Minified data lines (> 1 KiB) are not bibliography entries; lowercasing a multi-megabyte
+    // single-line JSON/CSV dump for every person would be O(N * line_len).
+    if line.len() > 1024 {
+        return false;
+    }
     let l = line.to_lowercase();
     // `//` is a Slavic bibliography separator (`Назва // Журнал`), not a URL scheme (`https://`).
     let has_bib_slash = l
@@ -354,7 +384,12 @@ pub fn cited(c: &Ctx) -> bool {
 pub fn signatory(c: &Ctx) -> bool {
     let line = c.lines[c.li];
     let slashed = c.before.trim_end().ends_with('/') && c.after.trim_start().starts_with('/');
-    if slashed || sig_marks(line) {
+    let marked = if line.len() <= 512 {
+        sig_marks(line)
+    } else {
+        sig_marks(tail_bytes(c.before, 160)) || sig_marks(head_bytes(c.after, 160))
+    };
+    if slashed || marked {
         return true;
     }
     let near = |k: usize| {

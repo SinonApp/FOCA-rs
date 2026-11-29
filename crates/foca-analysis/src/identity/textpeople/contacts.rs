@@ -162,11 +162,12 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
             value,
         });
     };
-    let phone = |c: &mut Contacts, off: usize, value: String, country: &'static str| {
+    let mut seen_phones: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut phone = |c: &mut Contacts, off: usize, value: String, country: &'static str| {
         let (li, _) = at(off);
-        if !c.phones.iter().any(|p| p.value == value) {
+        if seen_phones.insert(value.clone()) {
             c.phones.push(PhoneHit {
-                value: value.clone(),
+                value,
                 country,
                 line: li + 1,
             });
@@ -208,7 +209,11 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
         for m in re_masked_phone().find_iter(text) {
             let (bi, col) = locate(&starts, m.start());
             let line = &text[starts[bi]..];
-            let before = line[..col].to_lowercase();
+            let mut from = col.saturating_sub(120);
+            while !line.is_char_boundary(from) {
+                from += 1;
+            }
+            let before = line[from..col].to_lowercase();
             if natid::PHONE_WORDS.iter().any(|w| before.contains(w)) {
                 phone(&mut c, m.start(), m.as_str().to_string(), "");
                 push(&mut c, m.start(), "phone", Some(m.as_str().to_string()));

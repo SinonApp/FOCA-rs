@@ -421,7 +421,9 @@ fn find_in_line(line: &str, v: &Vocab, doc_lang: &'static str) -> Vec<Found> {
     out.sort_by_key(|f| (f.s, std::cmp::Reverse(f.e)));
     let mut kept: Vec<Found> = Vec::new();
     for f in out {
-        if !kept.iter().any(|k| k.s < f.e && f.s < k.e) {
+        // `out` is sorted by ascending `s`, so `f` overlaps `kept` iff it starts before the
+        // previous kept span ends.
+        if kept.last().is_none_or(|k| f.s >= k.e) {
             kept.push(f);
         }
     }
@@ -515,8 +517,21 @@ pub fn scan(text: &str) -> TextScan {
                 ids: vec![],
             };
             // Contacts on the same line after this name and before the next one; on lines
-            // without names, the closest single-name line within two lines.
-            for c in &cs.list {
+            // without names, the closest single-name line within two lines. `cs.list` is sorted
+            // by `(li, col)`, so binary-search the narrow window instead of scanning all contacts.
+            let c_start = if fs.len() == 1 {
+                cs.list.partition_point(|c| c.li < li.saturating_sub(2))
+            } else {
+                cs.list.partition_point(|c| (c.li, c.col) < (li, f.s))
+            };
+            for c in &cs.list[c_start..] {
+                if fs.len() == 1 {
+                    if c.li > li + 2 {
+                        break;
+                    }
+                } else if c.li > li || c.col >= to {
+                    break;
+                }
                 let own = if c.li == li {
                     (c.col >= f.s && c.col < to) || (fs.len() == 1)
                 } else {
