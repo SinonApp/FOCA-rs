@@ -672,7 +672,7 @@ fn domain_of(addr: &str) -> Option<String> {
 }
 
 /// Headers whose raw value is kept in `fields` as `<prefix>:<name>`.
-const KEPT_HEADERS: [&str; 30] = [
+const KEPT_HEADERS: [&str; 32] = [
     "message-id",
     "in-reply-to",
     "x-mailer",
@@ -703,6 +703,8 @@ const KEPT_HEADERS: [&str; 30] = [
     "x-spam-checker-version",
     "authentication-results",
     "received-spf",
+    "dkim-signature",
+    "list-id",
 ];
 
 /// Maps message headers onto metadata. `prefix` is the field prefix (`eml` or `msg`).
@@ -713,6 +715,19 @@ pub(crate) fn apply_headers(meta: &mut Metadata, h: &[(String, String)], prefix:
             meta.fields
                 .entry(key)
                 .or_insert_with(|| truncate(&decode_words(v), 1024));
+        }
+        if k == "dkim-signature" {
+            for part in v.split(';') {
+                if let Some(d) = part.trim().strip_prefix("d=") {
+                    if let Some(host) = valid_host(d.trim()) {
+                        let dom = host.to_ascii_lowercase();
+                        meta.fields
+                            .entry(format!("{prefix}:dkim_domain"))
+                            .or_insert_with(|| dom.clone());
+                        meta.add_server(&dom, &format!("{prefix}:dkim"));
+                    }
+                }
+            }
         }
     }
     if let Some(s) = header(h, "subject").and_then(|s| clean_str(&decode_words(s))) {

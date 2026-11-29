@@ -50,8 +50,15 @@ pub fn extract(bytes: &[u8], ctx: &Ctx) -> Result<Metadata, MetaError> {
     let (mut files, mut dirs, mut total, mut encrypted) = (0u64, 0u64, 0u64, 0u64);
     let mut unsafe_names = Vec::new();
     let mut times: Vec<String> = Vec::new();
+    let mut has_macos_marker = false;
     for n in &names {
         let info = z.info(n);
+        if n.starts_with("__MACOSX/")
+            || n.ends_with("/.DS_Store")
+            || n == ".DS_Store"
+        {
+            has_macos_marker = true;
+        }
         if is_unsafe_name(n) {
             unsafe_names.push(truncate(n, 256));
         }
@@ -89,6 +96,9 @@ pub fn extract(bytes: &[u8], ctx: &Ctx) -> Result<Metadata, MetaError> {
     meta.created = times.first().cloned();
     meta.modified = times.last().cloned();
     crate::formats::archive::zipcd::apply(&mut meta, bytes, ctx.max_entries());
+    if has_macos_marker {
+        meta.os.get_or_insert_with(|| "macOS".into());
+    }
     if !unsafe_names.is_empty() {
         meta.warnings.push(format!(
             "ZIP: {} entries with path traversal names",
