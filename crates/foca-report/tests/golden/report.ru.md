@@ -155,7 +155,7 @@ tags: [foca, pentest, report]
 
 ### F-1 · Плохое замазывание: текст под закраской читается (redacted.pdf) - Критический
 
-**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · CVSS 9.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Конфиденциальный фрагмент закрыт тёмным прямоугольником поверх текста, но сам текст остался в документе: его можно скопировать или извлечь любой программой просмотра PDF.
 
@@ -174,7 +174,7 @@ tags: [foca, pentest, report]
 
 ### F-2 · URL с токеном доступа (contoso.blob.core.windows.net): 1 документ - Критический
 
-**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213.003 · Data from Information Repositories: Code Repositories
+**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213.003 · Data from Information Repositories: Code Repositories
 
 **Описание.** Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.
 
@@ -192,7 +192,7 @@ personal.docx: https://contoso.blob.core.windows.net/backup/db.bak?sv=2022-11-02
 
 ### F-3 · Пароль в строке подключения - Критический
 
-**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
+**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · CVSS 9.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
 **Описание.** В публично доступном документе «contract.docx» найден секрет (Пароль в строке подключения): текст, строка 6.
 
@@ -211,7 +211,7 @@ personal.docx: https://contoso.blob.core.windows.net/backup/db.bak?sv=2022-11-02
 
 ### F-4 · ICA-файл с паролем в открытом виде (buh.ica) - Критический
 
-**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
+**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · CVSS 9.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
 **Описание.** В публично доступном документе «buh.ica» найден секрет (Пароль в открытом виде в .ica-файле): поле ica:1C Бухгалтерія.ClearPassword.
 
@@ -230,7 +230,7 @@ ica:1C Бухгалтерія.ClearPassword: [скрыто]
 
 ### F-5 · Внутренние почтовые серверы и адреса в заголовках письма (budget.msg) - Высокий
 
-**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Подтверждена · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Цепочка Received раскрывает внутренние почтовые релеи, рабочие станции и их частные IP-адреса.
 
@@ -248,7 +248,7 @@ ws-042.corp.example.test, EXCH01.corp.example.test, 10.20.30.42, 10.20.0.15, buh
 
 ### F-6 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (report.lnk) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
 **Описание.** Ярлык Windows хранит NetBIOS-имя компьютера, MAC-адрес сетевой карты и серийный номер тома, на котором он создан.
 
@@ -269,7 +269,7 @@ MAC: 0a:00:27:00:00:2a
 
 ### F-7 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (network.lnk) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
 **Описание.** Ярлык Windows хранит NetBIOS-имя компьютера, MAC-адрес сетевой карты и серийный номер тома, на котором он создан.
 
@@ -288,7 +288,7 @@ MAC: 00:15:5d:01:02:03
 
 ### F-8 · Ярлык LNK раскрывает имя компьютера и MAC-адрес (backup.zip) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
 **Описание.** Ярлык Windows хранит NetBIOS-имя компьютера, MAC-адрес сетевой карты и серийный номер тома, на котором он создан.
 
@@ -309,7 +309,7 @@ MAC: 0a:00:27:00:00:2a
 
 ### F-9 · Удалённый текст восстанавливается из старых ревизий PDF (revisions.pdf) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.<br>PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.<br>Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.
 
@@ -330,7 +330,7 @@ MAC: 0a:00:27:00:00:2a
 
 ### F-10 · Номер банковской карты в документе (personal.docx) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.
 
@@ -349,7 +349,7 @@ Visa
 
 ### F-11 · РНОКПП (ІПН) физлица в документе (personal.docx) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.
 
@@ -367,7 +367,7 @@ Visa
 
 ### F-12 · RDP-файл с сохранённым паролем (SRV-TS01.rdp) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 7.5 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
 **Описание.** В публично доступном документе «SRV-TS01.rdp» найден секрет (Сохранённый пароль в .rdp-файле): поле rdp:password 51.
 
@@ -386,7 +386,7 @@ rdp:password 51: [скрыто]
 
 ### F-13 · Удалённый текст восстанавливается из старых ревизий PDF (signed\_modified.pdf) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.<br>PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.<br>Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.
 
@@ -407,7 +407,7 @@ rdp:password 51: [скрыто]
 
 ### F-14 · Пароль в тексте документа · objstm.pdf - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 7.5 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
 **Описание.** В публично доступном документе «objstm.pdf» найден секрет (Пароль в тексте документа): текст, строка 1.
 
@@ -426,7 +426,7 @@ Config: password=[скрыто] host=dev.contoso.example
 
 ### F-15 · Скрытый текст и скрытые строки/столбцы в hidden.xlsx - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.
 
@@ -445,7 +445,7 @@ Config: password=[скрыто] host=dev.contoso.example
 
 ### F-16 · Номер счёта IBAN в документе (personal.docx) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.
 
@@ -464,7 +464,7 @@ IBAN UA213223130000026007233566001
 
 ### F-17 · Документ изменён после подписания (signed\_modified.pdf) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1565.001 · Data Manipulation: Stored Data Manipulation
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1565.001 · Data Manipulation: Stored Data Manipulation
 
 **Описание.** После байтов, покрытых подписью (/ByteRange), в файл дописаны изменения: видимое содержимое может отличаться от подписанного.
 
@@ -490,7 +490,7 @@ E-mail: ivan.petrenko@example.com
 
 ### F-18 · Архив с опасными путями (Zip-Slip): backup.zip - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1204.002 · User Execution: Malicious File
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1204.002 · User Execution: Malicious File
 
 **Описание.** Имена файлов в архиве выходят за пределы папки распаковки (../, абсолютные пути): архив враждебен или повреждён.
 
@@ -508,7 +508,7 @@ E-mail: ivan.petrenko@example.com
 
 ### F-19 · Внешние источники данных в schedule.xlsx - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
 **Описание.** Подключения к базам данных, файлы .odc, сводные таблицы и внешние ссылки диаграмм раскрывают серверы, базы, учётные записи и пути к файлам.
 
@@ -526,7 +526,7 @@ billing (odbc): server=SRV-SQL02; database=billing; user=billing_ro; provider=SQ
 
 ### F-20 · Пароль в тексте документа · legacy.doc - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 7.5 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
 **Описание.** В публично доступном документе «legacy.doc» найден секрет (Пароль в тексте документа): текст, строка 1.
 
@@ -545,7 +545,7 @@ billing (odbc): server=SRV-SQL02; database=billing; user=billing_ro; provider=SQ
 
 ### F-21 · IP-адрес отправителя в заголовках письма (budget.msg) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Заголовок X-Originating-IP раскрывает адрес рабочей станции отправителя.
 
@@ -563,7 +563,7 @@ billing (odbc): server=SRV-SQL02; database=billing; user=billing_ro; provider=SQ
 
 ### F-22 · Внутренние почтовые серверы и адреса в заголовках письма (backup.zip) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Цепочка Received раскрывает внутренние почтовые релеи, рабочие станции и их частные IP-адреса.
 
@@ -581,7 +581,7 @@ EXCH01.corp.example.test, ws-042.corp.example.test, 10.20.30.42, 10.20.0.15, ws-
 
 ### F-23 · Пароль в строке подключения к данным - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 7.5 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
 **Описание.** В публично доступном документе «schedule.xlsx» найден секрет (Пароль в строке подключения к данным): поле xl/connections.xml.
 
@@ -600,7 +600,7 @@ xl/connections.xml: [скрыто]
 
 ### F-24 · IP-адрес отправителя в заголовках письма (backup.zip) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Заголовок X-Originating-IP раскрывает адрес рабочей станции отправителя.
 
@@ -618,7 +618,7 @@ xl/connections.xml: [скрыто]
 
 ### F-25 · SAS-токен Azure - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 7.5 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1552.001 · Unsecured Credentials: Credentials In Files
 
 **Описание.** В публично доступном документе «personal.docx» найден секрет (SAS-токен Azure): текст, строка 9.
 
@@ -637,7 +637,7 @@ xl/connections.xml: [скрыто]
 
 ### F-26 · IP-адрес отправителя в заголовках письма (budget.eml) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Заголовок X-Originating-IP раскрывает адрес рабочей станции отправителя.
 
@@ -655,7 +655,7 @@ xl/connections.xml: [скрыто]
 
 ### F-27 · Один РНОКПП (ІПН) физлица в 3 документах - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Одно и то же значение найдено в 3 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.
 
@@ -675,7 +675,7 @@ signed_modified.pdf: SN=Петренко, GN=Іван, CN=Іван Петрен�
 
 ### F-28 · Серия и номер паспорта в документе (personal.docx) - Высокий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.
 
@@ -693,7 +693,7 @@ signed_modified.pdf: SN=Петренко, GN=Іван, CN=Іван Петрен�
 
 ### F-29 · iOS (EOL) у 3 документов - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
 **Описание.** 3 документа созданы в iOS, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
@@ -712,7 +712,7 @@ iOS 16.6: документов 1, поддержка завершена 2024-09-
 
 ### F-30 · Контакты людей в тексте документов: 1 человек - Средний
 
-**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
+**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · CVSS 5.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
 
 **Описание.** Рядом с именами в опубликованных документах указаны контакты: телефон: 1, e-mail: 1, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.
 
@@ -728,7 +728,7 @@ iOS 16.6: документов 1, поддержка завершена 2024-09-
 
 ### F-31 · Adobe Photoshop (EOL) у 5 документов - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
 **Описание.** 5 документов созданы в Adobe Photoshop, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
@@ -747,7 +747,7 @@ Adobe Photoshop CC 2019: документов 2, снято с поддержк�
 
 ### F-32 · Документ с макросами VBA: legacy.doc - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 4.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
 **Описание.** Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.
 
@@ -765,7 +765,7 @@ Adobe Photoshop CC 2019: документов 2, снято с поддержк�
 
 ### F-33 · Microsoft Office (EOL) у 9 документов - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
 **Описание.** 9 документов созданы в Microsoft Office, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
@@ -790,7 +790,7 @@ Microsoft Word 2010 (14): документов 1, поддержка завер�
 
 ### F-34 · Внутренний домен в Message-ID (budget.msg) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Идентификатор письма содержит внутреннее имя почтового сервера или домена Active Directory.
 
@@ -808,7 +808,7 @@ exch01.corp.example.test
 
 ### F-35 · Документ с макросами VBA: budget.xls - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 4.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
 **Описание.** Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.
 
@@ -826,7 +826,7 @@ exch01.corp.example.test
 
 ### F-36 · GPS-координаты в 6 фото - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1591.001 · Gather Victim Org Information: Determine Physical Locations
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 4.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1591.001 · Gather Victim Org Information: Determine Physical Locations
 
 **Описание.** Опубликованные фото содержат координаты съёмки и модель устройства: раскрываются расположение объектов и устройства сотрудников.
 
@@ -848,7 +848,7 @@ contacts.vcf: 50.45010, 30.52340 · -
 
 ### F-37 · Устаревшая ОС iOS 16.6 у 1 документа - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
 **Описание.** Метаданные 1 документа указывают, что он создан в iOS 16.6: ОС без обновлений безопасности.
 
@@ -867,7 +867,7 @@ contacts.vcf: 50.45010, 30.52340 · -
 
 ### F-38 · Документ с макросами VBA: schedule.xlsx - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 4.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
 **Описание.** Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.
 
@@ -885,7 +885,7 @@ contacts.vcf: 50.45010, 30.52340 · -
 
 ### F-39 · Reply-To отличается от отправителя (budget.eml) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1566 · Phishing
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1566 · Phishing
 
 **Описание.** Ответы на письмо уходят на другой адрес, чем адрес отправителя: типичный признак фишинга или личного ящика сотрудника.
 
@@ -903,7 +903,7 @@ i.petrenko.private@example.net
 
 ### F-40 · Структура Exchange (X.500) в письме (budget.msg) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Адреса X.500 Exchange раскрывают название организации, административной группы и учётные записи.
 
@@ -921,7 +921,7 @@ i.petrenko.private@example.net
 
 ### F-41 · Личные контакты в визитных карточках (contacts.vcf) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Файл контактов содержит телефоны, адреса и даты рождения.
 
@@ -941,7 +941,7 @@ tel: +380 67 000 00 00; +380 44 000 00 01
 
 ### F-42 · Reply-To отличается от отправителя (backup.zip) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1566 · Phishing
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1566 · Phishing
 
 **Описание.** Ответы на письмо уходят на другой адрес, чем адрес отправителя: типичный признак фишинга или личного ящика сотрудника.
 
@@ -959,7 +959,7 @@ i.petrenko.private@example.net
 
 ### F-43 · Устаревшая ОС iOS 17.4 у 2 документов - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
 **Описание.** Метаданные 2 документов указывают, что они созданы в iOS 17.4: ОС без обновлений безопасности.
 
@@ -978,7 +978,7 @@ i.petrenko.private@example.net
 
 ### F-44 · Ярлык LNK указывает на сетевой ресурс (network.lnk) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1135 · Network Share Discovery
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1135 · Network Share Discovery
 
 **Описание.** Ярлык ссылается на файл на сетевом ресурсе: раскрываются имя файлового сервера и структура папок.
 
@@ -997,7 +997,7 @@ i.petrenko.private@example.net
 
 ### F-45 · Внутренний домен в Message-ID (budget.eml) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Идентификатор письма содержит внутреннее имя почтового сервера или домена Active Directory.
 
@@ -1015,7 +1015,7 @@ exch01.corp.example.test
 
 ### F-46 · Миниатюра EXIF может отличаться от фото (photo.jpg) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1591 · Gather Victim Org Information
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 5.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1591 · Gather Victim Org Information
 
 **Описание.** Фото отредактировано в графическом редакторе, но встроенная миниатюра EXIF сохранена: она может показывать исходный (необрезанный, незамазанный) кадр.
 
@@ -1034,7 +1034,7 @@ Apple iPhone 13 Pro
 
 ### F-47 · Внутренний домен в Message-ID (backup.zip) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Идентификатор письма содержит внутреннее имя почтового сервера или домена Active Directory.
 
@@ -1052,7 +1052,7 @@ exch01.corp.example.test
 
 ### F-48 · Ссылки на онлайн-встречи в календаре (meeting.ics) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Приглашение содержит ссылки подключения к Teams/Zoom (иногда с паролем): посторонний может войти на встречу.
 
@@ -1072,7 +1072,7 @@ https://teams.microsoft.com/l/meetup-join/19%3ameeting_EXAMPLE%40thread.v2/0
 
 ### F-49 · Исправления и удалённый текст сохранены в contract.docx - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 4.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе сохранены режим рецензирования (2 исправления, из них 1 удаление) и 1 комментарий: видны прежние формулировки и внутренняя переписка.
 
@@ -1092,7 +1092,7 @@ https://teams.microsoft.com/l/meetup-join/19%3ameeting_EXAMPLE%40thread.v2/0
 
 ### F-50 · Серийный номер устройства в медиафайле (iphone.mov) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
 **Описание.** Видео или фото содержит серийный номер камеры/телефона: по нему связываются другие публикации с того же устройства.
 
@@ -1110,7 +1110,7 @@ EXAMPLE-SN-0042
 
 ### F-51 · Внешние источники данных в hidden.xlsx - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
 **Описание.** Подключения к базам данных, файлы .odc, сводные таблицы и внешние ссылки диаграмм раскрывают серверы, базы, учётные записи и пути к файлам.
 
@@ -1131,7 +1131,7 @@ srv-sql01 Payroll (odbc): server=srv-sql01.corp.example.com; database=Payroll; u
 
 ### F-52 · Документ с макросами VBA: vbaProject.bin - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 4.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1059.005 · Command and Scripting Interpreter: Visual Basic
 
 **Описание.** Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.
 
@@ -1149,7 +1149,7 @@ srv-sql01 Payroll (odbc): server=srv-sql01.corp.example.com; database=Payroll; u
 
 ### F-53 · Личные контакты в визитных карточках (backup.zip) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Файл контактов содержит телефоны, адреса и даты рождения.
 
@@ -1169,7 +1169,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 ### F-54 · PDF содержит JavaScript: report.pdf - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1204.002 · User Execution: Malicious File
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1204.002 · User Execution: Malicious File
 
 **Описание.** В PDF есть действия JavaScript. В опубликованном документе компании это нетипично и может указывать на компрометацию или трекинг.
 
@@ -1181,7 +1181,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 ### F-55 · Скрытые листы в budget.xls: Зарплати, Службовий - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Книга содержит скрытые листы: они не видны при просмотре, но доступны любому, кто откроет файл.
 
@@ -1200,7 +1200,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 ### F-56 · Скрытые листы в schedule.xlsx: Зарплати, Паролі - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Книга содержит скрытые листы: они не видны при просмотре, но доступны любому, кто откроет файл.
 
@@ -1219,7 +1219,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 ### F-57 · Исправления и удалённый текст сохранены в letter.odt - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 4.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе сохранены режим рецензирования (1 исправление, из них 1 удаление) и 1 комментарий: видны прежние формулировки и внутренняя переписка.
 
@@ -1238,7 +1238,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 ### F-58 · Скрытый текст и скрытые строки/столбцы в signed\_hidden.docx - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.
 
@@ -1256,7 +1256,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 ### F-59 · Разные авторы или программы в ревизиях PDF (report.pdf) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.<br>В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.<br>PDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.
 
@@ -1277,7 +1277,7 @@ nested/inner.zip → contacts/i.petrenko.vcf: tel: +380 67 000 00 00; +380 44 00
 
 ### F-60 · Данные подписанта (КЕП): Іван Петренко, 3 документа - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.001 · Gather Victim Identity Information: Credentials
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1589.001 · Gather Victim Identity Information: Credentials
 
 **Описание.** Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.
 
@@ -1307,7 +1307,7 @@ signed_modified.pdf
 
 ### F-61 · Гриф ограничения доступа в документе (personal.docx) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Документ с грифом ограничения доступа опубликован в открытом доступе.
 
@@ -1326,7 +1326,7 @@ signed_modified.pdf
 
 ### F-62 · Внешние источники данных в network.vsdx - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
 **Описание.** Подключения к базам данных, файлы .odc, сводные таблицы и внешние ссылки диаграмм раскрывают серверы, базы, учётные записи и пути к файлам.
 
@@ -1345,7 +1345,7 @@ visio:data.01.file: C:\Users\i.petrenko\Documents\assets.xlsx
 
 ### F-63 · Серийный номер устройства в медиафайле (photo.heic) - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.001 · Gather Victim Host Information: Hardware
 
 **Описание.** Видео или фото содержит серийный номер камеры/телефона: по нему связываются другие публикации с того же устройства.
 
@@ -1363,7 +1363,7 @@ EXAMPLE-BODY-0042
 
 ### F-64 · Adobe Acrobat Pro XI (EOL) у 1 документа - Средний
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
 **Описание.** 1 документ создан в Adobe Acrobat Pro XI (11.0.23), поддержка завершена 2017-10-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
@@ -1382,7 +1382,7 @@ EXAMPLE-BODY-0042
 
 ### F-65 · Комментарии рецензентов сохранены в schedule.xlsx - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 2 комментария: видны прежние формулировки и внутренняя переписка.
 
@@ -1401,7 +1401,7 @@ EXAMPLE-BODY-0042
 
 ### F-66 · Внутренние адреса и имена хостов в документе (2) · budget.msg - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Текст или поля документа «budget.msg» раскрывают внутреннюю адресацию сети: 10.20.30.42, 10.20.0.15.
 
@@ -1420,7 +1420,7 @@ EXAMPLE-BODY-0042
 
 ### F-67 · OpenOffice.org 3.2 (EOL) у 1 документа - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
 **Описание.** 1 документ создан в OpenOffice.org 3.2, поддержка завершена 2011-04-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.
 
@@ -1440,7 +1440,7 @@ EXAMPLE-BODY-0042
 
 ### F-68 · Комментарии рецензентов сохранены в strategy.pptx - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.
 
@@ -1458,7 +1458,7 @@ EXAMPLE-BODY-0042
 
 ### F-69 · Внутренние адреса и имена хостов в документе (1) · contract.docx - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Текст или поля документа «contract.docx» раскрывают внутреннюю адресацию сети: 10.10.1.5.
 
@@ -1476,7 +1476,7 @@ EXAMPLE-BODY-0042
 
 ### F-70 · Внутренние пути и логины в метаданных 17 документов - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1592 · Gather Victim Host Information
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592 · Gather Victim Host Information
 
 **Описание.** Пути шаблонов, вложений и ссылок в 17 документах раскрывают логины сотрудников и структуру файловых ресурсов.
 
@@ -1499,7 +1499,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-71 · Внутренние адреса и имена хостов в документе (1) · buh.ica - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Текст или поля документа «buh.ica» раскрывают внутреннюю адресацию сети: 10.10.1.40.
 
@@ -1517,7 +1517,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-72 · Устаревшая ОС Windows 7 / Server 2008 R2 у 1 документа - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
 **Описание.** Метаданные 1 документа указывают, что он создан в Windows 7 / Server 2008 R2: ОС без обновлений безопасности.
 
@@ -1537,7 +1537,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-73 · Устаревшая ОС Windows XP у 2 документов - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
 **Описание.** Метаданные 2 документов указывают, что они созданы в Windows XP: ОС без обновлений безопасности.
 
@@ -1557,7 +1557,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-74 · Идентификатор арендатора Microsoft 365 в письме (budget.eml) - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Заголовки письма содержат идентификатор арендатора Microsoft 365 организации.
 
@@ -1575,7 +1575,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-75 · Комментарии рецензентов сохранены в network.vsdx - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.
 
@@ -1593,7 +1593,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-76 · Внутренние адреса и имена хостов в документе (4) - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Текст или поля документа «backup.zip» раскрывают внутреннюю адресацию сети: 10.20.30.42, 10.20.0.15, 192.168.10.17, 10.20.0.16.
 
@@ -1614,7 +1614,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-77 · Идентификатор арендатора Microsoft 365 в письме (backup.zip) - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Заголовки письма содержат идентификатор арендатора Microsoft 365 организации.
 
@@ -1632,7 +1632,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-78 · Предыдущие версии метаданных сохранены в legacy.doc - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
 **Описание.** Документ хранит историю сохранений (2 версии): прежние авторы и пути к файлам.
 
@@ -1651,7 +1651,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-79 · Внутренние адреса и имена хостов в документе (2) · budget.eml - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Текст или поля документа «budget.eml» раскрывают внутреннюю адресацию сети: 10.20.30.42, 10.20.0.15.
 
@@ -1670,7 +1670,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 ### F-80 · Имена 9 компьютеров и серверов внутренней сети - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
 **Описание.** Метаданные документов раскрывают NetBIOS-имена рабочих станций и серверов, что помогает спланировать атаку внутри сети.
 
@@ -1688,7 +1688,7 @@ ENG-WS11, SRV-FILE01, MFP-2F, BUH-PC-07, WS-042, NAS02, SRV-PRN01, SRV-SQL02, FS
 
 ### F-81 · Время подписи и метка TSA расходятся более чем на сутки (signed\_hidden.docx) - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** Заявленное время подписания заметно отличается от времени метки доверенного сервиса (TSA): часы подписанта неверны или дата подписи указана задним числом.
 
@@ -1713,7 +1713,7 @@ ENG-WS11, SRV-FILE01, MFP-2F, BUH-PC-07, WS-042, NAS02, SRV-PRN01, SRV-SQL02, FS
 
 ### F-82 · Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
 
 **Описание.** Опубликованный файл подключения (RDP/ICA) содержит адрес сервера, шлюз и имя пользователя по умолчанию.
 
@@ -1733,7 +1733,7 @@ gateway: rdgw.contoso.example
 
 ### F-83 · Параметры удалённого доступа раскрыты в файле buh.ica - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
 
 **Описание.** Опубликованный файл подключения (RDP/ICA) содержит адрес сервера, шлюз и имя пользователя по умолчанию.
 
@@ -1753,7 +1753,7 @@ gateway: ctx.contoso.example:8080
 
 ### F-84 · Раскрыты имена 19 сотрудников в метаданных документов - Низкий
 
-**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
+**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
 
 **Описание.** Поля автора и редактора документов раскрывают имена 19 сотрудников. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.
 
@@ -1776,7 +1776,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 ### F-85 · Внутренние адреса и имена хостов в документе (1) · network.vsdx - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
 **Описание.** Текст или поля документа «network.vsdx» раскрывают внутреннюю адресацию сети: 10.20.0.10.
 
@@ -1794,7 +1794,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 ### F-86 · Устаревшая ОС Windows XP x64 / Server 2003 у 1 документа - Низкий
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
 **Описание.** Метаданные 1 документа указывают, что он создан в Windows XP x64 / Server 2003: ОС без обновлений безопасности.
 
@@ -1814,7 +1814,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 ### F-87 · Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example - Инфо
 
-**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1589.002 · Gather Victim Identity Information: Email Addresses
+**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1589.002 · Gather Victim Identity Information: Email Addresses
 
 **Описание.** По 3 адресам из документов определён шаблон {f}.{last}@contoso.example (уверенность 100%). Это упрощает подготовку целевого фишинга.
 
@@ -1830,7 +1830,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 ### F-88 · Сканы без текстового слоя: 3 документа - Инфо
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
 **Описание.** 3 документа состоят только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.
 
@@ -1850,7 +1850,7 @@ exiftool-PDF2.pdf
 
 ### F-89 · Ссылки на публичное облачное хранилище Google Drive: 1 документ - Инфо
 
-**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **MITRE ATT&CK v20:** T1213.003 · Data from Information Repositories: Code Repositories
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213.003 · Data from Information Repositories: Code Repositories
 
 **Описание.** Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.
 
@@ -1868,7 +1868,7 @@ personal.docx: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxY
 
 ### F-90 · Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name - Инфо
 
-**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **MITRE ATT&CK v20:** T1087 · Account Discovery
+**Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1087 · Account Discovery
 
 **Описание.** Документы созданы под общими учётными записями (Administrator, User…): возможна работа с правами администратора и общие пароли.
 

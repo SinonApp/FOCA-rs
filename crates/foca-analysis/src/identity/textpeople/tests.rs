@@ -50,3 +50,20 @@ fn abstract_nouns_are_not_surnames() {
         "{n:?}"
     );
 }
+
+#[test]
+fn cjk_labels_honorific_strip_and_short_latin_surnames() {
+    let r = super::lang::registry();
+    assert!(!r.labels().iter().any(|l| l == "by"), "{:?}", r.labels());
+
+    // CJK honorific `様` must be stripped and not glued into the name.
+    let n_ja = names("佐藤太郎様");
+    assert!(n_ja.contains(&"佐藤太郎".to_string()), "{n_ja:?}");
+    assert!(n_ja.iter().all(|x| !x.contains('様')), "{n_ja:?}");
+
+    // Short surnames `Ma`, `Do`, `An`, `Le` must not be blocked by function_word.
+    let n_lat = names("Prepared by: John Ma, Peter Do, David An, Jean Le.");
+    for expected in ["John Ma", "Peter Do", "David An", "Jean Le"] {
+        assert!(n_lat.contains(&expected.to_string()), "{n_lat:?}");
+    }
+}

@@ -404,6 +404,8 @@
     EN: F.t("look.lang_en", "English"),
   });
   function renderRoot() {
+    loadOcr(false);
+    const ocrOn = !!(((F.db.settings || {}).ocr || {}).enabled && (!ocrState.data || ocrState.data.ready));
     const k = keyStats(),
       n = state.net,
       power = state.power,
@@ -422,7 +424,7 @@
         ${item("search", "var(--accent)", F.t("settings.sources", "Источники"), F.t("settings.sources_sub", "Что опрашивает поиск: архивы, поддомены, дорки: без ключа"), "/settings/sources")}
         ${item("globe", "var(--accent)", F.t("settings.crawl", "Обход сайта"), F.t("settings.crawl_sub", "Глубина, лимиты, файлы во внешних хранилищах, фото для EXIF"), "/settings/crawl")}
         ${item("folder", "var(--accent)", F.t("settings.wordlists", "Словари"), F.t("settings.wordlists_sub", "Поиск забытых файлов на сайте: встроенные, большие, свои; скорость и бюджет"), "/settings/wordlists")}
-        ${item("st-sig", "var(--ok)", F.t("settings.sigs_ocr", "Базы сигнатур и OCR"), `${F.t("settings.sigs_sub", "ПО, CVE, секреты")} · ${((F.db.settings || {}).ocr || {}).enabled ? F.t("settings.ocr_on", "Офлайн-OCR вкл.") : F.t("settings.ocr_off", "Офлайн-OCR выкл.")}`, "/settings/signatures")}
+        ${item("st-sig", "var(--ok)", F.t("settings.sigs_ocr", "Базы сигнатур и OCR"), `${F.t("settings.sigs_sub", "ПО, CVE, секреты")} · ${ocrOn ? F.t("settings.ocr_on", "Офлайн-OCR вкл.") : F.t("settings.ocr_off", "Офлайн-OCR выкл.")}`, "/settings/signatures")}
         ${item("plug", "var(--info)", F.t("settings.plugins", "Плагины"), F.t("settings.plugins_sub", "Дополнительные модули и источники"), "/settings/plugins")}
         ${item("spark", "var(--info)", F.t("settings.ai_item", "ИИ-сводка"), "OpenAI, Anthropic, Gemini, DeepSeek, Grok, Groq, Mistral, OpenRouter…", "/settings/ai")}
       </div>
@@ -3035,12 +3037,12 @@
       d => {
         ocrState.data = d;
         ocrState.loading = false;
-        if (F.current() === "/settings/signatures") F.render(true);
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
       },
       e => {
         ocrState.loading = false;
         ocrState.error = (e && e.message) || String(e || "error");
-        if (F.current() === "/settings/signatures") F.render(true);
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
       },
     );
   }
@@ -3339,16 +3341,22 @@
     },
     "st-sigauto": mode => {
       if (!["off", "daily", "weekly"].includes(mode) || !F.api.settings_set) return;
+      const prev = sigState.data ? sigState.data.auto : null;
       if (sigState.data) sigState.data.auto = { ...(sigState.data.auto || {}), mode };
       F.render(true);
       F.api
         .settings_set({ signatures: { auto: mode } })
         .then(() => loadSigStatus(true))
-        .catch(() => {});
+        .catch(e => {
+          if (sigState.data) sigState.data.auto = prev;
+          F.snack((e && e.message) || F.t("settings.err_pill", "Ошибка"));
+          if (F.current() === "/settings/signatures") F.render(true);
+        });
     },
     "st-sigwifi": (_, el) => {
       if (!sigState.data || !F.api.settings_set) return;
-      const a = sigState.data.auto || {};
+      const prev = sigState.data.auto;
+      const a = prev || {};
       const next = a.wifi_only === false;
       sigState.data.auto = { ...a, wifi_only: next };
       const tgl = el && (el.classList.contains("toggle") ? el : el.querySelector(".toggle"));
@@ -3356,7 +3364,11 @@
       F.api
         .settings_set({ signatures: { wifi_only: next } })
         .then(() => loadSigStatus(true))
-        .catch(() => {});
+        .catch(e => {
+          if (sigState.data) sigState.data.auto = prev;
+          F.snack((e && e.message) || F.t("settings.err_pill", "Ошибка"));
+          if (F.current() === "/settings/signatures") F.render(true);
+        });
     },
     "st-sigupd": () => {
       if (!F.api || !F.api.signatures_update || sigState.busy) return;
@@ -3466,7 +3478,7 @@
           // the first model switches OCR on in the core: refresh the settings copy
           (F.api.settings_get ? F.api.settings_get() : Promise.resolve(null))
             .then(st => {
-              if (st) F.db.settings = st;
+              if (st) Object.assign(F.db.settings || (F.db.settings = {}), st);
             })
             .catch(() => {})
             .then(() => F.current() === "/settings/signatures" && F.render(true));

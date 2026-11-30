@@ -235,7 +235,13 @@
     const pcK = name => {
       if (hostSet.has(name)) return key("host", name);
       const pe = pcByName.get(name) || { name };
-      const sub = [pe.os || (pe.kind === "server" ? F.t("data.server_internal", "Сервер (внутренний)") : F.t("data.workstation", "Рабочая станция")), pe.tz]
+      const sub = [
+        pe.os ||
+          (pe.kind === "server"
+            ? F.t("data.server_internal", "Сервер (внутренний)")
+            : F.t("data.workstation", "Рабочая станция")),
+        pe.tz,
+      ]
         .filter(Boolean)
         .join(" · ");
       return add("pc", name, {
@@ -286,7 +292,8 @@
           sev: d.findings.includes("secret") ? "crit" : "",
           data: d,
         });
-        const pk = d.author && d.user && nodes.has(key("person", d.user.login)) ? key("person", d.user.login) : null,
+        const pk =
+            d.author && d.user && nodes.has(key("person", d.user.login)) ? key("person", d.user.login) : null,
           si = d.software && d.sw && !d.sw.none ? demo.software.indexOf(d.sw) : -1,
           sk = si >= 0 && nodes.has(key("software", si)) ? key("software", si) : null,
           hk = hostSet.has(d.host) && nodes.has(key("host", d.host)) ? key("host", d.host) : null,
@@ -408,7 +415,12 @@
   }
 
   const graphState = () =>
-    (state.g = state.g || { hist: [], types: new Set(INFRA_DEFAULT_TYPES), showTextPeople: false, peek: false });
+    (state.g = state.g || {
+      hist: [],
+      types: new Set(INFRA_DEFAULT_TYPES),
+      showTextPeople: false,
+      peek: false,
+    });
   F.route("/p/graph/:type/:id", {
     title: () => F.t("data.relationship_graph", "Граф связей"),
     tab: "data",
@@ -1845,7 +1857,11 @@
           const shown = ev.slice(0, lim);
           return ev.length
             ? `<div class="v2t-feed">${shown.map(e => `<div class="v2t-ev ${esc(e.sev || "")}"><div class="v2t-dot">${ic(e.ic)}</div><div class="v2t-eb"><div class="v2t-et"><span class="mono">${esc(e.m)}.${esc(e.y)}</span><span class="pill ${EV_PILL[e.sev] || "mute"}">${esc(e.k)}</span></div><div class="v2t-tt">${esc(e.t)}</div><div class="v2t-ts">${esc(e.s)}</div></div></div>`).join("")}</div>${ev.length > lim ? `<button class="btn text dt-more" data-act="v2t-more">${esc(F.t("data.show_more_n", { n: Math.min(150, ev.length - lim), left: ev.length - lim }, "Показать ещё {n} (осталось {left})"))}</button>` : ""}`
-            : ui.empty({ icon: "history", title: F.t("timeline.no_events_period", "Нет событий за период"), text: F.t("timeline.widen_period_see_changes", "Расширьте период, чтобы увидеть изменения.") });
+            : ui.empty({
+                icon: "history",
+                title: F.t("timeline.no_events_period", "Нет событий за период"),
+                text: F.t("timeline.widen_period_see_changes", "Расширьте период, чтобы увидеть изменения."),
+              });
         })()}`;
         },
         {
@@ -2614,19 +2630,19 @@
                   const dlim = st.limit || 150;
                   const sorted = arr.sort((x, y) => "+~-".indexOf(x.k) - "+~-".indexOf(y.k));
                   return (
-                      ui.secH(l, arr.length) +
-                      `<div class="list">${sorted
-                        .slice(0, dlim)
-                        .map(
-                          c =>
-                            `<div class="row v2d-row v2d-${DK()[c.k][1]}"><div class="v2d-mk"
+                    ui.secH(l, arr.length) +
+                    `<div class="list">${sorted
+                      .slice(0, dlim)
+                      .map(
+                        c =>
+                          `<div class="row v2d-row v2d-${DK()[c.k][1]}"><div class="v2d-mk"
                             aria-label="${DK()[c.k][3]}">${ic(DK()[c.k][2])}</div><div class="body"><div class="t">${esc(c.t)}</div><div class="s">${esc(c.s)}</div>${c.was ? `<div class="v2d-ch"><s>${esc(c.was)}</s>${ic("chev")}<b>${esc(c.now)}</b></div>` : ""}${c.sev === "crit" && c.k !== "-" ? `<div class="v2d-sev">${ui.sev("crit")}</div>` : ""}</div></div>`,
-                        )
-                        .join("")}</div>` +
-                      (sorted.length > dlim
-                        ? `<button class="btn text dt-more" data-act="v2d-more">${esc(F.t("data.show_more_n", { n: Math.min(150, sorted.length - dlim), left: sorted.length - dlim }, "Показать ещё {n} (осталось {left})"))}</button>`
-                        : "")
-                    );
+                      )
+                      .join("")}</div>` +
+                    (sorted.length > dlim
+                      ? `<button class="btn text dt-more" data-act="v2d-more">${esc(F.t("data.show_more_n", { n: Math.min(150, sorted.length - dlim), left: sorted.length - dlim }, "Показать ещё {n} (осталось {left})"))}</button>`
+                      : "")
+                  );
                 })
                 .join("")
             : ui.empty({
@@ -3700,6 +3716,12 @@
       r => {
         const was = JSON.stringify(AIS().hist || null);
         aiSetHist(r);
+        clearTimeout(aiPollT);
+        if (r && r.running && !AIS().busy && F.current() === "/p/ai") {
+          aiPollT = setTimeout(() => {
+            if (F.current() === "/p/ai") aiLoadHist();
+          }, 2500);
+        }
         if (JSON.stringify(AIS().hist) !== was && F.current() === "/p/ai") F.render(true);
       },
       () => {},
@@ -3726,10 +3748,14 @@
       : "";
   const aiDisclaimer = () =>
     `<p class="fhint v2ai-fh">${ic("info")} ${esc(F.t("ai.summary_ai_generated_check_facts", "Сводка сгенерирована ИИ: проверьте факты перед отправкой заказчику. Замены вида [CLIENT] возвращаются на место только в отчёте."))}</p>`;
-  const aiRepBtn = id =>
-    aiInReport(id)
-      ? `<button class="btn tonal" data-act="v2ai-rep:${esc(id)}">${ic("check")}${esc(F.t("ai.in_report", "В отчёте"))}</button>`
-      : `<button class="btn primary" data-act="v2ai-rep:${esc(id)}">${ic("report")}${esc(F.t("ai.report", "В отчёт"))}</button>`;
+  const aiRepBtn = id => {
+    const item = aiFind(id);
+    if (aiInReport(id)) {
+      return `<button class="btn tonal" data-act="v2ai-rep:${esc(id)}">${ic("check")}${esc(F.t("ai.in_report", "В отчёте"))}</button>`;
+    }
+    const dis = item && item.outdated ? " disabled" : "";
+    return `<button class="btn primary" data-act="v2ai-rep:${esc(id)}"${dis}>${ic("report")}${esc(F.t("ai.report", "В отчёт"))}</button>`;
+  };
   // In-flight state: the send button stays disabled with a spinner until the core answers.
   const aiBusyBanner = () =>
     `<div class="card pad v2ai-busy" aria-live="polite">${ic("spin", "spin")}<span>${esc(F.t("ai.request_running", "Запрос к ИИ выполняется. Повторно отправлять не нужно."))}</span><button class="btn text sm"

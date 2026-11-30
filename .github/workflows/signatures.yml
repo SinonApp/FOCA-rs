@@ -166,6 +166,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          test -s "$RUNNER_TEMP/bundles/signatures-v3.bundle"
+          test -s "$RUNNER_TEMP/bundles/signatures.bundle"
           gh release upload signatures-v3 "$RUNNER_TEMP/bundles/signatures-v3.bundle" --clobber
           gh release upload signatures "$RUNNER_TEMP/bundles/signatures.bundle" --clobber
 

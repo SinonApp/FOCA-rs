@@ -14,7 +14,7 @@
     "report": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["template", "lang", "sections", "filters", "secrets", "company"],
+      "required": ["template", "lang", "sections", "filters", "secrets", "mask", "company"],
       "properties": {
         "template": { "type": "string", "enum": ["full", "summary", "data"] },
         "lang": { "type": "string", "enum": ["ru", "uk", "en"] },
@@ -40,6 +40,7 @@
           }
         },
         "secrets": { "type": "string", "enum": ["hide", "partial", "full"] },
+        "mask": { "type": "boolean" },
         "company": { "type": "string" }
       }
     },

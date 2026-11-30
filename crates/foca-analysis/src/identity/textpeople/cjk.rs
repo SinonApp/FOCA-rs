@@ -34,13 +34,18 @@ fn runs(line: &str, f: fn(char) -> bool) -> Vec<(usize, usize)> {
     out
 }
 
-/// A label ends right before `s` (`姓名：`, `担当者:`, `성명 `).
+/// A label ends right before `s` (`姓名：`, `担当者:`, `성명 `, `Prepared by:`).
 fn labelled(line: &str, s: usize) -> bool {
     let before = line[..s].trim_end_matches([' ', '\u{3000}', ':', '：', '\t']);
-    registry()
-        .labels()
-        .iter()
-        .any(|l| !l.is_empty() && before.ends_with(l.as_str()))
+    let before_low = super::morph::fold(before);
+    registry().labels().iter().any(|l| {
+        if l.is_empty() || !before_low.ends_with(l.as_str()) {
+            return false;
+        }
+        let prefix = &before_low[..before_low.len() - l.len()];
+        let ascii_or_cyr_start = l.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || ('\u{400}'..='\u{52f}').contains(&c));
+        !ascii_or_cyr_start || prefix.chars().next_back().is_none_or(|c| !c.is_alphabetic())
+    })
 }
 
 /// An honorific or title word starts at `e`, possibly after a space.
@@ -115,6 +120,11 @@ fn han_names(line: &str, lang: &'static str, out: &mut Vec<Found>) {
                         continue;
                     }
                     let (s, e) = (pos(k), pos(end_k));
+                    if g >= 2 && r.after(&line[pos(end_k - 1)..e])
+                        || g >= 3 && r.after(&line[pos(end_k - 2)..e])
+                    {
+                        continue;
+                    }
                     if r.stop(&line[s..e]) {
                         continue;
                     }

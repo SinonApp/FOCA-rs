@@ -973,15 +973,22 @@ fn finalize(
 }
 
 /// Triage of several predecessors joined into one finding: notes, photos and tags are kept
-/// together, the status and a severity override only when every predecessor agrees, the
-/// earliest first scan and time.
+/// together, a single triaged status overrides `New` (only conflicting non-`New` statuses reset to
+/// `New`), a severity override stays only when every predecessor agrees, and the earliest first
+/// scan and time are kept.
 fn merged_triage<'a>(
     mut it: impl Iterator<Item = &'a crate::PrevFinding>,
 ) -> Option<crate::PrevFinding> {
     let mut m = it.next()?.clone();
+    let mut conflict = false;
     for p in it {
-        if p.status != m.status {
-            m.status = FindingStatus::New;
+        if !conflict && p.status != FindingStatus::New {
+            if m.status == FindingStatus::New {
+                m.status = p.status;
+            } else if p.status != m.status {
+                m.status = FindingStatus::New;
+                conflict = true;
+            }
         }
         if p.sev != m.sev {
             m.sev = None;
@@ -1304,5 +1311,40 @@ mod plural_tests {
             sw_label("Microsoft Word 2010", "14"),
             "Microsoft Word 2010 (14)"
         );
+    }
+
+    #[test]
+    fn merged_triage_keeps_single_triaged_status_and_resets_conflict() {
+        let prev = |status: FindingStatus, note: &str| crate::PrevFinding {
+            status,
+            sev: None,
+            notes: vec![foca_core::api::Note {
+                who: String::new(),
+                time: String::new(),
+                text: note.into(),
+            }],
+            photos: vec![],
+            tags: vec![],
+            first_scan: None,
+            fixed_scan: None,
+            time: None,
+        };
+        let a = prev(FindingStatus::New, "n1");
+        let b = prev(FindingStatus::Confirmed, "n2");
+        let c = prev(FindingStatus::FalsePositive, "n3");
+
+        let keep = merged_triage([&a, &b].into_iter()).unwrap();
+        assert_eq!(keep.status, FindingStatus::Confirmed);
+        let texts: Vec<&str> = keep.notes.iter().map(|n| n.text.as_str()).collect();
+        assert_eq!(texts, vec!["n1", "n2"]);
+
+        let keep_rev = merged_triage([&b, &a].into_iter()).unwrap();
+        assert_eq!(keep_rev.status, FindingStatus::Confirmed);
+
+        let reset = merged_triage([&b, &c].into_iter()).unwrap();
+        assert_eq!(reset.status, FindingStatus::New);
+
+        let stay_reset = merged_triage([&b, &c, &b].into_iter()).unwrap();
+        assert_eq!(stay_reset.status, FindingStatus::New);
     }
 }

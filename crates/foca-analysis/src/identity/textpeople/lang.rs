@@ -213,7 +213,20 @@ fn build() -> Registry {
                 "after" => r
                     .after
                     .extend(words(lines).map(|w| fold(w).trim_end_matches('.').to_string())),
-                "labels" => r.labels.extend(words(lines).map(fold)),
+                "labels" => {
+                    for l in lines {
+                        if l.contains(';') {
+                            r.labels.extend(
+                                l.split(';')
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                    .map(fold),
+                            );
+                        } else {
+                            r.labels.extend(l.split_whitespace().map(fold));
+                        }
+                    }
+                }
                 "titles" => {
                     for l in lines {
                         let (label, vars) = match l.split_once('=') {

@@ -11,7 +11,7 @@ use std::io::{Cursor, Write as _};
 
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
-use foca_core::Severity;
+use foca_core::{Lang, Severity};
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::Writer;
 use zip::write::SimpleFileOptions;
@@ -23,6 +23,29 @@ use crate::opts::Template;
 use crate::table::DocTable;
 use crate::templates::{blocks as template_blocks, Block, Cell};
 use crate::Ctx;
+
+fn lang_val(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ru => "Значение",
+        Lang::Uk => "Значення",
+        Lang::En => "Value",
+    }
+}
+
+fn lang_field(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ru | Lang::Uk => "Поле",
+        Lang::En => "Field",
+    }
+}
+
+fn lang_sig(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ru => "Подпись",
+        Lang::Uk => "Підпис",
+        Lang::En => "Signature",
+    }
+}
 
 /// A4 printable width in twips: 11906 - 2 * 1440 = 9026.
 const PAGE_WIDTH_TWIPS: usize = 9026;
@@ -543,7 +566,7 @@ fn build_document_xml(c: &Ctx, logo: Option<&DocxLogo>) -> Vec<u8> {
             .into_iter()
             .map(|(k, v)| vec![k, v])
             .collect();
-        w.table(&["Parameter", "Value"], &rows);
+        w.table(&[t.report_params, lang_val(c.o.lang)], &rows);
         w.muted_para(l.verify_hint);
     }
 
@@ -610,7 +633,7 @@ fn render_standalone(c: &Ctx, w: &mut DocWriter) {
                     .into_iter()
                     .map(|(k, val)| vec![k, if val.is_empty() { "-".into() } else { val }])
                     .collect();
-                w.table(&["Field", "Value"], &rows);
+                w.table(&[lang_field(c.o.lang), lang_val(c.o.lang)], &rows);
             }
             Block::Table { head, rows, .. } => {
                 let heads: Vec<&str> = head.iter().map(String::as_str).collect();
@@ -634,7 +657,7 @@ fn render_standalone(c: &Ctx, w: &mut DocWriter) {
                     .into_iter()
                     .map(|(k, hint)| vec![k, format!("________________ ({hint})")])
                     .collect();
-                w.table(&["Role", "Signature"], &rows);
+                w.table(&[c.t.role, lang_sig(c.o.lang)], &rows);
             }
         }
     }
@@ -793,6 +816,12 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
                 if !f.cve.is_empty() {
                     w.bold_prefix_para(t.cve, &c.r(&f.cve.join(", ")));
                 }
+                if let Some(cv) = f.cvss {
+                    w.bold_prefix_para("CVSS", &format!("{cv:.1}"));
+                }
+                if let Some(fs) = &f.first_scan {
+                    w.bold_prefix_para(t.first_seen, &c.r(&c.scan_label(fs)));
+                }
                 if !f.mitre.is_empty() {
                     w.bold_prefix_para(t.mitre, &c.r(&f.mitre));
                 }
@@ -819,6 +848,12 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
                 }
                 if !prov.is_empty() {
                     w.muted_para(&format!("{}: {}", t.provenance, prov.join("; ")));
+                }
+                for n in &f.notes {
+                    w.bold_prefix_para(
+                        &format!("{} · {}", c.r(&n.who), c.r(&c.ts(&n.time))),
+                        &c.r(&n.text),
+                    );
                 }
             }
         } else {
@@ -926,7 +961,7 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
             })
             .collect();
         if !rows.is_empty() {
-            w.table(&[t.doc_title, t.kind, t.author, t.modified], &rows);
+            w.table(&[t.file, t.kind, t.author, t.modified], &rows);
         }
     }
 

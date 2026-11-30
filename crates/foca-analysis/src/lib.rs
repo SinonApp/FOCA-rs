@@ -921,8 +921,8 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
     let eres = emails::build(&occ, &resolved, &keep, scope);
 
     // Software and OS.
-    let mut sw_agg: BTreeMap<(String, String), (SwMatch, BTreeSet<u64>, Option<String>)> =
-        BTreeMap::new();
+    type SwAggEntry = (SwMatch, BTreeSet<u64>, Option<String>);
+    let mut sw_agg: BTreeMap<(String, String), SwAggEntry> = BTreeMap::new();
     let mut os_agg: BTreeMap<String, (SwMatch, BTreeSet<u64>)> = BTreeMap::new();
     for p in pre.iter().filter(|p| p.analyzed) {
         let cam = p.meta.and_then(software::camera_label);

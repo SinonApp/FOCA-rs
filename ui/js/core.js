@@ -1467,16 +1467,6 @@
       F.demo.mode = "normal";
       F.render(true);
     },
-    reveal: (id, el) => {
-      // Reveal a secret (in the app, after biometric confirmation).
-      const s =
-        el.closest("[data-secret-wrap]")?.querySelector(".secret") ||
-        el.parentElement.querySelector(".secret");
-      if (s) {
-        s.classList.toggle("masked");
-        el.innerHTML = ic(s.classList.contains("masked") ? "eye" : "eye-off");
-      }
-    },
     copy: (txt, opts) => {
       const sensitive = !!(opts && typeof opts === "object" && "sensitive" in opts && opts.sensitive);
       F.clipCopy(txt, { sensitive });

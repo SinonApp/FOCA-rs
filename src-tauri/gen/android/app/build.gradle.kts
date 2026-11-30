@@ -29,15 +29,15 @@ android {
     productFlavors {
         // Both flavors ship the same code (OCR runs in Rust via Tesseract); the names stay so
         // installed builds keep updating from their own release asset.
-        // SELF_UPDATE: in-app update from GitHub Releases (both flavors ship there); a store
-        // build sets it to false and the install commands refuse.
+        // SELF_UPDATE: enabled for the GitHub/FOSS build; disabled for Play Store distribution so
+        // the `play` build never ships self-update or `REQUEST_INSTALL_PACKAGES`.
         create("foss") {
             dimension = "distribution"
             buildConfigField("boolean", "SELF_UPDATE", "true")
         }
         create("play") {
             dimension = "distribution"
-            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
     buildTypes {

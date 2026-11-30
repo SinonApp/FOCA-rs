@@ -142,6 +142,14 @@ fn is_non_person_inits(inits: &str) -> bool {
     )
 }
 
+/// Short common function words that are also widespread family names (`Ma`, `Do`, `An`, `Le`).
+fn is_short_surname(w: &str) -> bool {
+    matches!(
+        fold(w).as_str(),
+        "ma" | "do" | "an" | "le" | "li" | "wu" | "yu" | "he" | "lu" | "xu" | "hu" | "ye" | "su" | "du"
+    )
+}
+
 fn surname_ok(t: &Tok, v: &Vocab) -> bool {
     let r = registry();
     t.kind == Kind::Word
@@ -155,7 +163,7 @@ fn surname_ok(t: &Tok, v: &Vocab) -> bool {
             .any(|p| p.starts_with(char::is_lowercase))
         && !r.stop(t.text)
         && !r.honorific(t.text)
-        && !r.function_word(t.text)
+        && (!r.function_word(t.text) || is_short_surname(t.text))
         && !is_place_or_org_suffix(t.text)
         && !is_roman_numeral(t.text)
         && !v.common(t.text)

@@ -5916,6 +5916,7 @@
       "picked_only": false
     },
     "lang": "ru",
+    "mask": false,
     "secrets": "hide",
     "sections": {
       "appx": true,

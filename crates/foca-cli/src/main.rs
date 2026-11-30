@@ -280,14 +280,14 @@ enum ProjectCmd {
     },
 }
 
-/// Expands a list of paths into files (directories recursively, corpus service files
-/// skipped).
+/// Expands a list of paths into files (directories recursively; corpus service files skipped
+/// only inside walked directories, while explicitly passed files are always kept).
 fn collect_files(inputs: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    let mut stack: Vec<PathBuf> = inputs.to_vec();
+    let mut stack: Vec<(PathBuf, bool)> = inputs.iter().cloned().map(|p| (p, true)).collect();
     // Canonical paths of walked folders: a symbolic link back to a parent is walked only once.
     let mut seen = std::collections::HashSet::new();
-    while let Some(p) = stack.pop() {
+    while let Some((p, explicit)) = stack.pop() {
         if p.is_dir() {
             let Ok(canon) = std::fs::canonicalize(&p) else {
                 continue;
@@ -296,13 +296,15 @@ fn collect_files(inputs: &[PathBuf]) -> Vec<PathBuf> {
                 continue;
             }
             if let Ok(rd) = std::fs::read_dir(&p) {
-                stack.extend(rd.flatten().map(|e| e.path()));
+                stack.extend(rd.flatten().map(|e| (e.path(), false)));
             }
             continue;
         }
-        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if name.starts_with('.') || [".json", ".md", ".py"].iter().any(|e| name.ends_with(e)) {
-            continue;
+        if !explicit {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.starts_with('.') || [".json", ".md", ".py"].iter().any(|e| name.ends_with(e)) {
+                continue;
+            }
         }
         out.push(p);
     }
@@ -396,7 +398,14 @@ fn sev_label(s: foca_core::Severity) -> &'static str {
     foca_analysis::util::sev_name(s)
 }
 
-fn print_analysis(a: &foca_analysis::Analysis) {
+fn print_analysis(a: &foca_analysis::Analysis, mask_pii: bool) {
+    let mask_val = |v: &str| -> String {
+        if !mask_pii || v.is_empty() {
+            v.to_string()
+        } else {
+            foca_core::api::mask(v)
+        }
+    };
     let an = a.docs.iter().filter(|d| d.status == "analyzed").count();
     println!("Документы: {} (разобрано {an})", a.docs.len());
     println!(
@@ -411,8 +420,8 @@ fn print_analysis(a: &foca_analysis::Analysis) {
     for p in a.people.iter().take(25) {
         println!(
             "  {:<18} {:<28} док. {:<3}{}{}",
-            p.login,
-            p.name,
+            mask_val(&p.login),
+            mask_val(&p.name),
             p.docs,
             if p.service {
                 " [служебная]"
@@ -420,7 +429,7 @@ fn print_analysis(a: &foca_analysis::Analysis) {
                 ""
             },
             p.pc.as_deref()
-                .map(|x| format!(" ПК {x}"))
+                .map(|x| format!(" ПК {}", mask_val(x)))
                 .unwrap_or_default()
         );
     }
@@ -437,10 +446,15 @@ fn print_analysis(a: &foca_analysis::Analysis) {
     );
     println!("\nПО ({}):", a.software.len());
     for s in &a.software {
+        let label = if s.ver.is_empty() {
+            s.name.clone()
+        } else {
+            format!("{} {}", s.name, s.ver)
+        };
         println!(
             "  {:<16} {:<44} док. {:<3}{}",
             s.id,
-            s.name,
+            label,
             s.docs,
             if s.eol { " УСТАРЕЛО" } else { "" }
         );
@@ -456,7 +470,7 @@ fn print_analysis(a: &foca_analysis::Analysis) {
     for h in &a.hosts {
         println!(
             "  {:<36} {:<18} {:<12} {}",
-            h.name,
+            mask_val(&h.name),
             h.role,
             h.scope,
             if h.internal { "внутр." } else { "" }
@@ -750,7 +764,7 @@ fn run() -> Result<bool> {
                 }
                 println!("{}", serde_json::to_string_pretty(&v)?);
             } else {
-                print_analysis(&a);
+                print_analysis(&a, !reveal_secrets);
             }
             Ok(true)
         }

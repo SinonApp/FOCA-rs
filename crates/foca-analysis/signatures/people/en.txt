@@ -40,7 +40,7 @@ mr mrs ms miss dr prof sir dame rev hon
 jr sr ii iii iv phd md esq
 
 [labels]
-name full name contact person author prepared by approved by signed by signature owner manager
+name; full name; contact person; author; prepared by; approved by; signed by; signature; owner; manager
 
 [titles]
 chief executive officer = chief executive officer; ceo

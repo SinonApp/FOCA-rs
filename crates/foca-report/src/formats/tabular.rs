@@ -132,6 +132,7 @@ pub(crate) fn report_json(c: &Ctx) -> String {
                 "picked": c.o.picked,
             },
             "secrets": c.o.secrets.id(),
+            "mask": c.o.mask,
             "company": c.o.company,
         },
         "project": {

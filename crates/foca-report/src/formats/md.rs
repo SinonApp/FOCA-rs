@@ -844,6 +844,12 @@ fn card(c: &Ctx, o: &mut String, f: &Finding) {
     if !f.cve.is_empty() {
         meta.push(c.m(&f.cve.join(", ")));
     }
+    if let Some(cv) = f.cvss {
+        meta.push(format!("CVSS {cv:.1}"));
+    }
+    if let Some(fs) = &f.first_scan {
+        meta.push(format!("**{}:** {}", esc(t.first_seen), c.m(&c.scan_label(fs))));
+    }
     if !f.mitre.is_empty() {
         meta.push(format!("**{}:** {}", esc(t.mitre), c.m(&f.mitre)));
     }
@@ -882,5 +888,14 @@ fn card(c: &Ctx, o: &mut String, f: &Finding) {
     }
     if !parts.is_empty() {
         let _ = writeln!(o, "*{}: {}*\n", esc(t.provenance), parts.join("; "));
+    }
+    for n in &f.notes {
+        let _ = writeln!(
+            o,
+            "> **{} · {}:** {}\n",
+            c.m(&n.who),
+            c.m(&c.ts(&n.time)),
+            c.m(&n.text)
+        );
     }
 }
