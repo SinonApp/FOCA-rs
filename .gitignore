@@ -31,3 +31,6 @@ progress/plan-img/
 
 # local working notes
 progress/
+
+# TokenSave local code graph index
+.tokensave/
