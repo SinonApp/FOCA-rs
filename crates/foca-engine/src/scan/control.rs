@@ -14,8 +14,8 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::{
-    Ctx, Stop, DOC_SOURCE_IDS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX, RETRY_SOURCES,
-    SEARCH_SOURCES, SOURCES, SRC_SUBDOMAINS, SRC_TLS, STAGES,
+    Ctx, Stop, DOC_SOURCE_IDS, NETWORK_STEPS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX,
+    RETRY_SOURCES, SEARCH_SOURCES, SOURCES, SRC_SUBDOMAINS, SRC_TLS, STAGES,
 };
 use crate::engine::lock;
 use crate::{CmdError, CmdResult, Engine};
@@ -52,7 +52,7 @@ pub(crate) fn owner_stage(kind: &str, id: &str) -> Option<usize> {
     let pos = |s: &str| STAGES.iter().position(|x| x.0 == s);
     match kind {
         "stage" => pos(id),
-        "step" if RESOLVER_STEPS.contains(&id) => pos("network"),
+        "step" if NETWORK_STEPS.contains(&id) => pos("network"),
         "source" if SEARCH_SOURCES.contains(&id) => Some(0),
         "source" if id == SRC_SUBDOMAINS || id == SRC_TLS => pos("network"),
         "source" if id == "ports" => pos("ports"),
@@ -67,7 +67,7 @@ fn actions(kind: &str, id: &str) -> &'static [&'static str] {
     match kind {
         "stage" => &["pause", "resume", "skip", "restart"],
         "step" => &["pause", "resume", "skip", "restart"],
-        "source" if id == SRC_SUBDOMAINS || id == SRC_TLS => {
+        "source" if id == SRC_SUBDOMAINS || id == SRC_TLS || id == "ports" => {
             &["pause", "resume", "skip", "restart"]
         }
         "source" => &["skip", "restart"],
@@ -79,7 +79,7 @@ fn actions(kind: &str, id: &str) -> &'static [&'static str] {
 pub(crate) fn caps() -> Value {
     let mut m = serde_json::Map::new();
     m.insert("stage:*".into(), json!(actions("stage", "")));
-    for s in RESOLVER_STEPS {
+    for s in NETWORK_STEPS {
         m.insert(format!("step:{s}"), json!(actions("step", s)));
     }
     let sources = SEARCH_SOURCES
@@ -120,7 +120,7 @@ impl Engine {
         // subdomain enumeration (network stage) and TLS inspection (network stage, active checks after ports)
         // brute force / permutations alone (the rest of the subdomain enumeration keeps running)
         let is_infra =
-            id == SRC_SUBDOMAINS || id == SRC_TLS || RESOLVER_STEPS.contains(&id.as_str());
+            id == SRC_SUBDOMAINS || id == SRC_TLS || NETWORK_STEPS.contains(&id.as_str());
         if !SEARCH_SOURCES.contains(&id.as_str()) && !is_fuzz && !is_recon && !is_ports && !is_infra
         {
             return Err(CmdError::not_found(format!(
@@ -362,6 +362,17 @@ mod tests {
         let c = caps();
         assert_eq!(c["source:crt"], json!(["skip", "restart"]));
         assert!(c["step:brute"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("pause")));
+        for s in ["resolve", "takeover", "rdap", "liveness", "tls"] {
+            assert_eq!(owner_stage("step", s), Some(4));
+            assert!(c[format!("step:{s}")]
+                .as_array()
+                .unwrap()
+                .contains(&json!("pause")));
+        }
+        assert!(c["source:ports"]
             .as_array()
             .unwrap()
             .contains(&json!("pause")));

@@ -16,7 +16,7 @@
 //!   not derived from nmap-services, whose NPSL license is incompatible with the GPL.
 
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -1235,13 +1235,20 @@ pub fn adapt(batch: usize, timeouts: usize, n: usize, min: usize, max: usize) ->
 /// # Errors
 ///
 /// Fails only on a scope or resolution denial, or on cancellation before the scan starts.
+/// Live control/progress hooks for [`scan_ports_with_hooks`].
+#[derive(Default, Clone)]
+pub struct PortScanHooks {
+    pub progress: Option<Arc<AtomicUsize>>,
+    pub pause: Option<Arc<AtomicBool>>,
+}
+
 /// Scans `cfg.ports` on `host` (active only). Returns open ports with banners and counters.
 pub async fn scan_ports(
     net: &NetClient,
     host: &str,
     cfg: &PortScanConfig,
 ) -> Result<PortScan, NetError> {
-    scan_ports_with_progress(net, host, cfg, None).await
+    scan_ports_with_hooks(net, host, cfg, PortScanHooks::default()).await
 }
 
 /// Scans `cfg.ports` on `host` (active only), incrementing `progress` as each port batch completes.
@@ -1250,6 +1257,25 @@ pub async fn scan_ports_with_progress(
     host: &str,
     cfg: &PortScanConfig,
     progress: Option<Arc<AtomicUsize>>,
+) -> Result<PortScan, NetError> {
+    scan_ports_with_hooks(
+        net,
+        host,
+        cfg,
+        PortScanHooks {
+            progress,
+            pause: None,
+        },
+    )
+    .await
+}
+
+/// Scans `cfg.ports` on `host` (active only) with live progress and pause hooks.
+pub async fn scan_ports_with_hooks(
+    net: &NetClient,
+    host: &str,
+    cfg: &PortScanConfig,
+    hooks: PortScanHooks,
 ) -> Result<PortScan, NetError> {
     let t0 = Instant::now();
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -1323,6 +1349,11 @@ pub async fn scan_ports_with_progress(
     }
     let mut i = 0;
     while i < cfg.ports.len() {
+        if let Some(pause) = hooks.pause.as_ref() {
+            while pause.load(Ordering::Relaxed) && !net.is_cancelled() {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        }
         if net.is_cancelled() {
             out.cancelled = true;
             break;
@@ -1353,7 +1384,7 @@ pub async fn scan_ports_with_progress(
             }
         }
         out.scanned += done;
-        if let Some(p) = progress.as_ref() {
+        if let Some(p) = hooks.progress.as_ref() {
             p.fetch_add(done, Ordering::Relaxed);
         }
         batch = adapt(batch, timeouts, chunk.len(), min, max);
@@ -1611,5 +1642,51 @@ mod tests {
             b'a',
         ];
         assert!(cert_names(&crafted).is_empty());
+    }
+
+    #[tokio::test]
+    async fn port_scan_hooks_pause_holds_until_resumed() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let _srv = tokio::spawn(async move {
+            while let Ok((_s, _)) = l.accept().await {}
+        });
+        let sc = foca_core::Scope {
+            active_phase: true,
+            targets: vec![foca_core::Target::parse("127.0.0.1").unwrap()],
+            ..Default::default()
+        };
+        let net = NetClient::new(
+            crate::NetConfig::default(),
+            sc,
+            Arc::new(crate::MemorySink::new()),
+        )
+        .unwrap();
+        let cfg = PortScanConfig {
+            ports: vec![port],
+            canaries: Some(vec![]),
+            banners: false,
+            ..Default::default()
+        };
+        let pause = Arc::new(AtomicBool::new(true));
+        let progress = Arc::new(AtomicUsize::new(0));
+        let p2 = pause.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            p2.store(false, Ordering::Relaxed);
+        });
+        let res = scan_ports_with_hooks(
+            &net,
+            "127.0.0.1",
+            &cfg,
+            PortScanHooks {
+                progress: Some(progress.clone()),
+                pause: Some(pause),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.scanned, 1);
+        assert_eq!(progress.load(Ordering::Relaxed), 1);
     }
 }

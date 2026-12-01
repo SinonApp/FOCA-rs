@@ -385,7 +385,10 @@
     ["Программы и пакеты", ["exe", "msi", "jar", "apk"]],
     ["Чертежи и файлы печати", ["dwg", "dxf", "step", "eps", "emf"]],
     ["Аудио и видео", ["mp3", "wav", "avi", "mkv", "wmv", "flac", "ogg"]],
-    ["Геоданные и файлы разработчиков", ["kml", "gpx", "geojson", "map", "ipynb", "har", "sqlite", "accdb", "torrent", "log"]],
+    [
+      "Геоданные и файлы разработчиков",
+      ["kml", "gpx", "geojson", "map", "ipynb", "har", "sqlite", "accdb", "torrent", "log"],
+    ],
   ];
   const DOC_TYPES = DOC_GROUPS.flatMap(g => g[1]);
   const DOC_DEFAULT = [

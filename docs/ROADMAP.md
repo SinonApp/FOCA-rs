@@ -58,7 +58,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 - ⏳ **More OEM background tests**: Samsung One UI, Huawei/EMUI, Oppo/ColorOS, vivo/Funtouch and stock Android 15/16, swipe-away, "clear all", battery saver, and the headless resume path.
 - ✅ **Sub-step counters beyond the network stage**: ports, site recon and site search.
-- ⏳ **More per-item controls**: step-level pause and skip for the remaining network sub-steps (today only brute force and permutations) and for the ports stage.
+- ✅ **More per-item controls**: step-level pause and skip for all network sub-steps (`resolve`, `takeover`, `brute`, `permute`, `rdap`, `liveness`, `tls`) and for the `ports` stage.
 - ✅ **Slow-DNS warning in the field**: tuned thresholds for phones behind AdGuard/v2ray and corporate VPNs, plus clean rate-limiting detection.
 - ⏳ Bug fixes from beta reports, then `2.0.0`.
 
@@ -112,7 +112,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 - ✅ **Contextual Remediation Playbooks**: [`crates/foca-analysis/src/assess/playbooks.rs`](../crates/foca-analysis/src/assess/playbooks.rs) (`finding_playbook`, localized `uk`/`ru`/`en`, safe commands without raw secrets/evidence, verification checklists).
 - ✅ **Chain of Custody & Hardware Report Signing**: [`crates/foca-report/src/sections/custody.rs`](../crates/foca-report/src/sections/custody.rs) (`CustodyRecord`, `.sha256` sidecar), hardware `ECDSA P-256` `.sig.json` signing ([`ReportSigner.kt`](../src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/ReportSigner.kt), [`src-tauri/src/bridge.rs`](../src-tauri/src/bridge.rs)), and `report_verify`.
 - ✅ **Pure-Rust DOCX Report Generator (`I-18`)**: [`crates/foca-report/src/formats/docx.rs`](../crates/foca-report/src/formats/docx.rs) (`zip` + `quick-xml`, embedded severity PNG chart, all 6 templates, `uk`/`ru`/`en`, `SecretMode::Hide` default).
-- ✅ **STIX 2.1, Nuclei & `httpx` Exports**: [`crates/foca-report/src/formats/stix.rs`](../crates/foca-report/src/formats/stix.rs) and [`crates/foca-report/src/export.rs`](../crates/foca-report/src/export.rs).
+- ✅ **STIX 2.1, SARIF 2.1.0, Nuclei & `httpx` Exports**: [`crates/foca-report/src/formats/stix.rs`](../crates/foca-report/src/formats/stix.rs), [`crates/foca-report/src/formats/sarif.rs`](../crates/foca-report/src/formats/sarif.rs) and [`crates/foca-report/src/export.rs`](../crates/foca-report/src/export.rs).
 - ✅ **Optional Offline OCR (`I-6`)**: [`crates/foca-engine/src/services/ocr.rs`](../crates/foca-engine/src/services/ocr.rs) (`settings.ocr.enabled = false` default, FTS5 indexing, PII masking). Since 2.0.0-beta.5 OCR is Tesseract 5 in Rust ([`crates/foca-ocr`](../crates/foca-ocr/)) in both flavors, models downloaded on demand; the ML Kit bridge is gone.
 
 ---
@@ -160,7 +160,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 ✅ Completed.
 
 - ✅ Subdomain brute-force (top-1500 / top-5000 / custom, adaptive AIMD pace, multi-level wildcard filter), `alterx`/`gotator`-style permutations with document metadata provenance, in-scope PTR sweeps, and NSEC walking (Full only).
-- ✅ Passive SaaS fingerprinting, Microsoft 365 / Entra ID tenant discovery, mail/DNS policies (`BIMI`, `MTA-STS`, `TLS-RPT`, `CAA`, `DNSSEC`), offline CDN/cloud IP ranges & origin candidates (DNS + AlienVault OTX historical passive DNS), X.509/TLS & STARTTLS inspector (including legacy TLS 1.0/1.1 and weak-cipher probes over STARTTLS), CT history, abandoned hosts, `O=` sibling pivots, host roles & priorities.
+- ✅ Passive SaaS fingerprinting, Microsoft 365 / Entra ID tenant discovery, mail/DNS policies (`BIMI`, `MTA-STS`, `TLS-RPT`, `CAA`, `DNSSEC`), offline CDN/cloud IP ranges & origin candidates (DNS + AlienVault OTX and SecurityTrails historical passive DNS), X.509/TLS & STARTTLS inspector (including legacy TLS 1.0/1.1 and weak-cipher probes over STARTTLS), CT history, abandoned hosts, `O=` sibling pivots, host roles & priorities.
 
 ---
 

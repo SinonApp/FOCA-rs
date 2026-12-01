@@ -1073,6 +1073,11 @@ pub fn export_with_log(
             let (bytes, count) = crate::formats::stix::export_bundle(raw_snap, o.pretty);
             (bytes, "json", "application/json", count)
         }
+        ExportFormat::Sarif => {
+            slug = "sarif".into();
+            let (bytes, count) = crate::formats::sarif::export_sarif(raw_snap, o);
+            (bytes, "sarif.json", "application/sarif+json", count)
+        }
     };
     Artifact {
         bytes,

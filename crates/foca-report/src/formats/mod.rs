@@ -4,5 +4,6 @@ pub mod docx;
 pub(crate) mod html;
 pub mod logo;
 pub(crate) mod md;
+pub mod sarif;
 pub mod stix;
 pub(crate) mod tabular;

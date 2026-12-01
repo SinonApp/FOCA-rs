@@ -501,6 +501,8 @@ pub enum ExportFormat {
     Nuclei,
     /// OASIS STIX 2.1 JSON bundle for MISP / OpenCTI / SIEM.
     Stix,
+    /// SARIF 2.1.0 JSON for GitHub Code Scanning / DefectDojo / CI.
+    Sarif,
 }
 
 impl ExportFormat {
@@ -516,6 +518,7 @@ impl ExportFormat {
             "httpx" => Self::Httpx,
             "nuclei" => Self::Nuclei,
             "stix" | "stix2" | "stix21" | "stix-json" => Self::Stix,
+            "sarif" | "sarif2" | "sarif21" => Self::Sarif,
             _ => return None,
         })
     }

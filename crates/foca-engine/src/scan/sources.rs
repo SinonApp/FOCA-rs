@@ -95,6 +95,11 @@ pub(crate) const SRC_SUBDOMAINS: &str = "subdomains";
 /// Resolver steps of the subdomain source that can be skipped alone (`scan_skip_source`).
 pub(crate) const RESOLVER_STEPS: &[&str] = &["brute", "permute"];
 
+/// All controllable sub-steps of the network stage (`scan_control` kind `"step"`).
+pub(crate) const NETWORK_STEPS: &[&str] = &[
+    "resolve", "takeover", "brute", "permute", "rdap", "liveness", "tls",
+];
+
 /// Scan source: the TLS/X.509 inspector.
 pub(crate) const SRC_TLS: &str = "tls";
 

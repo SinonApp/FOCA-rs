@@ -333,9 +333,21 @@
   function layout(nodes, edges) {
     const q = (G.query || "").trim().toLowerCase();
     const visibleNodes = nodes.filter(n => {
-      if (n.kind === "printer" && !String(n.label || "").startsWith("\\\\") && VIRTUAL_PRINTER_RE.test(n.label || ""))
+      if (
+        n.kind === "printer" &&
+        !String(n.label || "").startsWith("\\\\") &&
+        VIRTUAL_PRINTER_RE.test(n.label || "")
+      )
         return false;
-      if (q && !String(n.label || "").toLowerCase().includes(q) && !String(n.id || "").toLowerCase().includes(q))
+      if (
+        q &&
+        !String(n.label || "")
+          .toLowerCase()
+          .includes(q) &&
+        !String(n.id || "")
+          .toLowerCase()
+          .includes(q)
+      )
         return false;
       return true;
     });
@@ -363,7 +375,14 @@
       rows = Math.max(rows, shown.length + (col.length > cap ? 1 : 0));
       shown.forEach((n, ri) => pos.set(n.id, { x: 10 + ci * COLW, y: TOP + ri * (NH + GAP), n }));
     });
-    return { order, pos, overflow, deg, w: Math.max(220, 10 + order.length * COLW), h: TOP + rows * (NH + GAP) + 12 };
+    return {
+      order,
+      pos,
+      overflow,
+      deg,
+      w: Math.max(220, 10 + order.length * COLW),
+      h: TOP + rows * (NH + GAP) + 12,
+    };
   }
   function graphSvg(view, hl) {
     const { order, pos, overflow, deg, w, h } = layout(view.nodes, view.edges);
@@ -619,7 +638,10 @@
         return;
       }
       const p = entityPath(n.id);
-      const pe = n.kind === "pc" ? (F.db.pcs || []).find(x => String(x.name).toLowerCase() === String(n.label).toLowerCase()) : null;
+      const pe =
+        n.kind === "pc"
+          ? (F.db.pcs || []).find(x => String(x.name).toLowerCase() === String(n.label).toLowerCase())
+          : null;
       const radialPath =
         n.kind === "pc" || n.kind === "host" || n.kind === "person"
           ? `/p/graph/${n.kind}/${encodeURIComponent(n.id.replace(/^\w+:/, ""))}`
@@ -628,9 +650,15 @@
       const rows = [
         `<div class="kvr"><div class="k">${esc(F.t("insights.type", "Тип"))}</div><div class="v">${esc(kindLabel(n.kind))}</div></div>`,
         `<div class="kvr"><div class="k">${esc(F.t("insights.layer_label", "Слой"))}</div><div class="v">${esc((LAYERS.find(l => l[0] === n.layer) || [0, n.layer])[1])}</div></div>`,
-        ...(pe && pe.os ? [`<div class="kvr"><div class="k">${esc(F.t("data.os_label", "ОС"))}</div><div class="v">${esc(pe.os)}</div></div>`] : []),
+        ...(pe && pe.os
+          ? [
+              `<div class="kvr"><div class="k">${esc(F.t("data.os_label", "ОС"))}</div><div class="v">${esc(pe.os)}</div></div>`,
+            ]
+          : []),
         ...(pe && (pe.tz || pe.locale)
-          ? [`<div class="kvr"><div class="k">${esc(F.t("data.tz_locale", "Таймзона / локаль"))}</div><div class="v">${esc([pe.tz, pe.locale].filter(Boolean).join(" · "))}</div></div>`]
+          ? [
+              `<div class="kvr"><div class="k">${esc(F.t("data.tz_locale", "Таймзона / локаль"))}</div><div class="v">${esc([pe.tz, pe.locale].filter(Boolean).join(" · "))}</div></div>`,
+            ]
           : []),
         `<div class="kvr"><div class="k">${esc(F.t("insights.neighbors_n", "Связей в графе"))}</div><div class="v">${nbCount}</div></div>`,
       ].join("");

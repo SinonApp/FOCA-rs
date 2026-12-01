@@ -813,7 +813,7 @@
   function unescapeSecretMarker(s) {
     if (!s.includes("\\")) return s;
     let out = "";
-    for (let i = 0; i < s.length; ) {
+    for (let i = 0; i < s.length;) {
       if (s[i] === "\\") {
         let m = 0;
         while (i + m < s.length && s[i + m] === "\\") m++;

@@ -1031,7 +1031,11 @@
           eol_date: o.eol_date || null,
           cve: cveCount,
           cve_sum: cveSum,
-          src: [o.ver ? `${tr("sel.metadata_core", "Метаданные")} · ${o.ver}` : tr("sel.metadata_core", "Метаданные")],
+          src: [
+            o.ver
+              ? `${tr("sel.metadata_core", "Метаданные")} · ${o.ver}`
+              : tr("sel.metadata_core", "Метаданные"),
+          ],
           docs: doc_ids.length,
           doc_ids,
         });
@@ -1063,8 +1067,7 @@
       liveAnalyzed.forEach(d => {
         if (d.ext === "lnk")
           addExtra("Microsoft Windows", "windows", tr("sel.lnk_shortcut", "Ярлык .lnk"), d);
-        else if (d.ext === "rdp")
-          addExtra("Windows Server", "windows", tr("sel.rdp_file", "Файл .rdp"), d);
+        else if (d.ext === "rdp") addExtra("Windows Server", "windows", tr("sel.rdp_file", "Файл .rdp"), d);
       });
       return [...out, ...extra.values()].sort((a, b) => b.docs - a.docs);
     }

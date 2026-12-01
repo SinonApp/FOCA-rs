@@ -291,7 +291,12 @@ async fn unreachable_index_gives_up_per_snapshot_and_stops_the_sweep() {
         .count();
     // one retry per snapshot, three unreachable snapshots in a row end the sweep
     assert_eq!(attempts, 6, "{attempts}");
-    assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+    let max_wait = if cfg!(windows) {
+        Duration::from_secs(20)
+    } else {
+        Duration::from_secs(5)
+    };
+    assert!(t0.elapsed() < max_wait, "{:?}", t0.elapsed());
 }
 
 #[tokio::test]

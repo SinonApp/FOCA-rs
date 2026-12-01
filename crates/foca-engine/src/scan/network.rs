@@ -251,13 +251,21 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
     let hsrc: std::collections::BTreeMap<String, Vec<String>> =
         facts::get(&lock(&c.db), K_HOST_SRC);
     let sub = c.sub_begin("resolve", cand.len());
-    let alive = foca_net::dns::resolve_alive(dns.clone(), &cand, 4).await;
-    c.sub_end(
-        sub,
-        cand.len(),
-        "done",
-        &format!("с адресом: {}", alive.len()),
-    );
+    c.hold(&["step:resolve".into(), "stage:network".into()])
+        .await?;
+    let alive = if c.step_skipped("resolve") {
+        c.sub_end(sub, 0, "skipped", "пропущено пользователем");
+        Vec::new()
+    } else {
+        let alive = foca_net::dns::resolve_alive(dns.clone(), &cand, 4).await;
+        c.sub_end(
+            sub,
+            cand.len(),
+            "done",
+            &format!("с адресом: {}", alive.len()),
+        );
+        alive
+    };
     for (h, ips) in alive {
         let x = f.host(&h);
         if x.source.is_empty() || x.source == "crt.sh" {
@@ -275,27 +283,33 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
             .collect();
     }
     let mut sub = c.sub_begin("takeover", cand.len());
-    let checked = takeover::check_all(
-        dns.clone(),
-        &cand,
-        takeover::CONCURRENCY,
-        c.pause.clone(),
-        c.cancel.clone(),
-        |n| c.sub_tick(&mut sub, n, cand.len(), Value::Null),
-    )
-    .await?;
-    let mut hits = 0usize;
-    for dg in checked.iter().filter_map(|i| i.dangling.as_ref()) {
-        hits += 1;
-        dangling(&mut f, dg, &now, &sid);
+    c.hold(&["step:takeover".into(), "stage:network".into()])
+        .await?;
+    if c.step_skipped("takeover") {
+        c.sub_end(sub, 0, "skipped", "пропущено пользователем");
+    } else {
+        let checked = takeover::check_all(
+            dns.clone(),
+            &cand,
+            takeover::CONCURRENCY,
+            c.pause.clone(),
+            c.cancel.clone(),
+            |n| c.sub_tick(&mut sub, n, cand.len(), Value::Null),
+        )
+        .await?;
+        let mut hits = 0usize;
+        for dg in checked.iter().filter_map(|i| i.dangling.as_ref()) {
+            hits += 1;
+            dangling(&mut f, dg, &now, &sid);
+        }
+        // a CNAME to a live resource of a known service: its HTTP answer tells an unclaimed one
+        // (a request to the target host, so never at the passive level)
+        let http: Vec<_> = checked.into_iter().filter_map(|i| i.http).collect();
+        if c.level != "external" && !http.is_empty() {
+            takeover::http_check(c, &mut f, http, &now, &sid).await?;
+        }
+        c.sub_end(sub, cand.len(), "done", &format!("висячих CNAME: {hits}"));
     }
-    // a CNAME to a live resource of a known service: its HTTP answer tells an unclaimed one
-    // (a request to the target host, so never at the passive level)
-    let http: Vec<_> = checked.into_iter().filter_map(|i| i.http).collect();
-    if c.level != "external" && !http.is_empty() {
-        takeover::http_check(c, &mut f, http, &now, &sid).await?;
-    }
-    c.sub_end(sub, cand.len(), "done", &format!("висячих CNAME: {hits}"));
     // 2b. subdomain enumeration (standard/full): brute force, permutations, NSEC, PTR
     infra::enumerate(c, &dns, &mut f, &hosts_known, &now, &sid).await?;
     c.progress(4, 2.0 / steps);
@@ -327,8 +341,14 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
     let recon_net = c.group_net("recon")?;
     let n_ips = ips.len();
     let mut sub = (n_ips > 0).then(|| c.sub_begin("rdap", n_ips));
+    let mut rdap_done = 0usize;
+    let mut rdap_skipped = false;
     for (k, (name, ip)) in ips.into_iter().enumerate() {
-        c.gate().await?;
+        c.hold(&["step:rdap".into(), "stage:network".into()]).await?;
+        if c.step_skipped("rdap") {
+            rdap_skipped = true;
+            break;
+        }
         if let Some(s) = sub.as_mut() {
             c.sub_tick(s, k, n_ips, Value::Null);
         }
@@ -344,9 +364,15 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
                 h.cloud = cloud_of(&holder).into();
             }
         }
+        rdap_done = k + 1;
     }
     if let Some(s) = sub.take() {
-        c.sub_end(s, n_ips, "done", "");
+        c.sub_end(
+            s,
+            if rdap_skipped { rdap_done } else { n_ips },
+            if rdap_skipped { "skipped" } else { "done" },
+            "",
+        );
     }
     // 3b. Shodan InternetDB (keyless, passive): ports, CPEs and CVEs by host IP
     if m_ct
@@ -420,7 +446,11 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
             let (c, target_net, ports) = (&*c, &target_net, &cfg.alive_ports);
             stream::iter(names)
                 .map(move |n| async move {
-                    c.gate().await?;
+                    c.hold(&["step:liveness".into(), "stage:network".into()])
+                        .await?;
+                    if c.step_skipped("liveness") {
+                        return Ok::<_, Stop>(None);
+                    }
                     let r = foca_net::tcp::tcp_alive_checked(
                         target_net,
                         &n,
@@ -429,14 +459,18 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
                         verify_proto,
                     )
                     .await;
-                    Ok::<_, Stop>((n, r))
+                    Ok::<_, Stop>(Some((n, r)))
                 })
                 .buffered(c.hosts_parallel())
         };
         tokio::pin!(probes);
         let mut k = 0usize;
+        let mut liveness_skipped = false;
         while let Some(r) = probes.next().await {
-            let (n, r) = r?;
+            let Some((n, r)) = r? else {
+                liveness_skipped = true;
+                continue;
+            };
             k += 1;
             c.sub_tick(&mut sub, k, n_names, Value::Null);
             match r {
@@ -474,7 +508,12 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
                 Err(_) => {}
             }
         }
-        c.sub_end(sub, n_names, "done", &format!("отвечают: {live}"));
+        c.sub_end(
+            sub,
+            if liveness_skipped { k } else { n_names },
+            if liveness_skipped { "skipped" } else { "done" },
+            &format!("отвечают: {live}"),
+        );
     }
     // 4b. TLS certificate inspection of live in-scope hosts (standard/full)
     infra::tls_standard(c, &mut f, &hosts_known, &now, &sid).await?;

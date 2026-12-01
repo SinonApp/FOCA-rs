@@ -18,15 +18,15 @@
 //!   outdated HTTP server versions per the `foca-recon` rules (`ports.outdated`).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use foca_core::api::ScopeDto;
 use foca_core::Severity;
 use foca_net::ports::{
-    device_intercepts_tcp, mass_open, parse_ports, scan_ports_with_progress, top_ports, PortResult,
-    PortScan, PortScanConfig, INTERCEPT_PROBES, UNRELIABLE_INTERCEPT,
+    device_intercepts_tcp, mass_open, parse_ports, scan_ports_with_hooks, top_ports, PortResult,
+    PortScan, PortScanConfig, PortScanHooks, INTERCEPT_PROBES, UNRELIABLE_INTERCEPT,
 };
 use foca_net::NetError;
 use serde::{Deserialize, Serialize};
@@ -1008,8 +1008,20 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
             let child = c.cancel.child_token();
             let net = c.group_net("target")?.with_cancel(child.clone());
             let host_done = Arc::new(AtomicUsize::new(0));
+            let host_pause = Arc::new(AtomicBool::new(
+                c.pause.borrow().is_some()
+                    || c.is_held(&["stage:ports".to_string(), "source:ports".to_string()]),
+            ));
             let mut reported_done = 0usize;
-            let fut = scan_ports_with_progress(&net, &host, cfg, Some(host_done.clone()));
+            let fut = scan_ports_with_hooks(
+                &net,
+                &host,
+                cfg,
+                PortScanHooks {
+                    progress: Some(host_done.clone()),
+                    pause: Some(host_pause.clone()),
+                },
+            );
             tokio::pin!(fut);
             let deadline = tokio::time::sleep(per_host);
             tokio::pin!(deadline);
@@ -1022,6 +1034,9 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
                     _ = &mut deadline, if !timed_out => { timed_out = true; child.cancel(); }
                     _ = c.cancel.cancelled() => { child.cancel(); }
                     _ = tick.tick() => {
+                        let paused = c.pause.borrow().is_some()
+                            || c.is_held(&["stage:ports".to_string(), "source:ports".to_string()]);
+                        host_pause.store(paused, Ordering::Relaxed);
                         if !skipped && lock(&c.skip).contains(SOURCE) { skipped = true; child.cancel(); }
                         let hd = host_done.load(Ordering::Relaxed);
                         let delta = hd.saturating_sub(reported_done);

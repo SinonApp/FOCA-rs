@@ -27,8 +27,9 @@ use network::stage_network;
 use search::stage_search;
 pub(crate) use sources::{
     default_modules, expand_exts, profile_id, source_enabled, source_modules, ACTIVE_MODULES,
-    DOC_SOURCE_IDS, HOST_SOURCE_IDS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX, RETRY_SOURCES,
-    SEARCH_SOURCES, SOURCES, SRC_SUBDOMAINS, SRC_TLS, STAGES, TARGET_MODULES, WEBVIEW_SOURCES,
+    DOC_SOURCE_IDS, HOST_SOURCE_IDS, NETWORK_STEPS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX,
+    RETRY_SOURCES, SEARCH_SOURCES, SOURCES, SRC_SUBDOMAINS, SRC_TLS, STAGES, TARGET_MODULES,
+    WEBVIEW_SOURCES,
 };
 
 /// Returns the core scope for a scan level: `external` is empty (nothing touches the target),

@@ -466,11 +466,17 @@ pub(super) async fn passive(
             .cloned()
             .collect();
         let mut cands = foca_net::cdn::collect_dns_candidates(dns.as_ref(), d, &subs).await;
-        let otx_key = c.e.current_keys().get("otx").filter(|k| !k.is_empty());
+        let keys = c.e.current_keys();
+        let otx_key = keys.get("otx").filter(|k| !k.is_empty());
         cands.extend(
             foca_net::cdn::collect_historical_candidates(&c.net, d, otx_key.as_deref(), None)
                 .await,
         );
+        if let Some(st_key) = keys.get("st").filter(|k| !k.is_empty()) {
+            cands.extend(
+                foca_net::cdn::collect_securitytrails_historical(&c.net, d, &st_key, None).await,
+            );
+        }
         let an = foca_net::cdn::rank_origin_candidates(&front, &cands);
         put(
             c,
@@ -1256,7 +1262,7 @@ pub(super) async fn tls_standard(
         c.source_event(SRC_TLS, "off", None);
         return Ok(());
     }
-    if lock(&c.skip).contains(SRC_TLS) {
+    if lock(&c.skip).contains(SRC_TLS) || c.step_skipped("tls") {
         c.source_event(SRC_TLS, "skipped", None);
         return Ok(());
     }
@@ -1289,7 +1295,11 @@ pub(super) async fn tls_standard(
     let total = list.len();
     let mut sub = c.sub_begin("tls", total);
     let mut checked = 0usize;
-    let hold_keys = [format!("source:{SRC_TLS}")];
+    let hold_keys = [
+        format!("source:{SRC_TLS}"),
+        "step:tls".to_string(),
+        "stage:network".to_string(),
+    ];
     // up to `hosts_parallel` handshakes at once; certificates are recorded in list order
     let checks = {
         let (c, net, hold_keys) = (&*c, &net, &hold_keys);
@@ -1297,7 +1307,7 @@ pub(super) async fn tls_standard(
             .map(move |(host, port)| async move {
                 c.hold(hold_keys).await?;
                 // "Skip source" (scan_skip_source) takes effect between hosts
-                if lock(&c.skip).contains(SRC_TLS) {
+                if lock(&c.skip).contains(SRC_TLS) || c.step_skipped("tls") {
                     return Ok(None);
                 }
                 let r = tls::inspect_standard(net, &host, port, &opts()).await;

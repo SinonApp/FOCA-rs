@@ -744,7 +744,9 @@
         moreBtn("hosts", Math.max(extList.length, intList.length))
       );
     }
-    return bar + `<div class="list">${list.slice(0, lim).map(row).join("")}</div>` + moreBtn("hosts", list.length);
+    return (
+      bar + `<div class="list">${list.slice(0, lim).map(row).join("")}</div>` + moreBtn("hosts", list.length)
+    );
   }
 
   // ---------- Offline NVD CVE summary (software, OS and technology cards) ----------
@@ -1116,7 +1118,8 @@
     const m = p.match(/^\\\\([^\\]+)/);
     return m ? m[1] : null;
   };
-  const printerHost = p => (typeof p === "object" && p && p.host) || pathHost(typeof p === "object" && p ? p.name : p);
+  const printerHost = p =>
+    (typeof p === "object" && p && p.host) || pathHost(typeof p === "object" && p ? p.name : p);
   function segPaths() {
     const so = sortOf("paths");
     const dbPaths = F.db.paths || [];
@@ -2179,22 +2182,26 @@
 
   function rPc(id) {
     const users = people.filter(p => p.pc === id);
-    const docs = F.sel.docsOfPc ? F.sel.docsOfPc(id) : LD().filter(d => d.user.pc === id || d.folder.includes("\\" + id + "\\"));
+    const docs = F.sel.docsOfPc
+      ? F.sel.docsOfPc(id)
+      : LD().filter(d => d.user.pc === id || d.folder.includes("\\" + id + "\\"));
     const host = hostByName(id);
     const fnd = F.sel.related("pc", id).findings;
     const rel = relFrom(docs);
     const pe = F.sel.entity("pc", id);
     const server = pe ? pe.kind === "server" : /^SRV|MAIL/i.test(id);
-    const pcOs = (pe && pe.os) || (() => {
-      const counts = new Map();
-      docs.forEach(d => {
-        if (d.os) counts.set(d.os, (counts.get(d.os) || 0) + 1);
-      });
-      if (!counts.size) return "";
-      const topId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      const o = F.sel.os().find(x => x.id === topId);
-      return o ? o.name : topId;
-    })();
+    const pcOs =
+      (pe && pe.os) ||
+      (() => {
+        const counts = new Map();
+        docs.forEach(d => {
+          if (d.os) counts.set(d.os, (counts.get(d.os) || 0) + 1);
+        });
+        if (!counts.size) return "";
+        const topId = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        const o = F.sel.os().find(x => x.id === topId);
+        return o ? o.name : topId;
+      })();
     const pcTz = (pe && pe.tz) || "";
     const pcLocale = (pe && pe.locale) || "";
     const tzLoc = [pcTz, pcLocale].filter(Boolean).join(" · ");
@@ -2378,7 +2385,8 @@
     if (!path) return null;
     const docs = LD().filter(d => d.folder === path);
     const user =
-      (item.user && (people.find(u => u.login === item.user) || { login: item.user, name: item.user, _raw: true })) ||
+      (item.user &&
+        (people.find(u => u.login === item.user) || { login: item.user, name: item.user, _raw: true })) ||
       pathUser(path);
     const host = item.host || pathHost(path);
     return {

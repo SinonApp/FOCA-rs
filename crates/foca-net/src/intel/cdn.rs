@@ -732,6 +732,89 @@ pub async fn collect_historical_candidates(
     parse_otx_passive_dns_ips(&body, &domain)
 }
 
+#[derive(Deserialize)]
+struct StHistoryResp {
+    #[serde(default)]
+    records: Vec<StHistoryRecord>,
+}
+
+#[derive(Deserialize)]
+struct StHistoryRecord {
+    #[serde(default)]
+    values: Vec<StHistoryValue>,
+}
+
+#[derive(Deserialize)]
+struct StHistoryValue {
+    #[serde(default)]
+    ip: String,
+}
+
+/// Extracts globally routable historical A IPs from a SecurityTrails `/v1/history/{domain}/dns/a`
+/// JSON response.
+pub fn parse_securitytrails_history_ips(body: &str) -> Vec<OriginCandidate> {
+    let Ok(parsed) = serde_json::from_str::<StHistoryResp>(body) else {
+        return Vec::new();
+    };
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for rec in parsed.records {
+        for val in rec.values {
+            let Ok(ip) = val.ip.trim().parse::<IpAddr>() else {
+                continue;
+            };
+            if !is_global_ip(ip) || !seen.insert(ip) {
+                continue;
+            }
+            out.push(OriginCandidate {
+                ip,
+                source: OriginSource::Historical("securitytrails".into()),
+            });
+            if out.len() >= 50 {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+/// Fetches historical A-record IPs for `domain` from SecurityTrails (`Access::Passive`).
+/// Returns an empty list if `api_key` is blank or on any network/HTTP/parse error.
+pub async fn collect_securitytrails_historical(
+    net: &NetClient,
+    domain: &str,
+    api_key: &str,
+    base_url: Option<&str>,
+) -> Vec<OriginCandidate> {
+    let key = api_key.trim();
+    let domain = norm_name(domain);
+    if key.is_empty() || domain.is_empty() {
+        return Vec::new();
+    }
+    let base = base_url
+        .unwrap_or("https://api.securitytrails.com")
+        .trim_end_matches('/');
+    let url = format!("{base}/v1/history/{domain}/dns/a");
+    let Ok(req) = NetRequest::get(&url, "cdn", Access::Passive) else {
+        return Vec::new();
+    };
+    let req = req
+        .header("accept", "application/json")
+        .header("APIKEY", key)
+        .timeout(Duration::from_secs(8))
+        .retries(0);
+    let Ok(resp) = net.send(req).await else {
+        return Vec::new();
+    };
+    if !resp.is_success() {
+        return Vec::new();
+    }
+    let Ok(body) = resp.text_limited(4 * 1024 * 1024).await else {
+        return Vec::new();
+    };
+    parse_securitytrails_history_ips(&body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -958,5 +1041,27 @@ mod tests {
         assert!(an.candidates[0].reasons.contains(&"historical".to_string()));
         assert!(an.candidates[0].reasons.contains(&"multi_source".to_string()));
         assert_eq!(an.candidates[0].score, 50);
+    }
+
+    #[test]
+    fn securitytrails_history_filters_and_ranks_origin() {
+        let body = r#"{
+            "records": [
+                {"values": [{"ip": "93.184.216.34"}, {"ip": "127.0.0.1"}]},
+                {"values": [{"ip": "93.184.216.34"}, {"ip": "192.168.1.1"}]}
+            ]
+        }"#;
+        let hist = parse_securitytrails_history_ips(body);
+        assert_eq!(
+            hist,
+            vec![OriginCandidate {
+                ip: ip("93.184.216.34"),
+                source: OriginSource::Historical("securitytrails".into()),
+            }]
+        );
+        let front = [ip("104.16.1.1")];
+        let an = rank_origin_candidates(&front, &hist);
+        assert_eq!(an.candidates.len(), 1);
+        assert!(an.candidates[0].reasons.contains(&"historical".to_string()));
     }
 }

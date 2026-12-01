@@ -50,7 +50,7 @@
 
 - ⏳ Больше проверок фона на прошивках: Samsung One UI, Huawei/EMUI, Oppo/ColorOS, vivo, чистый Android 15/16.
 - ✅ Счётчики шагов и на других этапах: порты, разведка сайта, поиск на сайте.
-- ⏳ Пауза и пропуск для остальных шагов сетевого этапа и этапа портов.
+- ✅ Пауза и пропуск для всех подшагов сетевого этапа (`resolve`, `takeover`, `brute`, `permute`, `rdap`, `liveness`, `tls`) и этапа `ports`.
 - ✅ Подстройка предупреждения о медленном DNS на телефонах с AdGuard/v2ray и корпоративными VPN.
 - ⏳ Исправления по отчётам беты, затем `2.0.0`.
 
@@ -94,7 +94,7 @@
 - ✅ **X.509/TLS-инспектор**: аудит цепочки, CAA, внутренняя PKI; в «Полном»: TLS 1.0/1.1, слабые шифры, STARTTLS, без SNI.
 - ✅ CT-хронология, заброшенные имена, pivot по `O=`; роли хостов и приоритет проверки.
 - ✅ Интеграция в 9 этапов скана, таблица `infra`, `infra_get`, 29 кодов находок, разделы отчёта RU/UK/EN, `scan_skip_source` для `subdomains`/`tls`, health-пинг SearXNG.
-- ✅ Исторические IP (AlienVault OTX passive DNS) подключены к кандидатам `origin` за CDN; legacy-аудит (TLS 1.0/1.1 и слабые шифры) запускается также поверх STARTTLS.
+- ✅ Исторические IP (AlienVault OTX и SecurityTrails) подключены к кандидатам `origin` за CDN; legacy-аудит (TLS 1.0/1.1 и слабые шифры) запускается также поверх STARTTLS.
 
 ## 1.3: Паритет с FOCA и глубина метаданных
 
@@ -138,7 +138,7 @@
 - ✅ **Контекстные playbook'и ремедиации**: [`crates/foca-analysis/src/assess/playbooks.rs`](../../crates/foca-analysis/src/assess/playbooks.rs) (`finding_playbook`, локализация `uk`/`ru`/`en`, команды без подстановки сырых секретов и `evidence`).
 - ✅ **Chain of Custody и цифровая подпись отчёта**: [`crates/foca-report/src/sections/custody.rs`](../../crates/foca-report/src/sections/custody.rs) (`CustodyRecord`, `.sha256`, подпись `.sig.json` ключом `ECDSA P-256` в Android Keystore: [`ReportSigner.kt`](../../src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/ReportSigner.kt), [`src-tauri/src/bridge.rs`](../../src-tauri/src/bridge.rs), `report_verify`).
 - ✅ **Чисто-Rust генератор DOCX-отчёта (`I-18`)**: [`crates/foca-report/src/formats/docx.rs`](../../crates/foca-report/src/formats/docx.rs) (OOXML + PNG-диаграмма важности без C-зависимостей, все 6 шаблонов, `uk`/`ru`/`en`, маскировка секретов по умолчанию).
-- ✅ **Экспорт `STIX 2.1`, `Nuclei` и `httpx`**: [`crates/foca-report/src/formats/stix.rs`](../../crates/foca-report/src/formats/stix.rs) и [`crates/foca-report/src/export.rs`](../../crates/foca-report/src/export.rs).
+- ✅ **Экспорт `STIX 2.1`, `SARIF 2.1.0`, `Nuclei` и `httpx`**: [`crates/foca-report/src/formats/stix.rs`](../../crates/foca-report/src/formats/stix.rs), [`crates/foca-report/src/formats/sarif.rs`](../../crates/foca-report/src/formats/sarif.rs) и [`crates/foca-report/src/export.rs`](../../crates/foca-report/src/export.rs).
 - ✅ **Опциональный офлайн-OCR (`I-6`)**: [`crates/foca-engine/src/services/ocr.rs`](../../crates/foca-engine/src/services/ocr.rs) (выключен по умолчанию). С 2.0.0-beta.5 OCR работает на Tesseract 5 в Rust ([`crates/foca-ocr`](../../crates/foca-ocr/)) в обеих сборках, модели скачиваются по требованию; мост ML Kit удалён.
 
 ## Статус пунктов ТЗ
