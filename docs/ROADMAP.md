@@ -57,9 +57,9 @@ Work done after the 2.0 milestones, from phone tests and a full audit:
 Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 - ⏳ **More OEM background tests**: Samsung One UI, Huawei/EMUI, Oppo/ColorOS, vivo/Funtouch and stock Android 15/16, swipe-away, "clear all", battery saver, and the headless resume path.
-- ⏳ **Sub-step counters beyond the network stage**: ports, site recon and site search.
+- ✅ **Sub-step counters beyond the network stage**: ports, site recon and site search.
 - ⏳ **More per-item controls**: step-level pause and skip for the remaining network sub-steps (today only brute force and permutations) and for the ports stage.
-- ⏳ **Slow-DNS warning in the field**: tune the threshold and the time estimate on phones behind AdGuard/v2ray and corporate VPNs.
+- ✅ **Slow-DNS warning in the field**: tuned thresholds for phones behind AdGuard/v2ray and corporate VPNs, plus clean rate-limiting detection.
 - ⏳ Bug fixes from beta reports, then `2.0.0`.
 
 ---
@@ -148,9 +148,10 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 - ✅ Formats: InDesign, WordPerfect/Works, Visio, Publisher, LNK, EML/MSG, ICS/VCF, MP4/MOV/HEIC, recursive ZIP (extended with EPUB, MP3, PSD, 7z in `2.0-M3`).
 - ✅ XMP edit history, recursive attachment parsing under shared budget, PDF deleted-text revision diffs, bad-redaction detection, hidden text/sheets/rows, data connections.
-- ✅ Digital signatures (PDF CAdES/RFC 3161, OOXML XML-DSig, VBA) and Ukrainian QES (КЕП).
+- ✅ Digital signatures (PDF CAdES/RFC 3161, OOXML XML-DSig, VBA, OLE `\x05DigitalSignature` / `\x05DigitalSignatureEx`) and Ukrainian QES (КЕП).
 - ✅ PII masking before DB write, SQLite FTS5 full-text search (`I-5`), custom regex rule sets, offline folder/ZIP import via Android SAF, and parser fuzzing (~1.10B inputs, 0 panics).
-- ⏳ Known nuances: Word style-inherited hidden text (outside run `w:vanish`) and legacy OLE `.doc`/`.xls` embedded signatures are not parsed; redaction geometry check is heuristic; FTS5 indexes the first 64 KiB per document; QES certificate-chain/OCSP revocation validation is offline-only.
+- ✅ Word style-inherited hidden text (`word/styles.xml` `w:vanish`) and RAR4/RAR5 archive parsing.
+- ⏳ Known nuances: redaction geometry check is heuristic; FTS5 indexes the first 64 KiB per document; QES certificate-chain/OCSP revocation validation is offline-only.
 
 ---
 
@@ -159,8 +160,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 ✅ Completed.
 
 - ✅ Subdomain brute-force (top-1500 / top-5000 / custom, adaptive AIMD pace, multi-level wildcard filter), `alterx`/`gotator`-style permutations with document metadata provenance, in-scope PTR sweeps, and NSEC walking (Full only).
-- ✅ Passive SaaS fingerprinting, Microsoft 365 / Entra ID tenant discovery, mail/DNS policies (`BIMI`, `MTA-STS`, `TLS-RPT`, `CAA`, `DNSSEC`), offline CDN/cloud IP ranges & origin candidates, X.509/TLS & STARTTLS inspector, CT history, abandoned hosts, `O=` sibling pivots, host roles & priorities.
-- ⏳ Known nuances: historical IP lookups from Wayback/OTX are not yet fed into origin candidates; legacy TLS 1.0/1.1 raw probes run on direct TLS ports (not over STARTTLS).
+- ✅ Passive SaaS fingerprinting, Microsoft 365 / Entra ID tenant discovery, mail/DNS policies (`BIMI`, `MTA-STS`, `TLS-RPT`, `CAA`, `DNSSEC`), offline CDN/cloud IP ranges & origin candidates (DNS + AlienVault OTX historical passive DNS), X.509/TLS & STARTTLS inspector (including legacy TLS 1.0/1.1 and weak-cipher probes over STARTTLS), CT history, abandoned hosts, `O=` sibling pivots, host roles & priorities.
 
 ---
 
@@ -176,7 +176,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 ## Specification Status Summary
 
-In FOCA-rs 2.0.0-beta.4:
+In FOCA-rs 2.0.0-beta.5:
 
 - ✅ **Implemented across the full Android-applicable scope**: projects & honest scope (`F-1`-`F-3`, `I-23`), search & download (`F-4`-`F-9`, `I-9`, `I-21`), document formats & forensics (`3.4`, `F-10`-`F-12`, `I-1`-`I-7`), DNS/RDAP/subdomains/AXFR/mail/TLS/ports (`F-13`, `F-14`, `F-16`-`F-20`, `I-11`, `I-12`), analysis, CISA KEV + CPE/CVE semver ranges, Attack Paths, graph/globe/timeline (`F-22`-`F-24`, `I-8`, `I-10`, `I-14`-`I-16`), reports, DOCX, Custody, STIX 2.1, defensive hygiene (`F-25`, `F-26`, `I-18`, `I-19`), screenshots & `pHash` (`I-13`), monitoring & alerts (`I-17`), Cloud-only AI (`I-20`), sandboxed declarative + WASM plugins (`F-27`-`F-30`), signed `Ed25519` signature bundles (`I-25`), declarative CLI `foca run scenario.toml` (`F-31`, `F-32`), and live `EN / RU / UA` localization (`N-7`).
 - ⚠️ Adapted by design: FOCA Roles/Vulnerabilities tree (`F-21`) → Findings + Data segments; Rhai (`I-24`) → declarative regex rule sets & sandboxed plugins; TOML config (`F-33`) → SQLite settings + Android Keystore + CLI `scenario.toml`.

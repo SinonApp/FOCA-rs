@@ -1104,6 +1104,20 @@ fn extract_inner(b: &[u8], format: DocFormat, ctx: &Ctx) -> Result<Metadata, Met
                 parse_ole10_native(&mut meta, ctx, path, &native, ansi_cp)?;
             }
         }
+        if *is_stream
+            && (lower.ends_with("\u{5}digitalsignature")
+                || lower.ends_with("\u{5}digitalsignatureex")
+                || lower.ends_with("\u{5}digitalsignatureext"))
+        {
+            if let Ok(Some(sig_bytes)) = read_stream(&mut cf, path, ctx) {
+                if let Some(sig) = crate::formats::signature::ole_signature(&sig_bytes, path) {
+                    meta.signatures.push(sig);
+                }
+            }
+        }
+    }
+    if !meta.signatures.is_empty() {
+        crate::formats::signature::apply_signers(&mut meta, "signature:ole");
     }
     Ok(meta)
 }

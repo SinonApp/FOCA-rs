@@ -18,10 +18,18 @@ use crate::engine::lock;
 const TICK: Duration = Duration::from_millis(1500);
 /// Share of failed resolver queries (timeouts, SERVFAIL) from which the resolver counts as slow.
 const SLOW_RATIO: f64 = 0.2;
+/// Higher failure tolerance when a local VPN / AdGuard / proxy is active.
+const SLOW_RATIO_PROXY: f64 = 0.35;
 /// Queries sent before the pace is judged.
 const SLOW_MIN_QUERIES: usize = 30;
+/// Queries sent before judging pace under a proxy/VPN.
+const SLOW_MIN_QUERIES_PROXY: usize = 60;
 /// Time left from which a slow resolver raises the `dns.slow` warning.
 const SLOW_WARN_ETA_S: u64 = 60;
+/// Clean rate-limiting (low failure rate, high latency) thresholds.
+const THROTTLE_MIN_DONE: usize = 40;
+const THROTTLE_MIN_ELAPSED_S: u64 = 15;
+const THROTTLE_WARN_ETA_S: u64 = 180;
 
 /// Pace of a resolver pass: seconds left (once enough names are answered) and the slow flag.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -31,15 +39,37 @@ pub(crate) struct ResolverPace {
 }
 
 impl ResolverPace {
+    #[cfg(test)]
     pub(crate) fn of(done: usize, total: usize, failed: usize, elapsed: Duration) -> ResolverPace {
+        Self::of_with_context(done, total, failed, elapsed, false)
+    }
+
+    pub(crate) fn of_with_context(
+        done: usize,
+        total: usize,
+        failed: usize,
+        elapsed: Duration,
+        proxied: bool,
+    ) -> ResolverPace {
         let secs = elapsed.as_secs_f64();
         let eta_s = (done >= 10 && secs > 0.0).then(|| {
             let rate = done as f64 / secs;
             (total.saturating_sub(done) as f64 / rate).ceil() as u64
         });
         let sent = done + failed;
-        let slow = sent >= SLOW_MIN_QUERIES && failed as f64 / sent as f64 >= SLOW_RATIO;
-        ResolverPace { eta_s, slow }
+        let (min_q, ratio) = if proxied {
+            (SLOW_MIN_QUERIES_PROXY, SLOW_RATIO_PROXY)
+        } else {
+            (SLOW_MIN_QUERIES, SLOW_RATIO)
+        };
+        let high_fail = sent >= min_q && failed as f64 / sent as f64 >= ratio;
+        let throttled = done >= THROTTLE_MIN_DONE
+            && elapsed.as_secs() >= THROTTLE_MIN_ELAPSED_S
+            && eta_s.is_some_and(|e| e >= THROTTLE_WARN_ETA_S);
+        ResolverPace {
+            eta_s,
+            slow: high_fail || throttled,
+        }
     }
 }
 
@@ -142,7 +172,18 @@ impl Ctx {
                         progress.stop.store(true, Ordering::Relaxed);
                     }
                     let (done, total, failed) = progress.snapshot();
-                    let pace = ResolverPace::of(done, total, failed, t0.elapsed());
+                    let proxied = self.net.has_proxy()
+                        || lock(&self.st)
+                            .canary
+                            .as_ref()
+                            .is_some_and(|r| r.tcp_intercept);
+                    let pace = ResolverPace::of_with_context(
+                        done,
+                        total,
+                        failed,
+                        t0.elapsed(),
+                        proxied,
+                    );
                     if pace.slow && pace.eta_s.is_some_and(|e| e >= SLOW_WARN_ETA_S) {
                         self.warn_slow_dns(pace.eta_s.unwrap_or(0));
                     }
@@ -191,5 +232,19 @@ mod tests {
             None
         );
         assert!(!ResolverPace::of(5, 1500, 5, Duration::from_secs(5)).slow);
+    }
+
+    #[test]
+    fn pace_tolerates_proxy_jitter_and_flags_clean_throttling() {
+        // 25% failures over 40 queries is flagged normally, but tolerated under a proxy/VPN
+        let jitter = ResolverPace::of_with_context(30, 1500, 10, Duration::from_secs(6), true);
+        assert!(!jitter.slow);
+        // 40% failures over 70 queries is still flagged under a proxy
+        let loss = ResolverPace::of_with_context(42, 1500, 28, Duration::from_secs(10), true);
+        assert!(loss.slow);
+        // 0% failures, but heavily rate-limited (40 done in 20s -> ETA 730s >= 180s)
+        let throttled = ResolverPace::of_with_context(40, 1500, 0, Duration::from_secs(20), true);
+        assert!(throttled.slow);
+        assert!(throttled.eta_s.unwrap() >= THROTTLE_WARN_ETA_S);
     }
 }

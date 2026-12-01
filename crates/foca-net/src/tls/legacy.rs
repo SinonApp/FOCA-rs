@@ -636,4 +636,58 @@ mod tests {
         assert_eq!(suite_name(0x0005), "TLS_RSA_WITH_RC4_128_SHA");
         assert_eq!(suite_name(0x1301), "0x1301");
     }
+
+    #[tokio::test]
+    async fn starttls_smtp_legacy_probe_detects_tls10() {
+        use tokio::net::TcpListener;
+
+        let ln = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = ln.local_addr().unwrap().port();
+        let srv = tokio::spawn(async move {
+            for _ in 0..2 {
+                let Ok((mut s, _)) = ln.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 512];
+                    let _ = s.write_all(b"220 mail.local ESMTP\r\n").await;
+                    let _ = s.read(&mut buf).await;
+                    let _ = s.write_all(b"250-mail.local\r\n250 STARTTLS\r\n").await;
+                    let _ = s.read(&mut buf).await;
+                    let _ = s.write_all(b"220 Ready\r\n").await;
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    if n >= 11 && buf[9] == 0x03 && buf[10] == 0x01 {
+                        let sh = server_hello(0x0301, 0x002f);
+                        let _ = s.write_all(&sh).await;
+                    } else {
+                        let _ = s.write_all(&[21, 3, 1, 0, 2, 2, 70]).await;
+                    }
+                });
+            }
+        });
+        let mut sc = foca_core::Scope {
+            active_phase: true,
+            ..Default::default()
+        };
+        sc.targets.push(foca_core::Target::parse("127.0.0.1").unwrap());
+        let net = crate::NetClient::new(
+            crate::NetConfig::default(),
+            sc,
+            std::sync::Arc::new(crate::MemorySink::new()),
+        )
+        .unwrap();
+        let cfg = LegacyConfig {
+            versions: vec![TlsVersion::Tls10, TlsVersion::Tls11],
+            weak_ciphers: false,
+            starttls: Some(StartTls::Smtp),
+            ..LegacyConfig::default()
+        };
+        let rep = probe_legacy(&net, "127.0.0.1", port, &cfg).await.unwrap();
+        assert!(rep
+            .versions
+            .iter()
+            .any(|v| v.version == TlsVersion::Tls10 && v.supported));
+        assert!(rep.issues.iter().any(|i| i.code == "tls_legacy_version"));
+        srv.abort();
+    }
 }

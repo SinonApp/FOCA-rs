@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::{
-    ports, Ctx, Stop, DOC_SOURCE_IDS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX, RETRY_SOURCES,
+    Ctx, Stop, DOC_SOURCE_IDS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX, RETRY_SOURCES,
     SEARCH_SOURCES, SOURCES, SRC_SUBDOMAINS, SRC_TLS, STAGES,
 };
 use crate::engine::lock;
@@ -55,7 +55,7 @@ pub(crate) fn owner_stage(kind: &str, id: &str) -> Option<usize> {
         "step" if RESOLVER_STEPS.contains(&id) => pos("network"),
         "source" if SEARCH_SOURCES.contains(&id) => Some(0),
         "source" if id == SRC_SUBDOMAINS || id == SRC_TLS => pos("network"),
-        "source" if id == ports::SOURCE => pos("ports"),
+        "source" if id == "ports" => pos("ports"),
         "source" if RECON_SOURCES.contains(&id) => pos("recon"),
         "source" if id == "fuzz" => pos("fuzz"),
         _ => None,
@@ -86,7 +86,7 @@ pub(crate) fn caps() -> Value {
         .iter()
         .chain(RECON_SOURCES.iter())
         .copied()
-        .chain([SRC_SUBDOMAINS, SRC_TLS, ports::SOURCE, "fuzz"]);
+        .chain([SRC_SUBDOMAINS, SRC_TLS, "ports", "fuzz"]);
     for s in sources {
         m.insert(format!("source:{s}"), json!(actions("source", s)));
     }
@@ -116,7 +116,7 @@ impl Engine {
             .to_string();
         let is_fuzz = id == "fuzz";
         let is_recon = RECON_SOURCES.contains(&id.as_str());
-        let is_ports = id == ports::SOURCE;
+        let is_ports = id == "ports";
         // subdomain enumeration (network stage) and TLS inspection (network stage, active checks after ports)
         // brute force / permutations alone (the rest of the subdomain enumeration keeps running)
         let is_infra =

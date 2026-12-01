@@ -16,6 +16,7 @@
 //!   not derived from nmap-services, whose NPSL license is incompatible with the GPL.
 
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -1234,10 +1235,21 @@ pub fn adapt(batch: usize, timeouts: usize, n: usize, min: usize, max: usize) ->
 /// # Errors
 ///
 /// Fails only on a scope or resolution denial, or on cancellation before the scan starts.
+/// Scans `cfg.ports` on `host` (active only). Returns open ports with banners and counters.
 pub async fn scan_ports(
     net: &NetClient,
     host: &str,
     cfg: &PortScanConfig,
+) -> Result<PortScan, NetError> {
+    scan_ports_with_progress(net, host, cfg, None).await
+}
+
+/// Scans `cfg.ports` on `host` (active only), incrementing `progress` as each port batch completes.
+pub async fn scan_ports_with_progress(
+    net: &NetClient,
+    host: &str,
+    cfg: &PortScanConfig,
+    progress: Option<Arc<AtomicUsize>>,
 ) -> Result<PortScan, NetError> {
     let t0 = Instant::now();
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -1341,6 +1353,9 @@ pub async fn scan_ports(
             }
         }
         out.scanned += done;
+        if let Some(p) = progress.as_ref() {
+            p.fetch_add(done, Ordering::Relaxed);
+        }
         batch = adapt(batch, timeouts, chunk.len(), min, max);
         i += chunk.len();
         if out.cancelled {

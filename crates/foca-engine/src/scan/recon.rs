@@ -30,6 +30,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use foca_net::Access;
@@ -247,15 +248,44 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
         note_no_browser(c, render_cap);
     }
     let board = c.host_board(n);
+    let per_host_steps = ["recon", "webaudit", "wellknown", "grepapp", "buckets"]
+        .into_iter()
+        .filter(|id| want(id))
+        .count()
+        .max(1);
+    let total_steps = n * per_host_steps;
+    let steps_done = AtomicUsize::new(0);
+    let sub_recon = Arc::new(Mutex::new(c.sub_begin("recon_steps", total_steps)));
     // earlier data per site is kept if a source fails or is skipped
     let prev = facts::get::<ReconFacts>(&lock(&c.db), K_RECON).sites;
     let items: Vec<(String, String)> = hosts.iter().map(|h| (h.clone(), h.clone())).collect();
     let work = |i: usize, host: String| {
-        let (recon_net, urls, now, sid, board, prev) =
-            (&recon_net, &urls, &now, &sid, &board, &prev);
+        let (recon_net, urls, now, sid, board, prev, steps_done, sub_recon) = (
+            &recon_net,
+            &urls,
+            &now,
+            &sid,
+            &board,
+            &prev,
+            &steps_done,
+            &sub_recon,
+        );
         let (want, renders, readmes) = (&want, &renders, &readmes);
         async move {
             let host = &host;
+            let mut local_done = 0usize;
+            let tick_step = |local_done: &mut usize| {
+                *local_done += 1;
+                let done = steps_done.fetch_add(1, Ordering::Relaxed) + 1;
+                board.set_progress(i, (*local_done as f64 / per_host_steps as f64).min(0.99));
+                c.progress(idx, board.fraction());
+                c.sub_tick(
+                    &mut lock(sub_recon),
+                    done.min(total_steps),
+                    total_steps,
+                    json!({ "host": host }),
+                );
+            };
             // source states of this site, merged into the stage's in host order at the end
             let mut lf = ReconFacts::default();
             let mut new = 0usize;
@@ -314,6 +344,7 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                 let techs = analyze_site(&input).technologies.len();
                 report_end(c, &mut lf, "recon", &end, |_| techs);
                 page_ok = Some(matches!(end, End::Done(Ok(_))));
+                tick_step(&mut local_done);
             }
             // 1b) web audit over the fetched pages: passive analysis in the passive profile (no
             // requests), GET probes of in-scope hosts in the standard one, method/CORS/GraphQL
@@ -344,9 +375,8 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                     c.source_event_full("webaudit", "off", None, Some(why));
                     set_src(&mut lf, "webaudit", "off", None, Some(why.into()));
                 }
+                tick_step(&mut local_done);
             }
-            board.set_progress(i, 0.4);
-            c.progress(idx, board.fraction());
             // 2) robots/sitemap/security.txt from the archive (passive)
             if want("wellknown") {
                 let wb = c.e.cfg.endpoints.wayback.clone();
@@ -358,9 +388,8 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                 if let End::Done(Ok(w)) = end {
                     input.wellknown = Some(w);
                 }
+                tick_step(&mut local_done);
             }
-            board.set_progress(i, 0.6);
-            c.progress(idx, board.fraction());
             // 3) grep.app, an optional third-party API
             if want("grepapp") {
                 let base = grep_base(c);
@@ -386,6 +415,7 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                 if let End::Done(Ok(r)) = end {
                     input.grepapp = Some(r);
                 }
+                tick_step(&mut local_done);
             }
             input.cert_issuer = cert_issuer(c, host);
             let mut rep = analyze_site(&input);
@@ -447,6 +477,7 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                     c.source_event("buckets", "ok", Some(nb));
                     set_src(&mut lf, "buckets", "ok", Some(nb), None);
                 }
+                tick_step(&mut local_done);
             }
             // store compactly
             if let Some(w) = rep.wellknown.as_mut() {
@@ -537,7 +568,16 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
         }
     };
     let outs = c.each_host(&board, items, work).await;
-    c.host_board_end(board, if outs.is_ok() { "done" } else { "skipped" });
+    let sub_state = if outs.is_ok() { "done" } else { "skipped" };
+    if let Ok(sr) = Arc::try_unwrap(sub_recon) {
+        c.sub_end(
+            sr.into_inner().unwrap_or_else(|e| e.into_inner()),
+            steps_done.load(Ordering::Relaxed).min(total_steps),
+            sub_state,
+            "",
+        );
+    }
+    c.host_board_end(board, sub_state);
     let outs = outs?;
     let mut new_findings = 0usize;
     {

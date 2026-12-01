@@ -465,7 +465,12 @@ pub(super) async fn passive(
             .take(50)
             .cloned()
             .collect();
-        let cands = foca_net::cdn::collect_dns_candidates(dns.as_ref(), d, &subs).await;
+        let mut cands = foca_net::cdn::collect_dns_candidates(dns.as_ref(), d, &subs).await;
+        let otx_key = c.e.current_keys().get("otx").filter(|k| !k.is_empty());
+        cands.extend(
+            foca_net::cdn::collect_historical_candidates(&c.net, d, otx_key.as_deref(), None)
+                .await,
+        );
         let an = foca_net::cdn::rank_origin_candidates(&front, &cands);
         put(
             c,
@@ -1360,6 +1365,62 @@ impl Probe {
     }
 }
 
+fn legacy_report_to_probe(
+    rep: tls::LegacyReport,
+    host: &str,
+    port: u16,
+    starttls: Option<StartTls>,
+    have_cert: bool,
+    cfg: &AuditConfig,
+) -> Option<Probe> {
+    if rep.issues.is_empty() && (have_cert || rep.certs.is_empty()) {
+        return None;
+    }
+    // a server rustls cannot talk to: audit the certificate it sent in clear
+    let mut extra = rep.issues.clone();
+    if !have_cert {
+        if let Ok(a) = tls::audit_chain(&rep.certs, Some(host), cfg) {
+            extra.extend(a.issues);
+        }
+    }
+    let ins = TlsInspection {
+        host: host.to_string(),
+        port,
+        ip: None,
+        sni: Some(host.to_string()),
+        starttls,
+        version: rep
+            .versions
+            .iter()
+            .find(|v| v.supported)
+            .and_then(|v| {
+                serde_json::to_value(v.version)
+                    .ok()
+                    .and_then(|x| x.as_str().map(String::from))
+            }),
+        cipher: rep.versions.iter().find_map(|v| v.cipher.clone()),
+        alpn: None,
+        ocsp_stapled: false,
+        // raw hellos offer no ALPN / status_request
+        alpn_offered: false,
+        chain: rep
+            .certs
+            .iter()
+            .filter_map(|d| tls::parse_cert(d).ok())
+            .collect(),
+        chain_der: if have_cert {
+            vec![]
+        } else {
+            rep.certs.clone()
+        },
+        error: None,
+    };
+    let mut p = Probe::new("legacy", "tls-legacy", ins);
+    p.extra = extra;
+    p.legacy = Some(rep);
+    Some(p)
+}
+
 /// Active TLS checks after the ports stage (active level): legacy versions / weak ciphers on TLS
 /// ports, STARTTLS on mail/DB/RDP ports, no-SNI probes of in-scope addresses and in-scope
 /// origin candidates.
@@ -1431,51 +1492,9 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
                             .await
                         {
                             Ok(rep) => {
-                                if !rep.issues.is_empty() || (!have_cert && !rep.certs.is_empty()) {
-                                    // a server rustls cannot talk to: audit the certificate it sent in clear
-                                    let mut extra = rep.issues.clone();
-                                    if !have_cert {
-                                        if let Ok(a) =
-                                            tls::audit_chain(&rep.certs, Some(&host), cfg)
-                                        {
-                                            extra.extend(a.issues);
-                                        }
-                                    }
-                                    let ins = TlsInspection {
-                                        host: host.clone(),
-                                        port: *port,
-                                        ip: None,
-                                        sni: Some(host.clone()),
-                                        starttls: None,
-                                        version: rep
-                                            .versions
-                                            .iter()
-                                            .find(|v| v.supported)
-                                            .and_then(|v| {
-                                                serde_json::to_value(v.version)
-                                                    .ok()
-                                                    .and_then(|x| x.as_str().map(String::from))
-                                            }),
-                                        cipher: rep.versions.iter().find_map(|v| v.cipher.clone()),
-                                        alpn: None,
-                                        ocsp_stapled: false,
-                                        // raw hellos offer no ALPN / status_request
-                                        alpn_offered: false,
-                                        chain: rep
-                                            .certs
-                                            .iter()
-                                            .filter_map(|d| tls::parse_cert(d).ok())
-                                            .collect(),
-                                        chain_der: if have_cert {
-                                            vec![]
-                                        } else {
-                                            rep.certs.clone()
-                                        },
-                                        error: None,
-                                    };
-                                    let mut p = Probe::new("legacy", "tls-legacy", ins);
-                                    p.extra = extra;
-                                    p.legacy = Some(rep);
+                                if let Some(p) =
+                                    legacy_report_to_probe(rep, &host, *port, None, have_cert, cfg)
+                                {
                                     out.push(p);
                                 }
                             }
@@ -1483,14 +1502,40 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
                             Err(_) => {}
                         }
                     }
-                    if StartTls::for_port(*port).is_some() && !is_tls {
+                    if let Some(proto) = StartTls::for_port(*port).filter(|_| !is_tls) {
+                        let mut upgraded = false;
+                        let mut upgrade_refused = false;
                         match tls::starttls_inspect(net, &host, *port, None, &opts()).await {
                             Ok(ins) if !ins.chain.is_empty() => {
+                                upgraded = true;
                                 out.push(Probe::new("starttls", "starttls", ins));
                             }
                             Ok(_) => {}
                             Err(e) if cancelled(&e) => return Err(Stop::Cancelled),
+                            Err(foca_net::NetError::Parse(_)) => upgrade_refused = true,
                             Err(_) => {}
+                        }
+                        if !upgrade_refused {
+                            let lcfg = tls::LegacyConfig {
+                                starttls: Some(proto),
+                                ..tls::LegacyConfig::default()
+                            };
+                            match tls::probe_legacy(net, &host, *port, &lcfg).await {
+                                Ok(rep) => {
+                                    if let Some(p) = legacy_report_to_probe(
+                                        rep,
+                                        &host,
+                                        *port,
+                                        Some(proto),
+                                        upgraded,
+                                        cfg,
+                                    ) {
+                                        out.push(p);
+                                    }
+                                }
+                                Err(e) if cancelled(&e) => return Err(Stop::Cancelled),
+                                Err(_) => {}
+                            }
                         }
                     }
                 }

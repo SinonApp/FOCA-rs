@@ -18,14 +18,15 @@
 //!   outdated HTTP server versions per the `foca-recon` rules (`ports.outdated`).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use foca_core::api::ScopeDto;
 use foca_core::Severity;
 use foca_net::ports::{
-    device_intercepts_tcp, mass_open, parse_ports, scan_ports, top_ports, PortResult, PortScan,
-    PortScanConfig, INTERCEPT_PROBES, UNRELIABLE_INTERCEPT,
+    device_intercepts_tcp, mass_open, parse_ports, scan_ports_with_progress, top_ports, PortResult,
+    PortScan, PortScanConfig, INTERCEPT_PROBES, UNRELIABLE_INTERCEPT,
 };
 use foca_net::NetError;
 use serde::{Deserialize, Serialize};
@@ -940,15 +941,27 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
     }
     let c: &Ctx = c;
     // open ports so far over all hosts, for the live counter
-    let open_live = std::sync::atomic::AtomicUsize::new(0);
+    let open_live = AtomicUsize::new(0);
+    let total_ports = n * ports.len().max(1);
+    let ports_done = AtomicUsize::new(0);
+    let sub_ports = Arc::new(Mutex::new(c.sub_begin("ports", total_ports)));
     let board = c.host_board(n);
     let items: Vec<(String, (String, Vec<String>))> = list
         .into_iter()
         .map(|(ip, names)| (names[0].clone(), (ip, names)))
         .collect();
     let work = |i: usize, (ip, names): (String, Vec<String>)| {
-        let (cfg, spec, ports, sid, now, open_live, board) =
-            (&cfg, &spec, &ports, &sid, &now, &open_live, &board);
+        let (cfg, spec, ports, sid, now, open_live, ports_done, sub_ports, board) = (
+            &cfg,
+            &spec,
+            &ports,
+            &sid,
+            &now,
+            &open_live,
+            &ports_done,
+            &sub_ports,
+            &board,
+        );
         async move {
             let mut out = PortsOut::default();
             if lock(&c.skip).contains(SOURCE) {
@@ -994,7 +1007,9 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
             }
             let child = c.cancel.child_token();
             let net = c.group_net("target")?.with_cancel(child.clone());
-            let fut = scan_ports(&net, &host, cfg);
+            let host_done = Arc::new(AtomicUsize::new(0));
+            let mut reported_done = 0usize;
+            let fut = scan_ports_with_progress(&net, &host, cfg, Some(host_done.clone()));
             tokio::pin!(fut);
             let deadline = tokio::time::sleep(per_host);
             tokio::pin!(deadline);
@@ -1008,9 +1023,28 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
                     _ = c.cancel.cancelled() => { child.cancel(); }
                     _ = tick.tick() => {
                         if !skipped && lock(&c.skip).contains(SOURCE) { skipped = true; child.cancel(); }
+                        let hd = host_done.load(Ordering::Relaxed);
+                        let delta = hd.saturating_sub(reported_done);
+                        if delta > 0 {
+                            reported_done = hd;
+                            let agg = ports_done.fetch_add(delta, Ordering::Relaxed) + delta;
+                            let frac = (hd as f64 / ports.len().max(1) as f64).min(0.99);
+                            board.set_progress(i, frac);
+                            c.progress(idx, board.fraction());
+                            c.sub_tick(
+                                &mut lock(sub_ports),
+                                agg.min(total_ports),
+                                total_ports,
+                                json!({ "open": open_live.load(Ordering::Relaxed) }),
+                            );
+                        }
                     }
                 }
             };
+            let hd = host_done.load(Ordering::Relaxed);
+            if hd > reported_done {
+                ports_done.fetch_add(hd - reported_done, Ordering::Relaxed);
+            }
             if c.cancel.is_cancelled() {
                 return Err(Stop::Cancelled);
             }
@@ -1065,14 +1099,20 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
         }
     };
     let outs = c.each_host(&board, items, work).await;
-    c.host_board_end(
-        board,
-        if matches!(&outs, Ok(o) if o.iter().all(|x| x.end != HostEnd::Skipped)) {
-            "done"
-        } else {
-            "skipped"
-        },
-    );
+    let sub_state = if matches!(&outs, Ok(o) if o.iter().all(|x| x.end != HostEnd::Skipped)) {
+        "done"
+    } else {
+        "skipped"
+    };
+    if let Ok(sp) = Arc::try_unwrap(sub_ports) {
+        c.sub_end(
+            sp.into_inner().unwrap_or_else(|e| e.into_inner()),
+            ports_done.load(Ordering::Relaxed).min(total_ports),
+            sub_state,
+            "",
+        );
+    }
+    c.host_board_end(board, sub_state);
     let outs = outs?;
     let open_total: usize = outs.iter().map(|o| o.open).sum();
     let new_findings: usize = outs.iter().map(|o| o.new_findings).sum();
