@@ -1338,7 +1338,18 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
                 for key in ["ole:CodePage", "access:codepage"] {
                     if let Some(v) = m.fields.get(key) {
                         let num = v.split_whitespace().next().unwrap_or("");
-                        if matches!(num, "1250" | "1251" | "1252" | "1253" | "1254" | "1255" | "1256" | "1257" | "1258") {
+                        if matches!(
+                            num,
+                            "1250"
+                                | "1251"
+                                | "1252"
+                                | "1253"
+                                | "1254"
+                                | "1255"
+                                | "1256"
+                                | "1257"
+                                | "1258"
+                        ) {
                             return Some(format!("cp{num}"));
                         }
                     }

@@ -848,7 +848,11 @@ fn card(c: &Ctx, o: &mut String, f: &Finding) {
         meta.push(format!("CVSS {cv:.1}"));
     }
     if let Some(fs) = &f.first_scan {
-        meta.push(format!("**{}:** {}", esc(t.first_seen), c.m(&c.scan_label(fs))));
+        meta.push(format!(
+            "**{}:** {}",
+            esc(t.first_seen),
+            c.m(&c.scan_label(fs))
+        ));
     }
     if !f.mitre.is_empty() {
         meta.push(format!("**{}:** {}", esc(t.mitre), c.m(&f.mitre)));

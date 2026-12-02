@@ -28,8 +28,8 @@ pub struct ExtFilter {
 /// Image extensions (EXIF/XMP metadata). Sources give them a separate, smaller quota so images
 /// do not crowd out documents.
 pub const IMAGE_EXTS: &[&str] = &[
-    "jpg", "jpeg", "png", "tif", "tiff", "heic", "avif", "jxl", "gif", "svg", "webp", "mp4", "mov", "m4v", "wav",
-    "avi", "mkv", "webm", "wmv", "wma", "flac", "ogg", "opus", "mp3",
+    "jpg", "jpeg", "png", "tif", "tiff", "heic", "avif", "jxl", "gif", "svg", "webp", "mp4", "mov",
+    "m4v", "wav", "avi", "mkv", "webm", "wmv", "wma", "flac", "ogg", "opus", "mp3",
 ];
 
 /// Returns `true` for an image extension (as opposed to a document).
@@ -105,7 +105,11 @@ pub fn is_junk_text_url(url: &str) -> bool {
     let raw = archived_original(url).unwrap_or(url);
     let path = match Url::parse(raw) {
         Ok(u) => u.path().to_ascii_lowercase(),
-        Err(_) => raw.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase(),
+        Err(_) => raw
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase(),
     };
     if path.contains("/.well-known/") {
         return true;

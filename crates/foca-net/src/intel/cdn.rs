@@ -1039,7 +1039,9 @@ mod tests {
         let an = rank_origin_candidates(&front, &cands);
         assert_eq!(an.candidates.len(), 1);
         assert!(an.candidates[0].reasons.contains(&"historical".to_string()));
-        assert!(an.candidates[0].reasons.contains(&"multi_source".to_string()));
+        assert!(an.candidates[0]
+            .reasons
+            .contains(&"multi_source".to_string()));
         assert_eq!(an.candidates[0].score, 50);
     }
 

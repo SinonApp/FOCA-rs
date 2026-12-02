@@ -151,7 +151,15 @@ pub fn parse_scenario(raw: &str) -> Result<Scenario> {
             let tpl = rep.template.trim().to_ascii_lowercase();
             if !matches!(
                 tpl.as_str(),
-                "full" | "summary" | "brief" | "data" | "executive" | "exec" | "compliance" | "kszi" | "lab"
+                "full"
+                    | "summary"
+                    | "brief"
+                    | "data"
+                    | "executive"
+                    | "exec"
+                    | "compliance"
+                    | "kszi"
+                    | "lab"
             ) {
                 bail!("неизвестный шаблон отчёта `{}`", rep.template);
             }
@@ -497,8 +505,7 @@ fn copy_sidecars(src: &Path, dst: &Path) -> Result<()> {
                 }
             }
         }
-        std::fs::copy(&sig, &dst_sig)
-            .with_context(|| format!("копирование {}", sig.display()))?;
+        std::fs::copy(&sig, &dst_sig).with_context(|| format!("копирование {}", sig.display()))?;
     }
     Ok(())
 }

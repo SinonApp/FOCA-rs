@@ -771,7 +771,10 @@ pub(crate) mod tests {
         let hits = find_secrets(js);
         assert_eq!(hits.len(), 1);
         assert_eq!(
-            hits[0].context.matches("{{s:AKIAZ7Q3LMN4PRS2TUV6}}").count(),
+            hits[0]
+                .context
+                .matches("{{s:AKIAZ7Q3LMN4PRS2TUV6}}")
+                .count(),
             2,
             "{:?}",
             hits[0].context

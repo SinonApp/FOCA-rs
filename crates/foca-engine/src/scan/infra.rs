@@ -469,8 +469,7 @@ pub(super) async fn passive(
         let keys = c.e.current_keys();
         let otx_key = keys.get("otx").filter(|k| !k.is_empty());
         cands.extend(
-            foca_net::cdn::collect_historical_candidates(&c.net, d, otx_key.as_deref(), None)
-                .await,
+            foca_net::cdn::collect_historical_candidates(&c.net, d, otx_key.as_deref(), None).await,
         );
         if let Some(st_key) = keys.get("st").filter(|k| !k.is_empty()) {
             cands.extend(
@@ -1399,15 +1398,11 @@ fn legacy_report_to_probe(
         ip: None,
         sni: Some(host.to_string()),
         starttls,
-        version: rep
-            .versions
-            .iter()
-            .find(|v| v.supported)
-            .and_then(|v| {
-                serde_json::to_value(v.version)
-                    .ok()
-                    .and_then(|x| x.as_str().map(String::from))
-            }),
+        version: rep.versions.iter().find(|v| v.supported).and_then(|v| {
+            serde_json::to_value(v.version)
+                .ok()
+                .and_then(|x| x.as_str().map(String::from))
+        }),
         cipher: rep.versions.iter().find_map(|v| v.cipher.clone()),
         alpn: None,
         ocsp_stapled: false,
@@ -1418,11 +1413,7 @@ fn legacy_report_to_probe(
             .iter()
             .filter_map(|d| tls::parse_cert(d).ok())
             .collect(),
-        chain_der: if have_cert {
-            vec![]
-        } else {
-            rep.certs.clone()
-        },
+        chain_der: if have_cert { vec![] } else { rep.certs.clone() },
         error: None,
     };
     let mut p = Probe::new("legacy", "tls-legacy", ins);

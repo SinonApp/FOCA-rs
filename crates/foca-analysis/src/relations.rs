@@ -84,13 +84,7 @@ pub fn build(
         .iter()
         .map(|x| (x.id.as_str(), x.name.as_str()))
         .collect();
-    let pname = |l: &str| -> String {
-        people_by_login
-            .get(l)
-            .copied()
-            .unwrap_or(l)
-            .to_string()
-    };
+    let pname = |l: &str| -> String { people_by_login.get(l).copied().unwrap_or(l).to_string() };
     let is_virtual_printer = |pr: &str| -> bool {
         let low = pr.to_ascii_lowercase();
         !low.starts_with("\\\\")

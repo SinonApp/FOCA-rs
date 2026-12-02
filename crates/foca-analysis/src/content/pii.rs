@@ -700,12 +700,7 @@ fn valid_card_grouping(raw: &str) -> bool {
     let lens: Vec<usize> = raw.split(sep).map(str::len).collect();
     matches!(
         lens.as_slice(),
-        [4, 4, 4, 4]
-            | [4, 6, 5]
-            | [4, 6, 4]
-            | [4, 4, 4, 4, 1..=3]
-            | [4, 4, 4, 1]
-            | [4, 4, 4, 3]
+        [4, 4, 4, 4] | [4, 6, 5] | [4, 6, 4] | [4, 4, 4, 4, 1..=3] | [4, 4, 4, 1] | [4, 4, 4, 3]
     )
 }
 

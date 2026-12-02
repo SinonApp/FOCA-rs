@@ -553,27 +553,30 @@ impl CveDb {
         let has_office_app = keys
             .iter()
             .any(|k| is_office_key(k) && k != "microsoft:office");
-        let scan_keys = |ks: &[String]| -> std::collections::BTreeMap<u32, (Option<String>, bool, bool)> {
-            let mut per: std::collections::BTreeMap<u32, (Option<String>, bool, bool)> =
-                std::collections::BTreeMap::new();
-            for k in ks {
-                let cands = Self::candidates(k, ver);
-                for (i, a, b) in self.products.get(k).into_iter().flatten() {
-                    let e = per.entry(*i).or_default();
-                    for (raw, r) in self.ranges_of(*a, *b) {
-                        if r == VerRange::All {
-                            e.2 |= !cands.is_empty();
-                            continue;
-                        }
-                        e.1 = true;
-                        if e.0.is_none() && cands.iter().any(|c| range_matches_product(k, &r, c)) {
-                            e.0 = Some(raw.to_string());
+        let scan_keys =
+            |ks: &[String]| -> std::collections::BTreeMap<u32, (Option<String>, bool, bool)> {
+                let mut per: std::collections::BTreeMap<u32, (Option<String>, bool, bool)> =
+                    std::collections::BTreeMap::new();
+                for k in ks {
+                    let cands = Self::candidates(k, ver);
+                    for (i, a, b) in self.products.get(k).into_iter().flatten() {
+                        let e = per.entry(*i).or_default();
+                        for (raw, r) in self.ranges_of(*a, *b) {
+                            if r == VerRange::All {
+                                e.2 |= !cands.is_empty();
+                                continue;
+                            }
+                            e.1 = true;
+                            if e.0.is_none()
+                                && cands.iter().any(|c| range_matches_product(k, &r, c))
+                            {
+                                e.0 = Some(raw.to_string());
+                            }
                         }
                     }
                 }
-            }
-            per
-        };
+                per
+            };
         let per = if has_office_suite && has_office_app && ver.is_some() {
             let app_only: Vec<String> = keys
                 .iter()

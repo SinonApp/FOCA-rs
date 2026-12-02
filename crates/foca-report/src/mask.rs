@@ -530,10 +530,7 @@ mod tests {
             !html.contains("380501234567"),
             "phone leaked in log/visuals"
         );
-        assert!(
-            !html.contains("Коваленко"),
-            "name leaked in log/visuals"
-        );
+        assert!(!html.contains("Коваленко"), "name leaked in log/visuals");
         assert_eq!(rep.opts["secrets"], "partial");
 
         // RequestLog in export_with_log is masked when redact_pii = true.

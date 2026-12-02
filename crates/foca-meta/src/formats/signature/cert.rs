@@ -5,9 +5,9 @@ use sha2::{Digest, Sha256};
 use x509_parser::extensions::GeneralName;
 use x509_parser::prelude::{FromDer, X509Certificate};
 
-use crate::MetaError;
 use crate::formats::signature::{base64, cert_info};
 use crate::util::{decode_text, truncate};
+use crate::MetaError;
 
 const MAX_PEM_CERTS: usize = 16;
 

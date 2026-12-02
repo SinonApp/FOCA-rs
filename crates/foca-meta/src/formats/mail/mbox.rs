@@ -4,7 +4,7 @@
 use foca_core::{Attachment, DocFormat, Metadata};
 
 use crate::util::truncate;
-use crate::{Ctx, MAX_CHILDREN, MetaError};
+use crate::{Ctx, MetaError, MAX_CHILDREN};
 
 const MAX_MBOX_MESSAGES: usize = 64;
 

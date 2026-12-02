@@ -160,9 +160,7 @@ pub fn build_sarif(snap: &Snapshot, opts: &ExportOptions) -> Value {
 /// Serializes the SARIF 2.1.0 log and returns `(bytes, result_count)`.
 pub fn export_sarif(snap: &Snapshot, opts: &ExportOptions) -> (Vec<u8>, usize) {
     let val = build_sarif(snap, opts);
-    let count = val["runs"][0]["results"]
-        .as_array()
-        .map_or(0, Vec::len);
+    let count = val["runs"][0]["results"].as_array().map_or(0, Vec::len);
     let bytes = if opts.pretty {
         serde_json::to_vec_pretty(&val)
     } else {
@@ -230,10 +228,19 @@ mod tests {
         assert_eq!(count, 2, "false positives are excluded");
         let v: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(v["version"], "2.1.0");
-        assert_eq!(v["runs"][0]["tool"]["driver"]["rules"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            v["runs"][0]["tool"]["driver"]["rules"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(v["runs"][0]["results"][0]["level"], "error");
         assert_eq!(v["runs"][0]["results"][1]["level"], "warning");
-        assert_eq!(v["runs"][0]["results"][1]["suppressions"][0]["kind"], "inSource");
+        assert_eq!(
+            v["runs"][0]["results"][1]["suppressions"][0]["kind"],
+            "inSource"
+        );
         let txt = String::from_utf8(bytes).unwrap();
         assert!(!txt.contains("SuperSecret123"), "secret leaked: {txt}");
     }

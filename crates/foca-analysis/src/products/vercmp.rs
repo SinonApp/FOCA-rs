@@ -165,9 +165,7 @@ pub fn extract_semver(name: &str, explicit_ver: &str) -> Option<String> {
                 }
             }
             // Bare integer version in explicit_ver (e.g. `143`), excluding marketing years and `365`
-            if is_explicit
-                && tok.chars().all(|c| c.is_ascii_digit())
-                && !is_marketing_edition(tok)
+            if is_explicit && tok.chars().all(|c| c.is_ascii_digit()) && !is_marketing_edition(tok)
             {
                 return Some(tok.to_string());
             }
@@ -577,6 +575,9 @@ mod tests {
         );
         assert_eq!(extract_semver("Chromium", "143").as_deref(), Some("143"));
         assert_eq!(extract_semver("Microsoft Office Word 2019", "2019"), None);
-        assert_eq!(extract_semver("Microsoft Word (Microsoft 365)", "365"), None);
+        assert_eq!(
+            extract_semver("Microsoft Word (Microsoft 365)", "365"),
+            None
+        );
     }
 }

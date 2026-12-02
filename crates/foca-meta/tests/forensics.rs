@@ -334,16 +334,22 @@ fn kep_cms_wrapper_yields_signer_and_inner_pdf() {
 fn ole_digital_signature_stream_extracts_signer() {
     use std::io::{Cursor, Write};
 
-    let cms_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/forensics/kep_wrapped.pdf");
+    let cms_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/forensics/kep_wrapped.pdf");
     let cms_blob = std::fs::read(cms_path).unwrap();
 
     let mut buf = Cursor::new(Vec::new());
     {
         let mut cf = cfb::CompoundFile::create(&mut buf).unwrap();
-        cf.create_stream("WordDocument").unwrap().write_all(&[0u8; 64]).unwrap();
+        cf.create_stream("WordDocument")
+            .unwrap()
+            .write_all(&[0u8; 64])
+            .unwrap();
         let mut sig_stream = cf.create_stream("\u{5}DigitalSignature").unwrap();
         // Simulated DigSigInfoSerialized wrapper header before the CMS SignedData blob
-        sig_stream.write_all(&[0x0c, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]).unwrap();
+        sig_stream
+            .write_all(&[0x0c, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00])
+            .unwrap();
         sig_stream.write_all(&cms_blob).unwrap();
         cf.flush().unwrap();
     }

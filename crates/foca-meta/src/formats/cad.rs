@@ -302,7 +302,8 @@ pub fn extract_step(b: &[u8], _ctx: &Ctx) -> Result<Metadata, MetaError> {
                 meta.title = Some(truncate(&name, 512));
                 if name.contains('\\') || name.contains('/') {
                     let norm = name.replace("\\\\", "\\");
-                    meta.fields.insert("cad:file_name".into(), truncate(&norm, 512));
+                    meta.fields
+                        .insert("cad:file_name".into(), truncate(&norm, 512));
                     crate::paths::add_path(&mut meta, &norm, "step:file_name");
                 }
             }

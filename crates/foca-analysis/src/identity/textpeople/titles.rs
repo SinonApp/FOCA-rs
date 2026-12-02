@@ -356,9 +356,7 @@ pub fn cited(c: &Ctx) -> bool {
     }
     let l = line.to_lowercase();
     // `//` is a Slavic bibliography separator (`Назва // Журнал`), not a URL scheme (`https://`).
-    let has_bib_slash = l
-        .match_indices("//")
-        .any(|(i, _)| !l[..i].ends_with(':'));
+    let has_bib_slash = l.match_indices("//").any(|(i, _)| !l[..i].ends_with(':'));
     // `с. 12` is a page number in a citation, not a village name (`с. Петрівка`).
     let has_bib_page = l.match_indices("с. ").any(|(i, _)| {
         l[i + "с. ".len()..]

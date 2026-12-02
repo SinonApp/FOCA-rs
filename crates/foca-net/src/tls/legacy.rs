@@ -669,7 +669,8 @@ mod tests {
             active_phase: true,
             ..Default::default()
         };
-        sc.targets.push(foca_core::Target::parse("127.0.0.1").unwrap());
+        sc.targets
+            .push(foca_core::Target::parse("127.0.0.1").unwrap());
         let net = crate::NetClient::new(
             crate::NetConfig::default(),
             sc,

@@ -344,7 +344,8 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
     let mut rdap_done = 0usize;
     let mut rdap_skipped = false;
     for (k, (name, ip)) in ips.into_iter().enumerate() {
-        c.hold(&["step:rdap".into(), "stage:network".into()]).await?;
+        c.hold(&["step:rdap".into(), "stage:network".into()])
+            .await?;
         if c.step_skipped("rdap") {
             rdap_skipped = true;
             break;

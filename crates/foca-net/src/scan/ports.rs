@@ -1648,9 +1648,7 @@ mod tests {
     async fn port_scan_hooks_pause_holds_until_resumed() {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = l.local_addr().unwrap().port();
-        let _srv = tokio::spawn(async move {
-            while let Ok((_s, _)) = l.accept().await {}
-        });
+        let _srv = tokio::spawn(async move { while let Ok((_s, _)) = l.accept().await {} });
         let sc = foca_core::Scope {
             active_phase: true,
             targets: vec![foca_core::Target::parse("127.0.0.1").unwrap()],

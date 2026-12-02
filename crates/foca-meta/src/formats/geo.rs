@@ -225,18 +225,31 @@ pub(crate) fn looks_like_geojson(head: &str) -> bool {
         || t.contains("\"MultiLineString\"")
         || t.contains("\"MultiPolygon\"")
         || t.contains("\"GeometryCollection\"");
-    has_geo_type && (t.contains("\"features\"") || t.contains("\"coordinates\"") || t.contains("\"geometry\""))
+    has_geo_type
+        && (t.contains("\"features\"")
+            || t.contains("\"coordinates\"")
+            || t.contains("\"geometry\""))
 }
 
 const MAX_GEOJSON_BYTES: usize = 16 << 20;
 
-fn push_geojson_coords(v: &serde_json::Value, name: Option<&str>, src: &str, meta: &mut Metadata, acc: &mut Acc, depth: usize) {
+fn push_geojson_coords(
+    v: &serde_json::Value,
+    name: Option<&str>,
+    src: &str,
+    meta: &mut Metadata,
+    acc: &mut Acc,
+    depth: usize,
+) {
     if depth > 8 || meta.geo_points.len() >= MAX_POINTS {
         return;
     }
     let Some(arr) = v.as_array() else { return };
     if arr.len() >= 2 && arr[0].as_f64().is_some() && arr[1].as_f64().is_some() {
-        let (lon, lat) = (arr[0].as_f64().unwrap_or(999.0), arr[1].as_f64().unwrap_or(999.0));
+        let (lon, lat) = (
+            arr[0].as_f64().unwrap_or(999.0),
+            arr[1].as_f64().unwrap_or(999.0),
+        );
         if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
             acc.push(
                 meta,
@@ -336,12 +349,26 @@ pub fn extract_geojson(b: &[u8], _ctx: &Ctx) -> Result<Metadata, MetaError> {
                 }
                 if let Some(geom) = feat.get("geometry") {
                     if let Some(coords) = geom.get("coordinates") {
-                        push_geojson_coords(coords, fname.as_deref(), "geojson", &mut meta, &mut acc, 0);
+                        push_geojson_coords(
+                            coords,
+                            fname.as_deref(),
+                            "geojson",
+                            &mut meta,
+                            &mut acc,
+                            0,
+                        );
                     }
                 }
             }
         } else if let Some(coords) = obj.get("coordinates") {
-            push_geojson_coords(coords, meta.title.as_deref().map(str::to_string).as_deref(), "geojson", &mut meta, &mut acc, 0);
+            push_geojson_coords(
+                coords,
+                meta.title.as_deref().map(str::to_string).as_deref(),
+                "geojson",
+                &mut meta,
+                &mut acc,
+                0,
+            );
         } else if let Some(geom) = obj.get("geometry") {
             if let Some(coords) = geom.get("coordinates") {
                 push_geojson_coords(coords, None, "geojson", &mut meta, &mut acc, 0);
@@ -368,7 +395,10 @@ mod geojson_tests {
         assert_eq!(m.geo_points.len(), 1);
         assert!((m.geo_points[0].lat - 50.4501).abs() < 1e-4);
         assert!((m.geo_points[0].lon - 30.5234).abs() < 1e-4);
-        assert_eq!(m.fields.get("geo:crs").map(String::as_str), Some("urn:ogc:def:crs:OGC:1.3:CRS84"));
+        assert_eq!(
+            m.fields.get("geo:crs").map(String::as_str),
+            Some("urn:ogc:def:crs:OGC:1.3:CRS84")
+        );
     }
 
     #[test]

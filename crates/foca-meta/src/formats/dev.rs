@@ -340,7 +340,9 @@ fn scan_text(meta: &mut Metadata, t: &str, source: &str, budget: &mut usize) {
 
 pub(crate) fn looks_like_har(head: &str) -> bool {
     let t = head.trim_start_matches('\u{feff}').trim_start();
-    t.starts_with('{') && t.contains("\"log\"") && (t.contains("\"entries\"") || t.contains("\"creator\""))
+    t.starts_with('{')
+        && t.contains("\"log\"")
+        && (t.contains("\"entries\"") || t.contains("\"creator\""))
 }
 
 const MAX_HAR_BYTES: usize = 16 << 20;
@@ -359,13 +361,20 @@ pub fn extract_har(b: &[u8]) -> Result<Metadata, MetaError> {
         .and_then(Value::as_object)
         .ok_or_else(|| MetaError::malformed("har", "нет объекта log"))?;
     let mut meta = Metadata::new(DocFormat::Har);
-    if let Some(v) = log.get("version").and_then(Value::as_str).and_then(clean_str) {
+    if let Some(v) = log
+        .get("version")
+        .and_then(Value::as_str)
+        .and_then(clean_str)
+    {
         meta.fields.insert("har:version".into(), truncate(&v, 32));
     }
     for (key, is_app) in [("creator", true), ("browser", false)] {
         if let Some(obj) = log.get(key).and_then(Value::as_object) {
             let name = obj.get("name").and_then(Value::as_str).and_then(clean_str);
-            let ver = obj.get("version").and_then(Value::as_str).and_then(clean_str);
+            let ver = obj
+                .get("version")
+                .and_then(Value::as_str)
+                .and_then(clean_str);
             if let Some(n) = name {
                 let full = match ver {
                     Some(v) => format!("{n} {v}"),
@@ -493,11 +502,18 @@ pub(crate) fn is_sqlite(b: &[u8]) -> bool {
 /// Extracts header metadata and table names from a SQLite 3 database file.
 pub fn extract_sqlite(b: &[u8]) -> Result<Metadata, MetaError> {
     if !is_sqlite(b) {
-        return Err(MetaError::malformed("sqlite", "нет заголовка SQLite format 3"));
+        return Err(MetaError::malformed(
+            "sqlite",
+            "нет заголовка SQLite format 3",
+        ));
     }
     let mut meta = Metadata::new(DocFormat::Sqlite);
     let raw_ps = u16::from_be_bytes([b[16], b[17]]);
-    let page_size: u64 = if raw_ps == 1 { 65536 } else { u64::from(raw_ps) };
+    let page_size: u64 = if raw_ps == 1 {
+        65536
+    } else {
+        u64::from(raw_ps)
+    };
     meta.stats.insert("page_size".into(), page_size);
     let pages = u32::from_be_bytes([b[28], b[29], b[30], b[31]]);
     if pages > 0 {
@@ -653,14 +669,19 @@ pub fn extract_access(b: &[u8]) -> Result<Metadata, MetaError> {
             || s.starts_with("~TMP")
             || matches!(
                 s,
-                "Tables" | "Forms" | "Reports" | "Modules" | "Scripts" | "Relationships" | "Databases"
+                "Tables"
+                    | "Forms"
+                    | "Reports"
+                    | "Modules"
+                    | "Scripts"
+                    | "Relationships"
+                    | "Databases"
             )
         {
             return;
         }
         if s.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-            && s.chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
             && !tables.iter().any(|t| t == s)
         {
             tables.push(s.to_string());
@@ -673,12 +694,18 @@ pub fn extract_access(b: &[u8]) -> Result<Metadata, MetaError> {
         if scan[i].is_ascii_graphic() && scan[i + 1] == 0 {
             let mut s = String::new();
             let mut j = i;
-            while j + 1 < scan.len() && scan[j + 1] == 0 && (0x20..=0x7E).contains(&scan[j]) && s.len() < 256 {
+            while j + 1 < scan.len()
+                && scan[j + 1] == 0
+                && (0x20..=0x7E).contains(&scan[j])
+                && s.len() < 256
+            {
                 s.push(scan[j] as char);
                 j += 2;
             }
             if s.len() >= 4 {
-                if s.starts_with("\\\\") || (s.len() >= 4 && s.as_bytes()[1] == b':' && s.as_bytes()[2] == b'\\') {
+                if s.starts_with("\\\\")
+                    || (s.len() >= 4 && s.as_bytes()[1] == b':' && s.as_bytes()[2] == b'\\')
+                {
                     crate::paths::add_path(&mut meta, &s, "access:catalog");
                 } else if s.starts_with("tbl") || s.starts_with("TBL") || s.contains('_') {
                     push_table(&mut tables, &s);
@@ -715,7 +742,12 @@ enum BVal<'a> {
     Dict(Vec<(&'a [u8], BVal<'a>)>),
 }
 
-fn parse_bencode<'a>(b: &'a [u8], pos: &mut usize, depth: usize, nodes: &mut usize) -> Option<BVal<'a>> {
+fn parse_bencode<'a>(
+    b: &'a [u8],
+    pos: &mut usize,
+    depth: usize,
+    nodes: &mut usize,
+) -> Option<BVal<'a>> {
     if depth > 12 || *nodes > 20_000 || *pos >= b.len() {
         return None;
     }
@@ -724,7 +756,10 @@ fn parse_bencode<'a>(b: &'a [u8], pos: &mut usize, depth: usize, nodes: &mut usi
         b'i' => {
             *pos += 1;
             let end = b[*pos..].iter().position(|&c| c == b'e')? + *pos;
-            let n = std::str::from_utf8(&b[*pos..end]).ok()?.parse::<i64>().ok()?;
+            let n = std::str::from_utf8(&b[*pos..end])
+                .ok()?
+                .parse::<i64>()
+                .ok()?;
             *pos = end + 1;
             Some(BVal::Int(n))
         }
@@ -784,10 +819,12 @@ pub fn extract_torrent(b: &[u8]) -> Result<Metadata, MetaError> {
         return Err(MetaError::malformed("torrent", "корень не словарь"));
     };
     let get_str = |d: &[(&[u8], BVal)], k: &[u8]| -> Option<String> {
-        d.iter().find(|(dk, _)| *dk == k).and_then(|(_, v)| match v {
-            BVal::Bytes(bs) => clean_str(&String::from_utf8_lossy(bs)),
-            _ => None,
-        })
+        d.iter()
+            .find(|(dk, _)| *dk == k)
+            .and_then(|(_, v)| match v {
+                BVal::Bytes(bs) => clean_str(&String::from_utf8_lossy(bs)),
+                _ => None,
+            })
     };
     let mut meta = Metadata::new(DocFormat::Torrent);
     if let Some(cb) = get_str(&root, b"created by") {
@@ -823,10 +860,13 @@ pub fn extract_torrent(b: &[u8]) -> Result<Metadata, MetaError> {
             meta.stats.insert("files".into(), files.len() as u64);
             for f in files.iter().take(500) {
                 let BVal::Dict(fd) = f else { continue };
-                let size = fd.iter().find(|(k, _)| *k == b"length").and_then(|(_, v)| match v {
-                    BVal::Int(n) if *n >= 0 => Some(*n as u64),
-                    _ => None,
-                });
+                let size = fd
+                    .iter()
+                    .find(|(k, _)| *k == b"length")
+                    .and_then(|(_, v)| match v {
+                        BVal::Int(n) if *n >= 0 => Some(*n as u64),
+                        _ => None,
+                    });
                 if let Some((_, BVal::List(parts))) = fd.iter().find(|(k, _)| *k == b"path") {
                     let joined: Vec<String> = parts
                         .iter()
@@ -874,7 +914,10 @@ mod tests {
         let ms = crate::extract(&sq, None, &Limits::default()).unwrap();
         assert_eq!(ms.format, DocFormat::Sqlite);
         assert_eq!(ms.application.as_deref(), Some("SQLite 3.45.1"));
-        assert_eq!(ms.fields.get("sqlite:tables").map(String::as_str), Some("users"));
+        assert_eq!(
+            ms.fields.get("sqlite:tables").map(String::as_str),
+            Some("users")
+        );
 
         // BitTorrent
         let tor = b"d8:announce31:http://tracker.corp.example/ann10:created by16:qBittorrent 4.6.13:creation datei1700000000e4:infod4:name10:backup.tar12:piece lengthi16384eee";
@@ -897,7 +940,10 @@ mod tests {
         assert!(!m.servers.iter().any(|s| s.name.contains("alice")));
 
         let huge = vec![b' '; MAX_HAR_BYTES + 1];
-        assert!(matches!(extract_har(&huge), Err(MetaError::TooLarge { .. })));
+        assert!(matches!(
+            extract_har(&huge),
+            Err(MetaError::TooLarge { .. })
+        ));
         assert!(matches!(har_text(&huge), Err(MetaError::TooLarge { .. })));
     }
 
@@ -911,7 +957,10 @@ mod tests {
         let ddl = b"create table if not exists audit_log (id int)";
         sq[120..120 + ddl.len()].copy_from_slice(ddl);
         let m = crate::extract(&sq, None, &Limits::default()).unwrap();
-        assert_eq!(m.fields.get("sqlite:tables").map(String::as_str), Some("audit_log"));
+        assert_eq!(
+            m.fields.get("sqlite:tables").map(String::as_str),
+            Some("audit_log")
+        );
     }
 
     #[test]
@@ -934,9 +983,18 @@ mod tests {
 
         let m = crate::extract(&mdb, None, &Limits::default()).unwrap();
         assert_eq!(m.format, DocFormat::Access);
-        assert_eq!(m.fields.get("access:engine").map(String::as_str), Some("Jet 4.0"));
-        assert!(m.fields.get("access:codepage").is_some_and(|v| v.starts_with("1251")));
-        assert_eq!(m.fields.get("access:tables").map(String::as_str), Some("tbl_employees"));
+        assert_eq!(
+            m.fields.get("access:engine").map(String::as_str),
+            Some("Jet 4.0")
+        );
+        assert!(m
+            .fields
+            .get("access:codepage")
+            .is_some_and(|v| v.starts_with("1251")));
+        assert_eq!(
+            m.fields.get("access:tables").map(String::as_str),
+            Some("tbl_employees")
+        );
         assert!(m.paths.iter().any(|p| p.path.contains("payroll.mdb")));
         assert!(!m.encrypted);
 
@@ -946,8 +1004,14 @@ mod tests {
         accdb[20] = 0x05; // ACE 16
         let ma = crate::extract(&accdb, None, &Limits::default()).unwrap();
         assert_eq!(ma.format, DocFormat::Access);
-        assert_eq!(ma.fields.get("access:engine").map(String::as_str), Some("ACE 16"));
-        assert_eq!(ma.application.as_deref(), Some("Microsoft Access 2016+ (ACE 16)"));
+        assert_eq!(
+            ma.fields.get("access:engine").map(String::as_str),
+            Some("ACE 16")
+        );
+        assert_eq!(
+            ma.application.as_deref(),
+            Some("Microsoft Access 2016+ (ACE 16)")
+        );
     }
 
     #[test]

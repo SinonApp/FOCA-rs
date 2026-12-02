@@ -43,8 +43,15 @@ fn labelled(line: &str, s: usize) -> bool {
             return false;
         }
         let prefix = &before_low[..before_low.len() - l.len()];
-        let ascii_or_cyr_start = l.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || ('\u{400}'..='\u{52f}').contains(&c));
-        !ascii_or_cyr_start || prefix.chars().next_back().is_none_or(|c| !c.is_alphabetic())
+        let ascii_or_cyr_start = l
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || ('\u{400}'..='\u{52f}').contains(&c));
+        !ascii_or_cyr_start
+            || prefix
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphabetic())
     })
 }
 

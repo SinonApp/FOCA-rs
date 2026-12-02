@@ -147,7 +147,11 @@ impl Engine {
     }
 
     /// Downloads a signature feed URL (HTTPS, public host; plain HTTP only to loopback).
-    async fn fetch_sig_feed(&self, url: &str, retry_after: &mut Option<i64>) -> Result<String, CmdError> {
+    async fn fetch_sig_feed(
+        &self,
+        url: &str,
+        retry_after: &mut Option<i64>,
+    ) -> Result<String, CmdError> {
         let parsed = url::Url::parse(url).ok().filter(|u| {
             let scheme_ok = match u.scheme() {
                 "https" => true,

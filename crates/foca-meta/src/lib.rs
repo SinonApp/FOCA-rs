@@ -496,9 +496,7 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         | DocFormat::Kml
         | DocFormat::Gpx
         | DocFormat::GeoJson
-        | DocFormat::Step => {
-            Ok(util::decode_text(bytes))
-        }
+        | DocFormat::Step => Ok(util::decode_text(bytes)),
         DocFormat::SourceMap => dev::sourcemap_text(bytes),
         DocFormat::Ipynb => dev::notebook_text(bytes),
         DocFormat::Har => dev::har_text(bytes),

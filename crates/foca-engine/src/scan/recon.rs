@@ -863,8 +863,10 @@ pub fn snapshot_of(rf: &ReconFacts) -> Value {
                 } else {
                     &x.value
                 };
-                secrets.push(json!({ "kind": x.kind, "title": x.title, "value": val, "mask": x.masked,
-                    "source": j.source_url, "line": x.line, "sev": x.sev, "host": host }));
+                secrets.push(
+                    json!({ "kind": x.kind, "title": x.title, "value": val, "mask": x.masked,
+                    "source": j.source_url, "line": x.line, "sev": x.sev, "host": host }),
+                );
             }
         }
         ep_total += s
