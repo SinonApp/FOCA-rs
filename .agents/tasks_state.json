@@ -250,7 +250,7 @@
         "WHEN banner/probe confirms open 1723/tcp (PPTP), cleartext 110/POP3 or 143/IMAP, or cPanel/WHM (2082/2083/2086/2087), THE SYSTEM SHALL emit confirmed surface=server findings; concatenated URLs in links.rs SHALL split cleanly with Zoom/Teams pwd= extracted as a confirmed secret; h.tech SHALL be normalized and deduplicated."
       ],
       "verification_cmd": "cargo nextest run -p foca-engine facts ports --status-level fail --final-status-level fail && cargo nextest run -p foca-analysis links portmerge --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S3-06",

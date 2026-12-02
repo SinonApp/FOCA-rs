@@ -188,13 +188,69 @@ pub fn assign_fids(db: &ProjectDb) -> Result<FidMap, CmdError> {
     Ok(m)
 }
 
+fn host_dns_ips(ip: &str, dns: &[(String, String, String)]) -> Vec<std::net::IpAddr> {
+    let mut ips = Vec::new();
+    for raw in ip.split([',', ' ']).chain(
+        dns.iter()
+            .filter(|(rt, _, _)| matches!(rt.as_str(), "A" | "AAAA"))
+            .map(|(_, val, _)| val.as_str()),
+    ) {
+        if let Some(addr) = foca_analysis::util::parse_ip(raw) {
+            if !ips.contains(&addr) {
+                ips.push(addr);
+            }
+        }
+    }
+    ips
+}
+
+fn host_is_internal(name: &str, ip: &str, dns: &[(String, String, String)]) -> bool {
+    foca_analysis::util::is_internal_fqdn(name)
+        || host_dns_ips(ip, dns)
+            .into_iter()
+            .any(foca_analysis::util::is_private_ip)
+}
+
 pub(crate) fn merge_facts(
     a: &mut Analysis,
     f: &NetFacts,
     scan_id: Option<&str>,
     prev: &foca_analysis::PrevState,
 ) {
+    let time_now = f
+        .findings
+        .values()
+        .next()
+        .map(|nf| nf.time.clone())
+        .unwrap_or_default();
     for h in f.hosts.values() {
+        let internal = host_is_internal(&h.name, &h.ip, &h.dns);
+        let priv_dns: Vec<String> = host_dns_ips(&h.ip, &h.dns)
+            .into_iter()
+            .filter(|addr| foca_analysis::util::is_rfc_private_or_cgnat(*addr))
+            .map(|addr| addr.to_string())
+            .collect();
+        if !priv_dns.is_empty() {
+            let detail = priv_dns.join(", ");
+            let nf = foca_analysis::infra::finding(foca_analysis::infra::InfraFinding {
+                code: "dns_private_ip",
+                sev: Severity::Low,
+                host: &h.name,
+                object: &h.name,
+                detail: &detail,
+                evidence: format!("{} -> {detail}", h.name),
+                module: "dns",
+                active: false,
+                time: &time_now,
+                scan: scan_id,
+                url: Some(format!("dns://{}", h.name)),
+                tags: vec!["internal".into()],
+            });
+            a.resolved.retain(|id| *id != nf.id);
+            if !a.findings.iter().any(|x| x.id == nf.id) {
+                a.findings.push(nf);
+            }
+        }
         if let Some(x) = a.hosts.iter_mut().find(|x| x.name == h.name) {
             if (x.ip.is_empty() || x.ip == "-") && !h.ip.is_empty() {
                 x.ip = h.ip.clone();
@@ -208,6 +264,7 @@ pub(crate) fn merge_facts(
             if !h.role.is_empty() && (x.role.is_empty() || x.role == "-") {
                 x.role = h.role.clone();
             }
+            x.internal |= internal;
             continue;
         }
         a.hosts.push(api::Host {
@@ -222,7 +279,7 @@ pub(crate) fn merge_facts(
             cloud: h.cloud.clone(),
             services: h.services.clone(),
             source: h.source.clone(),
-            internal: false,
+            internal,
             sev: "ok".into(),
             first_scan: h.first_scan.clone().or(scan_id.map(str::to_string)),
             scope: String::new(),
@@ -359,5 +416,73 @@ mod tests {
             .find(|e| e.addr == "security@corp.test")
             .unwrap();
         assert_eq!(sec.src, "security.txt:www.corp.test");
+    }
+
+    #[test]
+    fn rfc1918_rfc4193_cgnat_sets_internal_and_emits_dns_private_ip() {
+        let mut a = foca_analysis::Analysis::default();
+        let mut nf = NetFacts::default();
+        let rfc1918 = NetHost {
+            name: "int-db.example.test".into(),
+            ip: "172.17.12.6".into(),
+            dns: vec![("A".into(), "172.17.12.6".into(), String::new())],
+            ..Default::default()
+        };
+        nf.hosts.insert(rfc1918.name.clone(), rfc1918);
+
+        let ula = NetHost {
+            name: "ula.example.test".into(),
+            ip: "fd12:3456:789a::1".into(),
+            dns: vec![("AAAA".into(), "fd12:3456:789a::1".into(), String::new())],
+            ..Default::default()
+        };
+        nf.hosts.insert(ula.name.clone(), ula);
+
+        let cgnat = NetHost {
+            name: "cgnat.example.test".into(),
+            ip: "100.64.10.2".into(),
+            dns: vec![("A".into(), "100.64.10.2".into(), String::new())],
+            ..Default::default()
+        };
+        nf.hosts.insert(cgnat.name.clone(), cgnat);
+
+        let pubh = NetHost {
+            name: "www.example.test".into(),
+            ip: "93.184.216.34".into(),
+            ..Default::default()
+        };
+        nf.hosts.insert(pubh.name.clone(), pubh);
+
+        merge_facts(
+            &mut a,
+            &nf,
+            Some("s1"),
+            &foca_analysis::PrevState::default(),
+        );
+
+        for name in [
+            "int-db.example.test",
+            "ula.example.test",
+            "cgnat.example.test",
+        ] {
+            let host = a.hosts.iter().find(|h| h.name == name).unwrap();
+            assert!(host.internal, "{name} should compute internal=true");
+            assert!(
+                a.findings
+                    .iter()
+                    .any(|f| f.host == name && f.provenance.rule == "infra.dns_private_ip"),
+                "{name} must emit infra.dns_private_ip: {:?}",
+                a.findings
+            );
+        }
+        let pub_host = a
+            .hosts
+            .iter()
+            .find(|h| h.name == "www.example.test")
+            .unwrap();
+        assert!(!pub_host.internal);
+        assert!(a.findings.iter().all(|f| f.host != "www.example.test"
+            && f.provenance.rule != "infra.dns_private_ip"
+            || f.host != "www.example.test"));
     }
 }

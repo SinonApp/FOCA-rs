@@ -167,15 +167,36 @@ pub fn parse_ip(s: &str) -> Option<IpAddr> {
     s.trim().parse().ok()
 }
 
-/// Returns `true` for private or special-purpose addresses (RFC 1918, loopback,
+/// Returns `true` for RFC 1918 (IPv4 private), RFC 4193 (IPv6 ULA), or RFC 6598 (CGNAT `100.64.0.0/10`).
+pub fn is_rfc_private_or_cgnat(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            let o = v.octets();
+            v.is_private() || (o[0] == 100 && (64..=127).contains(&o[1]))
+        }
+        IpAddr::V6(v) => {
+            if let Some(v4) = v.to_ipv4_mapped() {
+                let o = v4.octets();
+                return v4.is_private() || (o[0] == 100 && (64..=127).contains(&o[1]));
+            }
+            (v.segments()[0] & 0xfe00) == 0xfc00
+        }
+    }
+}
+
+/// Returns `true` for private or special-purpose addresses (RFC 1918, RFC 6598 CGNAT, loopback,
 /// link-local, ULA).
 pub fn is_private_ip(ip: IpAddr) -> bool {
+    if is_rfc_private_or_cgnat(ip) {
+        return true;
+    }
     match ip {
-        IpAddr::V4(v) => v.is_private() || v.is_loopback() || v.is_link_local(),
+        IpAddr::V4(v) => v.is_loopback() || v.is_link_local(),
         IpAddr::V6(v) => {
-            v.is_loopback()
-                || (v.segments()[0] & 0xfe00) == 0xfc00
-                || (v.segments()[0] & 0xffc0) == 0xfe80
+            if let Some(v4) = v.to_ipv4_mapped() {
+                return v4.is_loopback() || v4.is_link_local();
+            }
+            v.is_loopback() || (v.segments()[0] & 0xffc0) == 0xfe80
         }
     }
 }

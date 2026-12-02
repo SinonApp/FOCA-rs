@@ -53,6 +53,7 @@ pub const RULES: &[InfraRule] = &[
     InfraRule { code: "m365_federated_adfs", category: "cloud", title: "Вход в Microsoft 365 через AD FS ({})", recommendation: "AD FS, цель подбора паролей: включить блокировку extranet lockout и MFA, следить за входами." },
     InfraRule { code: "origin_exposed", category: "cloud", title: "Возможный исходный IP за CDN: {}", recommendation: "Разрешить доступ к исходному серверу только с адресов CDN; сменить IP, если он раскрыт." },
     InfraRule { code: "ct_abandoned_subdomain", category: "dns", title: "Заброшенный поддомен по CT: {}", recommendation: "Удалить DNS-записи неиспользуемого поддомена и проверить возможность захвата (takeover)." },
+    InfraRule { code: "dns_private_ip", category: "dns", title: "DNS возвращает внутренний IP-адрес: {}", recommendation: "Убрать внутренние/частные IP-адреса (RFC 1918, RFC 4193, CGNAT) из публичного DNS и настроить split-horizon DNS." },
     InfraRule { code: "host_role_exposed", category: "hosts", title: "Доступен служебный хост: {}", recommendation: "Ограничить доступ к служебному хосту (VPN, фильтр по IP, аутентификация) или убрать его из публичного DNS." },
 ];
 
