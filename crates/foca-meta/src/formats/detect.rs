@@ -195,6 +195,9 @@ fn detect_zip(b: &[u8]) -> DocFormat {
                 | "application/vnd.oasis.opendocument.presentation-template" => DocFormat::Odp,
                 "application/vnd.oasis.opendocument.graphics" => DocFormat::Odg,
                 "application/epub+zip" => DocFormat::Epub,
+                "application/vnd.etsi.asic-e+zip" | "application/vnd.etsi.asic-s+zip" => {
+                    DocFormat::Zip
+                }
                 s if s.starts_with("application/vnd.sun.xml.") => DocFormat::Sxw,
                 s if s.starts_with("application/vnd.oasis.opendocument.") => DocFormat::Odt,
                 _ => DocFormat::Unknown,
