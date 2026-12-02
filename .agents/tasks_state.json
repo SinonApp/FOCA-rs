@@ -80,7 +80,7 @@
         "WHEN theme dark is exported or printed under @media print, THE SYSTEM SHALL switch to a light print-safe palette and enforce print-color-adjust: exact on severity badges."
       ],
       "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail && node qa/check-i18n.mjs",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S2-03",

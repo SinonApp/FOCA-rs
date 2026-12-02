@@ -84,6 +84,49 @@ impl Template {
     pub const ALL: [Template; 3] = [Self::Full, Self::Executive, Self::Compliance];
 }
 
+/// Visual color theme of HTML/PDF reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ReportTheme {
+    #[default]
+    Editorial,
+    Classic,
+    Slate,
+    Emerald,
+    Dark,
+}
+
+impl ReportTheme {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "editorial" => Some(Self::Editorial),
+            "classic" => Some(Self::Classic),
+            "slate" => Some(Self::Slate),
+            "emerald" => Some(Self::Emerald),
+            "dark" => Some(Self::Dark),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Editorial => "editorial",
+            Self::Classic => "classic",
+            Self::Slate => "slate",
+            Self::Emerald => "emerald",
+            Self::Dark => "dark",
+        }
+    }
+
+    pub const ALL: [ReportTheme; 5] = [
+        Self::Editorial,
+        Self::Classic,
+        Self::Slate,
+        Self::Emerald,
+        Self::Dark,
+    ];
+}
+
 /// Report file format. `pdf` from the UI is built as HTML (the WebView prints the PDF from
 /// it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -297,6 +340,8 @@ pub const AI_SUMMARY_DATA_KEY: &str = "ai_summary_data";
 pub struct ReportOptions {
     pub tpl: Template,
     pub fmt: ReportFormat,
+    /// Visual palette for HTML / PDF reports (`editorial`, `classic`, `slate`, `emerald`, `dark`).
+    pub theme: ReportTheme,
     pub lang: Lang,
     pub sections: Sections,
     /// Confirmed findings only (`status = confirmed`).
@@ -333,6 +378,7 @@ impl Default for ReportOptions {
         ReportOptions {
             tpl: Template::Full,
             fmt: ReportFormat::Html,
+            theme: ReportTheme::default(),
             lang: Lang::Ru,
             sections: Sections::default(),
             confirmed: false,
@@ -416,6 +462,7 @@ impl ReportOptions {
         ReportOptions {
             tpl,
             fmt: ReportFormat::parse(s("fmt")).unwrap_or_default(),
+            theme: ReportTheme::parse(s("theme")).unwrap_or_default(),
             lang: Lang::parse(s("lang")).unwrap_or(Lang::Ru),
             sections,
             confirmed: b("confirmed").unwrap_or(false),

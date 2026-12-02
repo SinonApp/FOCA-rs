@@ -218,3 +218,44 @@ fn html_styles_warnings_and_lists_custody_in_toc() {
     let off = text(&build(snap, &opts(ReportFormat::Html)));
     assert!(!off.contains("href=\"#custody\""));
 }
+
+#[test]
+fn html_themes_apply_css_variables_and_print_safe_dark_override() {
+    let snap = &fixture().snap;
+    for theme in ["editorial", "classic", "slate", "emerald", "dark"] {
+        let mut o = ReportOptions::from_ui(&serde_json::json!({
+            "fmt": "html",
+            "lang": "en",
+            "theme": theme,
+        }));
+        o.sections = Sections::for_template(Template::Full);
+        let a = build(snap, &o);
+        let h = text(&a);
+        assert_safe_html(&h);
+        assert!(
+            h.contains(&format!("data-theme=\"{theme}\"")),
+            "missing data-theme={theme}"
+        );
+        assert!(
+            h.contains(&format!("html[data-theme=\"{theme}\"]")),
+            "missing CSS rule for {theme}"
+        );
+        assert_eq!(a.opts["theme"], theme);
+    }
+    let dark = text(&build(
+        snap,
+        &ReportOptions {
+            sections: Sections::for_template(Template::Full),
+            ..ReportOptions::from_ui(&serde_json::json!({ "fmt": "html", "theme": "dark" }))
+        },
+    ));
+    let print_css = dark.split("@media print").nth(1).unwrap_or("");
+    assert!(
+        print_css.contains("html[data-theme=\"dark\"]"),
+        "missing @media print override for dark theme"
+    );
+    assert!(
+        dark.contains(".badge") && dark.contains("print-color-adjust: exact"),
+        "missing print-color-adjust: exact"
+    );
+}

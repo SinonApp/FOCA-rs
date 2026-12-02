@@ -11437,6 +11437,7 @@
         }
       }
       o.lang = lang; // Size and time come from the core, not from opts.
+      o.theme = o.theme || "editorial";
       const result = reportResult(st, o);
       const r = {
         id,

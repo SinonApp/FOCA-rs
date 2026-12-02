@@ -520,12 +520,13 @@ pub(crate) fn render_html(c: &Ctx) -> String {
     let title = format!("{kind}: {}", c.r(&c.snap.project.name));
     let _ = write!(
         h,
-        "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n\
+        "<!DOCTYPE html>\n<html lang=\"{}\" data-theme=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{}\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <meta name=\"generator\" content=\"{}\">\n<meta name=\"referrer\" content=\"no-referrer\">\n\
          <title>{}</title>\n<style>\n{}{EXTRA_CSS}</style>\n</head>\n<body class=\"tpl-{}\">\n",
         c.o.lang.code(),
+        c.o.theme.id(),
         crate::page::CSP,
         esc(crate::GENERATOR),
         esc(&title),

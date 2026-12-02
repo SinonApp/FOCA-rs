@@ -45,7 +45,7 @@ pub use formats::logo::{self, LogoError, LogoImage, LOGO_MAX_BYTES, LOGO_MAX_SID
 pub use ftext::translate as translate_finding_text;
 pub use opts::{
     AiSummary, DictKind, ExportFormat, ExportKind, ExportOptions, Lang, Logo, MdLayout,
-    ReportFormat, ReportOptions, SecretMode, Sections, Template, AI_SUMMARY_DATA_KEY,
+    ReportFormat, ReportOptions, ReportTheme, SecretMode, Sections, Template, AI_SUMMARY_DATA_KEY,
 };
 pub use sections::custody;
 pub use svg::Visuals;
@@ -757,6 +757,7 @@ pub fn normalized_opts(o: &ReportOptions) -> Value {
         "tpl": tpl_label(o.tpl, o.lang),
         "tpl_id": match o.tpl { Template::Summary => "brief", t => t.id() },
         "fmt": o.fmt.ext(),
+        "theme": o.theme.id(),
         "lang": o.lang.ui(),
         "min_sev": o.min_sev.map(data::sev_id).unwrap_or("all"),
         "confirmed": o.confirmed,

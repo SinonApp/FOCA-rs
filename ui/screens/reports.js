@@ -834,6 +834,24 @@
       return F.t("reports.short_compliance", "КСЗІ");
     },
   };
+  const THEMES = ["editorial", "classic", "slate", "emerald", "dark"];
+  const THEME_L = {
+    get editorial() {
+      return F.t("reports.theme_editorial", "Editorial");
+    },
+    get classic() {
+      return F.t("reports.theme_classic", "Классика");
+    },
+    get slate() {
+      return F.t("reports.theme_slate", "Графит");
+    },
+    get emerald() {
+      return F.t("reports.theme_emerald", "Изумруд");
+    },
+    get dark() {
+      return F.t("reports.theme_dark", "Тёмная");
+    },
+  };
   // Templates with a fixed structure: sections are not configurable, the core lays them out itself.
   const FIXED_TPL_RU = {
     executive: [
@@ -882,6 +900,7 @@
   const draft0 = (tpl = "full") => ({
     tpl,
     fmt: (TPLS.find(t => t.id === tpl) || TPLS[0]).fmt,
+    theme: "editorial",
     sec: {
       summary: true,
       scope: true,
@@ -1117,6 +1136,7 @@
     return {
       ...base,
       fmt: hist.fmt || base.fmt,
+      theme: opts.theme || base.theme,
       lang: hist.lang && hist.lang !== "-" ? hist.lang : base.lang,
       minSev: opts.min_sev || "all",
       confirmed: !!opts.confirmed,
@@ -1447,6 +1467,15 @@
       <h3 class="sub-h rp-h3">${esc(F.t("reports.format", "Формат"))}</h3>
       ${segH("fmt", fmts, draft.fmt)}
       ${draft.fmt === "pdf" ? `<p class="fhint rp-pdf-hint">${F.isTauri ? F.t("report.pdf.hint", "PDF: отчёт собирается в HTML и сразу сохраняется PDF-файлом (A4), который можно отправить или сохранить в «Загрузки». Если не получится, откроется системная печать.") : F.t("report.pdf.hint_web", "PDF-файл создаётся на Android. Здесь (без Android) сохранится HTML с печатными стилями. Откройте его в браузере и напечатайте в PDF.")}</p>` : ""}
+      ${
+        draft.fmt === "html" || draft.fmt === "pdf"
+          ? `<h3 class="sub-h rp-h3">${esc(F.t("reports.theme", "Тема оформления"))}</h3>
+      <div class="chips wrap rp-themec" role="radiogroup" aria-label="${esc(F.t("reports.theme_aria", "Тема отчёта"))}">${THEMES.map(
+        th => `<button class="chip ${(draft.theme || "editorial") === th ? "on" : ""}" role="radio"
+        aria-checked="${(draft.theme || "editorial") === th}" data-act="rp-d:theme:${th}">${esc(THEME_L[th])}</button>`,
+      ).join("")}</div>`
+          : ""
+      }
 
       ${
         fixed
@@ -1913,6 +1942,7 @@
                   tpl: tpl.t,
                   tpl_id: draft.tpl,
                   fmt: draft.fmt,
+                  theme: draft.theme || "editorial",
                   lang: draft.fmt === "csv" || draft.fmt === "json" ? "-" : draft.lang,
                   min_sev: draft.minSev,
                   confirmed: draft.confirmed,
