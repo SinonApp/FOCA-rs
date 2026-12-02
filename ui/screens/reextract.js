@@ -114,9 +114,20 @@
   }
 
   // ---------- sheet ----------
-  function optionHtml(mode, title, sub) {
-    const on = ST.mode === mode;
-    return `<div class="row tap rx-opt ${on ? "on" : ""}" role="radio" aria-checked="${on}" data-act="rx-mode:${mode}"><span class="radio"></span><div class="body"><div class="t full">${esc(title)}</div><div class="s">${esc(sub)}</div></div></div>`;
+  function optionHtml(mode, title, sub, disabled) {
+    const on = !disabled && ST.mode === mode;
+    const act = disabled ? "" : ` data-act="rx-mode:${mode}"`;
+    const cls = disabled ? " disabled" : "";
+    const ariaDis = disabled ? ` aria-disabled="true"` : "";
+    return `<div class="row tap rx-opt ${on ? "on" : ""}${cls}" role="radio" aria-checked="${on}"${ariaDis}${act}><span class="radio"></span><div class="body"><div class="t full">${esc(title)}</div><div class="s">${esc(sub)}</div></div></div>`;
+  }
+  function sheetMissing(s) {
+    const sh = ST.sheet;
+    if (!sh || !s) return 0;
+    const sel = sh.ids && sh.ids.length;
+    const o = s.outdated || {};
+    const outdatedScope = !sel && sh.scope === "outdated" && o.total;
+    return (outdatedScope ? o.missing : s.missing) || 0;
   }
   function optionsHtml(s) {
     const sh = ST.sheet;
@@ -147,6 +158,7 @@
     const outdatedScope = !sel && sh.scope === "outdated" && o.total;
     const missing = (outdatedScope ? o.missing : s.missing) || 0;
     const missingBytes = (outdatedScope ? o.missing_bytes : s.missing_bytes) || 0;
+    if (!missing && ST.mode === "stored_and_missing") ST.mode = "stored";
     // An explicit selection starts a new run instead of continuing an interrupted one.
     const pending = sel ? null : s.pending;
     return `<p class="lead rx-what">${esc(
@@ -177,6 +189,7 @@
               "Ещё {n} по сохранённым ссылкам, около {size}. Скоуп, лимиты и режим «только Wi-Fi» соблюдаются.",
             )
           : F.t("reextract.mode_missing_none", "Все файлы на месте, скачивать нечего."),
+        !missing,
       )}
     </div>
     ${
@@ -413,7 +426,9 @@
       if (b) b.remove();
     },
     "rx-mode": m => {
-      ST.mode = m === "stored_and_missing" ? m : "stored";
+      const sh = ST.sheet;
+      const missing = sh && sh.status ? sheetMissing(sh.status) : 0;
+      ST.mode = m === "stored_and_missing" && missing ? m : "stored";
       paint();
     },
     "rx-start": () => {

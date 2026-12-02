@@ -10,6 +10,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 ### Added
 
 - New pure-Rust parsers and metadata extractors: GeoJSON (including integer coordinates), STEP/IFC CAD/BIM headers (with `FILE_NAME` paths), HTTP Archive (`.har`, 16 MiB cap, `user:pass@` stripped from hosts), SQLite 3 (`.sqlite`/`.sqlite3`/`.db`, case-insensitive `CREATE TABLE` scan), MS Access (`.mdb`/`.accdb`, Jet 3/4 and ACE 12–16 engine versions, codepage, encryption flag, catalog tables and paths), BitTorrent (`.torrent`), AVIF and JPEG XL (`.jxl`) in default scan extensions, EML `DKIM-Signature` domain / `List-Id`, and macOS OS fingerprinting from ZIP `__MACOSX`/`.DS_Store` entries.
+- ASiC-E and ASiC-S signed archive containers (`asic:type`, CMS `.p7s` and XAdES `signatures*.xml` extraction) plus recursive parsing of `.env`, `.json`, `.sql`, `.yml`, `.yaml`, `.ini` and `.conf` files inside ZIP and TAR archives.
+- Website `mailto:` and `security.txt` contact extraction into project email entities (`site:<host>`, `security.txt:<host>`).
+- X.509 certificate and PEM key parser (`.pem`, `.crt`, `.cer`, `.der`, Subject/Issuer/SANs/SHA-256 and private-key detection), Unix `.mbox` mail archive splitter, and `.xps`/`.oxps` container metadata and page text extraction.
 - Plain text, CSV and log files (`.txt`, `.csv`, `.log`) added to scan extensions with a boilerplate web `.txt` filter (`robots.txt`, `ads.txt`, `security.txt`, etc.).
 - Real versioned operating systems in the UI (`Snapshot.os`, `Doc.os`): Windows 10/11, Windows 8 / Server 2012, Windows 7 / Server 2008 R2, Windows Vista, Windows XP, macOS and Linux with EOL and CVE badges instead of a generic "Microsoft Windows" placeholder; scanners and MFPs no longer appear under Operating Systems.
 - Workstation timezone and locale aggregation (`Pc.os`, `Pc.tz`, `Pc.locale` from `pdf:Lang`, `os:locale_hint`, `ole:CodePage`, `access:codepage` and document UTC offsets) shown on the workstation card alongside users, software/CVE, UNC shares, printers and documents.
@@ -87,7 +90,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - Excel 97-2003 external workbooks given as a URL no longer show as `\\http://...\`; BIFF5/7 external workbook paths are extracted.
 - The document type of Office 97-2003 files and embedded objects (CompObj, such as `Документ Microsoft Word 97-2003`) is decoded in the code page the file declares instead of showing as `Äîêóìåíò`.
 - One oversized XML part of an Office package no longer drops all metadata of the file: the part is read up to the node limit (or skipped when nested too deep) with a warning, and the properties, comments, links and pictures of the other parts are kept.
-- Re-analyse documents: findings the current parsers no longer produce (for example a bad redaction on white table cells, a signature "modified" only by an LTV increment, a meeting link passcode reported as a password) leave the findings list, the overview counts and reports instead of staying as New with their old host. Their triage is kept and comes back if the same finding appears again; a later scan does not list them as fixed.
 - `mailto:`, `cid:`, `tel:` and `file://` links are no longer cloud links with credentials (they gave critical findings).
 - Patent, bulletin, land registry and territory code numbers are no longer RNOKPP; qualification certificates and diplomas are no longer passports.
 - Broken link hosts (`http://www./`, `http://zakon/`) are no longer internal computers; a dotless host from a link is an intranet server.
@@ -95,6 +97,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - Light grey text is no longer reported as hidden white text (contrast below 1.1 is required).
 - Meeting passcodes cut by a line break in PDF text are joined.
 - New finding: unlicensed (repacked or activator-patched) software builds named in document metadata (`sw.unlicensed`, low, curated list in the signature data).
+
+---
+
+## 2.0.0-beta.4.1.1: 2026-11-28
+
+Hotfix release for document re-analysis (versionCode 2000008).
+
+### Fixed
+
+- Re-analyse documents: findings the current parsers no longer produce (for example a bad redaction on white table cells, a signature "modified" only by an LTV increment, a meeting link passcode reported as a password) leave the findings list, the overview counts and reports instead of staying as New with their old host. Their triage is kept and comes back if the same finding appears again; a later scan does not list them as fixed.
 
 ---
 
