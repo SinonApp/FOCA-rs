@@ -97,26 +97,43 @@ fn glyph_of(k: NetKind, role: Option<ServerRole>) -> Glyph {
     }
 }
 
-/// Flattens the tree into rows with per-parent and global limits.
-pub(crate) fn rows(m: &NetMap) -> Vec<Row> {
-    let mut index: HashMap<&str, usize> = HashMap::new();
-    let mut nodes: Vec<&NetNode> = Vec::new();
+pub(crate) fn dedup_nodes(m: &NetMap) -> Vec<NetNode> {
+    let mut index: HashMap<String, usize> = HashMap::new();
+    let mut nodes: Vec<NetNode> = Vec::new();
     for nd in &m.nodes {
-        if !index.contains_key(nd.id.as_str()) {
-            index.insert(nd.id.as_str(), nodes.len());
-            nodes.push(nd);
+        let key = super::normalize_node_id(&nd.id);
+        if let Some(&existing) = index.get(&key) {
+            nodes[existing].critical |= nd.critical;
+        } else {
+            index.insert(key, nodes.len());
+            nodes.push(nd.clone());
         }
     }
+    nodes
+}
+
+/// Flattens the tree into rows with per-parent and global limits.
+pub(crate) fn rows(m: &NetMap) -> Vec<Row> {
+    let nodes = dedup_nodes(m);
+    let index: HashMap<String, usize> = nodes
+        .iter()
+        .enumerate()
+        .map(|(i, nd)| (super::normalize_node_id(&nd.id), i))
+        .collect();
     let mut children: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let mut roots = Vec::new();
     for (i, nd) in nodes.iter().enumerate() {
-        match nd.parent.as_deref().and_then(|p| index.get(p)) {
+        match nd
+            .parent
+            .as_deref()
+            .and_then(|p| index.get(&super::normalize_node_id(p)))
+        {
             Some(&p) if p != i => children.entry(p).or_default().push(i),
             _ => roots.push(i),
         }
     }
     let key = |i: &usize| {
-        let nd = nodes[*i];
+        let nd = &nodes[*i];
         (
             nd.kind,
             nd.role.unwrap_or_default(),
@@ -135,7 +152,7 @@ pub(crate) fn rows(m: &NetMap) -> Vec<Row> {
         i: usize,
         depth: usize,
         parent: Option<usize>,
-        nodes: &[&NetNode],
+        nodes: &[NetNode],
         children: &BTreeMap<usize, Vec<usize>>,
         seen: &mut HashSet<usize>,
         out: &mut Vec<Row>,
@@ -143,7 +160,7 @@ pub(crate) fn rows(m: &NetMap) -> Vec<Row> {
         if !seen.insert(i) || out.len() >= MAX_ROWS {
             return;
         }
-        let nd = nodes[i];
+        let nd = &nodes[i];
         let row = out.len();
         out.push(Row {
             depth,
@@ -347,7 +364,7 @@ pub fn render(m: &NetMap, l: Lang) -> Option<Figure> {
     }
     s.push_str("</svg>");
     let mut counts = [0usize; 6];
-    for nd in &m.nodes {
+    for nd in dedup_nodes(m) {
         counts[nd.kind as usize] += 1;
     }
     let caption = counts

@@ -25,12 +25,146 @@ impl DocTable {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ColKind {
+    Narrow,
+    NumCode,
+    Medium,
+    Wide,
+    Default,
+}
+
+fn classify_col(th: &str, is_num: bool) -> ColKind {
+    if is_num {
+        return ColKind::NumCode;
+    }
+    let s = th.trim().to_lowercase();
+    if matches!(s.as_str(), "id" | "#" | "№" | "%") {
+        return ColKind::Narrow;
+    }
+    if [
+        "порт",
+        "port",
+        "код",
+        "code",
+        "cve",
+        "cvss",
+        "важн",
+        "sev",
+        "числ",
+        "count",
+        "кільк",
+        "метод",
+        "method",
+    ]
+    .iter()
+    .any(|k| s.contains(k))
+    {
+        return ColKind::NumCode;
+    }
+    if [
+        "url",
+        "путь",
+        "шлях",
+        "path",
+        "файл",
+        "file",
+        "находк",
+        "знахідк",
+        "finding",
+        "доказ",
+        "eviden",
+        "ошибк",
+        "помилк",
+        "error",
+        "секрет",
+        "secret",
+        "цел",
+        "ціл",
+        "target",
+        "рекоменд",
+        "примечан",
+        "приміт",
+        "note",
+    ]
+    .iter()
+    .any(|k| s.contains(k))
+    {
+        return ColKind::Wide;
+    }
+    if [
+        "ip",
+        "хост",
+        "host",
+        "логин",
+        "логін",
+        "login",
+        "автор",
+        "author",
+        "врем",
+        "час",
+        "time",
+        "дат",
+        "date",
+        "вид",
+        "kind",
+        "тип",
+    ]
+    .iter()
+    .any(|k| s.contains(k))
+    {
+        return ColKind::Medium;
+    }
+    ColKind::Default
+}
+
+/// Emits a balanced `<colgroup>` with percentage widths summing to 100%.
+pub(crate) fn write_colgroup(h: &mut String, head: &[&str], num_cols: &[usize]) {
+    if head.is_empty() {
+        return;
+    }
+    let weights: Vec<usize> = head
+        .iter()
+        .enumerate()
+        .map(|(i, th)| match classify_col(th, num_cols.contains(&i)) {
+            ColKind::Narrow => 7,
+            ColKind::NumCode => 11,
+            ColKind::Medium => 16,
+            ColKind::Wide => 28,
+            ColKind::Default => 18,
+        })
+        .collect();
+    let total: usize = weights.iter().sum::<usize>().max(1);
+    let mut used = 0usize;
+    h.push_str("<colgroup>");
+    for (i, w) in weights.iter().enumerate() {
+        let pct = if i + 1 == weights.len() {
+            100usize.saturating_sub(used).max(1)
+        } else {
+            let p = ((w * 100 + total / 2) / total).max(6);
+            used += p;
+            p
+        };
+        let _ = write!(h, "<col style=\"width:{pct}%\">");
+    }
+    h.push_str("</colgroup>");
+}
+
 /// Renders a table: headers (already in the report language) and rows of ready HTML.
 pub(crate) fn html_table(h: &mut String, head: &[&str], rows: &[Vec<String>], num_cols: &[usize]) {
-    h.push_str("<table><thead><tr>");
+    let kinds: Vec<ColKind> = head
+        .iter()
+        .enumerate()
+        .map(|(i, th)| classify_col(th, num_cols.contains(&i)))
+        .collect();
+    h.push_str("<table>");
+    write_colgroup(h, head, num_cols);
+    h.push_str("<thead><tr>");
     for (i, th) in head.iter().enumerate() {
         let cls = if num_cols.contains(&i) {
-            " class=\"num\""
+            " class=\"num nowrap\""
+        } else if matches!(kinds[i], ColKind::Narrow | ColKind::NumCode) {
+            " class=\"nowrap\""
         } else {
             ""
         };
@@ -41,7 +175,13 @@ pub(crate) fn html_table(h: &mut String, head: &[&str], rows: &[Vec<String>], nu
         h.push_str("<tr>");
         for (i, td) in r.iter().enumerate() {
             let cls = if num_cols.contains(&i) {
-                " class=\"num\""
+                " class=\"num nowrap\""
+            } else if i < kinds.len() {
+                match kinds[i] {
+                    ColKind::Narrow | ColKind::NumCode => " class=\"nowrap\"",
+                    ColKind::Wide => " class=\"wrap-url\"",
+                    _ => "",
+                }
             } else {
                 ""
             };

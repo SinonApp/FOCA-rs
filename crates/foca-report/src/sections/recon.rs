@@ -53,7 +53,9 @@ pub(crate) fn html(c: &Ctx, h: &mut String) {
         let _ = write!(h, "<p class=\"muted\">{}</p>", esc(t.via_archive));
     }
     let table = |h: &mut String, head: &[&str], rows: Vec<Vec<String>>| {
-        h.push_str("<table><thead><tr>");
+        h.push_str("<table>");
+        crate::table::write_colgroup(h, head, &[]);
+        h.push_str("<thead><tr>");
         for th in head {
             let _ = write!(h, "<th>{}</th>", esc(th));
         }

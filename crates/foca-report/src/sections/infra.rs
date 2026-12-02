@@ -216,7 +216,9 @@ fn tls_proto_html(c: &Ctx, proto: &str) -> String {
 }
 
 fn html_cert_table(c: &Ctx, h: &mut String, head: [&str; 6], rows: &[[String; 6]]) {
-    h.push_str("<table><thead><tr>");
+    h.push_str("<table>");
+    crate::table::write_colgroup(h, &head, &[]);
+    h.push_str("<thead><tr>");
     for th in head {
         let _ = write!(h, "<th>{}</th>", esc(th));
     }
@@ -237,7 +239,9 @@ fn html_cert_table(c: &Ctx, h: &mut String, head: [&str; 6], rows: &[[String; 6]
 }
 
 fn html_table<const N: usize>(c: &Ctx, h: &mut String, head: [&str; N], rows: &[[String; N]]) {
-    h.push_str("<table><thead><tr>");
+    h.push_str("<table>");
+    crate::table::write_colgroup(h, &head, &[]);
+    h.push_str("<thead><tr>");
     for th in head {
         let _ = write!(h, "<th>{}</th>", esc(th));
     }

@@ -483,7 +483,8 @@ pub fn render(a: &Heatmap, l: Lang) -> Option<Figure> {
     s.push_str("</svg>");
     Some(Figure {
         svg: s,
-        caption: line2,
+        // `line2` is already drawn inside the SVG footer row; keep HTML caption empty to avoid duplication.
+        caption: String::new(),
         width: W as u32,
     })
 }

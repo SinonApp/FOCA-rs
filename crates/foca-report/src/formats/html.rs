@@ -249,11 +249,14 @@ fn visuals(c: &Ctx, h: &mut String) {
         );
         let _ = writeln!(
             h,
-            "<div class=\"viz{}\">{}</div>\n<p class=\"small muted\">{}</p>\n</section>",
+            "<div class=\"viz{}\">{}</div>",
             if wide { " wide" } else { "" },
             f.svg,
-            esc(&f.caption)
         );
+        if !f.caption.is_empty() {
+            let _ = writeln!(h, "<p class=\"small muted\">{}</p>", esc(&f.caption));
+        }
+        h.push_str("</section>\n");
     }
 }
 
@@ -1058,9 +1061,9 @@ fn log(c: &Ctx, h: &mut String) {
         .max()
         .unwrap_or(1)
         .max(1);
-    h.push_str("<table><thead><tr><th>");
+    h.push_str("<table><colgroup><col style=\"width:24%\"><col style=\"width:62%\"><col style=\"width:14%\"></colgroup><thead><tr><th>");
     h.push_str(&esc(t.module));
-    h.push_str("</th><th></th><th class=\"num\">");
+    h.push_str("</th><th></th><th class=\"num nowrap\">");
     h.push_str(&esc(t.count));
     h.push_str("</th></tr></thead><tbody>\n");
     for (m, n) in &ls.by_module {

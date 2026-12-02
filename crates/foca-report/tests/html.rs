@@ -259,3 +259,159 @@ fn html_themes_apply_css_variables_and_print_safe_dark_override() {
         "missing print-color-adjust: exact"
     );
 }
+
+#[test]
+fn html_print_layout_tables_svg_details_and_dedup() {
+    use foca_report::svg::{
+        Graph, GraphEdge, GraphNode, Heatmap, NetKind, NetMap, NetNode, NodeKind, Visuals,
+    };
+
+    let fix = fixture();
+    let snap = &fix.snap;
+
+    let vis = Visuals {
+        activity: Heatmap {
+            hours: (0..24).map(|i| if i == 14 { 9 } else { 1 }).collect(),
+            weekdays: vec![5, 5, 5, 5, 5, 2, 1],
+            out_of_hours: Some(3),
+            tz: Some("UTC+2".into()),
+            ..Heatmap::default()
+        },
+        graph: Graph {
+            nodes: vec![
+                GraphNode {
+                    id: r"printer:\\10.1.40.37\lp1".into(),
+                    kind: NodeKind::Printer,
+                    label: r"\\10.1.40.37\lp1".into(),
+                    critical: false,
+                },
+                GraphNode {
+                    id: r"printer:\\10.1.40.37\LP1\".into(),
+                    kind: NodeKind::Printer,
+                    label: r"\\10.1.40.37\LP1".into(),
+                    critical: true,
+                },
+            ],
+            edges: vec![GraphEdge::default()],
+        },
+        netmap: NetMap {
+            nodes: vec![
+                NetNode {
+                    id: r"\\10.1.40.37\lp1".into(),
+                    parent: None,
+                    kind: NetKind::Printer,
+                    label: r"\\10.1.40.37\lp1".into(),
+                    role: None,
+                    critical: false,
+                },
+                NetNode {
+                    id: r"//10.1.40.37/LP1/".into(),
+                    parent: None,
+                    kind: NetKind::Printer,
+                    label: r"\\10.1.40.37\LP1".into(),
+                    role: None,
+                    critical: true,
+                },
+            ],
+        },
+        ..Visuals::default()
+    };
+
+    let mut o = ReportOptions::from_ui(&serde_json::json!({
+        "fmt": "html",
+        "lang": "ru",
+        "theme": "editorial",
+    }));
+    o.sections = Sections::for_template(Template::Full);
+    let log: Vec<foca_report::RequestEntry> = Vec::new();
+    let art = foca_report::build_report_with_visuals(
+        snap,
+        &log,
+        &vis,
+        &o,
+        time::OffsetDateTime::UNIX_EPOCH,
+    );
+    let h = text(&art);
+
+    // 1. body must NOT have overflow-wrap: anywhere
+    let css = h
+        .split("<style>")
+        .nth(1)
+        .and_then(|s| s.split("</style>").next())
+        .unwrap_or("");
+    let body_rule = css
+        .lines()
+        .find(|l| l.trim_start().starts_with("body {"))
+        .unwrap_or("");
+    assert!(
+        !body_rule.contains("overflow-wrap: anywhere"),
+        "body still has overflow-wrap: anywhere: {body_rule}"
+    );
+
+    // 2. Fixed table layout + colgroup + nowrap/wrap-url classes
+    assert!(
+        css.contains("table-layout: fixed"),
+        "missing table-layout: fixed"
+    );
+    assert!(css.contains(".nowrap"), "missing .nowrap class");
+    assert!(css.contains(".wrap-url"), "missing .wrap-url class");
+    assert!(
+        h.contains("<colgroup><col style=\"width:"),
+        "tables missing <colgroup>"
+    );
+
+    // 3. @media print: .cover dl stability, .viz break-inside: auto, svg max-height: 210mm, details marker hidden
+    let print_css = css.split("@media print").nth(1).unwrap_or("");
+    assert!(
+        print_css.contains(".cover dl"),
+        "missing .cover dl in @media print"
+    );
+    assert!(
+        css.contains("break-inside: auto"),
+        "missing break-inside: auto on .viz"
+    );
+    assert!(
+        css.contains("max-height: 210mm"),
+        "missing max-height: 210mm on svg"
+    );
+    assert!(
+        print_css.contains("details.log-fold summary")
+            && print_css.contains("-webkit-details-marker"),
+        "missing details summary marker hiding in @media print"
+    );
+
+    // 4. Heatmap caption appears once (no duplicate <p class="small muted"> matching SVG text)
+    let act_sec = h
+        .split("id=\"activity\"")
+        .nth(1)
+        .and_then(|s| s.split("</section>").next())
+        .unwrap_or("");
+    assert!(act_sec.contains("UTC+2"));
+    assert_eq!(
+        act_sec.matches("UTC+2").count(),
+        1,
+        "heatmap caption duplicated: {act_sec}"
+    );
+
+    // 5. Normalized node deduplication in graph & netmap
+    let graph_sec = h
+        .split("id=\"graph\"")
+        .nth(1)
+        .and_then(|s| s.split("</section>").next())
+        .unwrap_or("");
+    assert_eq!(
+        graph_sec.matches("10.1.40.37").count(),
+        2,
+        "duplicate printer node in graph (expect 1 title + 1 label): {graph_sec}"
+    );
+    let net_sec = h
+        .split("id=\"netmap\"")
+        .nth(1)
+        .and_then(|s| s.split("</section>").next())
+        .unwrap_or("");
+    assert_eq!(
+        net_sec.matches("10.1.40.37").count(),
+        2,
+        "duplicate printer node in netmap (expect 1 title + 1 label): {net_sec}"
+    );
+}

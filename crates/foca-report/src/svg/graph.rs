@@ -129,12 +129,15 @@ pub(crate) fn cluster_label(t: &VizStrings, l: Lang, kind: NodeKind, count: usiz
 /// Collapses the input graph into at most [`MAX_PER_LAYER`] boxes per layer.
 pub(crate) fn model(g: &Graph, l: Lang) -> Option<Model> {
     let t = i18n::viz(l);
-    let mut index: HashMap<&str, usize> = HashMap::new();
-    let mut nodes: Vec<&GraphNode> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    let mut nodes: Vec<GraphNode> = Vec::new();
     for nd in g.nodes.iter().take(MAX_INPUT_NODES) {
-        if !index.contains_key(nd.id.as_str()) {
-            index.insert(nd.id.as_str(), nodes.len());
-            nodes.push(nd);
+        let key = super::normalize_node_id(&nd.id);
+        if let Some(&existing) = index.get(&key) {
+            nodes[existing].critical |= nd.critical;
+        } else {
+            index.insert(key, nodes.len());
+            nodes.push(nd.clone());
         }
     }
     if nodes.is_empty() {
@@ -142,7 +145,9 @@ pub(crate) fn model(g: &Graph, l: Lang) -> Option<Model> {
     }
     let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
     for e in &g.edges {
-        if let (Some(&a), Some(&b)) = (index.get(e.from.as_str()), index.get(e.to.as_str())) {
+        let from = super::normalize_node_id(&e.from);
+        let to = super::normalize_node_id(&e.to);
+        if let (Some(&a), Some(&b)) = (index.get(&from), index.get(&to)) {
             if a != b {
                 pairs.insert((a.min(b), a.max(b)));
             }

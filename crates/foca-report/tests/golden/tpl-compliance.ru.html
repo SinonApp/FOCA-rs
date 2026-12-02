@@ -46,7 +46,7 @@ html[data-theme="dark"] {
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; color-scheme: light; }
-body { margin: 0 auto; max-width: 194mm; padding: 10mm 0 16mm; font: 10pt/1.52 "Segoe UI", "Noto Sans", Roboto, Arial, sans-serif; overflow-wrap: anywhere; }
+body { margin: 0 auto; max-width: 194mm; padding: 10mm 0 16mm; font: 10pt/1.52 "Segoe UI", "Noto Sans", Roboto, Arial, sans-serif; }
 h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 .5em; break-after: avoid; color: var(--ink); }
 h1 { font-size: 22pt; font-weight: 800; letter-spacing: -.015em; }
 h2 { font-size: 14pt; font-weight: 700; margin-top: 1.8em; padding-bottom: 6px; border-bottom: 2px solid var(--ink); display: flex; align-items: center; justify-content: space-between; }
@@ -135,13 +135,14 @@ p.warn { border: 1px solid #fcd34d; border-left: 4px solid var(--warn); backgrou
 @media screen and (max-width: 600px) { .riskbox { grid-template-columns: 1fr; } .kpi-grid { grid-template-columns: repeat(3, 1fr); } .stat-grid { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; } }
 
 /* Tables */
-table { width: 100%; border-collapse: collapse; margin: .35em 0 1em; font-size: 8.8pt; }
-th, td { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid var(--line); }
+table { width: 100%; border-collapse: collapse; margin: .35em 0 1em; font-size: 8.8pt; table-layout: fixed; }
+th, td { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 th { background: var(--soft); font-weight: 700; color: var(--muted); font-size: 8pt; text-transform: uppercase; letter-spacing: .03em; border-top: 1px solid var(--line); }
 tbody tr:nth-child(even) td { background: var(--th-alt); }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
-td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.num, th.num, .nowrap { white-space: nowrap; overflow-wrap: normal; }
+.wrap-url, pre.ev, .finding .id { overflow-wrap: anywhere; }
 .bar-cell { display: flex; align-items: center; gap: 8px; }
 .bar-track { flex: 1; height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; min-width: 24mm; }
 .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
@@ -184,9 +185,9 @@ pre.ev { white-space: pre-wrap; background: var(--ev-bg); color: var(--ev-ink); 
 details.log-fold { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--soft); margin: .4em 0 .8em; }
 details.log-fold summary { cursor: pointer; font-weight: 600; font-size: 9pt; color: var(--ink); }
 
-.viz { margin: .4em 0 .3em; border: 1px solid var(--line); border-radius: 8px; padding: 8px; break-inside: avoid; background: var(--card); }
-.viz svg { display: block; width: 100%; height: auto; max-width: 150mm; margin: 0 auto; }
-.viz.wide svg { max-width: 175mm; }
+.viz { margin: .4em 0 .3em; border: 1px solid var(--line); border-radius: 8px; padding: 8px; break-inside: auto; background: var(--card); }
+.viz svg { display: block; width: 100%; height: auto; max-width: 150mm; max-height: 210mm; margin: 0 auto; }
+.viz.wide svg { max-width: 175mm; max-height: 210mm; }
 @media screen and (max-width: 520px) { .viz.wide { overflow-x: auto; } .viz.wide svg { min-width: 450px; } }
 footer.gen { margin-top: 2.2em; border-top: 1px solid var(--line); padding-top: 7px; font-size: 8.2pt; color: var(--muted); display: flex; justify-content: space-between; }
 @media print {
@@ -200,9 +201,16 @@ footer.gen { margin-top: 2.2em; border-top: 1px solid var(--line); padding-top: 
   }
   html, body { background: #ffffff !important; color: var(--ink); }
   body { padding: 0; max-width: none; }
-  .cover { border: none; border-left: 6px solid var(--accent); background: #ffffff; }
+  .cover { min-height: 248mm; border: none; border-left: 6px solid var(--accent); background: #ffffff; }
+  .cover dl { grid-template-columns: repeat(3, minmax(0, 1fr)); break-inside: avoid; page-break-inside: avoid; }
+  .cover dd { overflow-wrap: anywhere; }
   pre.ev { background: var(--soft) !important; color: var(--ink) !important; border-color: var(--line) !important; break-inside: auto; }
   .badge, .risk .l, .kpi-card, .sev-stack span, .pill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .viz { break-inside: auto; }
+  .viz svg { max-height: 210mm; width: auto; max-width: 100%; }
+  details.log-fold summary { list-style: none; }
+  details.log-fold summary::-webkit-details-marker { display: none; }
+  details.log-fold summary::marker { content: ""; }
   a { color: inherit; text-decoration: none; }
   section#findings, section#infra, section#docs, section#appx, section#graph, section#netmap, section#timeline { break-before: page; }
   table { page-break-inside: auto; }
@@ -224,141 +232,141 @@ footer.gen { margin-top: 2.2em; border-top: 1px solid var(--line); padding-top: 
 <div class="riskbox"><div class="risk high"><div class="s">Общий уровень риска</div><svg class="risk-gauge" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="38" fill="none" stroke="#e2e8f0" stroke-width="10"/><circle cx="50" cy="50" r="38" fill="none" stroke="#c2410c" stroke-width="10" stroke-dasharray="210.1 238.8" stroke-linecap="round" transform="rotate(-90 50 50)"/><text x="50" y="52" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a">88</text><text x="50" y="67" text-anchor="middle" font-size="10" fill="#64748b">/100</text></svg><div class="l">Высокий</div></div></div>
 <div class="disclaimer"><b>Оговорка аудитора.</b> Соответствие стандартам: ориентир для аудитора, а не заключение государственной экспертизы КСЗИ или аттестации. Окончательную оценку соответствия делает уполномоченный эксперт по первоисточникам.</div>
 <h2>Находки и стандарты</h2>
-<table><thead><tr><th class="num">№</th><th>Важность</th><th>Находка</th><th>MITRE ATT&amp;CK v20</th><th>CWE / OWASP Top 10:2025</th><th>WSTG v4.2</th><th>ISO 27001</th><th>NIST SP 800-53 / НД ТЗІ 3.6-006-24</th><th>НД ТЗІ 2.5-004-99</th><th>НД ТЗІ 3.7-003-05</th></tr></thead><tbody>
-<tr><td class="num">1</td><td><span class="badge crit">Критический</span></td><td>Плохое замазывание: текст под закраской читается (redacted.pdf)</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.11, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">2</td><td><span class="badge crit">Критический</span></td><td>URL с токеном доступа (contoso.blob.core.windows.net): 1 документ</td><td>T1213.003</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">3</td><td><span class="badge crit">Критический</span></td><td>Пароль в строке подключения</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
-<tr><td class="num">4</td><td><span class="badge crit">Критический</span></td><td>ICA-файл с паролем в открытом виде (buh.ica)</td><td>T1552.001</td><td>CWE-256, A06:2025</td><td>-</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
-<tr><td class="num">5</td><td><span class="badge high">Высокий</span></td><td>Внутренние почтовые серверы и адреса в заголовках письма (budget.msg)</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12, 8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">6</td><td><span class="badge high">Высокий</span></td><td>Ярлык LNK раскрывает имя компьютера и MAC-адрес (report.lnk)</td><td>T1592.001</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">7</td><td><span class="badge high">Высокий</span></td><td>Ярлык LNK раскрывает имя компьютера и MAC-адрес (network.lnk)</td><td>T1592.001</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">8</td><td><span class="badge high">Высокий</span></td><td>Ярлык LNK раскрывает имя компьютера и MAC-адрес (backup.zip)</td><td>T1592.001</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">9</td><td><span class="badge high">Высокий</span></td><td>Удалённый текст восстанавливается из старых ревизий PDF (revisions.pdf)</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">10</td><td><span class="badge high">Высокий</span></td><td>Номер банковской карты в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">11</td><td><span class="badge high">Высокий</span></td><td>РНОКПП (ІПН) физлица в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">12</td><td><span class="badge high">Высокий</span></td><td>RDP-файл с сохранённым паролем (SRV-TS01.rdp)</td><td>T1552.001</td><td>CWE-256, A06:2025</td><td>-</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
-<tr><td class="num">13</td><td><span class="badge high">Высокий</span></td><td>Удалённый текст восстанавливается из старых ревизий PDF (signed_modified.pdf)</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">14</td><td><span class="badge high">Высокий</span></td><td>Пароль в тексте документа · objstm.pdf</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
-<tr><td class="num">15</td><td><span class="badge high">Высокий</span></td><td>Скрытый текст и скрытые строки/столбцы в hidden.xlsx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">16</td><td><span class="badge high">Высокий</span></td><td>Номер счёта IBAN в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">17</td><td><span class="badge high">Высокий</span></td><td>Документ изменён после подписания (signed_modified.pdf)</td><td>T1565.001</td><td>-</td><td>-</td><td>8.24</td><td>-</td><td>ЦВ, НА</td><td>6.1.2.5</td></tr>
-<tr><td class="num">18</td><td><span class="badge high">Высокий</span></td><td>Архив с опасными путями (Zip-Slip): backup.zip</td><td>T1204.002</td><td>CWE-22 (Top 25), A01:2025</td><td>-</td><td>8.7</td><td>SI-10</td><td>-</td><td>-</td></tr>
-<tr><td class="num">19</td><td><span class="badge high">Высокий</span></td><td>Внешние источники данных в schedule.xlsx</td><td>T1590</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">20</td><td><span class="badge high">Высокий</span></td><td>Пароль в тексте документа · legacy.doc</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
-<tr><td class="num">21</td><td><span class="badge high">Высокий</span></td><td>IP-адрес отправителя в заголовках письма (budget.msg)</td><td>-</td><td>CWE-497, A01:2025</td><td>-</td><td>8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">22</td><td><span class="badge high">Высокий</span></td><td>Внутренние почтовые серверы и адреса в заголовках письма (backup.zip)</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12, 8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">23</td><td><span class="badge high">Высокий</span></td><td>Пароль в строке подключения к данным</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
-<tr><td class="num">24</td><td><span class="badge high">Высокий</span></td><td>IP-адрес отправителя в заголовках письма (backup.zip)</td><td>-</td><td>CWE-497, A01:2025</td><td>-</td><td>8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">25</td><td><span class="badge high">Высокий</span></td><td>SAS-токен Azure</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
-<tr><td class="num">26</td><td><span class="badge high">Высокий</span></td><td>IP-адрес отправителя в заголовках письма (budget.eml)</td><td>-</td><td>CWE-497, A01:2025</td><td>-</td><td>8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">27</td><td><span class="badge high">Высокий</span></td><td>Один РНОКПП (ІПН) физлица в 3 документах</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">28</td><td><span class="badge high">Высокий</span></td><td>Серия и номер паспорта в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">29</td><td><span class="badge warn">Средний</span></td><td>iOS (EOL) у 3 документов</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">30</td><td><span class="badge warn">Средний</span></td><td>Контакты людей в тексте документов: 1 человек</td><td>T1589.003, T1589.002</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">31</td><td><span class="badge warn">Средний</span></td><td>Adobe Photoshop (EOL) у 5 документов</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">32</td><td><span class="badge warn">Средний</span></td><td>Документ с макросами VBA: legacy.doc</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
-<tr><td class="num">33</td><td><span class="badge warn">Средний</span></td><td>Microsoft Office (EOL) у 9 документов</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">34</td><td><span class="badge warn">Средний</span></td><td>Внутренний домен в Message-ID (budget.msg)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">35</td><td><span class="badge warn">Средний</span></td><td>Документ с макросами VBA: budget.xls</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
-<tr><td class="num">36</td><td><span class="badge warn">Средний</span></td><td>GPS-координаты в 6 фото</td><td>T1591.001</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">37</td><td><span class="badge warn">Средний</span></td><td>Устаревшая ОС iOS 16.6 у 1 документа</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">38</td><td><span class="badge warn">Средний</span></td><td>Документ с макросами VBA: schedule.xlsx</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
-<tr><td class="num">39</td><td><span class="badge warn">Средний</span></td><td>Reply-To отличается от отправителя (budget.eml)</td><td>T1566</td><td>-</td><td>-</td><td>6.3</td><td>AT-2(3)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">40</td><td><span class="badge warn">Средний</span></td><td>Структура Exchange (X.500) в письме (budget.msg)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">41</td><td><span class="badge warn">Средний</span></td><td>Личные контакты в визитных карточках (contacts.vcf)</td><td>-</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">42</td><td><span class="badge warn">Средний</span></td><td>Reply-To отличается от отправителя (backup.zip)</td><td>T1566</td><td>-</td><td>-</td><td>6.3</td><td>AT-2(3)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">43</td><td><span class="badge warn">Средний</span></td><td>Устаревшая ОС iOS 17.4 у 2 документов</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">44</td><td><span class="badge warn">Средний</span></td><td>Ярлык LNK указывает на сетевой ресурс (network.lnk)</td><td>T1135</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">45</td><td><span class="badge warn">Средний</span></td><td>Внутренний домен в Message-ID (budget.eml)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">46</td><td><span class="badge warn">Средний</span></td><td>Миниатюра EXIF может отличаться от фото (photo.jpg)</td><td>T1591</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">47</td><td><span class="badge warn">Средний</span></td><td>Внутренний домен в Message-ID (backup.zip)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">48</td><td><span class="badge warn">Средний</span></td><td>Ссылки на онлайн-встречи в календаре (meeting.ics)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">49</td><td><span class="badge warn">Средний</span></td><td>Исправления и удалённый текст сохранены в contract.docx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">50</td><td><span class="badge warn">Средний</span></td><td>Серийный номер устройства в медиафайле (iphone.mov)</td><td>T1592.001</td><td>-</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">51</td><td><span class="badge warn">Средний</span></td><td>Внешние источники данных в hidden.xlsx</td><td>T1590</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">52</td><td><span class="badge warn">Средний</span></td><td>Документ с макросами VBA: vbaProject.bin</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
-<tr><td class="num">53</td><td><span class="badge warn">Средний</span></td><td>Личные контакты в визитных карточках (backup.zip)</td><td>-</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">54</td><td><span class="badge warn">Средний</span></td><td>PDF содержит JavaScript: report.pdf</td><td>T1204.002</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
-<tr><td class="num">55</td><td><span class="badge warn">Средний</span></td><td>Скрытые листы в budget.xls: Зарплати, Службовий</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">56</td><td><span class="badge warn">Средний</span></td><td>Скрытые листы в schedule.xlsx: Зарплати, Паролі</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">57</td><td><span class="badge warn">Средний</span></td><td>Исправления и удалённый текст сохранены в letter.odt</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">58</td><td><span class="badge warn">Средний</span></td><td>Скрытый текст и скрытые строки/столбцы в signed_hidden.docx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">59</td><td><span class="badge warn">Средний</span></td><td>Разные авторы или программы в ревизиях PDF (report.pdf)</td><td>-</td><td>CWE-212</td><td>-</td><td>8.10</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">60</td><td><span class="badge warn">Средний</span></td><td>Данные подписанта (КЕП): Іван Петренко, 3 документа</td><td>T1589.001</td><td>-</td><td>-</td><td>5.34</td><td>SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">61</td><td><span class="badge warn">Средний</span></td><td>Гриф ограничения доступа в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">62</td><td><span class="badge warn">Средний</span></td><td>Внешние источники данных в network.vsdx</td><td>T1590</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">63</td><td><span class="badge warn">Средний</span></td><td>Серийный номер устройства в медиафайле (photo.heic)</td><td>T1592.001</td><td>-</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">64</td><td><span class="badge warn">Средний</span></td><td>Adobe Acrobat Pro XI (EOL) у 1 документа</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">65</td><td><span class="badge low">Низкий</span></td><td>Комментарии рецензентов сохранены в schedule.xlsx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">66</td><td><span class="badge low">Низкий</span></td><td>Внутренние адреса и имена хостов в документе (2) · budget.msg</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">67</td><td><span class="badge low">Низкий</span></td><td>OpenOffice.org 3.2 (EOL) у 1 документа</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">68</td><td><span class="badge low">Низкий</span></td><td>Комментарии рецензентов сохранены в strategy.pptx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">69</td><td><span class="badge low">Низкий</span></td><td>Внутренние адреса и имена хостов в документе (1) · contract.docx</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">70</td><td><span class="badge low">Низкий</span></td><td>Внутренние пути и логины в метаданных 17 документов</td><td>T1592</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">71</td><td><span class="badge low">Низкий</span></td><td>Внутренние адреса и имена хостов в документе (1) · buh.ica</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">72</td><td><span class="badge low">Низкий</span></td><td>Устаревшая ОС Windows 7 / Server 2008 R2 у 1 документа</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">73</td><td><span class="badge low">Низкий</span></td><td>Устаревшая ОС Windows XP у 2 документов</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">74</td><td><span class="badge low">Низкий</span></td><td>Идентификатор арендатора Microsoft 365 в письме (budget.eml)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">75</td><td><span class="badge low">Низкий</span></td><td>Комментарии рецензентов сохранены в network.vsdx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">76</td><td><span class="badge low">Низкий</span></td><td>Внутренние адреса и имена хостов в документе (4)</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">77</td><td><span class="badge low">Низкий</span></td><td>Идентификатор арендатора Microsoft 365 в письме (backup.zip)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">78</td><td><span class="badge low">Низкий</span></td><td>Предыдущие версии метаданных сохранены в legacy.doc</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
-<tr><td class="num">79</td><td><span class="badge low">Низкий</span></td><td>Внутренние адреса и имена хостов в документе (2) · budget.eml</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">80</td><td><span class="badge low">Низкий</span></td><td>Имена 9 компьютеров и серверов внутренней сети</td><td>T1590</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">81</td><td><span class="badge low">Низкий</span></td><td>Время подписи и метка TSA расходятся более чем на сутки (signed_hidden.docx)</td><td>-</td><td>-</td><td>-</td><td>8.24</td><td>-</td><td>НА</td><td>-</td></tr>
-<tr><td class="num">82</td><td><span class="badge low">Низкий</span></td><td>Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp</td><td>T1590.002</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">83</td><td><span class="badge low">Низкий</span></td><td>Параметры удалённого доступа раскрыты в файле buh.ica</td><td>T1590.002</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">84</td><td><span class="badge low">Низкий</span></td><td>Раскрыты имена 19 сотрудников в метаданных документов</td><td>T1589.003</td><td>CWE-359, A01:2025</td><td>WSTG-INFO-01</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">85</td><td><span class="badge low">Низкий</span></td><td>Внутренние адреса и имена хостов в документе (1) · network.vsdx</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">86</td><td><span class="badge low">Низкий</span></td><td>Устаревшая ОС Windows XP x64 / Server 2003 у 1 документа</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
-<tr><td class="num">87</td><td><span class="badge info">Инфо</span></td><td>Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example</td><td>T1589.002</td><td>-</td><td>WSTG-INFO-01</td><td>6.3</td><td>AT-2(3)</td><td>-</td><td>6.1.2.7</td></tr>
-<tr><td class="num">88</td><td><span class="badge info">Инфо</span></td><td>Сканы без текстового слоя: 3 документа</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">89</td><td><span class="badge info">Инфо</span></td><td>Ссылки на публичное облачное хранилище Google Drive: 1 документ</td><td>T1213.003</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
-<tr><td class="num">90</td><td><span class="badge info">Инфо</span></td><td>Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name</td><td>T1087</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.7</td></tr>
+<table><colgroup><col style="width:6%"><col style="width:6%"><col style="width:16%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:12%"></colgroup><thead><tr><th class="num nowrap">№</th><th class="nowrap">Важность</th><th>Находка</th><th>MITRE ATT&amp;CK v20</th><th>CWE / OWASP Top 10:2025</th><th>WSTG v4.2</th><th>ISO 27001</th><th>NIST SP 800-53 / НД ТЗІ 3.6-006-24</th><th>НД ТЗІ 2.5-004-99</th><th>НД ТЗІ 3.7-003-05</th></tr></thead><tbody>
+<tr><td class="num nowrap">1</td><td class="nowrap"><span class="badge crit">Критический</span></td><td class="wrap-url">Плохое замазывание: текст под закраской читается (redacted.pdf)</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.11, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">2</td><td class="nowrap"><span class="badge crit">Критический</span></td><td class="wrap-url">URL с токеном доступа (contoso.blob.core.windows.net): 1 документ</td><td>T1213.003</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">3</td><td class="nowrap"><span class="badge crit">Критический</span></td><td class="wrap-url">Пароль в строке подключения</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">4</td><td class="nowrap"><span class="badge crit">Критический</span></td><td class="wrap-url">ICA-файл с паролем в открытом виде (buh.ica)</td><td>T1552.001</td><td>CWE-256, A06:2025</td><td>-</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">5</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Внутренние почтовые серверы и адреса в заголовках письма (budget.msg)</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12, 8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">6</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Ярлык LNK раскрывает имя компьютера и MAC-адрес (report.lnk)</td><td>T1592.001</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">7</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Ярлык LNK раскрывает имя компьютера и MAC-адрес (network.lnk)</td><td>T1592.001</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">8</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Ярлык LNK раскрывает имя компьютера и MAC-адрес (backup.zip)</td><td>T1592.001</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">9</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Удалённый текст восстанавливается из старых ревизий PDF (revisions.pdf)</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">10</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Номер банковской карты в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">11</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">РНОКПП (ІПН) физлица в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">12</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">RDP-файл с сохранённым паролем (SRV-TS01.rdp)</td><td>T1552.001</td><td>CWE-256, A06:2025</td><td>-</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">13</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Удалённый текст восстанавливается из старых ревизий PDF (signed_modified.pdf)</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">14</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Пароль в тексте документа · objstm.pdf</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">15</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Скрытый текст и скрытые строки/столбцы в hidden.xlsx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">16</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Номер счёта IBAN в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">17</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Документ изменён после подписания (signed_modified.pdf)</td><td>T1565.001</td><td>-</td><td>-</td><td>8.24</td><td>-</td><td>ЦВ, НА</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">18</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Архив с опасными путями (Zip-Slip): backup.zip</td><td>T1204.002</td><td>CWE-22 (Top 25), A01:2025</td><td>-</td><td>8.7</td><td>SI-10</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">19</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Внешние источники данных в schedule.xlsx</td><td>T1590</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">20</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Пароль в тексте документа · legacy.doc</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">21</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">IP-адрес отправителя в заголовках письма (budget.msg)</td><td>-</td><td>CWE-497, A01:2025</td><td>-</td><td>8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">22</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Внутренние почтовые серверы и адреса в заголовках письма (backup.zip)</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12, 8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">23</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Пароль в строке подключения к данным</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">24</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">IP-адрес отправителя в заголовках письма (backup.zip)</td><td>-</td><td>CWE-497, A01:2025</td><td>-</td><td>8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">25</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">SAS-токен Azure</td><td>T1552.001</td><td>CWE-798, A07:2025</td><td>WSTG-INFO-01</td><td>5.17, 8.12</td><td>IA-5(7)</td><td>НИ</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">26</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">IP-адрес отправителя в заголовках письма (budget.eml)</td><td>-</td><td>CWE-497, A01:2025</td><td>-</td><td>8.21</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">27</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Один РНОКПП (ІПН) физлица в 3 документах</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">28</td><td class="nowrap"><span class="badge high">Высокий</span></td><td class="wrap-url">Серия и номер паспорта в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">29</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">iOS (EOL) у 3 документов</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">30</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Контакты людей в тексте документов: 1 человек</td><td>T1589.003, T1589.002</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">31</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Adobe Photoshop (EOL) у 5 документов</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">32</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Документ с макросами VBA: legacy.doc</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">33</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Microsoft Office (EOL) у 9 документов</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">34</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Внутренний домен в Message-ID (budget.msg)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">35</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Документ с макросами VBA: budget.xls</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">36</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">GPS-координаты в 6 фото</td><td>T1591.001</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">37</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Устаревшая ОС iOS 16.6 у 1 документа</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">38</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Документ с макросами VBA: schedule.xlsx</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">39</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Reply-To отличается от отправителя (budget.eml)</td><td>T1566</td><td>-</td><td>-</td><td>6.3</td><td>AT-2(3)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">40</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Структура Exchange (X.500) в письме (budget.msg)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">41</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Личные контакты в визитных карточках (contacts.vcf)</td><td>-</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">42</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Reply-To отличается от отправителя (backup.zip)</td><td>T1566</td><td>-</td><td>-</td><td>6.3</td><td>AT-2(3)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">43</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Устаревшая ОС iOS 17.4 у 2 документов</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">44</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Ярлык LNK указывает на сетевой ресурс (network.lnk)</td><td>T1135</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">45</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Внутренний домен в Message-ID (budget.eml)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">46</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Миниатюра EXIF может отличаться от фото (photo.jpg)</td><td>T1591</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">47</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Внутренний домен в Message-ID (backup.zip)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">48</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Ссылки на онлайн-встречи в календаре (meeting.ics)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">49</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Исправления и удалённый текст сохранены в contract.docx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">50</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Серийный номер устройства в медиафайле (iphone.mov)</td><td>T1592.001</td><td>-</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">51</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Внешние источники данных в hidden.xlsx</td><td>T1590</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">52</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Документ с макросами VBA: vbaProject.bin</td><td>T1059.005</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">53</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Личные контакты в визитных карточках (backup.zip)</td><td>-</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">54</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">PDF содержит JavaScript: report.pdf</td><td>T1204.002</td><td>-</td><td>-</td><td>8.7</td><td>SC-18</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">55</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Скрытые листы в budget.xls: Зарплати, Службовий</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">56</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Скрытые листы в schedule.xlsx: Зарплати, Паролі</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">57</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Исправления и удалённый текст сохранены в letter.odt</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">58</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Скрытый текст и скрытые строки/столбцы в signed_hidden.docx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">59</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Разные авторы или программы в ревизиях PDF (report.pdf)</td><td>-</td><td>CWE-212</td><td>-</td><td>8.10</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">60</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Данные подписанта (КЕП): Іван Петренко, 3 документа</td><td>T1589.001</td><td>-</td><td>-</td><td>5.34</td><td>SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">61</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Гриф ограничения доступа в документе (personal.docx)</td><td>T1213</td><td>CWE-359, A01:2025</td><td>-</td><td>5.34, 8.11, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">62</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Внешние источники данных в network.vsdx</td><td>T1590</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">63</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Серийный номер устройства в медиафайле (photo.heic)</td><td>T1592.001</td><td>-</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">64</td><td class="nowrap"><span class="badge warn">Средний</span></td><td class="wrap-url">Adobe Acrobat Pro XI (EOL) у 1 документа</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">65</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Комментарии рецензентов сохранены в schedule.xlsx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">66</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Внутренние адреса и имена хостов в документе (2) · budget.msg</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">67</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">OpenOffice.org 3.2 (EOL) у 1 документа</td><td>T1203</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">68</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Комментарии рецензентов сохранены в strategy.pptx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">69</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Внутренние адреса и имена хостов в документе (1) · contract.docx</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">70</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Внутренние пути и логины в метаданных 17 документов</td><td>T1592</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">71</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Внутренние адреса и имена хостов в документе (1) · buh.ica</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">72</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Устаревшая ОС Windows 7 / Server 2008 R2 у 1 документа</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">73</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Устаревшая ОС Windows XP у 2 документов</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">74</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Идентификатор арендатора Microsoft 365 в письме (budget.eml)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">75</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Комментарии рецензентов сохранены в network.vsdx</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">76</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Внутренние адреса и имена хостов в документе (4)</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">77</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Идентификатор арендатора Microsoft 365 в письме (backup.zip)</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">78</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Предыдущие версии метаданных сохранены в legacy.doc</td><td>T1213</td><td>CWE-212</td><td>-</td><td>8.10, 8.12</td><td>AC-22</td><td>-</td><td>6.1.2.5</td></tr>
+<tr><td class="num nowrap">79</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Внутренние адреса и имена хостов в документе (2) · budget.eml</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">80</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Имена 9 компьютеров и серверов внутренней сети</td><td>T1590</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">81</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Время подписи и метка TSA расходятся более чем на сутки (signed_hidden.docx)</td><td>-</td><td>-</td><td>-</td><td>8.24</td><td>-</td><td>НА</td><td>-</td></tr>
+<tr><td class="num nowrap">82</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp</td><td>T1590.002</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">83</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Параметры удалённого доступа раскрыты в файле buh.ica</td><td>T1590.002</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">84</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Раскрыты имена 19 сотрудников в метаданных документов</td><td>T1589.003</td><td>CWE-359, A01:2025</td><td>WSTG-INFO-01</td><td>5.34, 8.12</td><td>AC-22, SI-12(1)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">85</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Внутренние адреса и имена хостов в документе (1) · network.vsdx</td><td>T1590.005</td><td>CWE-497, A01:2025</td><td>WSTG-INFO-01</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">86</td><td class="nowrap"><span class="badge low">Низкий</span></td><td class="wrap-url">Устаревшая ОС Windows XP x64 / Server 2003 у 1 документа</td><td>T1592.002</td><td>CWE-1104, A03:2025</td><td>-</td><td>8.8</td><td>SA-22</td><td>-</td><td>6.1.2.4</td></tr>
+<tr><td class="num nowrap">87</td><td class="nowrap"><span class="badge info">Инфо</span></td><td class="wrap-url">Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example</td><td>T1589.002</td><td>-</td><td>WSTG-INFO-01</td><td>6.3</td><td>AT-2(3)</td><td>-</td><td>6.1.2.7</td></tr>
+<tr><td class="num nowrap">88</td><td class="nowrap"><span class="badge info">Инфо</span></td><td class="wrap-url">Сканы без текстового слоя: 3 документа</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">89</td><td class="nowrap"><span class="badge info">Инфо</span></td><td class="wrap-url">Ссылки на публичное облачное хранилище Google Drive: 1 документ</td><td>T1213.003</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>
+<tr><td class="num nowrap">90</td><td class="nowrap"><span class="badge info">Инфо</span></td><td class="wrap-url">Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name</td><td>T1087</td><td>CWE-497, A01:2025</td><td>-</td><td>8.12</td><td>AC-22</td><td>-</td><td>6.1.2.7</td></tr>
 </tbody></table>
 <p>НД ТЗІ 2.5-004-99 и НД ТЗІ 3.7-003-05 приведены для систем, аттестованных по КСЗИ. Коды мер НД ТЗІ 3.6-006-24 совпадают с кодами NIST SP 800-53.</p>
 <h2>Меры защиты НД ТЗІ 3.6-006-24 / NIST SP 800-53 Rev. 5</h2>
-<table><thead><tr><th>Контроль</th><th>Имя</th><th class="num">Находок</th></tr></thead><tbody>
-<tr><td>AC-22</td><td>Публично доступный контент</td><td class="num">51</td></tr>
-<tr><td>AT-2(3)</td><td>Социальная инженерия и сбор сведений</td><td class="num">3</td></tr>
-<tr><td>IA-5(7)</td><td>Отсутствие встроенных незашифрованных статических аутентификаторов</td><td class="num">7</td></tr>
-<tr><td>SA-22</td><td>Неподдерживаемые компоненты системы</td><td class="num">10</td></tr>
-<tr><td>SC-18</td><td>Мобильный код</td><td class="num">5</td></tr>
-<tr><td>SI-10</td><td>Проверка вводимой информации</td><td class="num">1</td></tr>
-<tr><td>SI-12(1)</td><td>Ограничение состава персональных данных</td><td class="num">13</td></tr>
+<table><colgroup><col style="width:38%"><col style="width:38%"><col style="width:24%"></colgroup><thead><tr><th>Контроль</th><th>Имя</th><th class="num nowrap">Находок</th></tr></thead><tbody>
+<tr><td>AC-22</td><td>Публично доступный контент</td><td class="num nowrap">51</td></tr>
+<tr><td>AT-2(3)</td><td>Социальная инженерия и сбор сведений</td><td class="num nowrap">3</td></tr>
+<tr><td>IA-5(7)</td><td>Отсутствие встроенных незашифрованных статических аутентификаторов</td><td class="num nowrap">7</td></tr>
+<tr><td>SA-22</td><td>Неподдерживаемые компоненты системы</td><td class="num nowrap">10</td></tr>
+<tr><td>SC-18</td><td>Мобильный код</td><td class="num nowrap">5</td></tr>
+<tr><td>SI-10</td><td>Проверка вводимой информации</td><td class="num nowrap">1</td></tr>
+<tr><td>SI-12(1)</td><td>Ограничение состава персональных данных</td><td class="num nowrap">13</td></tr>
 </tbody></table>
 <h2>Защита персональных данных (GDPR, Закон № 2297-VI)</h2>
-<table><thead><tr><th>Имя</th><th class="num">Находок</th></tr></thead><tbody>
-<tr><td>GDPR, ст. 5(1)(c): минимизация данных</td><td class="num">14</td></tr>
-<tr><td>GDPR, ст. 5(1)(f): целостность и конфиденциальность</td><td class="num">13</td></tr>
-<tr><td>GDPR, ст. 32: безопасность обработки</td><td class="num">14</td></tr>
-<tr><td>Закон Украины № 2297-VI «О защите персональных данных», ст. 6 ч. 3: состав данных соответствующий, адекватный и неизбыточный</td><td class="num">14</td></tr>
-<tr><td>Закон Украины № 2297-VI «О защите персональных данных», ст. 24: обеспечение защиты персональных данных</td><td class="num">14</td></tr>
+<table><colgroup><col style="width:62%"><col style="width:38%"></colgroup><thead><tr><th>Имя</th><th class="num nowrap">Находок</th></tr></thead><tbody>
+<tr><td>GDPR, ст. 5(1)(c): минимизация данных</td><td class="num nowrap">14</td></tr>
+<tr><td>GDPR, ст. 5(1)(f): целостность и конфиденциальность</td><td class="num nowrap">13</td></tr>
+<tr><td>GDPR, ст. 32: безопасность обработки</td><td class="num nowrap">14</td></tr>
+<tr><td>Закон Украины № 2297-VI «О защите персональных данных», ст. 6 ч. 3: состав данных соответствующий, адекватный и неизбыточный</td><td class="num nowrap">14</td></tr>
+<tr><td>Закон Украины № 2297-VI «О защите персональных данных», ст. 24: обеспечение защиты персональных данных</td><td class="num nowrap">14</td></tr>
 </tbody></table>
 <h2>Функциональные услуги НД ТЗІ 2.5-004-99 (для систем, аттестованных по КСЗИ)</h2>
-<table><thead><tr><th>Код</th><th>Услуга</th><th>Пункт</th><th class="num">Находок</th></tr></thead><tbody>
-<tr><td>НА</td><td>Аутентификация отправителя</td><td>9.8</td><td class="num">2</td></tr>
-<tr><td>НИ</td><td>Идентификация и аутентификация</td><td>9.2</td><td class="num">7</td></tr>
-<tr><td>ЦВ</td><td>Целостность при обмене</td><td>7.4</td><td class="num">1</td></tr>
+<table><colgroup><col style="width:19%"><col style="width:31%"><col style="width:31%"><col style="width:19%"></colgroup><thead><tr><th class="nowrap">Код</th><th>Услуга</th><th>Пункт</th><th class="num nowrap">Находок</th></tr></thead><tbody>
+<tr><td class="nowrap">НА</td><td>Аутентификация отправителя</td><td>9.8</td><td class="num nowrap">2</td></tr>
+<tr><td class="nowrap">НИ</td><td>Идентификация и аутентификация</td><td>9.2</td><td class="num nowrap">7</td></tr>
+<tr><td class="nowrap">ЦВ</td><td>Целостность при обмене</td><td>7.4</td><td class="num nowrap">1</td></tr>
 </tbody></table>
 <h2>Контроли ISO/IEC 27001:2022 (ДСТУ ISO/IEC 27001:2023), приложение A</h2>
-<table><thead><tr><th>Контроль</th><th>Имя</th><th class="num">Находок</th></tr></thead><tbody>
-<tr><td>A.5.17</td><td>Authentication information</td><td class="num">7</td></tr>
-<tr><td>A.5.34</td><td>Privacy and protection of PII</td><td class="num">12</td></tr>
-<tr><td>A.6.3</td><td>Information security awareness, education and training</td><td class="num">3</td></tr>
-<tr><td>A.8.7</td><td>Protection against malware</td><td class="num">6</td></tr>
-<tr><td>A.8.8</td><td>Management of technical vulnerabilities</td><td class="num">10</td></tr>
-<tr><td>A.8.10</td><td>Information deletion</td><td class="num">14</td></tr>
-<tr><td>A.8.11</td><td>Data masking</td><td class="num">7</td></tr>
-<tr><td>A.8.12</td><td>Data leakage prevention</td><td class="num">54</td></tr>
-<tr><td>A.8.21</td><td>Security of network services</td><td class="num">5</td></tr>
-<tr><td>A.8.24</td><td>Use of cryptography</td><td class="num">2</td></tr>
+<table><colgroup><col style="width:38%"><col style="width:38%"><col style="width:24%"></colgroup><thead><tr><th>Контроль</th><th>Имя</th><th class="num nowrap">Находок</th></tr></thead><tbody>
+<tr><td>A.5.17</td><td>Authentication information</td><td class="num nowrap">7</td></tr>
+<tr><td>A.5.34</td><td>Privacy and protection of PII</td><td class="num nowrap">12</td></tr>
+<tr><td>A.6.3</td><td>Information security awareness, education and training</td><td class="num nowrap">3</td></tr>
+<tr><td>A.8.7</td><td>Protection against malware</td><td class="num nowrap">6</td></tr>
+<tr><td>A.8.8</td><td>Management of technical vulnerabilities</td><td class="num nowrap">10</td></tr>
+<tr><td>A.8.10</td><td>Information deletion</td><td class="num nowrap">14</td></tr>
+<tr><td>A.8.11</td><td>Data masking</td><td class="num nowrap">7</td></tr>
+<tr><td>A.8.12</td><td>Data leakage prevention</td><td class="num nowrap">54</td></tr>
+<tr><td>A.8.21</td><td>Security of network services</td><td class="num nowrap">5</td></tr>
+<tr><td>A.8.24</td><td>Use of cryptography</td><td class="num nowrap">2</td></tr>
 </tbody></table>
 <h2>Работы по созданию КСЗИ по НД ТЗІ 3.7-003-05 (для систем, аттестованных по КСЗИ)</h2>
-<table><thead><tr><th>Пункт</th><th>Работы</th><th class="num">Находок</th></tr></thead><tbody>
-<tr><td>6.1.2.4</td><td>Обследование вычислительной системы ИТС</td><td class="num">34</td></tr>
-<tr><td>6.1.2.5</td><td>Обследование информационной среды</td><td class="num">30</td></tr>
-<tr><td>6.1.2.7</td><td>Обследование среды пользователей</td><td class="num">9</td></tr>
+<table><colgroup><col style="width:38%"><col style="width:38%"><col style="width:24%"></colgroup><thead><tr><th>Пункт</th><th>Работы</th><th class="num nowrap">Находок</th></tr></thead><tbody>
+<tr><td>6.1.2.4</td><td>Обследование вычислительной системы ИТС</td><td class="num nowrap">34</td></tr>
+<tr><td>6.1.2.5</td><td>Обследование информационной среды</td><td class="num nowrap">30</td></tr>
+<tr><td>6.1.2.7</td><td>Обследование среды пользователей</td><td class="num nowrap">9</td></tr>
 </tbody></table>
 <p>Находок без соответствия в стандартах: 8.</p>
 </div>

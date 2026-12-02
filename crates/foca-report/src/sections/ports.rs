@@ -200,15 +200,18 @@ pub(crate) fn html(c: &Ctx, h: &mut String) {
     if rs.is_empty() {
         return;
     }
-    h.push_str("<table><thead><tr>");
-    for th in [t.host, t.port, t.service, t.version, t.source, t.note] {
+    let head = [t.host, t.port, t.service, t.version, t.source, t.note];
+    h.push_str("<table>");
+    crate::table::write_colgroup(h, &head, &[1]);
+    h.push_str("<thead><tr>");
+    for th in head {
         let _ = write!(h, "<th>{}</th>", esc(th));
     }
     h.push_str("</tr></thead><tbody>\n");
     for r in rs {
         let _ = writeln!(
             h,
-            "<tr><td><span class=\"mono\">{}</span></td><td><span class=\"mono\">{}</span></td><td>{}</td><td><span class=\"mono\">{}</span></td><td>{}</td><td>{}</td></tr>",
+            "<tr><td><span class=\"mono nowrap\">{}</span></td><td><span class=\"mono nowrap\">{}</span></td><td>{}</td><td><span class=\"mono\">{}</span></td><td>{}</td><td>{}</td></tr>",
             c.h(&r[0]), c.h(&r[1]), c.h(&r[2]), c.h(&r[3]), c.h(&r[4]), c.h(&r[5])
         );
     }

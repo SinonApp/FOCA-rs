@@ -119,7 +119,7 @@
         "WHEN a tall timeline SVG or heatmap/graph is rendered for print, THE SYSTEM SHALL use break-inside: auto on .viz with max-height: 210mm on SVG, hide details summary markers in print, output the heatmap caption once, and deduplicate graph/netmap nodes by normalized identifier."
       ],
       "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S2-05",
