@@ -972,6 +972,12 @@ fn finalize(
         }
         out.push(f);
     }
+    let doc_list: Vec<DocFacts> = by_id.values().map(|d| (*d).clone()).collect();
+    for id in super::grouped::merge_docx_pdf_findings(&mut out, &doc_list, &ctx.prev.findings) {
+        if !replaced.contains(&id) {
+            replaced.push(id);
+        }
+    }
     out.sort_by(|a, b| a.sev.cmp(&b.sev).then(a.title.cmp(&b.title)));
     // a predecessor that is itself produced again (same id) is not replaced
     replaced.retain(|l| !out.iter().any(|f| f.id == *l));

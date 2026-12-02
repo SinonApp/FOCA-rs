@@ -79,7 +79,7 @@ fn ltv_increment_after_signing_is_not_a_modification() {
     let cat_body = &cat_body[cat_body.find("<<").unwrap()..cat_body.find("endobj").unwrap()];
     let cat = cat_body.trim().trim_end_matches(">>").to_string();
     let dss = format!(
-        "{root} 0 obj\n{cat} /DSS 900 0 R >>\nendobj\n900 0 obj\n<< /Type /DSS /Certs [ 901 0 R ] /OCSPs [ 902 0 R ] >>\nendobj\n901 0 obj\n<< /Length 4 >>\nstream\n0abc\nendstream\nendobj\n902 0 obj\n<< /Filter /FlateDecode /Length 3 >>\nstream\nxyz\nendstream\nendobj\n903 0 obj\n<< /CreationDate (D:20261005173046+03'00') /Producer () >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root {root} 0 R >>\nstartxref\n0\n%%EOF\n"
+        "{root} 0 obj\n{cat} /DSS 900 0 R >>\nendobj\n900 0 obj\n<< /Type /DSS /Certs [ 901 0 R ] /OCSPs [ 902 0 R ] >>\nendobj\n901 0 obj\n<< /Length 4 >>\nstream\n0abc\nendstream\nendobj\n902 0 obj\n<< /Filter /FlateDecode /Length 3 >>\nstream\nxyz\nendstream\nendobj\n903 0 obj\n<< /CreationDate (D:20261005173046+03'00') /ModDate (D:20261005183046+03'00') /Producer (DSS Timestamp) >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root {root} 0 R /Info 903 0 R >>\nstartxref\n0\n%%EOF\n"
     );
     let mut ltv = base.clone();
     ltv.extend_from_slice(dss.as_bytes());
@@ -87,6 +87,15 @@ fn ltv_increment_after_signing_is_not_a_modification() {
     let s = &m.signatures[0];
     assert!(s.bytes_after.unwrap() > 100);
     assert!(!s.modified_after_signing, "DSS-only increment flagged");
+    // Structural DSS %%EOF increment must not fabricate revision Producer/ModDate diffs.
+    assert!(
+        m.pdf_revisions
+            .iter()
+            .skip(1)
+            .all(|r| r.producer.is_none() && r.modified.is_none()),
+        "structural DSS %%EOF should not look like a content edit: {:?}",
+        m.pdf_revisions
+    );
     // a content stream of a page rewritten after signing
     let contents = text
         .split("/Contents")

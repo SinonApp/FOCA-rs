@@ -57,6 +57,7 @@ use foca_core::{
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
+pub use assess::merge_docx_pdf_findings;
 pub use findings::{Risk, RiskLevel};
 pub use relations::Graph;
 pub use software::{Signatures, SwMatch};

@@ -303,9 +303,17 @@ pub fn audit_chain(
 }
 
 /// Issues from the handshake itself (not the certificate).
-pub fn handshake_issues(alpn: Option<&str>, ocsp_stapled: bool, trusted: bool) -> Vec<Issue> {
+///
+/// Missing OCSP stapling is flagged only when the certificate advertises an OCSP responder URI
+/// in its AIA extension (`has_ocsp_aia`).
+pub fn handshake_issues(
+    alpn: Option<&str>,
+    ocsp_stapled: bool,
+    trusted: bool,
+    has_ocsp_aia: bool,
+) -> Vec<Issue> {
     let mut v = Vec::new();
-    if trusted && !ocsp_stapled {
+    if trusted && has_ocsp_aia && !ocsp_stapled {
         v.push(Issue::new(
             "tls_no_ocsp_stapling",
             Severity::Info,
@@ -638,8 +646,11 @@ mod tests {
 
     #[test]
     fn handshake_level() {
-        let v = handshake_issues(None, false, true);
+        let v = handshake_issues(None, false, true, true);
         assert_eq!(v.len(), 2);
-        assert!(handshake_issues(Some("h2"), false, false).is_empty());
+        assert!(handshake_issues(None, false, true, false)
+            .iter()
+            .all(|i| i.code != "tls_no_ocsp_stapling"));
+        assert!(handshake_issues(Some("h2"), false, false, true).is_empty());
     }
 }

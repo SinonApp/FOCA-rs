@@ -656,6 +656,36 @@ const PHONE_WORDS: &[&str] = &[
     "telegram",
 ];
 
+const PUBLIC_CONTACT_WORDS: &[&str] = &[
+    "контакт-центр*",
+    "контактний центр*",
+    "контактный центр*",
+    "contact center*",
+    "contact-center*",
+    "call-центр*",
+    "call center*",
+    "кол-центр*",
+    "гаряча ліні*",
+    "гарячої ліні*",
+    "горячая лини*",
+    "hotline",
+    "телефон довір*",
+    "телефон довер*",
+    "єспл",
+    "еспч",
+    "echr",
+    "факс",
+    "fax",
+    "приймальн*",
+    "приемн*",
+    "довідков*",
+    "справочн*",
+    "канцелярі*",
+    "канцеляри*",
+    "прес-служб*",
+    "пресс-служб*",
+];
+
 fn iban(c: &Ctx, out: &mut Vec<PiiHit>) {
     for m in re_iban().find_iter(c.text) {
         let v: String = m
@@ -666,6 +696,11 @@ fn iban(c: &Ctx, out: &mut Vec<PiiHit>) {
             .to_ascii_uppercase();
         if iban_ua_valid(&v) {
             let mfo = v[4..10].to_string();
+            // State Treasury of Ukraine (ДКСУ central/local budget accounts) are public
+            // institutional requisites, never personal PII.
+            if matches!(mfo.as_str(), "820172" | "899998") {
+                continue;
+            }
             let sev = if c.near_name(m.start(), m.end()) {
                 Some(Severity::High)
             } else if c.near(m.start(), m.end(), ORG_WORDS) {
@@ -902,7 +937,7 @@ fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
     for cap in re_phone_ua().captures_iter(c.text) {
         let m = cap.get(1).or_else(|| cap.get(0)).expect("match");
         let (s, e) = (m.start(), m.end());
-        if glued(c.text, s, e) {
+        if glued(c.text, s, e) || c.near(s, e, PUBLIC_CONTACT_WORDS) {
             continue;
         }
         let mut d = digits(m.as_str());
@@ -931,6 +966,7 @@ fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
             || d.starts_with("380")
             || !(8..=15).contains(&d.len())
             || glued(c.text, m.start(), m.end())
+            || c.near(m.start(), m.end(), PUBLIC_CONTACT_WORDS)
         {
             continue;
         }
@@ -1180,7 +1216,7 @@ fn summarize(hits: &[(PiiHit, String)], into: &mut Vec<foca_core::PiiFound>) {
         ) && !(h.kind() == PiiKind::Card && drop_cards)
     });
     for (h, sample) in hits {
-        if h.kind() == PiiKind::Card && drop_cards {
+        if (h.kind() == PiiKind::Card && drop_cards) || h.kind() == PiiKind::Edrpou {
             continue;
         }
         let kind = h.kind().id();
@@ -1618,5 +1654,32 @@ mod tests {
         assert!(contains_word("tel.: +380", "tel"));
         assert!(contains_word("телефон: +380", "телефон*"));
         assert!(contains_word("інн: 123", "інн"));
+    }
+
+    #[test]
+    fn excludes_treasury_iban_edrpou_findings_and_public_hotline_fax() {
+        let mfo_820172 = mk_iban("8201720000031110000000001");
+        let mfo_899998 = mk_iban("8999980000031110000000002");
+        let e = mk_edrpou("3400000").unwrap();
+        let text = format!(
+            "Державна казначейська служба: IBAN {mfo_820172}, місцевий бюджет {mfo_899998}\n\
+             Код ЄДРПОУ {e}\n\
+             Контакт-центр: +38 (044) 222-33-44\n\
+             Гаряча лінія: +380501112233\n\
+             ЄСПЛ (ECHR) Факс / Fax: +33 3 88 41 27 30\n"
+        );
+        let hits = scan(&text, "текст");
+        assert!(
+            !hits
+                .iter()
+                .any(|h| matches!(h.kind, PiiKind::Iban | PiiKind::Phone)),
+            "Treasury IBAN and Contact Center/Hotline/ECHR fax must be excluded: {hits:?}"
+        );
+        let ann = annotate(&foca_core::Metadata::default(), Some(&text));
+        assert!(
+            ann.pii.is_empty(),
+            "public entity IBAN/EDRPOU/hotline/fax must produce zero PII findings: {:?}",
+            ann.pii
+        );
     }
 }

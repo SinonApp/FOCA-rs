@@ -481,3 +481,47 @@ fn local_files_without_url_create_no_hosts() {
     let r = analyze(&inputs, &Scope::default(), &prev_now());
     assert!(r.hosts.is_empty(), "{:?}", r.hosts);
 }
+
+#[test]
+fn docx_pdf_pair_with_matching_stem_merges_findings() {
+    let mut docx_m = Metadata::new(DocFormat::Docx);
+    docx_m.created = Some("2024-03-14T10:00:00Z".into());
+    docx_m.modified = Some("2024-03-14T12:00:00Z".into());
+    docx_m.title = Some("Service Contract 2024".into());
+    docx_m.hidden_content = vec![foca_core::HiddenContent {
+        kind: "vanish".into(),
+        text: "draft notes".into(),
+        location: "word/document.xml".into(),
+    }];
+
+    let mut pdf_m = Metadata::new(DocFormat::Pdf);
+    pdf_m.created = Some("2024-03-14T10:00:00Z".into());
+    pdf_m.modified = Some("2024-03-14T12:00:00Z".into());
+    pdf_m.title = Some("Service Contract 2024".into());
+    pdf_m.hidden_content = vec![foca_core::HiddenContent {
+        kind: "invisible".into(),
+        text: "draft notes".into(),
+        location: "page 1".into(),
+    }];
+
+    let d1 = doc(10, "contract.docx", docx_m);
+    let d2 = doc(11, "contract.pdf", pdf_m);
+    let docs = [d1, d2];
+    let inputs: Vec<DocInput> = docs.iter().map(DocInput::new).collect();
+    let r = analyze(&inputs, &Scope::default(), &prev_now());
+    let hidden: Vec<_> = r
+        .findings
+        .iter()
+        .filter(|f| f.provenance.rule == "doc.hidden_content")
+        .collect();
+    assert_eq!(
+        hidden.len(),
+        1,
+        "DOCX+PDF pair with matching stem must merge doc.hidden_content: {hidden:#?}"
+    );
+    assert!(
+        hidden[0].provenance.docs.contains(&10) && hidden[0].provenance.docs.contains(&11),
+        "{:?}",
+        hidden[0].provenance.docs
+    );
+}

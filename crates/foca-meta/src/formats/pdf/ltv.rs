@@ -167,6 +167,16 @@ fn without_ltv_keys(d: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
 /// its widget, the AcroForm listing it, an updated catalog that differs only by those keys,
 /// a page whose only change is its `/Annots`, XMP metadata and a bare Info dictionary.
 pub(crate) fn ltv_only(signed: &[u8], tail: &[u8]) -> bool {
+    check_tail(signed, tail, false)
+}
+
+/// Returns `true` if an incremental PDF `%%EOF` tail adds only structural signature or DSS/LTV
+/// data (no content streams, page edits, or non-signature metadata modifications).
+pub(crate) fn is_structural_sig_or_dss_tail(prev: &[u8], tail: &[u8]) -> bool {
+    check_tail(prev, tail, true)
+}
+
+fn check_tail(signed: &[u8], tail: &[u8], allow_detached_sig: bool) -> bool {
     let tail_objs = objects(tail);
     if tail_objs.is_empty() {
         return false;
@@ -207,7 +217,9 @@ pub(crate) fn ltv_only(signed: &[u8], tail: &[u8]) -> bool {
             return true;
         }
         if type_is(d, "DocTimeStamp")
-            || (type_is(d, "Sig") && find(d, b"ETSI.RFC3161").is_some())
+            || (type_is(d, "Sig")
+                && (find(d, b"ETSI.RFC3161").is_some()
+                    || (allow_detached_sig && has(d, "/ByteRange"))))
             || (has(d, "/FT") && find(d, b"/Sig").is_some())
         {
             return true;

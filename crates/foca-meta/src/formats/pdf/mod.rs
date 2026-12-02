@@ -837,6 +837,21 @@ fn revisions(
             }
             prev_text = Some(lines);
         }
+        // Structural signature / DSS %%EOF increments without page text changes are signing or
+        // LTV steps rather than content edits: suppress fabricated Info diffs.
+        if i >= 1
+            && rev.removed_text.is_empty()
+            && rev.added_text.is_empty()
+            && ltv::is_structural_sig_or_dss_tail(
+                b.get(..start).unwrap_or_default(),
+                b.get(start..end).unwrap_or_default(),
+            )
+        {
+            rev.author = None;
+            rev.creator = None;
+            rev.producer = None;
+            rev.modified = None;
+        }
         meta.pdf_revisions.push(rev);
         start = end;
     }

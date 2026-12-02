@@ -233,7 +233,7 @@
         "WHEN scanning for PII and secrets, THE SYSTEM SHALL exclude public legal entity identifiers (Treasury IBAN MFO 820172/899998, EDRPOU, Contact Center/Hotline/ECHR fax markers), exclude UUID/SHA-256/metadata hashes from entropy scanning, require keyword proximity (50-80 chars), and apply placeholder allowlists."
       ],
       "verification_cmd": "cargo nextest run -p foca-analysis anomalies pii secrets --status-level fail --final-status-level fail && cargo nextest run -p foca-net tls --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S3-05",

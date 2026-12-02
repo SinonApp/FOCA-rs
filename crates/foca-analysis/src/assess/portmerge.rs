@@ -293,10 +293,134 @@ pub fn merge_ports(fs: &mut Vec<Finding>, prev: &BTreeMap<u64, PrevFinding>) -> 
             fs.push(m);
         }
     }
+    absorbed.extend(merge_by_cert_fingerprint(fs, prev));
     absorbed
         .into_iter()
         .filter(|id| prev.contains_key(id) && !fs.iter().any(|f| f.id == *id))
         .collect()
+}
+
+fn cert_sha256(evidence: &str) -> Option<String> {
+    evidence.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("sha256:")?.trim();
+        let fp: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_hexdigit())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        (fp.len() >= 16).then_some(fp)
+    })
+}
+
+fn ports_signature(f: &Finding) -> String {
+    if let Some(line) = f.description.lines().find(|l| l.starts_with("Порты:")) {
+        return line.trim_start_matches("Порты:").trim().to_string();
+    }
+    site(f)
+        .and_then(|(_, p)| p)
+        .map(|p| p.to_string())
+        .unwrap_or_default()
+}
+
+/// Groups duplicate TLS / certificate findings across hosts that present the exact same
+/// certificate SHA-256 fingerprint on matching port(s).
+fn merge_by_cert_fingerprint(
+    fs: &mut Vec<Finding>,
+    prev: &BTreeMap<u64, PrevFinding>,
+) -> BTreeSet<u64> {
+    type CertKey = (String, String, String);
+    let mut groups: BTreeMap<CertKey, Vec<usize>> = BTreeMap::new();
+    for (i, f) in fs.iter().enumerate() {
+        let r = f.provenance.rule.as_str();
+        if r == "infra.cert_hostname_mismatch"
+            || !(r.starts_with("infra.cert_") || r.starts_with("infra.tls_"))
+        {
+            continue;
+        }
+        if let Some(fp) = cert_sha256(&f.evidence) {
+            groups
+                .entry((r.to_string(), fp, ports_signature(f)))
+                .or_default()
+                .push(i);
+        }
+    }
+    let mut drop_idx: BTreeSet<usize> = BTreeSet::new();
+    let mut add = Vec::new();
+    let mut absorbed = BTreeSet::new();
+    for ((rule, fp, port_sig), idxs) in groups {
+        if idxs.len() < 2 {
+            continue;
+        }
+        let mut members: Vec<Finding> = idxs.iter().map(|&i| fs[i].clone()).collect();
+        members.sort_by(|a, b| b.sev.rank().cmp(&a.sev.rank()).then(a.host.cmp(&b.host)));
+        let member_ids: Vec<u64> = members.iter().map(|f| f.id).collect();
+        let mut hosts: Vec<String> = members
+            .iter()
+            .map(|f| f.host.clone())
+            .filter(|h| !h.is_empty())
+            .collect();
+        hosts.sort();
+        hosts.dedup();
+        if hosts.len() < 2 {
+            continue;
+        }
+        let id = finding_id(&rule, &format!("cert:{fp}:{port_sig}"));
+        let mut m = members[0].clone();
+        m.id = id;
+        let mut ev = Vec::new();
+        for f in &members {
+            let label = if port_sig.is_empty() {
+                f.host.clone()
+            } else {
+                format!("[{}:{port_sig}]", f.host)
+            };
+            if !f.evidence.is_empty() {
+                ev.push(format!("{label}\n{}", f.evidence));
+            }
+        }
+        m.evidence = ev.join("\n\n");
+        let hosts_line = format!("Затронутые хосты ({}): {}", hosts.len(), hosts.join(", "));
+        if !m.description.contains(&hosts_line) {
+            if !m.description.is_empty() {
+                m.description.push('\n');
+            }
+            m.description.push_str(&hosts_line);
+        }
+        for f in &members[1..] {
+            for t in &f.tags {
+                if !m.tags.contains(t) {
+                    m.tags.push(t.clone());
+                }
+            }
+            if f.time < m.time && !f.time.is_empty() {
+                m.time = f.time.clone();
+            }
+            m.active |= f.active;
+        }
+        m.first_scan = members.iter().filter_map(|f| f.first_scan.clone()).min();
+        let mut carry_from = vec![m.id];
+        carry_from.extend(&member_ids);
+        carry(&mut m, &carry_from, prev);
+        absorbed.extend(member_ids.into_iter().filter(|x| *x != m.id));
+        drop_idx.extend(idxs);
+        add.push(m);
+    }
+    if drop_idx.is_empty() {
+        return absorbed;
+    }
+    let mut i = 0usize;
+    fs.retain(|_| {
+        let keep = !drop_idx.contains(&i);
+        i += 1;
+        keep
+    });
+    for m in add {
+        absorbed.remove(&m.id);
+        if !fs.iter().any(|x| x.id == m.id) {
+            fs.push(m);
+        }
+    }
+    absorbed
 }
 
 #[cfg(test)]
@@ -440,5 +564,44 @@ mod tests {
         let mut fs2 = vec![tls(443, "TLS 1.0"), tls(8443, "TLS 1.0")];
         assert!(merge_ports(&mut fs2, &prev2).is_empty());
         assert_eq!(fs2[0].id, f.id, "stable id across rescans");
+    }
+
+    #[test]
+    fn tls_duplicates_grouped_by_cert_sha256_and_port() {
+        let mut a = crate::infra::finding(crate::infra::InfraFinding {
+            code: "cert_expired",
+            sev: Severity::High,
+            host: "www.example.test",
+            object: "www.example.test:443",
+            detail: "expired 10 days ago",
+            evidence: "CN=*.example.test\nissuer: CA\nsha256: deadbeef0123456789".into(),
+            module: "tls",
+            active: true,
+            time: "2026-12-01T00:00:00Z",
+            scan: Some("s1"),
+            url: Some("tls://www.example.test:443".into()),
+            tags: vec![],
+        });
+        let mut b = crate::infra::finding(crate::infra::InfraFinding {
+            code: "cert_expired",
+            sev: Severity::High,
+            host: "api.example.test",
+            object: "api.example.test:443",
+            detail: "expired 10 days ago",
+            evidence: "CN=*.example.test\nissuer: CA\nsha256: deadbeef0123456789".into(),
+            module: "tls",
+            active: true,
+            time: "2026-12-01T00:00:00Z",
+            scan: Some("s1"),
+            url: Some("tls://api.example.test:443".into()),
+            tags: vec![],
+        });
+        a.id = finding_id("infra.cert_expired", "www.example.test:443");
+        b.id = finding_id("infra.cert_expired", "api.example.test:443");
+        let mut fs = vec![a, b];
+        merge_ports(&mut fs, &BTreeMap::new());
+        assert_eq!(fs.len(), 1, "same sha256+port must merge: {fs:#?}");
+        assert!(fs[0].evidence.contains("www.example.test"));
+        assert!(fs[0].evidence.contains("api.example.test"));
     }
 }

@@ -6,6 +6,7 @@ pub(crate) mod draft;
 pub mod findings;
 pub mod forensic;
 mod grouped;
+pub use grouped::merge_docx_pdf_findings;
 pub mod infra;
 mod people_text;
 pub mod playbooks;

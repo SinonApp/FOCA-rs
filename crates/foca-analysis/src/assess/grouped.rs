@@ -383,7 +383,6 @@ pub(crate) fn unlicensed(an: &[&DocFacts], out: &mut Vec<Draft>) {
 pub(crate) fn pii_title(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "rnokpp" => "РНОКПП (ІПН) физлица в документе",
-        "edrpou" => "Код ЄДРПОУ в документе",
         "iban" => "Номер счёта IBAN в документе",
         "card" => "Номер банковской карты в документе",
         "passport" => "Серия и номер паспорта в документе",
@@ -683,6 +682,207 @@ pub(crate) fn join_revisions(drafts: &mut Vec<Draft>) {
         f.legacy.push(finding_id(x.rule, &x.key));
     }
     *drafts = keep;
+}
+
+fn docx_pdf_stem(name: &str) -> Option<(bool, String)> {
+    let low = name.trim().to_ascii_lowercase();
+    if let Some(stem) = low.strip_suffix(".docx") {
+        (!stem.is_empty()).then(|| (true, stem.to_string()))
+    } else if let Some(stem) = low.strip_suffix(".pdf") {
+        (!stem.is_empty()).then(|| (false, stem.to_string()))
+    } else {
+        None
+    }
+}
+
+fn canonical_pair_rule(rule: &str) -> &str {
+    match rule {
+        "revisions" | "pdf-revisions" => "revisions",
+        other => other,
+    }
+}
+
+/// Merges per-document findings belonging to a DOCX+PDF pair with a matching filename stem (and
+/// compatible content/rule) into one combined finding.
+pub fn merge_docx_pdf_findings(
+    findings: &mut Vec<foca_core::api::Finding>,
+    docs: &[DocFacts],
+    prev: &BTreeMap<u64, crate::PrevFinding>,
+) -> Vec<u64> {
+    use std::collections::BTreeSet;
+
+    let mut stems: BTreeMap<String, (bool, bool, BTreeSet<u64>)> = BTreeMap::new();
+    let mut doc_stem: BTreeMap<u64, String> = BTreeMap::new();
+    let mut doc_name: BTreeMap<u64, String> = BTreeMap::new();
+    for d in docs {
+        doc_name.insert(d.id, d.name.clone());
+        if let Some((is_docx, stem)) = docx_pdf_stem(&d.name) {
+            let entry = stems.entry(stem.clone()).or_default();
+            if is_docx {
+                entry.0 = true;
+            } else {
+                entry.1 = true;
+            }
+            entry.2.insert(d.id);
+            doc_stem.insert(d.id, stem);
+        }
+    }
+    let paired_stems: BTreeSet<String> = stems
+        .into_iter()
+        .filter_map(|(stem, (has_docx, has_pdf, ids))| {
+            (has_docx && has_pdf && ids.len() >= 2).then_some(stem)
+        })
+        .collect();
+    if paired_stems.is_empty() {
+        return Vec::new();
+    }
+
+    type PairKey = (String, String);
+    let mut groups: BTreeMap<PairKey, Vec<usize>> = BTreeMap::new();
+    for (i, f) in findings.iter().enumerate() {
+        let doc_id = if f.provenance.docs.len() == 1 {
+            Some(f.provenance.docs[0])
+        } else if f.provenance.docs.is_empty() {
+            f.doc
+        } else {
+            None
+        };
+        let Some(did) = doc_id else { continue };
+        let Some(stem) = doc_stem.get(&did) else {
+            continue;
+        };
+        if !paired_stems.contains(stem) {
+            continue;
+        }
+        groups
+            .entry((
+                stem.clone(),
+                canonical_pair_rule(&f.provenance.rule).to_string(),
+            ))
+            .or_default()
+            .push(i);
+    }
+
+    let mut drop_idx: BTreeSet<usize> = BTreeSet::new();
+    let mut add = Vec::new();
+    let mut absorbed: Vec<u64> = Vec::new();
+    for ((stem, canon_rule), idxs) in groups {
+        if idxs.len() < 2 {
+            continue;
+        }
+        let mut members: Vec<foca_core::api::Finding> =
+            idxs.iter().map(|&i| findings[i].clone()).collect();
+        let distinct_exts: BTreeSet<bool> = members
+            .iter()
+            .filter_map(|f| f.doc.or_else(|| f.provenance.docs.first().copied()))
+            .filter_map(|id| doc_name.get(&id))
+            .filter_map(|n| docx_pdf_stem(n).map(|(is_docx, _)| is_docx))
+            .collect();
+        if distinct_exts.len() < 2 {
+            continue;
+        }
+        members.sort_by(|a, b| b.sev.rank().cmp(&a.sev.rank()).then(a.title.cmp(&b.title)));
+        let member_ids: Vec<u64> = members.iter().map(|f| f.id).collect();
+        let mut merged = members[0].clone();
+        merged.id = finding_id(
+            &merged.provenance.rule,
+            &format!("pair:{stem}:{canon_rule}"),
+        );
+        let mut ev = Vec::new();
+        for f in &members {
+            let fname = f
+                .doc
+                .or_else(|| f.provenance.docs.first().copied())
+                .and_then(|id| doc_name.get(&id))
+                .cloned()
+                .unwrap_or_default();
+            if !f.evidence.is_empty() {
+                if fname.is_empty() {
+                    ev.push(f.evidence.clone());
+                } else {
+                    ev.push(format!("[{fname}]\n{}", f.evidence));
+                }
+            }
+        }
+        if !ev.is_empty() {
+            merged.evidence = ev.join("\n\n");
+        }
+        let mut all_names = Vec::new();
+        for f in &members {
+            for &did in &f.provenance.docs {
+                if !merged.provenance.docs.contains(&did) {
+                    merged.provenance.docs.push(did);
+                }
+                if !merged.rel.docs.contains(&did) {
+                    merged.rel.docs.push(did);
+                }
+                if let Some(nm) = doc_name.get(&did) {
+                    if !all_names.contains(nm) {
+                        all_names.push(nm.clone());
+                    }
+                }
+            }
+            for t in &f.tags {
+                if !merged.tags.contains(t) {
+                    merged.tags.push(t.clone());
+                }
+            }
+            for p in &f.rel.people {
+                if !merged.rel.people.contains(p) {
+                    merged.rel.people.push(p.clone());
+                }
+            }
+            for fld in &f.provenance.fields {
+                if !merged.provenance.fields.contains(fld) {
+                    merged.provenance.fields.push(fld.clone());
+                }
+            }
+            if f.confidence > merged.confidence {
+                merged.confidence = f.confidence;
+            }
+        }
+        merged.provenance.docs.sort_unstable();
+        merged.rel.docs.sort_unstable();
+        if all_names.len() >= 2 && !merged.title.contains(&all_names[1]) {
+            merged.title = format!("{} + {}", merged.title, all_names[1]);
+        }
+        if let Some(p) = member_ids
+            .iter()
+            .chain(std::iter::once(&merged.id))
+            .filter_map(|id| prev.get(id))
+            .find(|p| p.status != foca_core::FindingStatus::New)
+            .or_else(|| prev.get(&merged.id))
+        {
+            merged.status = match p.status {
+                foca_core::FindingStatus::Fixed => foca_core::FindingStatus::New,
+                s => s,
+            };
+        }
+        for id in member_ids {
+            if id != merged.id && prev.contains_key(&id) && !absorbed.contains(&id) {
+                absorbed.push(id);
+            }
+        }
+        drop_idx.extend(idxs);
+        add.push(merged);
+    }
+
+    if drop_idx.is_empty() {
+        return Vec::new();
+    }
+    let mut i = 0usize;
+    findings.retain(|_| {
+        let keep = !drop_idx.contains(&i);
+        i += 1;
+        keep
+    });
+    for m in add {
+        absorbed.retain(|id| *id != m.id);
+        if !findings.iter().any(|x| x.id == m.id) {
+            findings.push(m);
+        }
+    }
+    absorbed
 }
 
 #[cfg(test)]

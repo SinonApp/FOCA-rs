@@ -356,7 +356,10 @@ async fn expired_self_signed_and_mismatch() {
         .unwrap();
     let c = codes(&r.issues(&audit_cfg()));
     assert!(c.contains(&"cert_expired".into()), "{c:?}");
-    assert!(c.contains(&"tls_no_ocsp_stapling".into()), "{c:?}");
+    assert!(
+        !c.contains(&"tls_no_ocsp_stapling".into()),
+        "cert without OCSP AIA URI must not raise tls_no_ocsp_stapling: {c:?}"
+    );
     let r = inspect_standard(&net, "self.test", slf.port, &opts())
         .await
         .unwrap();

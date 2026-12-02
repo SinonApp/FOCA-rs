@@ -45,8 +45,8 @@ pub struct Anomaly {
 
 /// Zone tolerance for dates without an offset.
 const TZ_SLACK: i64 = 14 * 3_600;
-/// Seconds of slack for "created after modified" (save rounding).
-const SAVE_SLACK: i64 = 120;
+/// Seconds of slack for "created after modified" (save rounding, covers PDF/Office export skew).
+const SAVE_SLACK: i64 = 300;
 const DAY: i64 = 86_400;
 
 /// Difference `b - a` in seconds and the tolerance that applies.
@@ -314,8 +314,18 @@ pub fn check(doc: u64, m: &Metadata, now: OffsetDateTime) -> Vec<Anomaly> {
         }
     }
 
-    // Software released after the creation year.
-    if let Some(cy) = created.and_then(year_of) {
+    // Software released after the document date: when created < modified, the document was
+    // saved later by newer software, so compare release year against `modified`.
+    let (ref_year, ref_fields): (Option<i32>, &[&str]) = match (
+        created.and_then(|c| year_of(c).map(|y| (c, y))),
+        modified.and_then(|md| year_of(md).map(|y| (md, y))),
+    ) {
+        (Some((c, _)), Some((md, my))) if diff(c, md).is_some_and(|(d, _)| d > 0) => {
+            (Some(my), &["modified", "created", "application"])
+        }
+        (cy, _) => (cy.map(|(_, y)| y), &["created", "application"]),
+    };
+    if let Some(cy) = ref_year {
         let sigs = Signatures::builtin();
         let mut seen = false;
         for cand in software::candidates(m) {
@@ -331,7 +341,7 @@ pub fn check(doc: u64, m: &Metadata, now: OffsetDateTime) -> Vec<Anomaly> {
                         80,
                         "Программа вышла позже даты создания",
                         format!("{} выпущена в {r} г., а документ создан в {cy} г.: дата создания подделана или унаследована от исходного файла", s.name),
-                        &["created", "application"],
+                        ref_fields,
                     );
                 }
             }
@@ -460,5 +470,42 @@ mod tests {
         m.edit_time_secs = Some(400_000);
         m.modified = Some("2024-03-15T10:00:00Z".into());
         assert_eq!(codes(&m), vec!["edit_time_exceeds_lifetime"]);
+    }
+
+    #[test]
+    fn save_slack_300_and_software_newer_than_modified() {
+        // 180s skew within 300s PDF/Doc SAVE_SLACK must not raise created_after_modified.
+        let mut m = Metadata::new(DocFormat::Pdf);
+        m.created = Some("2024-03-14T10:03:00+02:00".into());
+        m.modified = Some("2024-03-14T10:00:00+02:00".into());
+        assert!(
+            !codes(&m).iter().any(|c| c == "created_after_modified"),
+            "180s <= 300s slack should not trigger: {:?}",
+            codes(&m)
+        );
+        // 400s skew > 300s slack must still flag created_after_modified.
+        m.created = Some("2024-03-14T10:06:40+02:00".into());
+        assert!(codes(&m).iter().any(|c| c == "created_after_modified"));
+
+        // When created < modified, software release year is checked against modified, not created.
+        let mut edited = Metadata::new(DocFormat::Docx);
+        edited.created = Some("2014-05-01T10:00:00Z".into());
+        edited.modified = Some("2021-06-01T10:00:00Z".into());
+        edited.application = Some("Microsoft® Word 2019".into()); // released 2018
+        assert!(
+            !codes(&edited)
+                .iter()
+                .any(|c| c == "software_newer_than_document"),
+            "Word 2019 <= modified 2021 must not flag: {:?}",
+            codes(&edited)
+        );
+        // If even modified (2015) precedes release year (2018), flag it.
+        edited.modified = Some("2015-06-01T10:00:00Z".into());
+        assert!(
+            codes(&edited)
+                .iter()
+                .any(|c| c == "software_newer_than_document"),
+            "Word 2019 > modified 2015 must flag"
+        );
     }
 }

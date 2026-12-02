@@ -504,6 +504,11 @@ fn calibrate_servers(a: &mut Analysis, ins: &Insights) {
 pub fn apply(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     merge_office(a, ins, prev, now);
     merge_products(a, ins, prev);
+    for id in foca_analysis::merge_docx_pdf_findings(&mut a.findings, &a.facts, &prev.findings) {
+        if !a.dropped.contains(&id) {
+            a.dropped.push(id);
+        }
+    }
     calibrate_servers(a, ins);
     for f in &mut a.findings {
         if f.tags.iter().any(|t| t == OUT_OF_SCOPE_TAG) {

@@ -229,7 +229,16 @@ impl Rules {
                     .trim()
                     .trim_end_matches(['.', ')', ']'])
                     .to_string();
-                if value.is_empty() || allowlisted(&value) || r.allowed(&value, text, m.start()) {
+                if !r.def.keywords.is_empty()
+                    && !keyword_near_match(text, m.start(), m.end(), &r.def.keywords)
+                {
+                    continue;
+                }
+                if value.is_empty()
+                    || allowlisted(&value)
+                    || (r.def.id != "gcp-service-account" && is_uuid_or_hex_digest(&value))
+                    || r.allowed(&value, text, m.start())
+                {
                     continue;
                 }
                 let ent = entropy(&value);
@@ -389,6 +398,44 @@ pub fn entropy(s: &str) -> f64 {
         .sum()
 }
 
+fn keyword_near_match(text: &str, start: usize, end: usize, keywords: &[String]) -> bool {
+    const PROXIMITY_CHARS: usize = 80;
+    let lo = text[..start]
+        .char_indices()
+        .rev()
+        .nth(PROXIMITY_CHARS - 1)
+        .map(|(i, _)| i)
+        .unwrap_or(0);
+    let hi = text[end..]
+        .char_indices()
+        .nth(PROXIMITY_CHARS)
+        .map(|(i, _)| end + i)
+        .unwrap_or(text.len());
+    let win = text[lo..hi].to_lowercase();
+    keywords.iter().any(|k| win.contains(k.as_str()))
+}
+
+fn is_uuid_or_hex_digest(v: &str) -> bool {
+    let s = v
+        .strip_prefix("uuid:")
+        .or_else(|| v.strip_prefix("urn:uuid:"))
+        .unwrap_or(v);
+    let bytes = s.as_bytes();
+    if bytes.len() == 36
+        && bytes[8] == b'-'
+        && bytes[13] == b'-'
+        && bytes[18] == b'-'
+        && bytes[23] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| matches!(i, 8 | 13 | 18 | 23) || b.is_ascii_hexdigit())
+    {
+        return true;
+    }
+    matches!(bytes.len(), 32 | 40 | 64 | 96 | 128) && bytes.iter().all(u8::is_ascii_hexdigit)
+}
+
 fn allowlisted(v: &str) -> bool {
     let l = v.to_lowercase();
     const BAD: &[&str] = &[
@@ -400,6 +447,18 @@ fn allowlisted(v: &str) -> bool {
         "yourpassword",
         "changeme",
         "change_me",
+        "sample",
+        "dummy",
+        "fake",
+        "insert_",
+        "replace_",
+        "enter_",
+        "test_key",
+        "test-key",
+        "testkey",
+        "<your",
+        "[your",
+        "00000000",
         "<",
         "${",
         "{{",
@@ -750,5 +809,37 @@ mod tests {
             foca_core::api::unescape_secret_marker(&after[..end]),
             "Abc}}Z9!xYzQ12"
         );
+    }
+
+    #[test]
+    fn excludes_uuid_sha256_far_keywords_and_placeholders() {
+        // UUID & SHA-256 / metadata hashes next to secret/key labels must be excluded.
+        assert!(
+            scan("xmp.iid: uuid:550e8400-e29b-41d4-a716-446655440000\nclient_secret = 550e8400-e29b-41d4-a716-446655440000\napi_token = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+                .is_empty(),
+            "UUID/SHA-256 hash should be excluded from secrets"
+        );
+        // Keyword 'aws' far away (>80 chars) must not trigger aws-secret-key or generic entropy hits.
+        let pad = "plain documentation sentence without secrets. ".repeat(6);
+        let far = format!(
+            "AWS service overview.\n{pad}\nsecret = wJx9Fq2+Lr8kZ0aT3vYpQe7mNc5bHs1uKd4oGi6E"
+        );
+        assert!(
+            scan(&far).is_empty(),
+            "keyword >80 chars away must not match: {:?}",
+            scan(&far)
+        );
+        // Common placeholder patterns must be filtered.
+        for sample in [
+            "token = sample_value_9A8b7C6d5E4f3G2h",
+            "password = dummy_password_123",
+            "api_key = fake_Ab12Cd34Ef56Gh78Ij90",
+        ] {
+            let h = scan(sample);
+            assert!(
+                h.is_empty(),
+                "placeholder should be excluded on {sample:?}: {h:?}"
+            );
+        }
     }
 }
