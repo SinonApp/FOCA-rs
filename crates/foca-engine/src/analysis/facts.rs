@@ -249,3 +249,113 @@ pub(crate) fn merge_facts(
         }
     }
 }
+
+/// Merges public e-mail contacts collected by site recon (`engine.recon`) into `a.emails`.
+pub(crate) fn merge_recon_contacts(a: &mut Analysis, recon_json: &serde_json::Value) {
+    let Some(sites) = recon_json.get("sites").and_then(|v| v.as_object()) else {
+        return;
+    };
+    let mut seen: std::collections::BTreeSet<String> = a
+        .emails
+        .iter()
+        .map(|e| e.addr.to_ascii_lowercase())
+        .collect();
+
+    let mut push_email = |addr: &str, src: String| {
+        let lower = addr.trim().to_ascii_lowercase();
+        if lower.is_empty() || !lower.contains('@') || !seen.insert(lower.clone()) {
+            return;
+        }
+        let role = foca_analysis::emails::is_role(&lower);
+        a.emails.push(api::Email {
+            addr: lower,
+            login: None,
+            name: None,
+            found: true,
+            src,
+            role,
+        });
+    };
+
+    for (host, site) in sites {
+        let Some(report) = site.get("report") else {
+            continue;
+        };
+        if let Some(arr) = report
+            .get("contacts")
+            .and_then(|c| c.get("emails"))
+            .and_then(|v| v.as_array())
+        {
+            for addr in arr.iter().filter_map(|v| v.as_str()) {
+                push_email(addr, format!("site:{host}"));
+            }
+        }
+        if let Some(secs) = report
+            .get("wellknown")
+            .and_then(|w| w.get("security"))
+            .and_then(|v| v.as_array())
+        {
+            for sec in secs {
+                if let Some(arr) = sec.get("emails").and_then(|v| v.as_array()) {
+                    for addr in arr.iter().filter_map(|v| v.as_str()) {
+                        push_email(addr, format!("security.txt:{host}"));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recon_contacts_merge_dedups_and_sets_provenance() {
+        let mut a = Analysis::default();
+        a.emails.push(api::Email {
+            addr: "existing@corp.test".into(),
+            found: true,
+            src: "doc.pdf".into(),
+            ..Default::default()
+        });
+        let recon = serde_json::json!({
+            "sites": {
+                "www.corp.test": {
+                    "report": {
+                        "contacts": {
+                            "emails": ["Existing@corp.test", "info@corp.test", "alice@corp.test"]
+                        },
+                        "wellknown": {
+                            "security": [
+                                { "emails": ["security@corp.test", "info@corp.test"] }
+                            ]
+                        }
+                    }
+                }
+            }
+        });
+        merge_recon_contacts(&mut a, &recon);
+        assert_eq!(a.emails.len(), 4);
+        let info = a
+            .emails
+            .iter()
+            .find(|e| e.addr == "info@corp.test")
+            .unwrap();
+        assert!(info.role);
+        assert_eq!(info.src, "site:www.corp.test");
+        let alice = a
+            .emails
+            .iter()
+            .find(|e| e.addr == "alice@corp.test")
+            .unwrap();
+        assert!(!alice.role);
+        assert_eq!(alice.src, "site:www.corp.test");
+        let sec = a
+            .emails
+            .iter()
+            .find(|e| e.addr == "security@corp.test")
+            .unwrap();
+        assert_eq!(sec.src, "security.txt:www.corp.test");
+    }
+}

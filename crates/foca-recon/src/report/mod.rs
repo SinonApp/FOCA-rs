@@ -16,6 +16,8 @@ use std::collections::BTreeSet;
 use foca_core::Severity;
 use serde::{Deserialize, Serialize};
 
+pub mod contacts;
+
 use crate::buckets::{find_buckets, merge_buckets, Bucket, BucketStatus};
 use crate::favicon::{favicon_hash, find_icon_links, FaviconHash, IconLink};
 use crate::grepapp::GrepAppResult;
@@ -25,6 +27,7 @@ use crate::tech::Technology;
 use crate::tech::{detect, detect_with, extract_analytics_ids, AnalyticsId, PageInput, SiteExtra};
 use crate::wellknown::WellKnownReport;
 use crate::ReconFinding;
+use contacts::{extract_page_contacts, SiteContacts};
 
 /// A downloaded script.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -98,6 +101,8 @@ pub struct ReconReport {
     /// `scripts`).
     pub script_candidates: Vec<String>,
     pub buckets: Vec<Bucket>,
+    #[serde(default)]
+    pub contacts: SiteContacts,
     pub wellknown: Option<WellKnownReport>,
     pub grepapp: Option<GrepAppResult>,
     pub findings: Vec<ReconFinding>,
@@ -133,6 +138,7 @@ pub fn analyze_site(input: &ReconInput) -> ReconReport {
             rep.js.push(a);
         }
         bucket_lists.push(find_buckets(&p.html, &p.url));
+        rep.contacts.merge(extract_page_contacts(&p.html));
         let base = url::Url::parse(&p.url).ok();
         for src in crate::tech::extract_script_srcs(&p.html) {
             let abs = base
@@ -420,7 +426,10 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
             let shown = if s.value.is_empty() {
                 s.masked.clone()
             } else {
-                format!("{{{{s:{}}}}}", foca_core::api::escape_secret_marker(&s.value))
+                format!(
+                    "{{{{s:{}}}}}",
+                    foca_core::api::escape_secret_marker(&s.value)
+                )
             };
             if sev == Severity::Medium && public_client_key(s, host) {
                 let mut x = f(
@@ -709,18 +718,18 @@ mod tests {
         let wk = report_from_bodies([(
             WellKnownKind::Robots,
             "https://web.archive.org/x",
-            include_str!("../tests/fixtures/robots.txt"),
+            include_str!("../../tests/fixtures/robots.txt"),
         )]);
         ReconInput {
             target: "ex.com".into(),
             pages: vec![PageInput {
                 url: "https://ex.com/".into(),
                 headers: vec![("Server".into(), "nginx/1.18.0".into())],
-                html: include_str!("../tests/fixtures/wp_page.html").into(),
+                html: include_str!("../../tests/fixtures/wp_page.html").into(),
             }],
             scripts: vec![ScriptInput {
                 url: "https://ex.com/static/js/app.js".into(),
-                body: include_str!("../tests/fixtures/app.js").into(),
+                body: include_str!("../../tests/fixtures/app.js").into(),
             }],
             favicon: Some(FaviconInput {
                 url: "https://ex.com/favicon.ico".into(),

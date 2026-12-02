@@ -180,6 +180,8 @@ pub fn reanalyze(db: &ProjectDb, scan_id: Option<&str>) -> Result<Vec<u64>, CmdE
     let mut a: Analysis = analyze(&inputs, &db.core_scope()?, &prev);
     let nf: NetFacts = facts::get(db, facts::K_NET);
     facts::merge_facts(&mut a, &nf, scan_id, &prev);
+    let rf: Value = facts::get(db, "engine.recon");
+    facts::merge_recon_contacts(&mut a, &rf);
     // Analytics: lineage, org chart, anomalies, KEV, internal network map.
     let now = prev.now.unwrap_or_else(time::OffsetDateTime::now_utc);
     let ins = build_insights(db, &inputs, &a, now);
@@ -888,10 +890,7 @@ pub fn view(c: &Computed, args: &Value) -> Value {
     })
 }
 
-fn build_attack_paths_merged(
-    a: &Analysis,
-    stored_findings: &[api::Finding],
-) -> AttackPathReport {
+fn build_attack_paths_merged(a: &Analysis, stored_findings: &[api::Finding]) -> AttackPathReport {
     if stored_findings.is_empty() {
         attack_paths::build_attack_paths(a)
     } else {

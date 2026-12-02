@@ -45,5 +45,6 @@ pub mod webaudit;
 pub mod wellknown;
 
 pub use finding::ReconFinding;
+pub use report::contacts;
 pub use report::{analyze_site, ReconInput, ReconReport};
 pub use webaudit::{apidocs, headers, methods};
