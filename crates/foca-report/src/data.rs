@@ -165,7 +165,7 @@ pub fn risk_of(list: &[&Finding], has_data: bool) -> Option<u8> {
 /// `foca_analysis::findings::risk`, so the level never comes from a finding the score ignores.
 pub fn has_scored_critical(list: &[&Finding]) -> bool {
     list.iter().any(|f| {
-        f.sev == Severity::Critical
+        foca_analysis::findings::is_perimeter_critical(f.sev, f.confidence, f.surface)
             && is_live(f)
             && !f
                 .tags

@@ -362,6 +362,8 @@ pub(crate) fn unlicensed(an: &[&DocFacts], out: &mut Vec<Draft>) {
             Severity::Low,
         );
         f.category = "sw";
+        f.surface = foca_core::FindingSurface::Workstation;
+        f.confidence = foca_core::FindingConfidence::Likely;
         f.source = "ПО → EOL";
         f.module = "analysis";
         f.mitre = "T1592.002 · Gather Victim Host Information: Software";

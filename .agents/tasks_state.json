@@ -180,7 +180,7 @@
         "WHEN risk score is calculated in assess/findings.rs, THE SYSTEM SHALL give full weight to confirmed server defects (surface=server, confidence=confirmed) and downweight workstation/heuristic findings so workstation metadata alone does not inflate perimeter risk to Critical/High."
       ],
       "verification_cmd": "cargo nextest run -p foca-core -p foca-analysis --status-level fail --final-status-level fail && cargo nextest run -p foca-engine --test contract_shape --test data --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S3-02",

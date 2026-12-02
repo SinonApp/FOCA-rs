@@ -1205,6 +1205,16 @@
          "string"
         ]
        },
+       "confidence": {
+        "t": [
+         "string"
+        ]
+       },
+       "surface": {
+        "t": [
+         "string"
+        ]
+       },
        "source": {
         "t": [
          "string"
@@ -5017,6 +5027,16 @@
         ]
        },
        "category": {
+        "t": [
+         "string"
+        ]
+       },
+       "confidence": {
+        "t": [
+         "string"
+        ]
+       },
+       "surface": {
         "t": [
          "string"
         ]
@@ -11375,6 +11395,16 @@
       "string"
      ]
     },
+    "confidence": {
+     "t": [
+      "string"
+     ]
+    },
+    "surface": {
+     "t": [
+      "string"
+     ]
+    },
     "source": {
      "t": [
       "string"
@@ -11527,6 +11557,16 @@
      ]
     },
     "category": {
+     "t": [
+      "string"
+     ]
+    },
+    "confidence": {
+     "t": [
+      "string"
+     ]
+    },
+    "surface": {
      "t": [
       "string"
      ]
@@ -11708,6 +11748,16 @@
      ]
     },
     "category": {
+     "t": [
+      "string"
+     ]
+    },
+    "confidence": {
+     "t": [
+      "string"
+     ]
+    },
+    "surface": {
      "t": [
       "string"
      ]
@@ -15639,6 +15689,228 @@
          "string"
         ]
        }
+      }
+     }
+    }
+   }
+  },
+  "report_preview": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "fmt": {
+     "t": [
+      "string"
+     ]
+    },
+    "theme": {
+     "t": [
+      "string"
+     ]
+    },
+    "lang": {
+     "t": [
+      "string"
+     ]
+    },
+    "tpl": {
+     "t": [
+      "string"
+     ]
+    },
+    "file_name": {
+     "t": [
+      "string"
+     ]
+    },
+    "kind": {
+     "t": [
+      "string"
+     ]
+    },
+    "html": {
+     "t": [
+      "null",
+      "string"
+     ]
+    },
+    "text": {
+     "t": [
+      "null",
+      "string"
+     ]
+    },
+    "docx": {
+     "t": [
+      "null",
+      "object"
+     ],
+     "keys": {
+      "headings": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "level": {
+          "t": [
+           "number"
+          ]
+         },
+         "title": {
+          "t": [
+           "string"
+          ]
+         }
+        }
+       }
+      },
+      "styles": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "id": {
+          "t": [
+           "string"
+          ]
+         },
+         "name": {
+          "t": [
+           "string"
+          ]
+         },
+         "color": {
+          "t": [
+           "null",
+           "string"
+          ]
+         },
+         "size_pt": {
+          "t": [
+           "null",
+           "number"
+          ]
+         }
+        }
+       }
+      },
+      "has_chart": {
+       "t": [
+        "bool"
+       ]
+      },
+      "has_logo": {
+       "t": [
+        "bool"
+       ]
+      },
+      "table_count": {
+       "t": [
+        "number"
+       ]
+      },
+      "bytes": {
+       "t": [
+        "number"
+       ]
+      }
+     }
+    },
+    "result": {
+     "t": [
+      "object"
+     ],
+     "keys": {
+      "finding_ids": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "number"
+        ]
+       }
+      },
+      "fixed_ids": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "number"
+        ]
+       }
+      },
+      "counts": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "crit": {
+         "t": [
+          "number"
+         ]
+        },
+        "high": {
+         "t": [
+          "number"
+         ]
+        },
+        "warn": {
+         "t": [
+          "number"
+         ]
+        },
+        "low": {
+         "t": [
+          "number"
+         ]
+        },
+        "info": {
+         "t": [
+          "number"
+         ]
+        }
+       }
+      },
+      "total": {
+       "t": [
+        "number"
+       ]
+      },
+      "risk": {
+       "t": [
+        "number"
+       ]
+      },
+      "risk_level": {
+       "t": [
+        "string"
+       ]
+      },
+      "pages": {
+       "t": [
+        "number"
+       ]
+      },
+      "project_risk": {
+       "t": [
+        "number"
+       ]
+      },
+      "at_scan": {
+       "t": [
+        "string"
+       ]
       }
      }
     }
@@ -20106,6 +20378,11 @@
       "number"
      ]
     },
+    "fingerprint": {
+     "t": [
+      "string"
+     ]
+    },
     "md": {
      "t": [
       "string"
@@ -20183,6 +20460,16 @@
          "tokens_thoughts": {
           "t": [
            "number"
+          ]
+         },
+         "fingerprint": {
+          "t": [
+           "string"
+          ]
+         },
+         "outdated": {
+          "t": [
+           "bool"
           ]
          }
         }
@@ -20265,6 +20552,16 @@
         "t": [
          "number"
         ]
+       },
+       "fingerprint": {
+        "t": [
+         "string"
+        ]
+       },
+       "outdated": {
+        "t": [
+         "bool"
+        ]
        }
       }
      }
@@ -20343,6 +20640,16 @@
        "tokens_thoughts": {
         "t": [
          "number"
+        ]
+       },
+       "fingerprint": {
+        "t": [
+         "string"
+        ]
+       },
+       "outdated": {
+        "t": [
+         "bool"
         ]
        }
       }
@@ -22965,228 +23272,6 @@
      "t": [
       "bool"
      ]
-    }
-   }
-  },
-  "report_preview": {
-   "t": [
-    "object"
-   ],
-   "keys": {
-    "fmt": {
-     "t": [
-      "string"
-     ]
-    },
-    "theme": {
-     "t": [
-      "string"
-     ]
-    },
-    "lang": {
-     "t": [
-      "string"
-     ]
-    },
-    "tpl": {
-     "t": [
-      "string"
-     ]
-    },
-    "file_name": {
-     "t": [
-      "string"
-     ]
-    },
-    "kind": {
-     "t": [
-      "string"
-     ]
-    },
-    "html": {
-     "t": [
-      "null",
-      "string"
-     ]
-    },
-    "text": {
-     "t": [
-      "null",
-      "string"
-     ]
-    },
-    "docx": {
-     "t": [
-      "null",
-      "object"
-     ],
-     "keys": {
-      "headings": {
-       "t": [
-        "array"
-       ],
-       "items": {
-        "t": [
-         "object"
-        ],
-        "keys": {
-         "level": {
-          "t": [
-           "number"
-          ]
-         },
-         "title": {
-          "t": [
-           "string"
-          ]
-         }
-        }
-       }
-      },
-      "styles": {
-       "t": [
-        "array"
-       ],
-       "items": {
-        "t": [
-         "object"
-        ],
-        "keys": {
-         "id": {
-          "t": [
-           "string"
-          ]
-         },
-         "name": {
-          "t": [
-           "string"
-          ]
-         },
-         "color": {
-          "t": [
-           "null",
-           "string"
-          ]
-         },
-         "size_pt": {
-          "t": [
-           "null",
-           "number"
-          ]
-         }
-        }
-       }
-      },
-      "has_chart": {
-       "t": [
-        "bool"
-       ]
-      },
-      "has_logo": {
-       "t": [
-        "bool"
-       ]
-      },
-      "table_count": {
-       "t": [
-        "number"
-       ]
-      },
-      "bytes": {
-       "t": [
-        "number"
-       ]
-      }
-     }
-    },
-    "result": {
-     "t": [
-      "object"
-     ],
-     "keys": {
-      "finding_ids": {
-       "t": [
-        "array"
-       ],
-       "items": {
-        "t": [
-         "number"
-        ]
-       }
-      },
-      "fixed_ids": {
-       "t": [
-        "array"
-       ],
-       "items": {
-        "t": [
-         "number"
-        ]
-       }
-      },
-      "counts": {
-       "t": [
-        "object"
-       ],
-       "keys": {
-        "crit": {
-         "t": [
-          "number"
-         ]
-        },
-        "high": {
-         "t": [
-          "number"
-         ]
-        },
-        "warn": {
-         "t": [
-          "number"
-         ]
-        },
-        "low": {
-         "t": [
-          "number"
-         ]
-        },
-        "info": {
-         "t": [
-          "number"
-         ]
-        }
-       }
-      },
-      "total": {
-       "t": [
-        "number"
-       ]
-      },
-      "risk": {
-       "t": [
-        "number"
-       ]
-      },
-      "risk_level": {
-       "t": [
-        "string"
-       ]
-      },
-      "pages": {
-       "t": [
-        "number"
-       ]
-      },
-      "project_risk": {
-       "t": [
-        "number"
-       ]
-      },
-      "at_scan": {
-       "t": [
-        "string"
-       ]
-      }
-     }
     }
    }
   }

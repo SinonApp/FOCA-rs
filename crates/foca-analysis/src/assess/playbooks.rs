@@ -579,6 +579,8 @@ mod tests {
             status: FindingStatus::New,
             host: host.into(),
             category: "misc".into(),
+            confidence: foca_core::FindingConfidence::Confirmed,
+            surface: foca_core::FindingSurface::Server,
             source: "crawler".into(),
             module: "audit".into(),
             active: false,

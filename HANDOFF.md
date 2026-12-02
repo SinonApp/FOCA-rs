@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Stage 2 complete (`S2-01`..`S2-06` done)  
-**Next Task:** Stage 3 (`S3-01`) — Add confidence + surface model to findings/DTO and recalibrate risk scoring (`.agents/tasks_state.json`)
+**Phase:** Stage 3 in progress (`S3-01` done)  
+**Next Task:** `S3-02` — Version-range matching for CISA KEV & NVD CVE, EPSS v5, OpenVEX rules, and Shodan InternetDB filtering (`.agents/tasks_state.json`)
 
 ---
 
@@ -50,3 +50,4 @@ All baseline checks passed before any feature edits:
 - **`S2-04`:** Removed `overflow-wrap: anywhere` on `body`, switched tables to `table-layout: fixed` with central `<colgroup>` widths + `.nowrap`/`.wrap-url`, stabilized `.cover dl` in print, set `.viz` `break-inside: auto` + SVG `max-height: 210mm`, hid `<details>` markers in print, eliminated duplicate heatmap caption, and deduplicated graph/netmap nodes via `normalize_node_id`; `121/121` `foca-report`, `FAST GATE PASSED`.
 - **`S2-05`:** Repaired CP1251-as-Latin-1 and truncated UTF-16BE Cyrillic (`+0x0400`) PDF metadata strings (`looks_like_cp1251`, `repair_truncated_utf16be_cyrillic` in `foca-meta`), decoded percent-encoded UTF-8 URL/filename labels (`decode_percent_utf8` in `foca-report`, `F.decode`/`fname` in `ui/`) while preserving raw clickable `href`; `212/212` `foca-meta`, `122/122` `foca-report`, `FAST GATE PASSED`.
 - **`S2-06`:** Implemented Diff Report generator (`Scan A -> Scan B`) via `DiffSpec`, `ScanDiff`, `ScanDiffSummary`, `compute_diff`, HTML/MD/DOCX rendering, `report_build`/`report_preview` scan validation in `foca-engine`, Diff UI toggle + Scan A/B selectors in `reports.js` & `demo-backend.js`, `docs/API.md`, and 3 locales; `123/123` `foca-report`, `20/20` `foca-engine reports`, `FAST GATE PASSED`.
+- **`S3-01`:** Added `FindingConfidence` (`confirmed|likely|heuristic`) + `FindingSurface` (`server|workstation|document|dns|cloud`) with `#[serde(default)]` to `foca-core` (`model::Finding`, `api::Finding`), populated across `foca-analysis`, `foca-engine`, `foca-recon`, and `demo-backend.js`, recalibrated `risk_score_of`/`FOCA_RULES.riskScore` (downweighting & capping workstation/heuristic findings at `49`), synced `ai_summarize.fingerprint`, `demo_shapes.json`, and corpus/report goldens; `343/343` (`core/analysis/report`), `37/37` (`contract_shape` + `data`).

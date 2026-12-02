@@ -221,25 +221,34 @@
   const isExposure = f =>
     EXPOSURE_CATS.includes(f.category) &&
     !(f.category === "sw" && Array.isArray(f.tags) && (f.tags.includes("site") || f.tags.includes("server")));
-  // Project risk (docs/user/risk-score.md): 100·(1 − Π(1 − wᵢ)); within a category the k-th
-  // non-critical finding counts w/k; capped at 89 without a critical finding, at 75 when
-  // moreover every counted finding is document or metadata exposure.
+  const CONF_WEIGHT = { confirmed: 1, likely: 0.6, heuristic: 0.25 };
+  const SURF_WEIGHT = { server: 1, document: 1, dns: 1, cloud: 1, workstation: 0.25 };
+  const confWeight = f => CONF_WEIGHT[f.confidence] ?? 1;
+  const surfWeight = f => SURF_WEIGHT[f.surface] ?? 1;
+  const isWorkstationOrHeuristic = f => f.surface === "workstation" || f.confidence === "heuristic";
+  const isPerimeterCrit = f => f.sev === "crit" && !isWorkstationOrHeuristic(f);
+  const effWeight = f => (SEV_WEIGHT[f.sev] || 0) * confWeight(f) * surfWeight(f);
+  // Project risk (docs/user/risk-score.md): 100·(1 − Π(1 − wᵢ)) scaled by confidence/surface;
+  // within a category the k-th non-(perimeter critical) finding counts w/k; capped at 49 when
+  // only workstation/heuristic findings exist, at 75 when exposure-only, and at 89 without a
+  // perimeter critical finding.
   const riskScore = list => {
     const counted = (list || [])
-      .filter(f => isLive(f) && !outOfScope(f) && (SEV_WEIGHT[f.sev] || 0) > 0)
-      .sort((a, b) => SEV_WEIGHT[b.sev] - SEV_WEIGHT[a.sev]);
+      .filter(f => isLive(f) && !outOfScope(f) && effWeight(f) > 0)
+      .sort((a, b) => effWeight(b) - effWeight(a));
     const seen = {};
     let p = 1;
     for (const f of counted) {
-      let w = SEV_WEIGHT[f.sev];
-      if (f.sev !== "crit") {
+      let w = effWeight(f);
+      if (!isPerimeterCrit(f)) {
         const k = (seen[f.category] = (seen[f.category] || 0) + 1);
         w /= k;
       }
       p *= 1 - w;
     }
     let score = Math.round(100 * (1 - p));
-    if (!counted.some(f => f.sev === "crit")) score = Math.min(score, counted.every(isExposure) ? 75 : 89);
+    if (counted.length && counted.every(isWorkstationOrHeuristic)) return Math.min(score, 49);
+    if (!counted.some(isPerimeterCrit)) score = Math.min(score, counted.every(isExposure) ? 75 : 89);
     return score;
   };
   // Findings are counted once a scan has finished, or has recorded findings after the Analysis stage.
@@ -267,8 +276,8 @@
       fixed: fl.filter(f => f.status === "fixed" && pass(f)).sort(bySev),
     };
   }
-  // A critical finding that counts for the risk level: live and inside the scope (like the score).
-  const hasCrit = list => (list || []).some(f => f.sev === "crit" && isLive(f) && !outOfScope(f));
+  // A critical finding that counts for the risk level: live, in-scope, and not downweighted workstation/heuristic.
+  const hasCrit = list => (list || []).some(f => isPerimeterCrit(f) && isLive(f) && !outOfScope(f));
   // Same scale as foca-report data::risk_level: "Critical" requires ≥90 and at least one critical finding.
   const riskLevel = (score, hasCrit) => {
     if (score == null) return "none";

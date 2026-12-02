@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use foca_core::api::{Finding, FindingProvenance, FindingRel, Pattern, Person, Secret, Software};
-use foca_core::{FindingStatus, Severity};
+use foca_core::{FindingConfidence, FindingStatus, FindingSurface, Severity};
 use serde::{Deserialize, Serialize};
 
 pub use super::draft::{finding_id, ru_n, ru_one};
@@ -447,6 +447,8 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             Severity::Medium,
         );
         f.category = "sw";
+        f.surface = FindingSurface::Workstation;
+        f.confidence = FindingConfidence::Likely;
         f.source = "ПО → EOL";
         f.module = "analysis";
         f.mitre = "T1203 · Exploitation for Client Execution";
@@ -509,6 +511,8 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             Severity::Medium,
         );
         f.category = "sw";
+        f.surface = FindingSurface::Workstation;
+        f.confidence = FindingConfidence::Likely;
         f.source = "ПО → EOL";
         f.module = "analysis";
         f.mitre = "T1592.002 · Gather Victim Host Information: Software";
@@ -912,6 +916,8 @@ fn finalize(
             status: FindingStatus::New,
             host,
             category: d.category.into(),
+            confidence: d.confidence,
+            surface: d.surface,
             source: d.source.into(),
             module: d.module.into(),
             active: false,
@@ -1063,6 +1069,8 @@ pub const EXPOSURE_CATEGORIES: &[&str] = &["docs", "people", "sw"];
 pub const RISK_CAP_NO_CRITICAL: u8 = 89;
 /// Highest score when every counted finding is document or metadata exposure.
 pub const RISK_CAP_EXPOSURE_ONLY: u8 = 75;
+/// Highest score when every counted finding comes from workstation metadata or heuristics.
+pub const RISK_CAP_WORKSTATION_ONLY: u8 = 49;
 
 fn sev_weight(s: Severity) -> f64 {
     match s {
@@ -1074,24 +1082,59 @@ fn sev_weight(s: Severity) -> f64 {
     }
 }
 
+/// Risk weight multiplier for finding confidence.
+pub fn confidence_multiplier(c: FindingConfidence) -> f64 {
+    match c {
+        FindingConfidence::Confirmed => 1.0,
+        FindingConfidence::Likely => 0.6,
+        FindingConfidence::Heuristic => 0.25,
+    }
+}
+
+/// Risk weight multiplier for target attack surface.
+pub fn surface_multiplier(s: FindingSurface) -> f64 {
+    match s {
+        FindingSurface::Server
+        | FindingSurface::Document
+        | FindingSurface::Dns
+        | FindingSurface::Cloud => 1.0,
+        FindingSurface::Workstation => 0.25,
+    }
+}
+
+/// Whether a finding counts as a perimeter-level Critical trigger (confirmed/likely server/doc/dns/cloud defect).
+pub fn is_perimeter_critical(
+    sev: Severity,
+    confidence: FindingConfidence,
+    surface: FindingSurface,
+) -> bool {
+    sev == Severity::Critical
+        && surface != FindingSurface::Workstation
+        && confidence != FindingConfidence::Heuristic
+}
+
+fn is_workstation_or_heuristic(confidence: FindingConfidence, surface: FindingSurface) -> bool {
+    surface == FindingSurface::Workstation || confidence == FindingConfidence::Heuristic
+}
+
 /// Project risk score (`docs/user/risk-score.md`; same rule as `FOCA_RULES.riskScore` in
 /// `ui/js/sel.js` and `rules::risk_score` of the engine):
 ///
 /// * counted: live findings (not false positives, not fixed) without [`OUT_OF_SCOPE_TAG`];
-/// * weights: critical .25, high .12, medium .05, low .02, info 0;
-/// * within one category the k-th non-critical finding (strongest first) counts `w / k`, so
-///   many findings of one kind saturate slowly; critical findings always count in full;
+/// * weights: critical .25, high .12, medium .05, low .02, info 0, scaled by confidence and surface;
+/// * within one category the k-th non-critical (or workstation/heuristic) finding counts `w / k`,
+///   so many findings of one kind saturate slowly; confirmed/likely perimeter criticals count in full;
 /// * `score = round(100·(1 − Π(1 − wᵢ)))`, capped at [`RISK_CAP_NO_CRITICAL`] without a
-///   critical finding, at [`RISK_CAP_EXPOSURE_ONLY`] when moreover every counted finding is
-///   document or metadata exposure ([`EXPOSURE_CATEGORIES`], software without the
-///   `site`/`server` tag);
-/// * levels: ≥ 90 critical, ≥ 70 high, ≥ 40 medium, otherwise low; `has_data = false` yields
-///   "no data".
+///   perimeter critical finding, at [`RISK_CAP_EXPOSURE_ONLY`] when moreover every counted finding is
+///   document or metadata exposure, and at [`RISK_CAP_WORKSTATION_ONLY`] when every counted finding
+///   is workstation metadata or heuristic;
+/// * levels: ≥ 90 (with a perimeter critical) critical, ≥ 70 high, ≥ 40 medium, otherwise low;
+///   `has_data = false` yields "no data".
 pub fn risk(findings: &[Finding], has_data: bool) -> Risk {
     if !has_data {
         return Risk::default();
     }
-    let items: Vec<RiskItem> = findings
+    let active: Vec<&Finding> = findings
         .iter()
         .filter(|f| {
             !matches!(
@@ -1099,16 +1142,24 @@ pub fn risk(findings: &[Finding], has_data: bool) -> Risk {
                 FindingStatus::FalsePositive | FindingStatus::Fixed
             ) && !f.tags.iter().any(|t| t == OUT_OF_SCOPE_TAG)
         })
+        .collect();
+    let has_crit = active
+        .iter()
+        .any(|f| is_perimeter_critical(f.sev, f.confidence, f.surface));
+    let items: Vec<RiskItem> = active
+        .iter()
         .map(|f| RiskItem {
             sev: f.sev,
             category: f.category.clone(),
             exposure: is_exposure(&f.category, &f.tags),
+            confidence: f.confidence,
+            surface: f.surface,
         })
         .collect();
     let score = risk_score_of(&items);
     let level = match score {
-        90..=100 => RiskLevel::Critical,
-        70..=89 => RiskLevel::High,
+        90..=100 if has_crit => RiskLevel::Critical,
+        70..=100 => RiskLevel::High,
         40..=69 => RiskLevel::Medium,
         _ => RiskLevel::Low,
     };
@@ -1130,34 +1181,44 @@ pub struct RiskItem {
     pub sev: Severity,
     pub category: String,
     pub exposure: bool,
+    pub confidence: FindingConfidence,
+    pub surface: FindingSurface,
+}
+
+fn effective_weight(it: &RiskItem) -> f64 {
+    sev_weight(it.sev) * confidence_multiplier(it.confidence) * surface_multiplier(it.surface)
 }
 
 /// The score of counted findings (see [`risk`]).
 pub fn risk_score_of(items: &[RiskItem]) -> u8 {
-    let mut sorted: Vec<&RiskItem> = items.iter().collect();
-    sorted.sort_by(|a, b| sev_weight(b.sev).total_cmp(&sev_weight(a.sev)));
+    let mut sorted: Vec<&RiskItem> = items.iter().filter(|i| effective_weight(i) > 0.0).collect();
+    sorted.sort_by(|a, b| effective_weight(b).total_cmp(&effective_weight(a)));
     let mut seen: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
     let mut p = 1.0f64;
     for it in &sorted {
-        let w = sev_weight(it.sev);
-        if w == 0.0 {
-            continue;
-        }
-        let w = if it.sev == Severity::Critical {
-            w
+        let base_w = effective_weight(it);
+        let w = if is_perimeter_critical(it.sev, it.confidence, it.surface) {
+            base_w
         } else {
             let k = seen.entry(it.category.as_str()).or_insert(0);
             *k += 1;
-            w / f64::from(*k)
+            base_w / f64::from(*k)
         };
         p *= 1.0 - w;
     }
     let mut score = (100.0 * (1.0 - p)).round().clamp(0.0, 100.0) as u8;
-    if !sorted.iter().any(|i| i.sev == Severity::Critical) {
-        let exposure_only = sorted
+    if !sorted.is_empty()
+        && sorted
             .iter()
-            .filter(|i| sev_weight(i.sev) > 0.0)
-            .all(|i| i.exposure);
+            .all(|i| is_workstation_or_heuristic(i.confidence, i.surface))
+    {
+        return score.min(RISK_CAP_WORKSTATION_ONLY);
+    }
+    if !sorted
+        .iter()
+        .any(|i| is_perimeter_critical(i.sev, i.confidence, i.surface))
+    {
+        let exposure_only = sorted.iter().all(|i| i.exposure);
         score = score.min(if exposure_only {
             RISK_CAP_EXPOSURE_ONLY
         } else {
@@ -1179,6 +1240,8 @@ mod tests {
             status,
             host: "-".into(),
             category: "docs".into(),
+            confidence: FindingConfidence::Confirmed,
+            surface: FindingSurface::Server,
             source: String::new(),
             module: String::new(),
             active: false,
@@ -1281,6 +1344,45 @@ mod tests {
         assert_eq!(RiskLevel::High.label_ru(), "высокий");
         assert_ne!(finding_id("macros", "a"), finding_id("macros", "b"));
         assert_eq!(finding_id("macros", "a"), finding_id("macros", "a"));
+    }
+
+    #[test]
+    fn workstation_and_heuristic_findings_do_not_inflate_perimeter_risk() {
+        let mut ws_crit = f(Severity::Critical, FindingStatus::New);
+        ws_crit.category = "sw".into();
+        ws_crit.surface = FindingSurface::Workstation;
+        ws_crit.confidence = FindingConfidence::Confirmed;
+
+        let mut ws_high = f(Severity::High, FindingStatus::New);
+        ws_high.category = "sw".into();
+        ws_high.surface = FindingSurface::Workstation;
+        ws_high.confidence = FindingConfidence::Likely;
+
+        let mut heur_high = f(Severity::High, FindingStatus::New);
+        heur_high.category = "hosts".into();
+        heur_high.surface = FindingSurface::Server;
+        heur_high.confidence = FindingConfidence::Heuristic;
+
+        let mut ws_flood = vec![ws_crit];
+        ws_flood.extend((0..30).map(|_| ws_high.clone()));
+        ws_flood.extend((0..15).map(|_| heur_high.clone()));
+
+        let r = risk(&ws_flood, true);
+        assert!(
+            matches!(r.level, RiskLevel::Low | RiskLevel::Medium),
+            "workstation/heuristic flood must stay below High/Critical, got {r:?}"
+        );
+        assert!(
+            r.score.unwrap() < 70,
+            "workstation/heuristic flood score {} must stay below 70",
+            r.score.unwrap()
+        );
+
+        let mut srv_crit = f(Severity::Critical, FindingStatus::New);
+        srv_crit.category = "web".into();
+        srv_crit.surface = FindingSurface::Server;
+        srv_crit.confidence = FindingConfidence::Confirmed;
+        assert_eq!(risk(&[srv_crit], true).score, Some(25));
     }
 }
 

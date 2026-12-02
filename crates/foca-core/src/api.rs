@@ -680,6 +680,10 @@ pub struct Finding {
     pub status: FindingStatus,
     pub host: String,
     pub category: String,
+    #[serde(default)]
+    pub confidence: crate::FindingConfidence,
+    #[serde(default)]
+    pub surface: crate::FindingSurface,
     pub source: String,
     pub module: String,
     pub active: bool,

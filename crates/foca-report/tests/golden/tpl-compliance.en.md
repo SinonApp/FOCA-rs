@@ -5,7 +5,7 @@ client: "ТОВ «Контосо Енерджі»"
 date: 2026-11-20
 template: compliance
 lang: en
-risk: 88
+risk: 86
 findings: 90
 ---
 
@@ -15,7 +15,7 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 
 *Findings are mapped to MITRE ATT&CK v20, CWE (flagging the 2025 CWE Top 25), OWASP Top 10:2025, OWASP WSTG v4.2, ISO/IEC 27001:2022 (ДСТУ ISO/IEC 27001:2023), NIST SP 800-53 Rev. 5 / НД ТЗІ 3.6-006-24 measures, GDPR and Law of Ukraine No. 2297-VI "On Personal Data Protection" articles for findings with personal data and, for systems certified under КСЗІ, to the functional services of НД ТЗІ 2.5-004-99 and the КСЗІ creation stages of НД ТЗІ 3.7-003-05.*
 
-**Overall risk level: 88/100 - High**
+**Overall risk level: 86/100 - High**
 
 > **Auditor's disclaimer.** The standards mapping is a guide for the auditor, not the conclusion of a state КСЗІ (complex information security system) examination or certification. The final conformity assessment is made by an authorised expert against the primary documents.
 

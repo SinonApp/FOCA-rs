@@ -602,6 +602,8 @@ mod tests {
             status: FindingStatus::default(),
             host: host.into(),
             category: "docs".into(),
+            confidence: foca_core::FindingConfidence::Confirmed,
+            surface: foca_core::FindingSurface::Document,
             source: "doc".into(),
             module: "secrets".into(),
             active: false,

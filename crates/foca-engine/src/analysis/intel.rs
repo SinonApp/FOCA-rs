@@ -203,7 +203,7 @@ pub fn apply(
     }
     let mut cves = d.vulns.clone();
     cves.sort();
-    let nf = facts::net_finding(
+    let mut nf = facts::net_finding(
         "internetdb-cve",
         &format!("{name}@{}", d.ip),
         format!("Известные уязвимости (по данным Shodan): {name}"),
@@ -232,6 +232,8 @@ pub fn apply(
         ),
         Some(format!("https://internetdb.shodan.io/{}", d.ip)),
     );
+    nf.confidence = foca_core::FindingConfidence::Likely;
+    nf.surface = foca_core::FindingSurface::Server;
     let tag = foca_analysis::findings::OUT_OF_SCOPE_TAG;
     let caveat = " Хост вне скоупа проекта: находка приведена как контекст окружения и не \
                   учитывается в оценке риска.";

@@ -183,6 +183,8 @@ mod tests {
             status,
             host: "app.example.com".into(),
             category: "Secrets".into(),
+            confidence: foca_core::FindingConfidence::Confirmed,
+            surface: foca_core::FindingSurface::Server,
             source: "recon".into(),
             module: "recon".into(),
             active: false,

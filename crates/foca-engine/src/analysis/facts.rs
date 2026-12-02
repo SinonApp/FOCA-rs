@@ -110,6 +110,8 @@ pub fn net_finding(
         status: FindingStatus::New,
         host: host.to_string(),
         category: category.into(),
+        confidence: foca_core::FindingConfidence::Confirmed,
+        surface: foca_analysis::infra::surface_for_category(category),
         source: source.into(),
         module: module.into(),
         active,

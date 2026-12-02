@@ -75,6 +75,17 @@ impl ReconFinding {
             status: FindingStatus::default(),
             host: self.host.clone(),
             category: self.category.clone(),
+            confidence: if self.tags.iter().any(|t| t == "possible" || t == "likely") {
+                foca_core::FindingConfidence::Likely
+            } else {
+                foca_core::FindingConfidence::Confirmed
+            },
+            surface: match self.category.as_str() {
+                "dns" => foca_core::FindingSurface::Dns,
+                "cloud" => foca_core::FindingSurface::Cloud,
+                "docs" | "people" => foca_core::FindingSurface::Document,
+                _ => foca_core::FindingSurface::Server,
+            },
             source: "Разведка сайта".into(),
             module: "recon".into(),
             active: false,

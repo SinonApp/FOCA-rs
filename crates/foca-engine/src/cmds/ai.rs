@@ -906,6 +906,7 @@ impl Engine {
             "provider": entry["provider"],
             "lang": entry["lang"],
             "created": entry["created"],
+            "fingerprint": entry["fingerprint"],
             "tokens_in": parsed.tokens_in,
             "tokens_out": parsed.tokens_out,
             "tokens_thoughts": parsed.tokens_thoughts,

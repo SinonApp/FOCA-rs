@@ -175,7 +175,10 @@ impl Core {
             // category and tags feed the per-category damping, the exposure cap and the
             // out-of-scope exclusion: without them the list risk differs from the overview
             .map(|f| {
-                json!({ "sev": f.sev, "status": f.status, "category": f.category, "tags": f.tags })
+                json!({
+                    "sev": f.sev, "status": f.status, "category": f.category, "tags": f.tags,
+                    "confidence": f.confidence, "surface": f.surface,
+                })
             })
             .collect();
         s.scans = scans.len() as u32;

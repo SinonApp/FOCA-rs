@@ -3136,6 +3136,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 9.1,
       "description": "В публично доступном документе «buh.ica» найден секрет (Пароль в открытом виде в .ica-файле): поле ica:1C Бухгалтерія.ClearPassword.",
@@ -3172,6 +3173,7 @@
       "sev": "crit",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [
         "secret"
       ],
@@ -3182,6 +3184,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Документы содержат ссылку на облачный ресурс или сервис со встроенным токеном доступа: любой читатель документа получает этот доступ.",
@@ -3218,6 +3221,7 @@
       "sev": "crit",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [
         "credential"
       ],
@@ -3228,6 +3232,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 9.1,
       "description": "В публично доступном документе «contract.docx» найден секрет (Пароль в строке подключения): текст, строка 6.",
@@ -3269,6 +3274,7 @@
       "sev": "crit",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [
         "secret"
       ],
@@ -3279,6 +3285,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 9.1,
       "description": "Конфиденциальный фрагмент закрыт тёмным прямоугольником поверх текста, но сам текст остался в документе: его можно скопировать или извлечь любой программой просмотра PDF.",
@@ -3313,6 +3320,7 @@
       "sev": "crit",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [
         "forensics"
       ],
@@ -3323,6 +3331,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Заголовок X-Originating-IP раскрывает адрес рабочей станции отправителя.",
@@ -3359,6 +3368,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "IP-адрес отправителя в заголовках письма (backup.zip)",
@@ -3367,6 +3377,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Заголовок X-Originating-IP раскрывает адрес рабочей станции отправителя.",
@@ -3405,6 +3416,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "IP-адрес отправителя в заголовках письма (budget.eml)",
@@ -3413,6 +3425,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Заголовок X-Originating-IP раскрывает адрес рабочей станции отправителя.",
@@ -3451,6 +3464,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "IP-адрес отправителя в заголовках письма (budget.msg)",
@@ -3459,6 +3473,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 7.5,
       "description": "В публично доступном документе «SRV-TS01.rdp» найден секрет (Сохранённый пароль в .rdp-файле): поле rdp:password 51.",
@@ -3495,6 +3510,7 @@
       "sev": "high",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [
         "secret"
       ],
@@ -3505,6 +3521,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 7.5,
       "description": "В публично доступном документе «personal.docx» найден секрет (SAS-токен Azure): текст, строка 9.",
@@ -3541,6 +3558,7 @@
       "sev": "high",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [
         "secret"
       ],
@@ -3551,6 +3569,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Имена файлов в архиве выходят за пределы папки распаковки (../, абсолютные пути): архив враждебен или повреждён.",
@@ -3587,6 +3606,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Архив с опасными путями (Zip-Slip): backup.zip",
@@ -3595,6 +3615,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Подключения к базам данных, файлы .odc, сводные таблицы и внешние ссылки диаграмм раскрывают серверы, базы, учётные записи и пути к файлам.",
@@ -3632,6 +3653,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внешние источники данных в schedule.xlsx",
@@ -3640,6 +3662,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Цепочка Received раскрывает внутренние почтовые релеи, рабочие станции и их частные IP-адреса.",
@@ -3676,6 +3699,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние почтовые серверы и адреса в заголовках письма (backup.zip)",
@@ -3684,6 +3708,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Цепочка Received раскрывает внутренние почтовые релеи, рабочие станции и их частные IP-адреса.",
@@ -3722,6 +3747,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние почтовые серверы и адреса в заголовках письма (budget.eml)",
@@ -3730,6 +3756,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Цепочка Received раскрывает внутренние почтовые релеи, рабочие станции и их частные IP-адреса.",
@@ -3768,6 +3795,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние почтовые серверы и адреса в заголовках письма (budget.msg)",
@@ -3776,6 +3804,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "После байтов, покрытых подписью (/ByteRange), в файл дописаны изменения: видимое содержимое может отличаться от подписанного.",
@@ -3813,6 +3842,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Документ изменён после подписания (signed_modified.pdf)",
@@ -3821,6 +3851,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.",
@@ -3855,6 +3886,7 @@
       "sev": "high",
       "source": "Персональные данные",
       "status": "new",
+      "surface": "document",
       "tags": [
         "pii"
       ],
@@ -3865,6 +3897,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.",
@@ -3899,6 +3932,7 @@
       "sev": "high",
       "source": "Персональные данные",
       "status": "new",
+      "surface": "document",
       "tags": [
         "pii"
       ],
@@ -3909,6 +3943,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Одно и то же значение найдено в 3 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
@@ -3947,6 +3982,7 @@
       "sev": "high",
       "source": "Персональные данные",
       "status": "new",
+      "surface": "document",
       "tags": [
         "pii"
       ],
@@ -3957,6 +3993,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 7.5,
       "description": "В публично доступном документе «schedule.xlsx» найден секрет (Пароль в строке подключения к данным): поле xl/connections.xml.",
@@ -3997,6 +4034,7 @@
       "sev": "high",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [
         "secret"
       ],
@@ -4007,6 +4045,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 7.5,
       "description": "В публично доступном документе «legacy.doc» найден секрет (Пароль в тексте документа): текст, строка 1.",
@@ -4049,6 +4088,7 @@
       "sev": "high",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [
         "secret"
       ],
@@ -4059,6 +4099,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 7.5,
       "description": "В публично доступном документе «objstm.pdf» найден секрет (Пароль в тексте документа): текст, строка 1.",
@@ -4095,6 +4136,7 @@
       "sev": "high",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [
         "secret"
       ],
@@ -4105,6 +4147,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.",
@@ -4139,6 +4182,7 @@
       "sev": "high",
       "source": "Персональные данные",
       "status": "new",
+      "surface": "document",
       "tags": [
         "pii"
       ],
@@ -4149,6 +4193,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.",
@@ -4183,6 +4228,7 @@
       "sev": "high",
       "source": "Персональные данные",
       "status": "new",
+      "surface": "document",
       "tags": [
         "pii"
       ],
@@ -4193,6 +4239,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.",
@@ -4230,6 +4277,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Скрытый текст и скрытые строки/столбцы в hidden.xlsx",
@@ -4238,6 +4286,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.\nPDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.\nРевизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
@@ -4277,6 +4326,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Удалённый текст восстанавливается из старых ревизий PDF (revisions.pdf)",
@@ -4285,6 +4335,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.\nPDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.\nРевизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.",
@@ -4324,6 +4375,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Удалённый текст восстанавливается из старых ревизий PDF (signed_modified.pdf)",
@@ -4332,6 +4384,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Ярлык Windows хранит NetBIOS-имя компьютера, MAC-адрес сетевой карты и серийный номер тома, на котором он создан.",
@@ -4370,6 +4423,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Ярлык LNK раскрывает имя компьютера и MAC-адрес (backup.zip)",
@@ -4378,6 +4432,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Ярлык Windows хранит NetBIOS-имя компьютера, MAC-адрес сетевой карты и серийный номер тома, на котором он создан.",
@@ -4416,6 +4471,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Ярлык LNK раскрывает имя компьютера и MAC-адрес (network.lnk)",
@@ -4424,6 +4480,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Ярлык Windows хранит NetBIOS-имя компьютера, MAC-адрес сетевой карты и серийный номер тома, на котором он создан.",
@@ -4462,6 +4519,7 @@
       "sev": "high",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Ярлык LNK раскрывает имя компьютера и MAC-адрес (report.lnk)",
@@ -4470,6 +4528,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "1 документ создан в Adobe Acrobat Pro XI (11.0.23), поддержка завершена 2017-10-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
@@ -4509,6 +4568,7 @@
       "sev": "warn",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -4519,6 +4579,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "5 документов созданы в Adobe Photoshop, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
@@ -4566,6 +4627,7 @@
       "sev": "warn",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -4576,6 +4638,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 4.3,
       "description": "Опубликованные фото содержат координаты съёмки и модель устройства: раскрываются расположение объектов и устройства сотрудников.",
@@ -4624,6 +4687,7 @@
       "sev": "warn",
       "source": "EXIF",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "GPS-координаты в 6 фото",
@@ -4632,6 +4696,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "9 документов созданы в Microsoft Office, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
@@ -4687,6 +4752,7 @@
       "sev": "warn",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -4697,6 +4763,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "В PDF есть действия JavaScript. В опубликованном документе компании это нетипично и может указывать на компрометацию или трекинг.",
@@ -4731,6 +4798,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "PDF содержит JavaScript: report.pdf",
@@ -4739,6 +4807,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Ответы на письмо уходят на другой адрес, чем адрес отправителя: типичный признак фишинга или личного ящика сотрудника.",
@@ -4775,6 +4844,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Reply-To отличается от отправителя (backup.zip)",
@@ -4783,6 +4853,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Ответы на письмо уходят на другой адрес, чем адрес отправителя: типичный признак фишинга или личного ящика сотрудника.",
@@ -4821,6 +4892,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Reply-To отличается от отправителя (budget.eml)",
@@ -4829,6 +4901,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "3 документа созданы в iOS, снято с поддержки. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
@@ -4872,6 +4945,7 @@
       "sev": "warn",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -4882,6 +4956,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Подключения к базам данных, файлы .odc, сводные таблицы и внешние ссылки диаграмм раскрывают серверы, базы, учётные записи и пути к файлам.",
@@ -4919,6 +4994,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внешние источники данных в hidden.xlsx",
@@ -4927,6 +5003,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Подключения к базам данных, файлы .odc, сводные таблицы и внешние ссылки диаграмм раскрывают серверы, базы, учётные записи и пути к файлам.",
@@ -4964,6 +5041,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внешние источники данных в network.vsdx",
@@ -4972,6 +5050,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Идентификатор письма содержит внутреннее имя почтового сервера или домена Active Directory.",
@@ -5008,6 +5087,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренний домен в Message-ID (backup.zip)",
@@ -5016,6 +5096,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Идентификатор письма содержит внутреннее имя почтового сервера или домена Active Directory.",
@@ -5054,6 +5135,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренний домен в Message-ID (budget.eml)",
@@ -5062,6 +5144,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Идентификатор письма содержит внутреннее имя почтового сервера или домена Active Directory.",
@@ -5100,6 +5183,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренний домен в Message-ID (budget.msg)",
@@ -5108,6 +5192,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Документ с грифом ограничения доступа опубликован в открытом доступе.",
@@ -5142,6 +5227,7 @@
       "sev": "warn",
       "source": "Персональные данные",
       "status": "new",
+      "surface": "document",
       "tags": [
         "pii"
       ],
@@ -5152,6 +5238,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Сертификат подписи раскрывает ФИО, должность, организацию и центр сертификации подписанта; для украинского КЕП: коды ЄДРПОУ и РНОКПП.",
@@ -5194,6 +5281,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [
         "qes"
       ],
@@ -5204,6 +5292,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 4.3,
       "description": "Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.",
@@ -5241,6 +5330,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Документ с макросами VBA: budget.xls",
@@ -5249,6 +5339,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 4.3,
       "description": "Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.",
@@ -5289,6 +5380,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Документ с макросами VBA: legacy.doc",
@@ -5297,6 +5389,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 4.3,
       "description": "Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.",
@@ -5334,6 +5427,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Документ с макросами VBA: schedule.xlsx",
@@ -5342,6 +5436,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 4.3,
       "description": "Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.",
@@ -5376,6 +5471,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Документ с макросами VBA: vbaProject.bin",
@@ -5384,6 +5480,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 4.3,
       "description": "В документе сохранены режим рецензирования (2 исправления, из них 1 удаление) и 1 комментарий: видны прежние формулировки и внутренняя переписка.",
@@ -5423,6 +5520,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Исправления и удалённый текст сохранены в contract.docx",
@@ -5431,6 +5529,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 4.3,
       "description": "В документе сохранены режим рецензирования (1 исправление, из них 1 удаление) и 1 комментарий: видны прежние формулировки и внутренняя переписка.",
@@ -5469,6 +5568,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Исправления и удалённый текст сохранены в letter.odt",
@@ -5477,6 +5577,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 5.3,
       "description": "Рядом с именами в опубликованных документах указаны контакты: телефон: 1, e-mail: 1, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.",
@@ -5509,6 +5610,7 @@
       "sev": "warn",
       "source": "Люди из текста документов",
       "status": "new",
+      "surface": "document",
       "tags": [
         "pii"
       ],
@@ -5519,6 +5621,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Файл контактов содержит телефоны, адреса и даты рождения.",
@@ -5555,6 +5658,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Личные контакты в визитных карточках (backup.zip)",
@@ -5563,6 +5667,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Файл контактов содержит телефоны, адреса и даты рождения.",
@@ -5600,6 +5705,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Личные контакты в визитных карточках (contacts.vcf)",
@@ -5608,6 +5714,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 5.3,
       "description": "Фото отредактировано в графическом редакторе, но встроенная миниатюра EXIF сохранена: она может показывать исходный (необрезанный, незамазанный) кадр.",
@@ -5644,6 +5751,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Миниатюра EXIF может отличаться от фото (photo.jpg)",
@@ -5652,6 +5760,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.\nВ документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.\nPDF сохранён инкрементально (1 обновл.), предыдущие версии метаданных и содержимого можно восстановить.",
@@ -5695,6 +5804,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Разные авторы или программы в ревизиях PDF (report.pdf)",
@@ -5703,6 +5813,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Видео или фото содержит серийный номер камеры/телефона: по нему связываются другие публикации с того же устройства.",
@@ -5737,6 +5848,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Серийный номер устройства в медиафайле (iphone.mov)",
@@ -5745,6 +5857,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Видео или фото содержит серийный номер камеры/телефона: по нему связываются другие публикации с того же устройства.",
@@ -5782,6 +5895,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Серийный номер устройства в медиафайле (photo.heic)",
@@ -5790,6 +5904,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Книга содержит скрытые листы: они не видны при просмотре, но доступны любому, кто откроет файл.",
@@ -5827,6 +5942,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Скрытые листы в budget.xls: Зарплати, Службовий",
@@ -5835,6 +5951,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Книга содержит скрытые листы: они не видны при просмотре, но доступны любому, кто откроет файл.",
@@ -5872,6 +5989,7 @@
       "sev": "warn",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Скрытые листы в schedule.xlsx: Зарплати, Паролі",
@@ -5880,6 +5998,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Документ содержит скрытое форматирование (w:vanish) или скрытые строки и столбцы таблицы: при просмотре их не видно, но данные остаются в файле.",
@@ -5917,6 +6036,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Скрытый текст и скрытые строки/столбцы в signed_hidden.docx",
@@ -5925,6 +6045,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Приглашение содержит ссылки подключения к Teams/Zoom (иногда с паролем): посторонний может войти на встречу.",
@@ -5963,6 +6084,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Ссылки на онлайн-встречи в календаре (meeting.ics)",
@@ -5971,6 +6093,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Адреса X.500 Exchange раскрывают название организации, административной группы и учётные записи.",
@@ -6009,6 +6132,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Структура Exchange (X.500) в письме (budget.msg)",
@@ -6017,6 +6141,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "Метаданные 1 документа указывают, что он создан в iOS 16.6: ОС без обновлений безопасности.",
@@ -6053,6 +6178,7 @@
       "sev": "warn",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -6063,6 +6189,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "Метаданные 2 документов указывают, что они созданы в iOS 17.4: ОС без обновлений безопасности.",
@@ -6102,6 +6229,7 @@
       "sev": "warn",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -6112,6 +6240,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Ярлык ссылается на файл на сетевом ресурсе: раскрываются имя файлового сервера и структура папок.",
@@ -6148,6 +6277,7 @@
       "sev": "warn",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Ярлык LNK указывает на сетевой ресурс (network.lnk)",
@@ -6156,6 +6286,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "1 документ создан в LibreOffice 7.2.5.2, поддержка завершена 2022-06-12. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
@@ -6195,6 +6326,7 @@
       "sev": "low",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -6205,6 +6337,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "1 документ создан в OpenOffice.org 3.2, поддержка завершена 2011-04-15. Это указывает на рабочие места с уязвимым ПО, пригодные для фишинга с вредоносными вложениями.",
@@ -6242,6 +6375,7 @@
       "sev": "low",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -6252,6 +6386,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Текст или поля документа «contract.docx» раскрывают внутреннюю адресацию сети: 10.10.1.5.",
@@ -6290,6 +6425,7 @@
       "sev": "low",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние адреса и имена хостов в документе (1)",
@@ -6298,6 +6434,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Текст или поля документа «buh.ica» раскрывают внутреннюю адресацию сети: 10.10.1.40.",
@@ -6334,6 +6471,7 @@
       "sev": "low",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние адреса и имена хостов в документе (1)",
@@ -6342,6 +6480,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Текст или поля документа «network.vsdx» раскрывают внутреннюю адресацию сети: 10.20.0.10.",
@@ -6379,6 +6518,7 @@
       "sev": "low",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние адреса и имена хостов в документе (1)",
@@ -6387,6 +6527,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Текст или поля документа «budget.eml» раскрывают внутреннюю адресацию сети: 10.20.30.42, 10.20.0.15.",
@@ -6425,6 +6566,7 @@
       "sev": "low",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние адреса и имена хостов в документе (2)",
@@ -6433,6 +6575,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Текст или поля документа «budget.msg» раскрывают внутреннюю адресацию сети: 10.20.30.42, 10.20.0.15.",
@@ -6471,6 +6614,7 @@
       "sev": "low",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние адреса и имена хостов в документе (2)",
@@ -6479,6 +6623,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Текст или поля документа «backup.zip» раскрывают внутреннюю адресацию сети: 10.20.30.42, 10.20.0.15, 192.168.10.17, 10.20.0.16.",
@@ -6516,6 +6661,7 @@
       "sev": "low",
       "source": "Секреты в документах",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние адреса и имена хостов в документе (4)",
@@ -6524,6 +6670,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Пути шаблонов, вложений и ссылок в 17 документах раскрывают логины сотрудников и структуру файловых ресурсов.",
@@ -6602,6 +6749,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние пути и логины в метаданных 17 документов",
@@ -6610,6 +6758,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Заявленное время подписания заметно отличается от времени метки доверенного сервиса (TSA): часы подписанта неверны или дата подписи указана задним числом.",
@@ -6647,6 +6796,7 @@
       "sev": "low",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Время подписи и метка TSA расходятся более чем на сутки (signed_hidden.docx)",
@@ -6655,6 +6805,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Заголовки письма содержат идентификатор арендатора Microsoft 365 организации.",
@@ -6691,6 +6842,7 @@
       "sev": "low",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Идентификатор арендатора Microsoft 365 в письме (backup.zip)",
@@ -6699,6 +6851,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Заголовки письма содержат идентификатор арендатора Microsoft 365 организации.",
@@ -6737,6 +6890,7 @@
       "sev": "low",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Идентификатор арендатора Microsoft 365 в письме (budget.eml)",
@@ -6745,6 +6899,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.1,
       "description": "Метаданные документов раскрывают NetBIOS-имена рабочих станций и серверов, что помогает спланировать атаку внутри сети.",
@@ -6809,6 +6964,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Имена 9 компьютеров и серверов внутренней сети",
@@ -6817,6 +6973,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.1,
       "description": "В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.",
@@ -6854,6 +7011,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Комментарии рецензентов сохранены в network.vsdx",
@@ -6862,6 +7020,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.1,
       "description": "В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 2 комментария: видны прежние формулировки и внутренняя переписка.",
@@ -6900,6 +7059,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Комментарии рецензентов сохранены в schedule.xlsx",
@@ -6908,6 +7068,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.1,
       "description": "В документе сохранены режим рецензирования (0 исправлений, из них 0 удалений) и 1 комментарий: видны прежние формулировки и внутренняя переписка.",
@@ -6945,6 +7106,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Комментарии рецензентов сохранены в strategy.pptx",
@@ -6953,6 +7115,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Опубликованный файл подключения (RDP/ICA) содержит адрес сервера, шлюз и имя пользователя по умолчанию.",
@@ -6993,6 +7156,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp",
@@ -7001,6 +7165,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": 3.7,
       "description": "Опубликованный файл подключения (RDP/ICA) содержит адрес сервера, шлюз и имя пользователя по умолчанию.",
@@ -7041,6 +7206,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Параметры удалённого доступа раскрыты в файле buh.ica",
@@ -7049,6 +7215,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Документ хранит историю сохранений (2 версии): прежние авторы и пути к файлам.",
@@ -7090,6 +7257,7 @@
       "sev": "low",
       "source": "Метаданные",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Предыдущие версии метаданных сохранены в legacy.doc",
@@ -7098,6 +7266,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Поля автора и редактора документов раскрывают имена 19 сотрудников. Логины в списке построены из имени по типовым шаблонам и не подтверждены. Это основа для целевого фишинга и подбора паролей.",
@@ -7146,6 +7315,7 @@
       "sev": "low",
       "source": "Люди и e-mail",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Раскрыты имена 19 сотрудников в метаданных документов",
@@ -7154,6 +7324,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "Метаданные 1 документа указывают, что он создан в Windows 7 / Server 2008 R2: ОС без обновлений безопасности.",
@@ -7192,6 +7363,7 @@
       "sev": "low",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -7202,6 +7374,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "Метаданные 1 документа указывают, что он создан в Windows XP x64 / Server 2003: ОС без обновлений безопасности.",
@@ -7238,6 +7411,7 @@
       "sev": "low",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -7248,6 +7422,7 @@
     {
       "active": false,
       "category": "sw",
+      "confidence": "likely",
       "cve": [],
       "cvss": null,
       "description": "Метаданные 2 документов указывают, что они созданы в Windows XP: ОС без обновлений безопасности.",
@@ -7286,6 +7461,7 @@
       "sev": "low",
       "source": "ПО → EOL",
       "status": "new",
+      "surface": "workstation",
       "tags": [
         "outdated"
       ],
@@ -7296,6 +7472,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "По 3 адресам из документов определён шаблон {f}.{last}@contoso.example (уверенность 100%). Это упрощает подготовку целевого фишинга.",
@@ -7324,6 +7501,7 @@
       "sev": "info",
       "source": "Люди и e-mail",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example",
@@ -7332,6 +7510,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "3 документа состоят только из изображений страниц: их содержимое не проверяется поиском, DLP и этим анализом. Включите распознавание текста (OCR) в настройках и повторите анализ документов.",
@@ -7372,6 +7551,7 @@
       "sev": "info",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Сканы без текстового слоя: 3 документа",
@@ -7380,6 +7560,7 @@
     {
       "active": false,
       "category": "people",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Документы созданы под общими учётными записями (Administrator, User…): возможна работа с правами администратора и общие пароли.",
@@ -7414,6 +7595,7 @@
       "sev": "info",
       "source": "Люди и e-mail",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name",
@@ -7422,6 +7604,7 @@
     {
       "active": false,
       "category": "docs",
+      "confidence": "confirmed",
       "cve": [],
       "cvss": null,
       "description": "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.",
@@ -7458,6 +7641,7 @@
       "sev": "info",
       "source": "Форензика документов",
       "status": "new",
+      "surface": "document",
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Ссылки на публичное облачное хранилище Google Drive: 1 документ",
@@ -11151,7 +11335,7 @@
   "resolved": [],
   "risk": {
     "level": "high",
-    "score": 88
+    "score": 86
   },
   "secrets": [
     {

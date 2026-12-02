@@ -452,6 +452,8 @@ mod tests {
             status: foca_core::FindingStatus::New,
             host: "o.kovalenko.corp.example".into(),
             category: "pii".into(),
+            confidence: Default::default(),
+            surface: foca_core::FindingSurface::Document,
             source: "doc".into(),
             module: "pii".into(),
             active: true,

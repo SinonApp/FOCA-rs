@@ -302,6 +302,12 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
             scan,
         );
         f.tags = vec!["forensics".into()];
+        f.surface = foca_core::FindingSurface::Document;
+        f.confidence = if an.confidence >= 80 {
+            foca_core::FindingConfidence::Confirmed
+        } else {
+            foca_core::FindingConfidence::Likely
+        };
         f.provenance.fields = an.fields.clone();
         if let Some(h) = doc_host(an.doc) {
             f.host = h;
@@ -584,6 +590,11 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
         if g.eol {
             f.tags.push("eol".into());
         }
+        f.confidence = match g.confidence.as_str() {
+            "likely" => foca_core::FindingConfidence::Likely,
+            "possible" => foca_core::FindingConfidence::Heuristic,
+            _ => foca_core::FindingConfidence::Confirmed,
+        };
         // Workstation software (document metadata) is reconnaissance: medium at most, also for
         // old KEV entries; server-side generators keep their severity.
         let server = a.software.iter().any(|s| {
@@ -597,6 +608,9 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
                 f.sev = Severity::Medium;
             }
             f.tags.push("workstation".into());
+            f.surface = foca_core::FindingSurface::Workstation;
+        } else {
+            f.surface = foca_core::FindingSurface::Server;
         }
         out.push(f);
     }
@@ -649,6 +663,12 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
             scan,
         );
         f.tags = vec!["forensics".into()];
+        f.surface = foca_core::FindingSurface::Document;
+        f.confidence = if l.confidence >= 80 {
+            foca_core::FindingConfidence::Confirmed
+        } else {
+            foca_core::FindingConfidence::Likely
+        };
         out.push(f);
     }
 
@@ -706,6 +726,8 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
             scan,
         );
         f.tags = vec!["forensics".into()];
+        f.surface = foca_core::FindingSurface::Document;
+        f.confidence = foca_core::FindingConfidence::Likely;
         out.push(f);
     }
 

@@ -2244,6 +2244,26 @@
     status: o.status || "new",
     host: o.host || "-",
     category: o.cat,
+    confidence:
+      o.confidence ||
+      ((o.tags || []).includes("possible")
+        ? "heuristic"
+        : (o.tags || []).includes("likely") || o.module === "shodan"
+          ? "likely"
+          : "confirmed"),
+    surface:
+      o.surface ||
+      (o.cat === "dns"
+        ? "dns"
+        : o.cat === "cloud"
+          ? "cloud"
+          : o.cat === "docs" || o.cat === "people"
+            ? "document"
+            : o.cat === "sw" &&
+                !(o.tags || []).some(t => t === "site" || t === "server") &&
+                o.module !== "shodan"
+              ? "workstation"
+              : "server"),
     source: o.source,
     module: o.module || null,
     active: !!o.active,

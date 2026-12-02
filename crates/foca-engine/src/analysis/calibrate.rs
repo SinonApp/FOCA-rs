@@ -308,6 +308,8 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     f.source = "ПО → EOL".into();
     f.cve = cves.into_iter().take(25).collect();
     f.tags = vec!["outdated".into(), "workstation".into(), "nvd".into()];
+    f.surface = foca_core::FindingSurface::Workstation;
+    f.confidence = foca_core::FindingConfidence::Likely;
     if !kev_parts.is_empty() {
         f.tags.push("kev".into());
     }
@@ -393,6 +395,9 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
                 if !f.tags.iter().any(|t| t == "workstation") {
                     f.tags.push("workstation".into());
                 }
+                f.surface = foca_core::FindingSurface::Workstation;
+            } else {
+                f.surface = foca_core::FindingSurface::Server;
             }
         }
     }
