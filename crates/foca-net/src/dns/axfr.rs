@@ -250,7 +250,7 @@ mod tests {
         m2.answers.push(Record::from_rdata(
             z.clone(),
             300,
-            RData::TXT(TXT::new(vec!["v=spf1 -all".into()])),
+            RData::TXT(TXT::try_new(["v=spf1 -all".as_bytes()].into_iter()).unwrap()),
         ));
         m2.answers.push(soa);
         vec![m1.to_vec().unwrap(), m2.to_vec().unwrap()]

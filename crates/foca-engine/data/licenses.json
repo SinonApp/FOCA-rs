@@ -4,7 +4,7 @@
   "repository": "https://github.com/SinonApp/FOCA-rs",
   "counts": {
     "data_assets": 25,
-    "rust_total": 588,
+    "rust_total": 589,
     "rust_direct": 47,
     "android_total": 8,
     "android_play_only": 0,
@@ -225,7 +225,7 @@
     },
     {
       "name": "clap",
-      "version": "4.6.9",
+      "version": "4.6.10",
       "license": "MIT OR Apache-2.0",
       "direct": true,
       "repository": "https://github.com/clap-rs/clap"
@@ -260,7 +260,7 @@
     },
     {
       "name": "hickory-resolver",
-      "version": "0.26.3",
+      "version": "0.26.4",
       "license": "MIT OR Apache-2.0",
       "direct": true,
       "repository": "https://github.com/hickory-dns/hickory-dns"
@@ -386,7 +386,7 @@
     },
     {
       "name": "sha2",
-      "version": "0.11.1",
+      "version": "0.11.3",
       "license": "MIT OR Apache-2.0",
       "direct": true,
       "repository": "https://github.com/RustCrypto/hashes"
@@ -470,7 +470,7 @@
     },
     {
       "name": "toml",
-      "version": "1.2.2+spec-1.1.0",
+      "version": "1.2.3+spec-1.1.0",
       "license": "MIT OR Apache-2.0",
       "direct": true,
       "repository": "https://github.com/toml-rs/toml"
@@ -593,6 +593,13 @@
       "license": "MIT OR Apache-2.0",
       "direct": false,
       "repository": "https://github.com/rust-cli/anstyle.git"
+    },
+    {
+      "name": "array-const-fn-init",
+      "version": "0.1.1",
+      "license": "MIT/Apache-2.0",
+      "direct": false,
+      "repository": "https://github.com/haraldh/array-const-fn-init"
     },
     {
       "name": "arrayvec",
@@ -897,7 +904,7 @@
     },
     {
       "name": "clap_builder",
-      "version": "4.6.7",
+      "version": "4.6.10",
       "license": "MIT OR Apache-2.0",
       "direct": false,
       "repository": "https://github.com/clap-rs/clap"
@@ -974,7 +981,7 @@
     },
     {
       "name": "cookie",
-      "version": "0.18.2",
+      "version": "0.18.3",
       "license": "MIT OR Apache-2.0",
       "direct": false,
       "repository": "https://github.com/SergioBenitez/cookie-rs"
@@ -1765,14 +1772,14 @@
     },
     {
       "name": "hickory-net",
-      "version": "0.26.3",
+      "version": "0.26.4",
       "license": "MIT OR Apache-2.0",
       "direct": false,
       "repository": "https://github.com/hickory-dns/hickory-dns"
     },
     {
       "name": "hickory-proto",
-      "version": "0.26.3",
+      "version": "0.26.4",
       "license": "MIT OR Apache-2.0",
       "direct": false,
       "repository": "https://github.com/hickory-dns/hickory-dns"
@@ -2745,7 +2752,7 @@
     },
     {
       "name": "prefix-trie",
-      "version": "0.8.4",
+      "version": "0.10.2",
       "license": "MIT OR Apache-2.0",
       "direct": false,
       "repository": "https://github.com/tiborschneider/prefix-trie"
