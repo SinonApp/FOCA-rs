@@ -350,7 +350,7 @@ pub(crate) async fn evaluate_roles(
                     sev: final_sev,
                     host: &n,
                     object: &n,
-                    detail: &format!("roles {}", roles.join(", ")),
+                    detail: &format!("роли: {}", roles.join(", ")),
                     evidence,
                     module: "roles",
                     active,

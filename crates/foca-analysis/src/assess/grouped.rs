@@ -844,7 +844,20 @@ pub fn merge_docx_pdf_findings(
         merged.provenance.docs.sort_unstable();
         merged.rel.docs.sort_unstable();
         if all_names.len() >= 2 && !merged.title.contains(&all_names[1]) {
-            merged.title = format!("{} + {}", merged.title, all_names[1]);
+            if let Some(first) = all_names
+                .first()
+                .filter(|n| merged.title.contains(n.as_str()))
+            {
+                merged.title = merged.title.replacen(
+                    first.as_str(),
+                    &format!("{first} + {}", all_names[1]),
+                    1,
+                );
+            } else if let Some(stem) = merged.title.strip_suffix(')') {
+                merged.title = format!("{stem} + {})", all_names[1]);
+            } else {
+                merged.title = format!("{} + {}", merged.title, all_names[1]);
+            }
         }
         if let Some(p) = member_ids
             .iter()

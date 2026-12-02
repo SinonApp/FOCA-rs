@@ -1327,6 +1327,12 @@
  },
  {
   "lang": "en",
+  "rule": "infra.x",
+  "text": "роли: X1",
+  "out": "roles: X1"
+ },
+ {
+  "lang": "en",
   "rule": "mail-x",
   "text": "BIMI без принудительного DMARC: логотип не будет показан",
   "out": "BIMI without an enforced DMARC: the logo will not be shown"
@@ -2854,6 +2860,12 @@
   "rule": "sw.kev",
   "text": "Затронутые хосты (2): X2.",
   "out": "Affected hosts (2): X2."
+ },
+ {
+  "lang": "en",
+  "rule": "sw.kev",
+  "text": "Затронутые хосты (2): X2",
+  "out": "Affected hosts (2): X2"
  },
  {
   "lang": "en",
@@ -5911,6 +5923,12 @@
  },
  {
   "lang": "uk",
+  "rule": "infra.x",
+  "text": "роли: X1",
+  "out": "ролі: X1"
+ },
+ {
+  "lang": "uk",
   "rule": "mail-x",
   "text": "BIMI без принудительного DMARC: логотип не будет показан",
   "out": "BIMI без примусового DMARC: логотип не буде показано"
@@ -7438,6 +7456,12 @@
   "rule": "sw.kev",
   "text": "Затронутые хосты (2): X2.",
   "out": "Уражені хости (2): X2."
+ },
+ {
+  "lang": "uk",
+  "rule": "sw.kev",
+  "text": "Затронутые хосты (2): X2",
+  "out": "Уражені хости (2): X2"
  },
  {
   "lang": "uk",

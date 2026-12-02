@@ -725,6 +725,87 @@ fn findings_s3_i18n_and_reference_guide_localized() {
     mta.provenance.rule = "mail-mta_sts_policy_unreachable".into();
     s.findings.push(mta);
 
+    // 5. Multi-host cert-grouped infra finding (`portmerge`) & host_role_exposed detail
+    let mut pm = infra::finding(InfraFinding {
+        code: "cert_expired",
+        sev: Severity::High,
+        host: "a.contoso.example",
+        object: "a.contoso.example:443",
+        detail: "истёк 5 дн. назад",
+        evidence: String::new(),
+        module: "tls",
+        active: true,
+        time: "2026-11-26T21:55:00Z",
+        scan: Some("scan1"),
+        url: None,
+        tags: vec![],
+    });
+    pm.id = 998_410;
+    pm.description
+        .push_str("\nЗатронутые хосты (2): a.contoso.example, b.contoso.example");
+    s.findings.push(pm);
+
+    let mut role_f = infra::finding(InfraFinding {
+        code: "host_role_exposed",
+        sev: Severity::Medium,
+        host: "panel.contoso.example",
+        object: "panel.contoso.example",
+        detail: "роли: admin, auth",
+        evidence: String::new(),
+        module: "roles",
+        active: true,
+        time: "2026-11-26T21:55:00Z",
+        scan: Some("scan1"),
+        url: None,
+        tags: vec![],
+    });
+    role_f.id = 998_420;
+    s.findings.push(role_f);
+
+    // 6. Paired DOCX+PDF finding (`merge_docx_pdf_findings`) with parenthesized title
+    let mut d1 = s.docs[0].clone();
+    d1.id = 998_901;
+    d1.name = "notice.docx".into();
+    let mut d2 = s.docs[0].clone();
+    d2.id = 998_902;
+    d2.name = "notice.pdf".into();
+    s.docs.push(d1);
+    s.docs.push(d2);
+    let mut pair_a = s.findings[0].clone();
+    pair_a.id = 998_430;
+    pair_a.status = foca_core::FindingStatus::New;
+    pair_a.tags.clear();
+    pair_a.doc = Some(998_901);
+    pair_a.provenance.rule = "doc.bad_redaction".into();
+    pair_a.provenance.docs = vec![998_901];
+    pair_a.rel.docs = vec![998_901];
+    pair_a.title = "Невидимый текст под белой заливкой (notice.docx)".into();
+    let mut pair_b = pair_a.clone();
+    pair_b.id = 998_431;
+    pair_b.status = foca_core::FindingStatus::New;
+    pair_b.doc = Some(998_902);
+    pair_b.provenance.docs = vec![998_902];
+    pair_b.rel.docs = vec![998_902];
+    pair_b.title = "Невидимый текст под белой заливкой (notice.pdf)".into();
+    let mut pair_list = vec![pair_a, pair_b];
+    let pair_facts = [
+        foca_analysis::DocFacts {
+            id: 998_901,
+            name: "notice.docx".into(),
+            analyzed: true,
+            ..Default::default()
+        },
+        foca_analysis::DocFacts {
+            id: 998_902,
+            name: "notice.pdf".into(),
+            analyzed: true,
+            ..Default::default()
+        },
+    ];
+    let _ =
+        foca_analysis::merge_docx_pdf_findings(&mut pair_list, &pair_facts, &Default::default());
+    s.findings.extend(pair_list);
+
     // 5. netmap unknown domain node
     let vis = Visuals {
         netmap: NetMap {
@@ -821,6 +902,18 @@ fn findings_s3_i18n_and_reference_guide_localized() {
             body.contains("not an MTA-STS policy"),
             "missing MTA-STS parse error in EN"
         );
+        assert!(
+            body.contains("Affected hosts (2): a.contoso.example, b.contoso.example"),
+            "missing EN portmerge hosts line"
+        );
+        assert!(
+            body.contains("roles: admin, auth"),
+            "missing EN host_role_exposed roles"
+        );
+        assert!(
+            body.contains("Invisible text under a white fill (notice.docx + notice.pdf)"),
+            "missing EN merged DOCX+PDF title"
+        );
         for ru_leak in [
             "поддержка завершена",
             "снято с поддержки",
@@ -830,6 +923,9 @@ fn findings_s3_i18n_and_reference_guide_localized() {
             "не прикладывает OCSP",
             "внутренний IP-адрес",
             "домен не установлен",
+            "Затронутые хосты",
+            "Невидимый текст",
+            "роли:",
         ] {
             assert!(!body.contains(ru_leak), "EN leaked Russian {ru_leak:?}");
         }
@@ -863,9 +959,25 @@ fn findings_s3_i18n_and_reference_guide_localized() {
         "писем",
         "авторизацию",
         "перебора",
+        "Затронутые хосты",
+        "Невидимый текст",
+        "заливкой",
+        "роли:",
     ] {
         assert!(!uk_md.contains(ru_leak), "UK leaked Russian {ru_leak:?}");
     }
+    assert!(
+        uk_md.contains("Уражені хости (2): a.contoso.example, b.contoso.example"),
+        "missing UK portmerge hosts line"
+    );
+    assert!(
+        uk_md.contains("ролі: admin, auth"),
+        "missing UK host_role_exposed roles"
+    );
+    assert!(
+        uk_md.contains("Невидимий текст під білою заливкою (notice.docx + notice.pdf)"),
+        "missing UK merged DOCX+PDF title"
+    );
     assert!(
         uk_md.contains("Внутрішня мережа (домен не встановлено)"),
         "missing UK netmap label"

@@ -379,7 +379,7 @@ fn merge_by_cert_fingerprint(
             }
         }
         m.evidence = ev.join("\n\n");
-        let hosts_line = format!("Затронутые хосты ({}): {}", hosts.len(), hosts.join(", "));
+        let hosts_line = format!("Затронутые хосты ({}): {}.", hosts.len(), hosts.join(", "));
         if !m.description.contains(&hosts_line) {
             if !m.description.is_empty() {
                 m.description.push('\n');

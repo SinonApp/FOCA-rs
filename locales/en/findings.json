@@ -1327,6 +1327,12 @@
       "text": "Remove internal/private IP addresses (RFC 1918, RFC 4193, CGNAT) from public DNS and configure split-horizon DNS."
     },
     {
+      "id": "f210l",
+      "rules": "infra.*",
+      "pattern": "роли: {}",
+      "text": "roles: {0}"
+    },
+    {
       "id": "f211",
       "rules": "mail-*",
       "pattern": "BIMI без принудительного DMARC: логотип не будет показан",
@@ -2852,9 +2858,15 @@
     },
     {
       "id": "f546",
-      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech,infra.*",
       "pattern": "Затронутые хосты ({n}): {}.",
       "text": "Affected hosts ({0}): {1}."
+    },
+    {
+      "id": "f546a",
+      "rules": "sw.kev,sw.cve,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech,infra.*",
+      "pattern": "Затронутые хосты ({n}): {}",
+      "text": "Affected hosts ({0}): {1}"
     },
     {
       "id": "f431",
