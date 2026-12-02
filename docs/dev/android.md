@@ -152,7 +152,7 @@ Native Android user-facing strings (app name, Share Target label, foreground ser
   ```sh
   cd src-tauri/gen/android && ./gradlew :app:testUniversalFossDebugUnitTest -PtargetList=aarch64 -ParchList=arm64 -PabiList=arm64-v8a -x rustBuildArm64Debug -x rustBuildUniversalDebug
   ```
-- **Kotlin compile of both flavors + JUnit in one step**: `bash qa/check-kotlin.sh` (Gradle: `compileUniversal{Foss,Play}ReleaseKotlin` + `testUniversalFossDebugUnitTest`, prints `OK (N tests)`; on a clean checkout it first runs `qa/android-build.sh kotlin` to generate the Tauri Gradle files).
+- **Kotlin compile of `foss` flavor + JUnit in one step**: `bash qa/check-kotlin.sh` (Gradle: `compileUniversalFossReleaseKotlin` + `testUniversalFossDebugUnitTest`, prints `OK (N tests)`; on a clean checkout it first runs `qa/android-build.sh kotlin` to generate the Tauri Gradle files).
 - **JNI symbol verification**: `bash qa/check-jni.sh`.
 - **Rust bridge pure logic on desktop**:
   ```sh

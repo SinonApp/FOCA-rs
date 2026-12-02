@@ -41,7 +41,7 @@ node qa/data-invariants.mjs     # demo data invariants
 node qa/check-i18n.mjs          # every literal F.t key exists in ru/en/uk; no F.t evaluated at load time
 python3 qa/check-docs-links.py  # links and anchors in git-tracked .md files (--all adds untracked)
 bash qa/check-jni.sh            # Android package and JNI symbols of libfoca_rs_lib.so <-> external fun
-bash qa/check-kotlin.sh         # Gradle: Kotlin compile of foss + play and JVM unit tests
+bash qa/check-kotlin.sh         # Gradle: Kotlin compile of foss and JVM unit tests
 python3 qa/gen-licenses.py --check   # license catalog up to date, GPL-3.0 compatible, foss flavor clean
 cargo test --workspace --exclude foca-rs --no-fail-fast   # core crates
 cargo test -p foca-rs --lib     # bridge: policy, recovery, headless resume
@@ -72,7 +72,7 @@ New scenario folders must be added to the explicit list in `qa/run-all.sh` (step
 | `qa/check-docs-links.py` | a dead relative link or anchor in a tracked `.md` file |
 | `qa/check-i18n.mjs` | a literal `F.t` key missing in one of the merged ru/en/uk dictionaries (`locales/<lang>/ui.json` + `ui/*.json`), or `F.t` evaluated at script load |
 | `qa/check-jni.sh` | a `.kt` file outside `app.sinon.focars`, or JNI symbols of the newest `libfoca_rs_lib.so` that do not match the Kotlin `external fun` declarations (rebuild the `.so` after adding one) |
-| `qa/check-kotlin.sh` | a Kotlin compile error in the `foss` or `play` release variant, or a failing JVM unit test |
+| `qa/check-kotlin.sh` | a Kotlin compile error in the `foss` release variant, or a failing JVM unit test |
 | `qa/gen-licenses.py --check` | an outdated `crates/foca-engine/data/licenses.json`, a GPL-incompatible license, or any proprietary Android dependency (ML Kit, Play services, Firebase) |
 
 ## qa/real-e2e.sh and the stand
