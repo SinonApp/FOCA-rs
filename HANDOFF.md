@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Phase 0 (Harness bootstrap & Baseline) completed  
-**Next Task:** `S1-01` — Remove `play` product flavor from Gradle, CI, QA scripts, and build docs (`.agents/tasks_state.json`)
+**Phase:** Stage 1 in progress (`S1-01` done)  
+**Next Task:** `S1-02` — Add transparent `play -> foss` fallback in `selfupdate.rs` (`.agents/tasks_state.json`)
 
 ---
 
@@ -42,3 +42,4 @@ All baseline checks passed before any feature edits:
 ## 4. Session Log
 
 - **Phase 0 (`Initializer`):** Verified baseline (`1370/1370` tests, all static QA green), condensed `AGENTS.md`, added `.agents/rules/android-net.md`, `.agents/agents/evaluator.md`, `.agents/tasks_state.json` (29 tasks), `scripts/agent_gate.sh`, and refreshed `HANDOFF.md`.
+- **`S1-01`:** Removed `play` product flavor from `build.gradle.kts`, `.github/workflows/ci.yml`, `qa/android-build.sh`, `qa/check-kotlin.sh`, `README*.md`, and `docs/dev/{android,build,architecture,ocr,README}.md`; verified via `scripts/agent_gate.sh --fast` and `gen-licenses.py --check`.

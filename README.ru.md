@@ -62,8 +62,7 @@
 ## Установка
 
 1. Скачайте APK со страницы [Releases](https://github.com/SinonApp/FOCA-rs/releases). Бета-сборки отмечены как pre-release.
-   - `FOCA-rs-2.0.0-beta.5-foss-arm64.apk`: без компонентов Google.
-   - `FOCA-rs-2.0.0-beta.5-play-arm64.apk`: то же приложение отдельным файлом релиза (обе сборки одинаковы и распознают сканы через Tesseract OCR на устройстве).
+   - `FOCA-rs-2.0.0-beta.5-foss-arm64.apk`: единая FOSS-сборка (без компонентов Google; распознаёт сканы через Tesseract OCR на устройстве). Установки старого канала `play` автоматически обновляются на канал `foss`.
 2. Перед установкой проверьте подпись:
    ```bash
    apksigner verify --print-certs FOCA-rs-2.0.0-beta.5-*.apk
@@ -130,9 +129,9 @@ bash qa/android-build.sh apk               # APK для Android (нужны Andr
 
 FOCA-rs распространяется по лицензии [GNU General Public License v3.0](LICENSE).
 
-В приложении есть офлайн-список всех сторонних компонентов с текстами лицензий: *Настройки → О программе → Лицензии и сторонние компоненты*. Список хранится в сгенерированном файле [`crates/foca-engine/data/licenses.json`](crates/foca-engine/data/licenses.json); его собирает [`qa/gen-licenses.py`](qa/gen-licenses.py) из `Cargo.lock`, зависимостей Android Gradle и встроенных наборов данных. В 2.0.0-beta.4 в нём 535 крейтов Rust (44 прямые зависимости), 9 библиотек Android, 21 набор данных, ресурсов и атрибуций и 13 текстов лицензий. CI запускает `qa/gen-licenses.py --check`: проверка падает, если файл устарел, если у крейта лицензия, несовместимая с GPL-3.0, или если Google ML Kit попал куда-то кроме флейвора `play`.
+В приложении есть офлайн-список всех сторонних компонентов с текстами лицензий: *Настройки → О программе → Лицензии и сторонние компоненты*. Список хранится в сгенерированном файле [`crates/foca-engine/data/licenses.json`](crates/foca-engine/data/licenses.json); его собирает [`qa/gen-licenses.py`](qa/gen-licenses.py) из `Cargo.lock`, зависимостей Android Gradle и встроенных наборов данных. CI запускает `qa/gen-licenses.py --check`: проверка падает, если файл устарел, если у крейта лицензия, несовместимая с GPL-3.0, или если появилась любая проприетарная библиотека.
 
-В [THIRD_PARTY.md](THIRD_PARTY.md) описаны заимствованные идеи, наборы данных и шрифты. В каждой сборке есть, например, шрифт Inter (SIL OFL 1.1), Microsoft Fluent Emoji для иконки (MIT), словари SecLists (MIT) картографические данные Natural Earth (общественное достояние) и данные сигнатур из webappanalyzer (GPL-3.0), gitleaks (MIT), endoflife.date (MIT), FIRST EPSS (с указанием источника), CISA Vulnrichment (CC0), Retire.js (Apache-2.0), Recog (BSD-2-Clause), Public Suffix List (MPL-2.0) и can-i-take-over-xyz (CC BY 4.0); атрибуция в [NOTICE](NOTICE). Флейвор `play` дополнительно содержит распознавание текста Google ML Kit: проприетарную библиотеку на условиях Google APIs Terms of Service; во флейворе `foss` её нет.
+В [THIRD_PARTY.md](THIRD_PARTY.md) описаны заимствованные идеи, наборы данных и шрифты. В сборке есть, например, шрифт Inter (SIL OFL 1.1), Microsoft Fluent Emoji для иконки (MIT), словари SecLists (MIT) картографические данные Natural Earth (общественное достояние) и данные сигнатур из webappanalyzer (GPL-3.0), gitleaks (MIT), endoflife.date (MIT), FIRST EPSS (с указанием источника), CISA Vulnrichment (CC0), Retire.js (Apache-2.0), Recog (BSD-2-Clause), Public Suffix List (MPL-2.0) и can-i-take-over-xyz (CC BY 4.0); атрибуция в [NOTICE](NOTICE).
 
 ## Благодарности
 

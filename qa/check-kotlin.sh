@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Kotlin check of the Android app through Gradle: compiles both product flavors (foss, play;
-# release variants, no APK and no .so) and runs the JVM unit tests (app/src/test, shared by the
-# flavors, so the foss debug variant runs them). A plain kotlinc run cannot see flavor sources,
-# string resources or android/print/*.java, hence Gradle.
+# Kotlin check of the Android app through Gradle: compiles the single `foss` product flavor
+# (release variant, no APK and no .so) and runs the JVM unit tests (app/src/test, so the foss
+# debug variant runs them). A plain kotlinc run cannot see flavor sources, string resources or
+# android/print/*.java, hence Gradle.
 #
 # The Tauri-generated Gradle files (tauri.settings.gradle, app/tauri.build.gradle.kts,
 # generated/*.kt …) are gitignored; when they are missing (clean checkout) they are created by
@@ -30,9 +30,9 @@ if [ $missing = 1 ]; then
   bash "$ROOT/qa/android-build.sh" kotlin
 else
   ./gradlew --no-daemon -q "${ABI[@]}" -x rustBuildArm64Release -x rustBuildUniversalRelease \
-    :app:compileUniversalFossReleaseKotlin :app:compileUniversalPlayReleaseKotlin
+    :app:compileUniversalFossReleaseKotlin
 fi
-echo "COMPILE foss+play ok"
+echo "COMPILE foss ok"
 
 RES=app/build/test-results/testUniversalFossDebugUnitTest
 rm -rf "$RES"

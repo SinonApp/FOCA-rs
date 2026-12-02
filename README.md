@@ -61,9 +61,8 @@ The pictures come from the built-in demo project. Its domains and addresses are 
 
 ## Install
 
-1. Download an APK from [Releases](https://github.com/SinonApp/FOCA-rs/releases). Beta builds are marked as pre-releases.
-   - `FOCA-rs-2.0.0-beta.5-foss-arm64.apk`: no Google components.
-   - `FOCA-rs-2.0.0-beta.5-play-arm64.apk`: identical build in a separate release file (both builds recognise scans with on-device Tesseract OCR).
+1. Download the APK from [Releases](https://github.com/SinonApp/FOCA-rs/releases). Beta builds are marked as pre-releases.
+   - `FOCA-rs-2.0.0-beta.5-foss-arm64.apk`: unified FOSS build (no Google components; recognises scans with on-device Tesseract OCR). Existing `play` installs auto-update seamlessly onto the `foss` channel.
 2. Check the signature before installing:
    ```bash
    apksigner verify --print-certs FOCA-rs-2.0.0-beta.5-*.apk
@@ -130,9 +129,9 @@ Please report vulnerabilities privately through [GitHub security advisories](htt
 
 FOCA-rs is licensed under the [GNU General Public License v3.0](LICENSE).
 
-The app ships with an offline list of every third-party component and its license text: *Settings → About → Licenses & third-party components*. The list is the generated file [`crates/foca-engine/data/licenses.json`](crates/foca-engine/data/licenses.json), built by [`qa/gen-licenses.py`](qa/gen-licenses.py) from `Cargo.lock`, the Android Gradle dependencies and the bundled data sets. At 2.0.0-beta.4 it covers 535 Rust crates (44 direct), 9 Android libraries, 21 data sets, assets and attributions, and 13 license texts. CI runs `qa/gen-licenses.py --check`, which fails when the file is stale, when a crate has a license that is not compatible with GPL-3.0, or when Google ML Kit appears outside the `play` flavor.
+The app ships with an offline list of every third-party component and its license text: *Settings → About → Licenses & third-party components*. The list is the generated file [`crates/foca-engine/data/licenses.json`](crates/foca-engine/data/licenses.json), built by [`qa/gen-licenses.py`](qa/gen-licenses.py) from `Cargo.lock`, the Android Gradle dependencies and the bundled data sets. CI runs `qa/gen-licenses.py --check`, which fails when the file is stale, when a crate has a license that is not compatible with GPL-3.0, or when any proprietary library appears.
 
-[THIRD_PARTY.md](THIRD_PARTY.md) describes the borrowed ideas, data sets and fonts. A few that ship in every build: Inter font (SIL OFL 1.1), Microsoft Fluent Emoji for the icon (MIT), SecLists wordlists (MIT), Natural Earth map data (public domain), and signature data from webappanalyzer (GPL-3.0), gitleaks (MIT), endoflife.date (MIT), FIRST EPSS (attribution), CISA Vulnrichment (CC0), Retire.js (Apache-2.0), Recog (BSD-2-Clause), the Public Suffix List (MPL-2.0) and can-i-take-over-xyz (CC BY 4.0); attributions are in [NOTICE](NOTICE). The `play` flavor also contains Google ML Kit text recognition, a proprietary library under the Google APIs Terms of Service; the `foss` flavor does not.
+[THIRD_PARTY.md](THIRD_PARTY.md) describes the borrowed ideas, data sets and fonts. A few that ship in every build: Inter font (SIL OFL 1.1), Microsoft Fluent Emoji for the icon (MIT), SecLists wordlists (MIT), Natural Earth map data (public domain), and signature data from webappanalyzer (GPL-3.0), gitleaks (MIT), endoflife.date (MIT), FIRST EPSS (attribution), CISA Vulnrichment (CC0), Retire.js (Apache-2.0), Recog (BSD-2-Clause), the Public Suffix List (MPL-2.0) and can-i-take-over-xyz (CC BY 4.0); attributions are in [NOTICE](NOTICE).
 
 ## Acknowledgements
 

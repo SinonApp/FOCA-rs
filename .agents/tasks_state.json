@@ -19,7 +19,7 @@
         "WHEN qa/check-kotlin.sh compiles Android Kotlin sources, THE SYSTEM SHALL compile and unit-test only the foss variant."
       ],
       "verification_cmd": "python qa/check-docs-links.py && node qa/check-release.mjs",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S1-02",

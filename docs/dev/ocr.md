@@ -1,7 +1,7 @@
 # On-device OCR (Tesseract)
 
 Scans without a text layer (PDF pages, images, DOCX files that hold only page pictures) are read
-by Tesseract 5 inside the app library. The same code ships in the `foss` and `play` builds.
+by Tesseract 5 inside the app library (`foss` unified APK).
 
 ## Layout
 

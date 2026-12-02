@@ -8,7 +8,7 @@
 - [License & Flavor Purity Check](#license--flavor-purity-check)
 - [Browser UI QA](#browser-ui-qa)
 - [Real-Core E2E Harness](#real-core-e2e-harness)
-- [APK (`foss` vs `play`)](#apk)
+- [APK (`foss`)](#apk)
 - [APK Signing](#apk-signing)
 - [Version Bump](#version-bump)
 - [Release Process](#release-process)
@@ -47,7 +47,7 @@ cargo test --workspace --exclude foca-rs --no-fail-fast   # all core crates, rel
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p foca-rs --lib                                                            # bridge: policy, recovery, headless resume
-bash qa/check-kotlin.sh                                                                # Kotlin compile (foss+play) + JUnit tests
+bash qa/check-kotlin.sh                                                                # Kotlin compile (foss) + JUnit tests
 cargo check -p foca-rs --target aarch64-linux-android     # Android bridge check (requires NDK CC/AR/LINKER)
 cargo run -p foca-cli -- extract tests/corpus/ooxml/contract.docx --json
 cargo run -p foca-cli -- run scenarios/passive-osint.toml --dry-run
@@ -95,22 +95,22 @@ qa/shoot.sh --real http://127.0.0.1:8787 --routes "/projects,/p/overview" --out 
 
 ## APK
 
-Android builds use two product flavors under `flavorDimensions += "distribution"` ([android.md](android.md)):
+Android builds use a single product flavor under `flavorDimensions += "distribution"` ([android.md](android.md)):
 
-- **`foss`** and **`play`**: identical code since 2.0.0-beta.5 (no Google libraries); two names so installs keep updating from their own release asset. OCR is Tesseract built from source, see [ocr.md](ocr.md).
+- **`foss`**: unified GPL-3.0 / F-Droid-clean build (`FOCA-rs-<ver>-foss-arm64.apk`); legacy `play` installs migrate automatically onto the `foss` update channel via `selfupdate.rs`. OCR is Tesseract built from source, see [ocr.md](ocr.md).
 
-`npx tauri android build` does not know the flavors, and the Tauri `rustBuild*` Gradle tasks only run inside a live `tauri android build` (they fail with "`cli-options-server.json` … must be running" otherwise). `qa/android-build.sh` does the CLI's part itself: it builds `libfoca_rs_lib.so` with the environment that makes the tauri/wry build scripts write the generated Android files (`tauri.settings.gradle`, `app/tauri.build.gradle.kts`, `app/proguard-tauri.pro`, `generated/*.kt`), writes `app/tauri.properties` and `assets/tauri.conf.json`, copies the `.so` into `jniLibs/arm64-v8a` and runs Gradle with the Tauri Rust tasks excluded:
+`npx tauri android build` does not know the flavor, and the Tauri `rustBuild*` Gradle tasks only run inside a live `tauri android build` (they fail with "`cli-options-server.json` … must be running" otherwise). `qa/android-build.sh` does the CLI's part itself: it builds `libfoca_rs_lib.so` with the environment that makes the tauri/wry build scripts write the generated Android files (`tauri.settings.gradle`, `app/tauri.build.gradle.kts`, `app/proguard-tauri.pro`, `generated/*.kt`), writes `app/tauri.properties` and `assets/tauri.conf.json`, copies the `.so` into `jniLibs/arm64-v8a` and runs Gradle with the Tauri Rust tasks excluded:
 
 ```sh
-bash qa/android-build.sh kotlin   # cargo check + Kotlin compile of both flavors (no APK)
-bash qa/android-build.sh apk      # unsigned arm64 universal{Foss,Play}Release APKs
-# → src-tauri/gen/android/app/build/outputs/apk/universal{Foss,Play}/release/*-unsigned.apk
+bash qa/android-build.sh kotlin   # cargo check + Kotlin compile of foss flavor (no APK)
+bash qa/android-build.sh apk      # unsigned arm64 universalFossRelease APK
+# → src-tauri/gen/android/app/build/outputs/apk/universalFoss/release/*-unsigned.apk
 ```
 
 The Gradle step alone (after the `.so` is in `jniLibs`), from `src-tauri/gen/android/`:
 
 ```sh
-./gradlew assembleUniversalFossRelease assembleUniversalPlayRelease \
+./gradlew assembleUniversalFossRelease \
   -PtargetList=aarch64 -ParchList=arm64 -PabiList=arm64-v8a \
   -x rustBuildArm64Release -x rustBuildUniversalRelease
 ```
@@ -118,7 +118,7 @@ The Gradle step alone (after the `.so` is in `jniLibs`), from `src-tauri/gen/and
 Notes:
 - `src-tauri` is a member of the root Cargo workspace: `.so` libraries and build artifacts live under the root `target/`, and the release profile (`lto = "thin"`, `opt-level = "s"`, `strip = true`, `panic = "unwind"`: [ADR-0005](../adr/0005-panic-strategy.md)) is configured in the root `Cargo.toml`.
 - Building a subset of ABIs can leave stale `.so` files for other ABIs in `src-tauri/gen/android/app/src/main/jniLibs/`: clean stale ABI folders before packaging a release APK.
-- Signed release APKs are placed in `dist/` (gitignored): e.g., `dist/FOCA-rs-<version>-foss-arm64.apk` and `dist/FOCA-rs-<version>-play-arm64.apk`.
+- Signed release APK is placed in `dist/` (gitignored): e.g., `dist/FOCA-rs-<version>-foss-arm64.apk`.
 
 <a id="подпись-apk"></a>
 ## APK Signing
@@ -161,10 +161,10 @@ Release gate:
 2.0 ships as a beta first. The steps for `v2.0.0-beta.5`:
 
 1. Finish on `main`: version bump (above), `CHANGELOG.md` section with the date, release gate green.
-2. Build both flavors (`bash qa/android-build.sh apk`), align and sign them (see [APK Signing](#apk-signing)), name them `FOCA-rs-<ver>-foss-arm64.apk` and `FOCA-rs-<ver>-play-arm64.apk`.
+2. Build the `foss` APK (`bash qa/android-build.sh apk`), align and sign it (see [APK Signing](#apk-signing)), name it `FOCA-rs-<ver>-foss-arm64.apk`.
 3. Tag the release commit on `main`: `git tag -a v2.0.0-beta.5 -m "FOCA-rs 2.0.0-beta.5"`, then push the tag.
 4. Sign the checksums for the in-app updater (see [Signed release checksums](#signed-release-checksums)): `scripts/sign-release.sh sign dist` writes `dist/SHA256SUMS.txt` and `dist/SHA256SUMS.txt.sig` and verifies them.
-5. Create a GitHub release from the tag and mark it Pre-release. Attach both APKs, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`; paste the changelog section, the certificate SHA-256 and the install note (beta.1 needed an uninstall because of the new key; later betas install over it). When the release migrates the project database, add the machine-readable line `<!-- foca:schema N -->` (N = `foca_store::schema::PROJECT_MIGRATIONS.len()` of the release) and `<!-- foca:version-code N -->` to the release body; the app warns before installing such an update.
+5. Create a GitHub release from the tag and mark it Pre-release. Attach the APK, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`; paste the changelog section, the certificate SHA-256 and the install note (beta.1 needed an uninstall because of the new key; later betas install over it). When the release migrates the project database, add the machine-readable line `<!-- foca:schema N -->` (N = `foca_store::schema::PROJECT_MIGRATIONS.len()` of the release) and `<!-- foca:version-code N -->` to the release body; the app warns before installing such an update.
 6. Link `/releases`, not `/releases/latest`, for betas: GitHub's "latest" skips pre-releases.
 
 A final `2.0.0` repeats the same steps without the pre-release suffix, without `bundle.android.versionCode` overrides that would go backwards, and without the Pre-release mark.
@@ -190,5 +190,5 @@ The script needs only OpenSSL 3 and coreutils; the seed is converted to a key fi
 `.github/workflows/ci.yml` runs on every push and pull request:
 - **core**: installs `webkit2gtk`, runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --no-fail-fast`, standalone `rustc --test src-tauri/src/policy.rs`, and `python3 qa/gen-licenses.py --check`.
 - **ui**: `npm ci`, `node --check` on `ui/js/*.js`, `ui/screens/*.js` and `qa/*.mjs`, `npm run format:check` (Prettier), `npm run lint` (ESLint), `node qa/data-invariants.mjs`, and `python3 qa/check-docs-links.py`.
-- **android-kotlin** (every push and pull request): JDK 21, Android SDK + NDK `29.0.14206865`, `bash qa/android-build.sh kotlin` (Kotlin compile of `foss` and `play`), then `bash qa/check-jni.sh`.
-- **android-apk** (pushes to `main` and manual runs): `bash qa/android-build.sh apk`, `qa/check-jni.sh` against the built `.so` (JNI symbols both ways), uploads the unsigned arm64 `foss` and `play` APKs as `apk-unsigned-arm64`. Signing stays out of CI.
+- **android-kotlin** (every push and pull request): JDK 21, Android SDK + NDK `29.0.14206865`, `bash qa/android-build.sh kotlin` (Kotlin compile of `foss`), then `bash qa/check-jni.sh`.
+- **android-apk** (pushes to `main` and manual runs): `bash qa/android-build.sh apk`, `qa/check-jni.sh` against the built `.so` (JNI symbols both ways), uploads the unsigned arm64 `foss` APK as `apk-unsigned-arm64`. Signing stays out of CI.

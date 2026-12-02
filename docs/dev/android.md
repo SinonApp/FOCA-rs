@@ -2,7 +2,7 @@
 
 ↑ [Developer Guide](README.md) · [Architecture](architecture.md)
 
-- [Package Identity and Product Flavors (`foss` vs `play`)](#package-identity-and-product-flavors-foss-vs-play)
+- [Package Identity and Product Flavor (`foss`)](#package-identity-and-product-flavor-foss)
 - [Kotlin File Map](#kotlin-file-map)
 - [`src-tauri` Rust Bridge](#src-tauri-rust-bridge)
 - [Two Kotlin Invocation Paths: Plugin and `FocaDirect`](#two-kotlin-invocation-paths-plugin-and-focadirect)
@@ -15,22 +15,21 @@
 - [Share Target: "Check in FOCA-rs"](#share-target-check-in-foca-rs)
 - [Unit Tests and Compile Checks](#unit-tests-and-compile-checks)
 
-## Package Identity and Product Flavors (`foss` vs `play`)
+## Package Identity and Product Flavor (`foss`)
 
 Application package: `app.sinon.focars`, `minSdk 24`, `targetSdk 36`, `compileSdk 37`. The manifest declares `LauncherActivity` (exported entry point + Share Target), `MainActivity` (Tauri WebView), `.platform.ScanService` (`dataSync` foreground service), and `FileProvider`.
 
-The package name is defined in one canonical place, `identifier` in `src-tauri/tauri.conf.json`: `tauri-build` derives JNI symbol names (`Java_app_sinon_focars_…`) from it, and `tauri android build` generates `app/src/main/java/app/sinon/focars/generated`. If you ever rename the package, update together: `identifier` in `tauri.conf.json`, `namespace` and `applicationId` in `app/build.gradle.kts`, Kotlin directories and `package` declarations (`main`, `foss`, `play`, `test`), `proguard-rules.pro` keep rules, and class names in `src-tauri/src/native.rs` / `headless.rs`; delete the old `generated/` directory. Verify consistency with `bash qa/check-jni.sh` (included in `qa/run-all.sh static`).
+The package name is defined in one canonical place, `identifier` in `src-tauri/tauri.conf.json`: `tauri-build` derives JNI symbol names (`Java_app_sinon_focars_…`) from it, and `tauri android build` generates `app/src/main/java/app/sinon/focars/generated`. If you ever rename the package, update together: `identifier` in `tauri.conf.json`, `namespace` and `applicationId` in `app/build.gradle.kts`, Kotlin directories and `package` declarations (`main`, `foss`, `test`), `proguard-rules.pro` keep rules, and class names in `src-tauri/src/native.rs` / `headless.rs`; delete the old `generated/` directory. Verify consistency with `bash qa/check-jni.sh` (included in `qa/run-all.sh static`).
 
-### Distribution Flavors (`build.gradle.kts`)
+### Distribution Flavor (`build.gradle.kts`)
 
-`src-tauri/gen/android/app/build.gradle.kts` defines `flavorDimensions += "distribution"` with two product flavors:
+`src-tauri/gen/android/app/build.gradle.kts` defines `flavorDimensions += "distribution"` with a single product flavor:
 
 | Flavor | Proprietary dependencies | OCR | Distribution Target |
 |---|---|---|---|
 | `foss` | None | Tesseract in Rust (`foca-ocr`), models on demand | GitHub Releases, F-Droid friendly |
-| `play` | None | Same as `foss` | GitHub Releases (separate asset so existing installs keep updating) |
 
-Since 2.0.0-beta.5 both flavors ship identical code. OCR lives entirely in Rust ([foca-ocr](../../crates/foca-ocr/), Tesseract 5 + Leptonica built from source, see [ocr.md](ocr.md)); there is no Kotlin OCR bridge. `python qa/gen-licenses.py --check` fails on any proprietary Android dependency or `com.google.mlkit` reference in any source set.
+Legacy `play` installations remain compatible through `play -> foss` channel fallback in `crates/foca-engine/src/services/selfupdate.rs`. OCR lives entirely in Rust ([foca-ocr](../../crates/foca-ocr/), Tesseract 5 + Leptonica built from source, see [ocr.md](ocr.md)); there is no Kotlin OCR bridge. `python qa/gen-licenses.py --check` fails on any proprietary Android dependency or `com.google.mlkit` reference in any source set.
 
 ## Kotlin File Map
 
@@ -98,7 +97,7 @@ See [ADR-0006](../adr/0006-native-bridge.md) and [docs/API.md](../API.md) for th
 `FocaPlugin.device_info` returns runtime environment metadata consumed by the UI and debug screen, including:
 
 - **`locale`**: `java.util.Locale.getDefault().toLanguageTag()` (e.g., `en-US`, `uk-UA`, `ru-RU`, `de-DE`). At startup, `ui/js/api.js` passes `device_info.locale` to `i18n_bundle { lang, device_locale }`, where `foca_core::Lang::resolve_setting` maps `uk*`/`ua*` → `uk`, `ru*` → `ru`, and all other locales → `en` whenever `settings.lang` is `"auto"`.
-- **`flavor`**: `BuildConfig.FLAVOR.ifEmpty { "foss" }` (`"foss"` or `"play"`). Displayed in Settings → About / Debug; it only tells which release asset the install came from.
+- **`flavor`**: `BuildConfig.FLAVOR.ifEmpty { "foss" }` (always `"foss"` for new builds; legacy `"play"` installs are transparently mapped to the `foss` update channel). Displayed in Settings → About / Debug.
 
 Native Android user-facing strings (app name, Share Target label, foreground service description, notification channels, Open/Stop actions, monitoring status/errors, and `VerifyDialog` prompt) live in standard Android resource qualifiers:
 
