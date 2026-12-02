@@ -35,7 +35,7 @@
         "WHEN a client checks for an update on channel 'foss', THE SYSTEM SHALL continue resolving *-foss-arm64.apk identically."
       ],
       "verification_cmd": "cargo nextest run -p foca-engine selfupdate --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S2-01",

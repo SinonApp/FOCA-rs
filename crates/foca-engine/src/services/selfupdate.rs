@@ -225,8 +225,21 @@ pub struct Candidate {
     pub apk: Asset,
 }
 
-/// Picks the newest release above `current` that carries the APK of `flavor`. Pre-releases count
-/// only with `include_pre`; a release without this flavor's APK is skipped.
+/// Finds the APK asset matching `flavor`, falling back from legacy `play` to `foss` when a
+/// release ships only the unified FOSS APK.
+fn find_apk_for_flavor<'a>(release: &'a Release, flavor: &str) -> Option<&'a Asset> {
+    let want = apk_asset_name(&release.version, flavor);
+    release.assets.iter().find(|a| a.name == want).or_else(|| {
+        (flavor == "play").then(|| {
+            let foss = apk_asset_name(&release.version, "foss");
+            release.assets.iter().find(|a| a.name == foss)
+        })?
+    })
+}
+
+/// Picks the newest release above `current` that carries the APK of `flavor` (or `foss` when
+/// `flavor` is legacy `"play"` and only `foss` is published). Pre-releases count only with
+/// `include_pre`; a release without a matching APK is skipped.
 pub fn pick_update(
     releases: &[Release],
     current: &str,
@@ -242,8 +255,7 @@ pub fn pick_update(
             if v <= cur || (!include_pre && v.is_prerelease()) {
                 return None;
             }
-            let want = apk_asset_name(&r.version, flavor);
-            let apk = r.assets.iter().find(|a| a.name == want)?.clone();
+            let apk = find_apk_for_flavor(r, flavor)?.clone();
             Some((
                 v,
                 Candidate {
@@ -656,6 +668,15 @@ mod tests {
                 .version,
             "2.0.0"
         );
+    }
+
+    #[test]
+    fn play_flavor_falls_back_to_foss_when_play_asset_missing() {
+        let foss_only = vec![rel("v2.0.0-beta.6", true, &["foss"])];
+        let c = pick_update(&foss_only, "2.0.0-beta.5", "play", true)
+            .expect("play client should resolve foss APK when play asset is absent");
+        assert_eq!(c.release.tag, "v2.0.0-beta.6");
+        assert_eq!(c.apk.name, "FOCA-rs-2.0.0-beta.6-foss-arm64.apk");
     }
 
     #[test]

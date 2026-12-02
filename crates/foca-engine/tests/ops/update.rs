@@ -414,3 +414,76 @@ async fn tampered_sums_wrong_domain_or_corrupt_apk_are_refused() {
         .unwrap_or_default();
     assert!(left.is_empty(), "{left:?}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn play_flavor_falls_back_to_foss_asset_end_to_end() {
+    let apk: Vec<u8> = (0..2048u32).map(|i| (i % 251) as u8).collect();
+    let sums = format!("{}  {}\n", hex(&Sha256::digest(&apk)), apk_name("foss"));
+    let sig = su::sign_sums(sums.as_bytes(), &SEED).unwrap();
+    let mock = Arc::new(Mutex::new(Mock {
+        base: String::new(),
+        served_apk: apk.clone(),
+        apk: apk.clone(),
+        sums,
+        sig,
+        list_fail: None,
+    }));
+    let m2 = mock.clone();
+    let srv = TestServer::start(move |r| {
+        let m = m2.lock().unwrap();
+        if r.path() == format!("/repos/{}/releases", su::REPO) {
+            let asset = |name: &str, size: usize| {
+                json!({ "name": name, "size": size,
+                    "browser_download_url": format!("{}/dl/{name}", m.base) })
+            };
+            return TestResponse::ok(
+                json!([{
+                    "tag_name": format!("v{NEW}"),
+                    "prerelease": true,
+                    "draft": false,
+                    "published_at": "2026-12-01T10:00:00Z",
+                    "html_url": format!("{}/rel", m.base),
+                    "body": "## Changes\n- Unified FOSS",
+                    "assets": [
+                        asset(&apk_name("foss"), m.apk.len()),
+                        asset(su::SUMS_ASSET, 1),
+                        asset(su::SIG_ASSET, 1)
+                    ]
+                }])
+                .to_string(),
+            );
+        }
+        handle(&m, r)
+    })
+    .await;
+    mock.lock().unwrap().base = srv.url();
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("app-cache");
+    let url = srv.url();
+    let api = url.clone();
+    let c2 = cache.clone();
+    let (engine, _, _) = open_with(
+        dir.path(),
+        &url,
+        Arc::new(foca_engine::MemoryKeys::new()),
+        move |cfg| {
+            cfg.endpoints.github_api = api;
+            cfg.release_pubkey = pubkey();
+            cfg.cache_dir = c2;
+        },
+    );
+
+    let v = engine
+        .invoke("update_check", json!({ "flavor": "play" }))
+        .await
+        .unwrap();
+    assert_eq!(v["outcome"], "available", "{v}");
+    assert_eq!(v["update"]["asset"], apk_name("foss"));
+
+    let dl = engine
+        .invoke("update_download", json!({ "flavor": "play", "wait": true }))
+        .await
+        .unwrap();
+    assert_eq!(dl["phase"], "ready", "{dl}");
+    assert_eq!(dl["asset"], apk_name("foss"));
+}
