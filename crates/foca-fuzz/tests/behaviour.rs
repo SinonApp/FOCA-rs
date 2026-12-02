@@ -689,3 +689,38 @@ async fn catch_all_site_stops_early_without_findings() {
     assert!(sent <= 70, "{sent} requests, {:?}", rep.stats);
     assert!(rep.stats.requests <= 70, "{:?}", rep.stats);
 }
+
+#[tokio::test]
+async fn calibration_sends_foca_nonexistent_canary_with_dir_slash() {
+    let srv = TestServer::start(|r| match r.path() {
+        "/admin/" => TestResponse::ok(
+            "<html><head><title>Index of /admin/</title></head><body><a href=\"../\">Parent Directory</a></body></html>",
+        )
+        .header("Content-Type", "text/html"),
+        p if p.ends_with('/') => {
+            soft404(p).header("Content-Type", "text/html")
+        }
+        p => soft404(p).header("Content-Type", "text/html"),
+    })
+    .await;
+    let rep = content_run(&srv, "admin/\nbackup\n", fast_cfg()).await;
+    let cal_urls: Vec<&str> = rep
+        .filtered
+        .iter()
+        .filter(|f| f.reason == foca_fuzz::FilterReason::Calibration)
+        .map(|f| f.url.as_str())
+        .collect();
+    assert!(
+        cal_urls
+            .iter()
+            .any(|u| u.contains("/foca-nonexistent-") && !u.ends_with('/')),
+        "expected file canary /foca-nonexistent-<rand> in {cal_urls:?}"
+    );
+    assert!(
+        cal_urls
+            .iter()
+            .any(|u| u.contains("/foca-nonexistent-") && u.ends_with('/')),
+        "expected dir canary /foca-nonexistent-<rand>/ in {cal_urls:?}"
+    );
+    assert_eq!(paths(&rep), vec!["/admin/"], "{:?}", rep.hits);
+}

@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Stage 3 in progress (`S3-01`..`S3-02` done)  
-**Next Task:** `S3-03` — Implement Soft-404 canary autocalibration and content-confirmed host role detection (`.agents/tasks_state.json`)
+**Phase:** Stage 3 in progress (`S3-01`..`S3-03` done)  
+**Next Task:** `S3-04` — Fix document date anomalies, DOCX+PDF pairs, TLS OCSP AIA + cert grouping, PII public entities, and Gitleaks-style secrets (`.agents/tasks_state.json`)
 
 ---
 
@@ -52,3 +52,4 @@ All baseline checks passed before any feature edits:
 - **`S2-06`:** Implemented Diff Report generator (`Scan A -> Scan B`) via `DiffSpec`, `ScanDiff`, `ScanDiffSummary`, `compute_diff`, HTML/MD/DOCX rendering, `report_build`/`report_preview` scan validation in `foca-engine`, Diff UI toggle + Scan A/B selectors in `reports.js` & `demo-backend.js`, `docs/API.md`, and 3 locales; `123/123` `foca-report`, `20/20` `foca-engine reports`, `FAST GATE PASSED`.
 - **`S3-01`:** Added `FindingConfidence` (`confirmed|likely|heuristic`) + `FindingSurface` (`server|workstation|document|dns|cloud`) with `#[serde(default)]` to `foca-core` (`model::Finding`, `api::Finding`), populated across `foca-analysis`, `foca-engine`, `foca-recon`, and `demo-backend.js`, recalibrated `risk_score_of`/`FOCA_RULES.riskScore` (downweighting & capping workstation/heuristic findings at `49`), synced `ai_summarize.fingerprint`, `demo_shapes.json`, and corpus/report goldens; `343/343` (`core/analysis/report`), `37/37` (`contract_shape` + `data`).
 - **`S3-02`:** Implemented NVD `cpeMatch` + curated range verification for CISA KEV (`check_cve_version`, Ghostscript 10.04.0 vs CVE-2017-8291, OS/coarse Windows 10/11 suppression), Mini-OpenVEX (`products/vex.rs` with 4 statuses, 5 justifications, bounded ranges), 4-tier prioritization (`KEV -> EPSS >= 0.1 -> CVSS >= 7.0 -> rest`), Distiller 5.0 vs 11.0 branch separation + contradiction-free `absorb`, Top-5 + `+N` CVE pills in `findings.js`, and Shodan InternetDB versionless CPE downgrade + OpenSSH 9.9 NVD filtering; `38/38` `foca-analysis products`, `16/16` `foca-engine` (`cves`, `intel`, `calibrate`, `insights`).
+- **`S3-03`:** Added `/foca-nonexistent-<rand>` (plus trailing `/`) canary helpers + structural DOM hash (`structural_dom_hash`) matching in `foca-fuzz` (`calibrate.rs`, `runner.rs`), HTTP interface marker detection (`LoginForm`, `DirectoryListing`, distinct non-generic `Title`) in `foca-analysis::roles`, and HTTP canary verification module `crates/foca-engine/src/scan/roles.rs` (suppresses SPA catch-alls matching canary, downgrades marker-free hosts to `Info`/`Heuristic`, emits confirmed `Medium+` only on verified interfaces); `6/6` `foca-fuzz calibrate`, `59/59` `foca-fuzz`, `11/11` `foca-engine infra calibrate roles`, `7/7` `foca-analysis roles`, `FAST GATE PASSED`.

@@ -215,7 +215,7 @@
         "WHEN evaluating infra.host_role_exposed from a subdomain name (cms.*, files.*, auth.*, helpdesk.*, dspace-api.*), THE SYSTEM SHALL emit confirmed Medium+ finding ONLY when HTTP differs from the canary and reveals real interface markers (<input type=\"password\"> + login/username, <title>Index of / + Parent Directory, title); otherwise it SHALL downgrade to Info/heuristic or suppress."
       ],
       "verification_cmd": "cargo nextest run -p foca-fuzz calibrate --status-level fail --final-status-level fail && cargo nextest run -p foca-engine infra calibrate --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S3-04",

@@ -41,6 +41,21 @@ pub struct Sample {
     pub tagset: u64,
 }
 
+/// Builds a canary path token (`foca-nonexistent-<rand>` or `foca-nonexistent-<rand>/` for
+/// directory probes).
+pub fn canary_word(rand_part: &str, dir: bool) -> String {
+    if dir {
+        format!("foca-nonexistent-{rand_part}/")
+    } else {
+        format!("foca-nonexistent-{rand_part}")
+    }
+}
+
+/// Builds an absolute-path canary probe (`/foca-nonexistent-<rand>` or trailing `/` for dirs).
+pub fn canary_path(rand_part: &str, dir: bool) -> String {
+    format!("/{}", canary_word(rand_part, dir))
+}
+
 /// Counts words the way ffuf does (split on whitespace).
 pub fn count_words(body: &str) -> u64 {
     body.split_whitespace().count() as u64
@@ -200,6 +215,11 @@ impl Sample {
         matches!(self.status, 301 | 302 | 303 | 307 | 308)
     }
 
+    /// Returns the structural DOM hash (opening tag sequence hash, `0` when body has no markup).
+    pub fn structural_dom_hash(&self) -> u64 {
+        self.skeleton
+    }
+
     /// Both are redirects to the same normalized `Location`.
     fn same_location(&self, other: &Sample) -> bool {
         self.location.is_some() && self.location == other.location
@@ -308,7 +328,14 @@ impl Baseline {
                 // Redirects with different targets (`/docs` → `/docs/`) are not a soft 404.
                 continue;
             }
-            if c.norm_hash == s.norm_hash || c.size == s.size {
+            if c.norm_hash == s.norm_hash
+                || c.size == s.size
+                || (c.is_html()
+                    && s.is_html()
+                    && s.tags >= 5
+                    && c.skeleton == s.skeleton
+                    && c.size.abs_diff(s.size) * 100 <= s.size.max(1) * 10)
+            {
                 return true;
             }
         }
@@ -485,5 +512,31 @@ mod tests {
         assert_eq!(count_lines(""), 0);
         assert_eq!(count_lines("a\nb"), 2);
         assert_eq!(count_words(" a  b\nc "), 3);
+    }
+
+    #[test]
+    fn canary_path_and_structural_dom_hash() {
+        assert_eq!(canary_path("abc123", false), "/foca-nonexistent-abc123");
+        assert_eq!(canary_path("abc123", true), "/foca-nonexistent-abc123/");
+        let a = Sample::with_type(
+            200,
+            120,
+            "<html><head><title>App</title></head><body><div id='a'><script src='x.js'></script></div></body></html>",
+            None,
+            "foca-nonexistent-abc123",
+            Some("text/html"),
+        );
+        let b = Sample::with_type(
+            200,
+            124,
+            "<html><head><title>Other</title></head><body><div id='b'><script src='y.js'></script></div></body></html>",
+            None,
+            "admin",
+            Some("text/html"),
+        );
+        assert_ne!(a.structural_dom_hash(), 0);
+        assert_eq!(a.structural_dom_hash(), b.structural_dom_hash());
+        let base = Baseline::new(vec![a]);
+        assert!(base.matches(&b));
     }
 }

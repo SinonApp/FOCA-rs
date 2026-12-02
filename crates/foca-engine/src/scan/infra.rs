@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use foca_analysis::infra::{self as rules_infra, InfraFinding};
-use foca_analysis::roles::{classify_host, HostRoles};
+use foca_analysis::roles::classify_host;
 use foca_core::Severity;
 use foca_net::dns::{DnsLookup, RType};
 use foca_net::tls::{self, AuditConfig, InspectOptions, Issue, StartTls, TlsInspection};
@@ -47,7 +47,7 @@ fn cancelled(e: &NetError) -> bool {
     matches!(e, NetError::Cancelled)
 }
 
-fn put(c: &Ctx, kind: &str, key: &str, v: &Value) {
+pub(super) fn put(c: &Ctx, kind: &str, key: &str, v: &Value) {
     let db = lock(&c.db);
     if let Err(e) = db.infra_put(kind, key, v, Some(&c.scan_id)) {
         tracing::warn!(target: "foca::scan", "infra {kind}/{key}: {e}");
@@ -102,7 +102,7 @@ pub(crate) fn mail_policy_advice(id: &str) -> (&'static str, &'static str) {
     }
 }
 
-fn add_finding(f: &mut NetFacts, x: InfraFinding<'_>) {
+pub(super) fn add_finding(f: &mut NetFacts, x: InfraFinding<'_>) {
     let nf = rules_infra::finding(x);
     f.findings.entry(nf.id).or_insert(nf);
 }
@@ -1654,53 +1654,9 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
 
 // ---------------------------------------------------------------- roles
 
-/// Classifies host names by role and raises exposure findings for live dev/admin/CI/DB hosts.
-pub(super) fn roles(c: &Ctx, f: &mut NetFacts, now: &str, sid: &str) {
-    if !c.module("infra") {
-        return;
-    }
-    let zone = c.domains.first().cloned();
-    let names: Vec<String> = f.hosts.keys().cloned().collect();
-    for n in names {
-        let r: HostRoles = classify_host(&n, zone.as_deref());
-        if r.tags.is_empty() {
-            continue;
-        }
-        let alive = f.hosts.get(&n).is_some_and(|h| !open_ports(h).is_empty());
-        let sev = r.exposure_severity(alive);
-        put(
-            c,
-            "role",
-            &n,
-            &json!({ "host": n, "roles": r.roles().into_iter().map(|x| x.as_str()).collect::<Vec<_>>(),
-                "tags": r.tags, "priority": r.priority, "alive": alive, "severity": sev }),
-        );
-        if alive && sev != Severity::Info {
-            let roles: Vec<&str> = r.roles().into_iter().map(|x| x.as_str()).collect();
-            add_finding(
-                f,
-                InfraFinding {
-                    code: "host_role_exposed",
-                    sev,
-                    host: &n,
-                    object: &n,
-                    detail: &format!("roles {}", roles.join(", ")),
-                    evidence: r
-                        .tags
-                        .iter()
-                        .map(|t| format!("{}: {}", t.role.as_str(), t.token))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    module: "roles",
-                    active: false,
-                    time: now,
-                    scan: Some(sid),
-                    url: None,
-                    tags: rules_infra::role_tags(Some(&r)),
-                },
-            );
-        }
-    }
+/// Classifies host names by role and verifies exposed web services before raising findings.
+pub(super) async fn roles(c: &Ctx, f: &mut NetFacts, now: &str, sid: &str) -> Result<(), Stop> {
+    super::roles::roles(c, f, now, sid).await
 }
 
 // ---------------------------------------------------------------- views

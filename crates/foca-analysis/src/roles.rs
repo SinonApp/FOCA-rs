@@ -415,6 +415,157 @@ pub fn classify_host(host: &str, zone: Option<&str>) -> HostRoles {
     }
 }
 
+/// Confirmed web interface evidence from an HTTP response differing from soft-404 canaries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InterfaceMarker {
+    /// `<input type="password">` combined with login/username fields.
+    LoginForm,
+    /// Directory index listing (`<title>Index of /` + `Parent Directory`).
+    DirectoryListing,
+    /// Non-generic HTML `<title>` distinct from canary responses.
+    Title,
+}
+
+impl InterfaceMarker {
+    pub fn label(self) -> &'static str {
+        match self {
+            InterfaceMarker::LoginForm => "login_form",
+            InterfaceMarker::DirectoryListing => "directory_listing",
+            InterfaceMarker::Title => "title",
+        }
+    }
+}
+
+fn extract_title_raw(body: &str) -> Option<String> {
+    let lower = body.to_ascii_lowercase();
+    let s = lower.find("<title")?;
+    let open_end = s + lower[s..].find('>')? + 1;
+    let close = open_end + lower[open_end..].find("</title>")?;
+    let collapsed = body[open_end..close]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!collapsed.is_empty()).then_some(collapsed)
+}
+
+fn has_password_login_form(lower: &str) -> bool {
+    let has_pw = lower.contains("type=\"password\"")
+        || lower.contains("type='password'")
+        || lower.contains("type=password");
+    if !has_pw || !lower.contains("<input") {
+        return false;
+    }
+    [
+        "login",
+        "username",
+        "user",
+        "email",
+        "signin",
+        "sign in",
+        "sign-in",
+        "log in",
+        "войти",
+        "увійти",
+        "пароль",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+}
+
+fn is_generic_or_error_title(title_lower: &str) -> bool {
+    const EXACT: &[&str] = &[
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "502",
+        "503",
+        "504",
+        "not found",
+        "page not found",
+        "error",
+        "forbidden",
+        "access denied",
+        "unauthorized",
+        "bad gateway",
+        "service unavailable",
+        "loading",
+        "loading...",
+        "untitled",
+        "home",
+        "welcome",
+        "index",
+        "app",
+        "react app",
+        "vite app",
+        "vue app",
+        "angular",
+        "flutter",
+        "coming soon",
+        "under construction",
+        "default page",
+        "test page",
+        "just a moment",
+        "just a moment...",
+        "attention required!",
+    ];
+    if EXACT.contains(&title_lower) {
+        return true;
+    }
+    [
+        "404 not found",
+        "403 forbidden",
+        "502 bad gateway",
+        "503 service",
+        "welcome to nginx",
+        "apache2 ubuntu",
+        "apache http server test",
+        "iis windows server",
+        "page not found",
+    ]
+    .iter()
+    .any(|p| title_lower.contains(p))
+}
+
+/// Inspects an HTTP response (assumed to differ from the soft-404 canary) for real interface
+/// markers: login form (`<input type="password">` + login/username), open directory listing
+/// (`<title>Index of /` + `Parent Directory`), or a distinct non-generic `<title>`.
+pub fn detect_interface_marker(
+    status: u16,
+    body: &str,
+    canary_title: Option<&str>,
+) -> Option<(InterfaceMarker, Option<String>)> {
+    let title = extract_title_raw(body);
+    let title_lower = title.as_deref().map(str::to_ascii_lowercase);
+    let lower = body.to_ascii_lowercase();
+
+    if has_password_login_form(&lower) {
+        return Some((InterfaceMarker::LoginForm, title));
+    }
+    if title_lower
+        .as_deref()
+        .is_some_and(|t| t.starts_with("index of /"))
+        && lower.contains("parent directory")
+    {
+        return Some((InterfaceMarker::DirectoryListing, title));
+    }
+    if (200..400).contains(&status) || status == 401 {
+        if let (Some(raw), Some(tl)) = (title.as_deref(), title_lower.as_deref()) {
+            let same_as_canary =
+                canary_title.is_some_and(|ct| ct.trim().eq_ignore_ascii_case(raw.trim()));
+            if raw.len() >= 2
+                && raw.len() <= 120
+                && !same_as_canary
+                && !is_generic_or_error_title(tl)
+            {
+                return Some((InterfaceMarker::Title, Some(raw.to_string())));
+            }
+        }
+    }
+    None
+}
+
 /// Classifies hosts and returns those with at least one role, highest priority first (ties by
 /// name).
 pub fn classify_hosts<'a>(
@@ -529,5 +680,54 @@ mod tests {
 
         assert!(roles("sts.example.com").contains(&"auth"));
         assert!(roles("adfs-sts.example.com").contains(&"auth"));
+    }
+
+    #[test]
+    fn interface_marker_detection_and_rejection() {
+        assert_eq!(
+            detect_interface_marker(
+                200,
+                "<html><head><title>Login</title></head><body><form><input name=\"username\"><input type=\"password\" name=\"pw\"></form></body></html>",
+                Some("Portal")
+            ),
+            Some((InterfaceMarker::LoginForm, Some("Login".into())))
+        );
+        assert_eq!(
+            detect_interface_marker(
+                200,
+                "<html><head><title>Index of /</title></head><body><a href=\"../\">Parent Directory</a></body></html>",
+                None
+            ),
+            Some((InterfaceMarker::DirectoryListing, Some("Index of /".into())))
+        );
+        assert_eq!(
+            detect_interface_marker(
+                200,
+                "<html><head><title>DSpace REST API</title></head><body><div>HAL</div></body></html>",
+                Some("404 Not Found")
+            ),
+            Some((InterfaceMarker::Title, Some("DSpace REST API".into())))
+        );
+        // Same title as canary or generic error / loading placeholder must not verify an interface.
+        assert_eq!(
+            detect_interface_marker(
+                200,
+                "<html><head><title>Portal</title></head><body><div id='app'></div></body></html>",
+                Some("Portal")
+            ),
+            None
+        );
+        assert_eq!(
+            detect_interface_marker(
+                200,
+                "<html><head><title>404 Not Found</title></head><body>Missing</body></html>",
+                None
+            ),
+            None
+        );
+        assert_eq!(
+            detect_interface_marker(200, "<html><body>Welcome</body></html>", None),
+            None
+        );
     }
 }

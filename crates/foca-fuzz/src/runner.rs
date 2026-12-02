@@ -521,9 +521,14 @@ impl Shared {
                 (u, Some(format!("{tok}.{d}")), tok.clone())
             } else {
                 let word = if ctx.ext == "/" {
-                    format!("{tok}/")
+                    crate::calibrate::canary_word(&tok, true)
                 } else {
-                    format!("{}{tok}{}", ctx.dot_prefix(), ctx.ext)
+                    format!(
+                        "{}{}{}",
+                        ctx.dot_prefix(),
+                        crate::calibrate::canary_word(&tok, false),
+                        ctx.ext
+                    )
                 };
                 let Ok(u) = Url::parse(&format!("{}{}{}", ctx.origin, ctx.dir, word)) else {
                     break;
@@ -643,9 +648,14 @@ fn control_target(cal: &HashMap<CtxKey, CalState>) -> Option<(Url, Option<String
     let k = ctxs.first()?;
     let tok = rand::token(16);
     let word = if k.ext == "/" {
-        format!("{tok}/")
+        crate::calibrate::canary_word(&tok, true)
     } else {
-        format!("{}{tok}{}", k.dot_prefix(), k.ext)
+        format!(
+            "{}{}{}",
+            k.dot_prefix(),
+            crate::calibrate::canary_word(&tok, false),
+            k.ext
+        )
     };
     let u = Url::parse(&format!("{}{}{}", k.origin, k.dir, word)).ok()?;
     Some((u, k.vhost.clone()))
