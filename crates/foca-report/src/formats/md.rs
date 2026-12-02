@@ -318,7 +318,7 @@ pub(crate) fn render(c: &Ctx) -> String {
             .map(|d| {
                 vec![
                     d.id.to_string(),
-                    c.m(&d.name),
+                    c.m(&crate::safe::decode_percent_utf8(&d.name)),
                     c.m(d.author.as_deref().unwrap_or("")),
                     c.m(&d
                         .software

@@ -138,7 +138,7 @@
         "WHEN percent-encoded UTF-8 URLs or filenames (%D0%...) are displayed in foca-report or UI, THE SYSTEM SHALL decode display text while preserving a valid href."
       ],
       "verification_cmd": "cargo nextest run -p foca-meta --status-level fail --final-status-level fail && cargo nextest run -p foca-report --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S2-06",

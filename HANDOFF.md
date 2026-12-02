@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Stage 2 in progress (`S2-01`..`S2-04` done)  
-**Next Task:** `S2-05` — Fix PDF metadata CP1251/UTF-16BE Cyrillic mojibake and `%D0%` URL display decoding (`.agents/tasks_state.json`)
+**Phase:** Stage 2 in progress (`S2-01`..`S2-05` done)  
+**Next Task:** `S2-06` — Implement Diff Report generator (`Scan A -> Scan B`) across report engine, Engine API, and UI (`.agents/tasks_state.json`)
 
 ---
 
@@ -48,3 +48,4 @@ All baseline checks passed before any feature edits:
 - **`S2-02`:** Implemented 5 report color themes (`editorial`, `classic`, `slate`, `emerald`, `dark`) via `ReportTheme`, CSS custom properties, `@media print` dark fallback + `print-color-adjust: exact`, theme selector chips in `reports.js`, `demo-backend.js`, and 3 locales; `120/120` `foca-report`, `51/51` `foca-engine` (`contract_shape`, `data`, `reports`), and `FAST GATE PASSED`.
 - **`S2-03`:** Implemented backend `report_preview` command + DOCX OOXML outline/styles parser (`preview_docx`), replaced stubbed JS `renderPreview()`/`renderFixedPreview()` with isolated A4 `<iframe>` (HTML/PDF), styled Markdown source view, DOCX section/style preview, updated `api.js`, `demo-backend.js`, `demo_shapes.json`, `contract_shape.rs`, `docs/API.md`, and 3 locales; `52/52` `foca-engine`, `FAST GATE PASSED`.
 - **`S2-04`:** Removed `overflow-wrap: anywhere` on `body`, switched tables to `table-layout: fixed` with central `<colgroup>` widths + `.nowrap`/`.wrap-url`, stabilized `.cover dl` in print, set `.viz` `break-inside: auto` + SVG `max-height: 210mm`, hid `<details>` markers in print, eliminated duplicate heatmap caption, and deduplicated graph/netmap nodes via `normalize_node_id`; `121/121` `foca-report`, `FAST GATE PASSED`.
+- **`S2-05`:** Repaired CP1251-as-Latin-1 and truncated UTF-16BE Cyrillic (`+0x0400`) PDF metadata strings (`looks_like_cp1251`, `repair_truncated_utf16be_cyrillic` in `foca-meta`), decoded percent-encoded UTF-8 URL/filename labels (`decode_percent_utf8` in `foca-report`, `F.decode`/`fname` in `ui/`) while preserving raw clickable `href`; `212/212` `foca-meta`, `122/122` `foca-report`, `FAST GATE PASSED`.

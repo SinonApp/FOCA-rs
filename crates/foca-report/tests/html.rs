@@ -415,3 +415,33 @@ fn html_print_layout_tables_svg_details_and_dedup() {
         "duplicate printer node in netmap (expect 1 title + 1 label): {net_sec}"
     );
 }
+
+#[test]
+fn url_and_filename_percent_utf8_decoded_with_valid_href() {
+    let mut snap = fixture().snap.clone();
+    let enc_url = "https://example.com/%D0%9E%D1%82%D1%87%D1%91%D1%82%202026.pdf";
+    snap.docs.push(foca_core::api::Doc {
+        id: 999,
+        name: "%D0%9E%D1%82%D1%87%D1%91%D1%82%202026.pdf".into(),
+        url: enc_url.into(),
+        ext: "pdf".into(),
+        host: "example.com".into(),
+        status: "analyzed".into(),
+        ..Default::default()
+    });
+    let mut o = opts(ReportFormat::Html);
+    o.sections = Sections::for_template(Template::Full);
+    let h = text(&build(&snap, &o));
+    assert!(
+        h.contains(&format!("href=\"{enc_url}\"")),
+        "clickable href must stay raw valid URL"
+    );
+    assert!(
+        h.contains(">https://example.com/Отчёт 2026.pdf</a>"),
+        "displayed link label should decode percent-encoded UTF-8"
+    );
+    assert!(
+        h.contains("Отчёт 2026.pdf<br>"),
+        "displayed document name should decode percent-encoded UTF-8"
+    );
+}

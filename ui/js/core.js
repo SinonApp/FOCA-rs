@@ -15,10 +15,18 @@
   F.esc = esc;
   // decodeURIComponent that keeps the raw text on malformed escapes (e.g. a stray "%" in a URL).
   F.decode = s => {
+    const raw = String(s ?? "");
+    if (!/%[0-9A-Fa-f]{2}/.test(raw)) return raw;
     try {
-      return decodeURIComponent(s);
-    } catch (e) {
-      return String(s ?? "");
+      return decodeURIComponent(raw);
+    } catch {
+      return raw.replace(/(?:%[0-9A-Fa-f]{2})+/g, m => {
+        try {
+          return decodeURIComponent(m);
+        } catch {
+          return m;
+        }
+      });
     }
   };
   F.ic = ic;

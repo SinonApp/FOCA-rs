@@ -405,7 +405,7 @@ const PDFDOC_80: [u16; 33] = [
     0x0178, 0x017D, 0x0131, 0x0142, 0x0153, 0x0161, 0x017E, 0xFFFD, 0x20AC,
 ];
 
-/// Decodes a PDF string to text (UTF-16 with BOM, UTF-8, PDFDocEncoding).
+/// Decodes a PDF string to text (UTF-16 with BOM, UTF-8, CP1251 mojibake fallback, PDFDocEncoding).
 pub(crate) fn pdf_str(b: &[u8]) -> String {
     if let Some(r) = b.strip_prefix(&[0xFE, 0xFF]) {
         return utf16be(r);
@@ -418,17 +418,21 @@ pub(crate) fn pdf_str(b: &[u8]) -> String {
     }
     if b.iter().any(|&c| c >= 0x80) {
         if let Ok(s) = std::str::from_utf8(b) {
-            return s.to_string();
+            return crate::util::repair_truncated_utf16be_cyrillic(s);
+        }
+        if crate::util::looks_like_cp1251(b) {
+            return crate::util::decode_codepage(b, 1251);
         }
     }
-    b.iter()
-        .map(|&c| match c {
-            0x80..=0xA0 => {
-                char::from_u32(u32::from(PDFDOC_80[usize::from(c - 0x80)])).unwrap_or('\u{FFFD}')
-            }
-            _ => c as char,
-        })
-        .collect()
+    let decoded: String =
+        b.iter()
+            .map(|&c| match c {
+                0x80..=0xA0 => char::from_u32(u32::from(PDFDOC_80[usize::from(c - 0x80)]))
+                    .unwrap_or('\u{FFFD}'),
+                _ => c as char,
+            })
+            .collect();
+    crate::util::repair_truncated_utf16be_cyrillic(&decoded)
 }
 
 /// Decodes a content stream string: UTF-16BE if it looks like it, otherwise PDFDocEncoding; non-printable characters are dropped.
@@ -471,5 +475,35 @@ mod tests {
         let deep = "[".repeat(10_000);
         let _ = Lex::new(deep.as_bytes(), 0, 64).parse(0);
         assert_eq!(pdf_str(&[0xFE, 0xFF, 0x04, 0x1F]), "П");
+    }
+
+    #[test]
+    fn pdf_str_repairs_cp1251_and_truncated_utf16be_cyrillic() {
+        // CP1251 bytes misread under PDFDocEncoding/Latin-1 ("ÄËß ÎÒÐÈÌÀÍÍß").
+        let cp1251 = [
+            0xC4, 0xCB, 0xDF, 0x20, 0xCE, 0xD2, 0xD0, 0xC8, 0xCC, 0xC0, 0xCD, 0xCD, 0xDF,
+        ];
+        assert_eq!(pdf_str(&cp1251), "ДЛЯ ОТРИМАННЯ");
+
+        // Authentic Western Latin PDFDocEncoding strings must remain intact.
+        assert_eq!(pdf_str(b"Caf\xe9 r\xe9sum\xe9"), "Café résumé");
+        assert_eq!(pdf_str(b"Stra\xdfe"), "Straße");
+
+        // Microsoft Print to PDF truncated UTF-16BE Cyrillic (high 0x04 stripped).
+        assert_eq!(pdf_str(b"V6=0@>4=0_4VO;L=VABL"), "іжнародна_діяльність");
+        assert_eq!(
+            pdf_str(b"Microsoft Word - V6=0@>4=0_4VO;L=VABL.pdf"),
+            "Microsoft Word - іжнародна_діяльність.pdf"
+        );
+
+        // Normal ASCII metadata, URLs, and hashes remain untouched.
+        assert_eq!(
+            pdf_str(b"Annual Report 2026 (Q1) - SHA256=ABC123"),
+            "Annual Report 2026 (Q1) - SHA256=ABC123"
+        );
+        assert_eq!(
+            pdf_str(b"https://example.com/a?x=1&y=2"),
+            "https://example.com/a?x=1&y=2"
+        );
     }
 }

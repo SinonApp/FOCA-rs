@@ -163,6 +163,96 @@ pub fn clean_str(s: &str) -> Option<String> {
     }
 }
 
+/// Returns `true` when raw non-UTF-8 bytes strongly resemble Windows-1251 Cyrillic text
+/// (e.g. legacy PDF `/Info` strings written without BOM) rather than occasional Western Latin accents.
+pub fn looks_like_cp1251(b: &[u8]) -> bool {
+    let mut max_run = 0usize;
+    let mut cur_run = 0usize;
+    let mut cyr_count = 0usize;
+    let mut ascii_alpha = 0usize;
+    for &c in b {
+        let is_cyr_byte = c >= 0xC0
+            || matches!(
+                c,
+                0xA5 | 0xA8 | 0xAA | 0xAF | 0xB2 | 0xB3 | 0xB4 | 0xB8 | 0xBA | 0xBF
+            );
+        if is_cyr_byte {
+            cyr_count += 1;
+            cur_run += 1;
+            max_run = max_run.max(cur_run);
+        } else {
+            cur_run = 0;
+            if c.is_ascii_alphabetic() {
+                ascii_alpha += 1;
+            }
+        }
+    }
+    max_run >= 2 && cyr_count >= 3 && (cyr_count * 2 >= ascii_alpha || max_run >= 3)
+}
+
+fn decode_truncated_cyrillic_token(tok: &str) -> Option<String> {
+    if tok.len() < 3 {
+        return None;
+    }
+    let mut semi_to_at = 0usize;
+    let mut has_upper_block = false;
+    let mut out = String::with_capacity(tok.len() * 2);
+    for b in tok.bytes() {
+        if b.is_ascii_lowercase() || matches!(b, b'P' | b'R' | b'S' | b'U' | b'X' | b'Y' | b'Z') {
+            return None;
+        }
+        let valid_cyr_low = matches!(
+            b,
+            0x01 | 0x04 | 0x06 | 0x07 | 0x10..=0x4F | 0x51 | 0x54 | 0x56 | 0x57
+        );
+        if !valid_cyr_low {
+            return None;
+        }
+        if matches!(b, b';'..=b'@') {
+            semi_to_at += 1;
+        }
+        if matches!(b, 0x41..=0x4F | 0x51 | 0x54 | 0x56 | 0x57 | 0x10..=0x1F) {
+            has_upper_block = true;
+        }
+        let ch = char::from_u32(0x0400 + u32::from(b))?;
+        out.push(ch);
+    }
+    if semi_to_at >= 2 && has_upper_block {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+/// Repairs Microsoft Print to PDF titles/strings where UTF-16BE Cyrillic characters lost their
+/// `0x04` high byte (turning Russian/Ukrainian words into tokens like `V6=0@>4=0_4VO;L=VABL`).
+pub fn repair_truncated_utf16be_cyrillic(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    let mut start: Option<usize> = None;
+    let flush = |tok: &str, out: &mut String| {
+        if let Some(fixed) = decode_truncated_cyrillic_token(tok) {
+            out.push_str(&fixed);
+        } else {
+            out.push_str(tok);
+        }
+    };
+    for (idx, ch) in s.char_indices() {
+        let is_sep = matches!(ch, ' ' | '\t' | '\n' | '\r' | '_' | '-' | '/' | '.');
+        if is_sep {
+            if let Some(st) = start.take() {
+                flush(&s[st..idx], &mut out);
+            }
+            out.push(ch);
+        } else if start.is_none() {
+            start = Some(idx);
+        }
+    }
+    if let Some(st) = start {
+        flush(&s[st..], &mut out);
+    }
+    out
+}
+
 /// Truncates a string to `max` characters.
 pub fn truncate(s: &str, max: usize) -> String {
     if s.chars().count() <= max {

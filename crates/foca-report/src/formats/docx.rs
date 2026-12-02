@@ -1127,7 +1127,7 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
             .take(150)
             .map(|d| {
                 vec![
-                    c.r(&d.name),
+                    c.r(&crate::safe::decode_percent_utf8(&d.name)),
                     c.r(&d.ext),
                     c.r(d.author.as_deref().unwrap_or("")),
                     c.r(&dmy(d.modified_at.as_deref().unwrap_or(""))),

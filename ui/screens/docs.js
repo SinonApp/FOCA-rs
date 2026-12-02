@@ -109,7 +109,7 @@
         : t.toLocaleDateString();
     return F.t("docs.found_at", { t: when }, "найден {t}");
   };
-  const fname = n => esc(n).replace(/_/g, "_<wbr>");
+  const fname = n => esc(F.decode(n)).replace(/_/g, "_<wbr>");
   const byId = id => demo.docs.find(d => d.id === +id);
   const live = () => demo.docs.filter(d => !d.deleted); // Deletion goes through F.api.doc_delete (the shared data layer).
   const activeCount = f =>
@@ -229,7 +229,7 @@
   function rowHtml(d) {
     const sel = state.sel && state.sel.has(d.id);
     return `<div class="row tap dt-doc ${sel ? "sel" : ""}" data-id="${d.id}" role="button" tabindex="0"
-      aria-label="${esc(d.name)}">
+      aria-label="${esc(F.decode(d.name))}">
       ${state.sel ? `<span class="cbx dt-check" aria-hidden="true">${sel ? ic("check") : ""}</span>` : ""}
       <span class="ext ${esc(d.ext)}">${esc(d.ext)}</span>
       <div class="body"><span class="ext ${esc(d.ext)} dt-ext-in"

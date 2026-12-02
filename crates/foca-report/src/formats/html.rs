@@ -546,14 +546,15 @@ fn scope(c: &Ctx, h: &mut String) {
 
 fn link_or_text(c: &Ctx, url: &str) -> String {
     let shown = c.r(url);
+    let label = crate::safe::decode_percent_utf8(&shown);
     match safe_href(&shown) {
         // Only a link left untouched by secret masking is clickable.
         Some(u) if shown == url => format!(
             "<a href=\"{}\" rel=\"noopener noreferrer nofollow\">{}</a>",
             esc(u),
-            esc(u)
+            esc(&label)
         ),
-        _ => format!("<span class=\"mono\">{}</span>", esc(&shown)),
+        _ => format!("<span class=\"mono\">{}</span>", esc(&label)),
     }
 }
 
@@ -981,12 +982,13 @@ fn docs(c: &Ctx, h: &mut String) {
         let rows: Vec<Vec<String>> = live
             .iter()
             .map(|d| {
+                let disp_name = crate::safe::decode_percent_utf8(&d.name);
                 let name = if d.url.is_empty() {
-                    c.h(&d.name)
+                    c.h(&disp_name)
                 } else {
                     format!(
                         "{}<br><span class=\"small\">{}</span>",
-                        c.h(&d.name),
+                        c.h(&disp_name),
                         link_or_text(c, &d.url)
                     )
                 };
