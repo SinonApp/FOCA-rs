@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Stage 2 in progress (`S2-01`, `S2-02` done)  
-**Next Task:** `S2-03` — Implement backend `report_preview` command and replace hardcoded JS preview stub (`.agents/tasks_state.json`)
+**Phase:** Stage 2 in progress (`S2-01`..`S2-03` done)  
+**Next Task:** `S2-04` — Fix `report.css` print layout breaks, blank SVG pages, `<details>` markers, and duplicate graph/heatmap elements (`.agents/tasks_state.json`)
 
 ---
 
@@ -46,3 +46,4 @@ All baseline checks passed before any feature edits:
 - **`S1-02`:** Implemented `play -> foss` asset fallback (`find_apk_for_flavor`) in `crates/foca-engine/src/services/selfupdate.rs` with Red-Green unit + integration tests (`21/21` `selfupdate`/`update` tests, `37/37` `contract_shape` + `data`).
 - **`S2-01`:** Removed `Template::Lab` across `foca-report`, `foca-engine`, `foca-cli`, `ui/`, `locales/{en,ru,uk}/`, `demo-backend.js`, and QA scenarios while adding `"lab" -> Template::Full` deserialization/draft fallback; `119/119` `foca-report`, `105/105` `foca-engine`, `15/15` `foca-cli`, `6974/6974` `data-invariants`, and `FAST GATE PASSED`.
 - **`S2-02`:** Implemented 5 report color themes (`editorial`, `classic`, `slate`, `emerald`, `dark`) via `ReportTheme`, CSS custom properties, `@media print` dark fallback + `print-color-adjust: exact`, theme selector chips in `reports.js`, `demo-backend.js`, and 3 locales; `120/120` `foca-report`, `51/51` `foca-engine` (`contract_shape`, `data`, `reports`), and `FAST GATE PASSED`.
+- **`S2-03`:** Implemented backend `report_preview` command + DOCX OOXML outline/styles parser (`preview_docx`), replaced stubbed JS `renderPreview()`/`renderFixedPreview()` with isolated A4 `<iframe>` (HTML/PDF), styled Markdown source view, DOCX section/style preview, updated `api.js`, `demo-backend.js`, `demo_shapes.json`, `contract_shape.rs`, `docs/API.md`, and 3 locales; `52/52` `foca-engine`, `FAST GATE PASSED`.

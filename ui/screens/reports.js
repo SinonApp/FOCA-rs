@@ -1188,6 +1188,7 @@
       // CSV/JSON have no in-app preview: hand the file to another app via the system chooser.
       if (h.fmt === "csv" || h.fmt === "json") return shareReport(h);
       reps.prevOf = h;
+      resetPrev();
       F.go("/p/report-preview");
     },
     "rp-hmenu": (id, el, e) => {
@@ -1680,13 +1681,6 @@
     };
     inp.click();
   }
-  // Logo markup for the preview: the saved image, else the initials (option on), else nothing.
-  const logoMark = (draft, cls) => {
-    if (!draft.logo) return "";
-    const l = logoOf();
-    if (l && l.data) return `<img class="${cls} rp-logoimg" src="${esc(l.data)}" alt="">`;
-    return draft.company ? `<i class="${cls}">${esc(initials(draft.company))}</i>` : "";
-  };
 
   F.route("/p/report-new", {
     title: () => F.t("reports.new_report", "Новый отчёт"),
@@ -1853,6 +1847,7 @@
     },
     "rp-preview": () => {
       reps.prevOf = null;
+      resetPrev();
       F.go("/p/report-preview");
     },
     "rp-reset": () =>
@@ -1982,6 +1977,7 @@
     "rp-b-open": () => {
       F.closeSheet();
       reps.prevOf = reps.last;
+      resetPrev();
       if (reps.last.fmt === "csv" || reps.last.fmt === "json") return shareReport(reps.last);
       F.reset(["/projects", "/p/reports", "/p/report-preview"]);
     },
@@ -2077,344 +2073,164 @@
   }
 
   // ================= PREVIEW /p/report-preview =================
-  // Table rows per preview sheet: longer tables continue on the next sheet.
-  const PREVIEW_ROWS = 10;
-  const L10N = {
-    RU: {
-      title: "Отчёт о тестировании на проникновение",
-      conf: "Конфиденциально",
-      client: "Заказчик",
-      period: "Период работ",
-      by: "Исполнитель",
-      sum: "Резюме для руководства",
-      risk: "Общий уровень риска",
-      find: "Находки",
-      fixed: "Исправлено",
-      th: ["№", "Находка", "Хост", "Важность"],
-      page: "стр.",
-      secret: "Секрет",
-      cont: "(продолжение)",
-      tail: n =>
-        `Конец предпросмотра: здесь только сводные таблицы. Файл отчёта (около ${n} стр.) содержит все разделы, выбранные в конструкторе.`,
-      none: "Находок, отвечающих условиям отчёта, нет.",
-      nodata: "нет данных",
-      lvl: { crit: "Критический", high: "Высокий", mid: "Средний", low: "Низкий", none: "Нет данных" },
-      riskBy: n => `по находкам отчёта: ${n}`,
-      text: o =>
-        o.n
-          ? `В ходе работ выявлено ${o.n} ${o.n % 10 === 1 && o.n % 100 !== 11 ? "находка" : o.n % 10 >= 2 && o.n % 10 <= 4 && (o.n % 100 < 12 || o.n % 100 > 14) ? "находки" : "находок"}: критичных ${o.c}, высоких ${o.h}. Наиболее значимые: ${o.top}.${o.c ? " Рекомендуется устранить критичные находки в течение 7 дней." : ""}${o.fx ? ` Исправлено к моменту отчёта: ${o.fx}.` : ""}`
-          : `Находок, отвечающих условиям отчёта, нет.${o.fx ? ` Исправлено к моменту отчёта: ${o.fx}.` : ""}`,
-    },
-    UA: {
-      title: "Звіт про тестування на проникнення",
-      conf: "Конфіденційно",
-      client: "Замовник",
-      period: "Період робіт",
-      by: "Виконавець",
-      sum: "Резюме для керівництва",
-      risk: "Загальний рівень ризику",
-      find: "Знахідки",
-      fixed: "Виправлено",
-      th: ["№", "Знахідка", "Хост", "Важливість"],
-      page: "стор.",
-      secret: "Секрет",
-      cont: "(продовження)",
-      tail: n =>
-        `Кінець попереднього перегляду: тут лише зведені таблиці. Файл звіту (близько ${n} стор.) містить усі розділи, вибрані в конструкторі.`,
-      none: "Знахідок, що відповідають умовам звіту, немає.",
-      nodata: "немає даних",
-      lvl: { crit: "Критичний", high: "Високий", mid: "Середній", low: "Низький", none: "Немає даних" },
-      riskBy: n => `за знахідками звіту: ${n}`,
-      text: o =>
-        o.n
-          ? `Під час робіт виявлено знахідок: ${o.n}, з них критичних ${o.c}, високих ${o.h}. Найважливіші: ${o.top}.${o.c ? " Рекомендовано усунути критичні знахідки протягом 7 днів." : ""}${o.fx ? ` Виправлено на момент звіту: ${o.fx}.` : ""}`
-          : `Знахідок, що відповідають умовам звіту, немає.${o.fx ? ` Виправлено на момент звіту: ${o.fx}.` : ""}`,
-    },
-    EN: {
-      title: "Penetration Test Report",
-      conf: "Confidential",
-      client: "Client",
-      period: "Testing period",
-      by: "Prepared by",
-      sum: "Executive summary",
-      risk: "Overall risk level",
-      find: "Findings",
-      fixed: "Remediated",
-      th: ["#", "Finding", "Host", "Severity"],
-      page: "p.",
-      secret: "Secret",
-      cont: "(continued)",
-      tail: n =>
-        `End of the preview: it shows the summary tables only. The report file (about ${n} pages) holds every section chosen in the builder.`,
-      none: "No findings match the report filters.",
-      nodata: "no data",
-      lvl: { crit: "Critical", high: "High", mid: "Medium", low: "Low", none: "No data" },
-      riskBy: n => `based on report findings: ${n}`,
-      text: o =>
-        o.n
-          ? `The engagement identified ${o.n} finding(s): ${o.c} critical and ${o.h} high. Most significant: ${o.top}.${o.c ? " Critical findings should be remediated within 7 days." : ""}${o.fx ? ` Remediated at reporting time: ${o.fx}.` : ""}`
-          : `No findings match the report filters.${o.fx ? ` Remediated at reporting time: ${o.fx}.` : ""}`,
-    },
-  };
-  const SEV_L = {
-    RU: SEV_RU,
-    UA: { crit: "Критичний", high: "Високий", warn: "Середній", low: "Низький", info: "Інфо" },
-    EN: { crit: "Critical", high: "High", warn: "Medium", low: "Low", info: "Info" },
-  };
-  const prev = (F.state.rpPrev = F.state.rpPrev || { z: 1 });
-
-  const SITE_L = { RU: "Найдено на сайте", UA: "Знайдено на сайті", EN: "Found on the website" };
-  // Texts of the fixed-template preview (executive / compliance / lab) in the report language.
-  const FIX_L = {
-    RU: {
-      finding: "Находка",
-      std: "Стандарты",
-      sev: "Важность",
-      noStd: "У находок отчёта нет сопоставлений со стандартами.",
-      none: "Находок, отвечающих условиям отчёта, нет.",
-      caveat: "Сопоставление: ориентир для аудитора, а не заключение экспертизы КСЗІ.",
-      outline: FIXED_TPL_RU,
-    },
-    UA: {
-      finding: "Знахідка",
-      std: "Стандарти",
-      sev: "Важливість",
-      noStd: "Знахідки звіту не зіставлені зі стандартами.",
-      none: "Знахідок, що відповідають умовам звіту, немає.",
-      caveat: "Зіставлення: орієнтир для аудитора, а не висновок експертизи КСЗІ.",
-      outline: {
-        executive: [
-          "Ризик-скор і рівень ризику",
-          "П'ять головних знахідок простою мовою",
-          "Три першочергові дії",
-        ],
-        compliance: [
-          "Таблиця знахідка × MITRE ATT&CK v20 / CWE / OWASP Top 10:2025 / WSTG / ISO 27001 / NIST · НД ТЗІ 3.6-006-24 / НД ТЗІ / КСЗІ",
-          "Зведення за кожним стандартом",
-          "Застереження аудитора",
-        ],
-        lab: [
-          "Мета й методика",
-          "Вихідні дані та хід роботи",
-          "Таблиця знахідок зі стандартами",
-          "Висновки, поля «Виконав / Перевірив»",
-        ],
+  const prev = (F.state.rpPrev = F.state.rpPrev || {
+    z: 1,
+    fmt: null,
+    theme: null,
+    key: "",
+    loading: false,
+    err: null,
+    data: null,
+    reqId: 0,
+  });
+  function resetPrev() {
+    prev.z = 1;
+    prev.fmt = null;
+    prev.theme = null;
+    prev.key = "";
+    prev.loading = false;
+    prev.err = null;
+    prev.data = null;
+  }
+  function fetchPreview(reqKey, opts, fixedTpl) {
+    prev.key = reqKey;
+    prev.loading = true;
+    prev.err = null;
+    const reqId = ++prev.reqId;
+    F.api.report_preview(opts, fixedTpl).then(
+      r => {
+        if (prev.reqId !== reqId) return;
+        prev.loading = false;
+        prev.data = r;
+        if (F.cur && F.cur.path === "/p/report-preview") F.render(true);
       },
-    },
-    EN: {
-      finding: "Finding",
-      std: "Standards",
-      sev: "Severity",
-      noStd: "No report findings are mapped to standards.",
-      none: "No findings match the report filters.",
-      caveat: "The mapping guides the auditor; it is not a KSZI certification opinion.",
-      outline: {
-        executive: [
-          "Risk score and risk level",
-          "Top five findings in plain language",
-          "Three priority actions",
-        ],
-        compliance: [
-          "Findings × MITRE ATT&CK v20 / CWE / OWASP Top 10:2025 / WSTG / ISO 27001 / NIST · ND TZI 3.6-006-24 / ND TZI / KSZI table",
-          "Summary per standard",
-          "Auditor caveat",
-        ],
-        lab: [
-          "Goal and method",
-          "Input data and procedure",
-          "Findings table with standards",
-          "Conclusions, “Done by / Checked by” fields",
-        ],
+      e => {
+        if (prev.reqId !== reqId) return;
+        prev.loading = false;
+        prev.err = (e && e.message) || String(e || "");
+        if (F.cur && F.cur.path === "/p/report-preview") F.render(true);
       },
-    },
-  };
-  // Finding titles in the preview follow the app language; the core writes the file in the report language.
-  const titleNote = lang =>
-    lang && lang !== F.i18n.uiCode()
-      ? `<p class="fhint rp-hint rp-tnote">${ic("info")} ${esc(F.t("reports.preview_note", "Названия находок в предпросмотре: на языке приложения; в файле отчёта они на языке отчёта."))}</p>`
-      : "";
-  // Standards of a finding as short labels (the core attaches finding.standards, null when unmapped).
-  const STD_LABEL = [
-    ["mitre", "ATT&CK "],
-    ["cwe", ""],
-    ["owasp", "OWASP "],
-    ["wstg", ""],
-    ["iso27001", "ISO 27001 A."],
-    ["nist", "NIST "],
-    ["privacy", ""],
-    ["ndtzi", "НД ТЗІ "],
-    ["kszi", "КСЗІ "],
-  ];
-  const stdLabels = f =>
-    f && f.standards
-      ? STD_LABEL.flatMap(([k, p]) =>
-          (f.standards[k] || []).map(v => (k === "privacy" ? F.t(`findings.std.pv.${v}`, v) : p + v)),
-        )
-      : [];
-  // Fixed-structure templates: an outline page with the core title and description, plus the findings
-  // × standards table for КСЗІ and the laboratory work.
-  function renderFixedPreview(draft) {
-    const ct = coreTplsOf(draft.lang).find(t => t.id === draft.tpl);
-    const tpl = TPLS.find(t => t.id === draft.tpl);
-    const res = reps.prevOf && reps.prevOf.result;
-    const byId = id => F.db.findings.find(f => f.id === id);
-    const list = res ? res.finding_ids.map(byId).filter(Boolean) : fFindings(draft);
-    const sl = SEV_L[draft.lang] || SEV;
-    const fl = FIX_L[draft.lang] || FIX_L.RU;
-    const pages = (res && res.pages) || pagesEst(draft) || 1;
-    const by = esc(draft.company || "-");
-    const withStd = draft.tpl !== "executive";
-    const rows = withStd ? list.filter(f => f.standards) : list;
-    return `
-      <div class="rp-ptools"><span class="rp-pinfo">${FMT_L[draft.fmt] || "PDF"} · ${draft.lang} · ~${plural(pages, "reports.pl_page", "страница", "страницы", "страниц")}${res ? ` · ${esc(F.t("reports.snapshot", { d: reps.prevOf.date || "" }, "снимок {d}"))}` : ""}</span></div>
-      ${titleNote(draft.lang)}
-      <div class="rp-scroll"><div class="rp-paperw" style="--z:1">
-        <section class="rp-paper rp-fixedp"><div class="rp-pi">
-          <div class="rp-ph"><span>${logoMark(draft, "rp-plogo")}${by}</span><span>${esc(F.db.project ? F.db.project.name : "")}</span></div>
-          <h2>${esc(ct ? ct.title : tpl.t)}</h2>
-          <p>${esc(ct ? ct.description : tpl.d)}</p>
-          <ol>${(fl.outline[draft.tpl] || FIXED_TPL[draft.tpl]).map(x => `<li>${esc(x)}</li>`).join("")}</ol>
-          ${
-            rows.length
-              ? `<table class="rp-tbl"><thead><tr><th>№</th><th>${fl.finding}</th><th>${withStd ? fl.std : fl.sev}</th></tr></thead>
-          <tbody>${rows
-            .map(
-              (f, i) =>
-                `<tr><td>${i + 1}</td><td>${esc(f.title)}</td><td>${withStd ? esc(stdLabels(f).join(", ")) : `<span class="rp-sev s-${f.sev}">${sl[f.sev] || ""}</span>`}</td></tr>`,
-            )
-            .join("")}</tbody></table>`
-              : `<p>${withStd ? fl.noStd : fl.none}</p>`
-          }
-          ${withStd ? `<p class="rp-more">${fl.caveat}</p>` : ""}
-        </div></section>
-      </div></div>`;
+    );
+  }
+  function renderDocxPreview(d) {
+    const info = d.docx || {};
+    const headings = Array.isArray(info.headings) ? info.headings : [];
+    const styles = Array.isArray(info.styles) ? info.styles : [];
+    const meta = [
+      info.bytes ? `<span class="tag">${esc(fmtBytes(info.bytes))}</span>` : "",
+      `<span class="tag">${esc(F.t("reports.docx_tables", { n: info.table_count || 0 }, "Таблиц: {n}"))}</span>`,
+      info.has_chart
+        ? `<span class="tag">${esc(F.t("reports.docx_chart", "График важности PNG"))}</span>`
+        : "",
+      info.has_logo ? `<span class="tag">${esc(F.t("reports.docx_logo", "Логотип"))}</span>` : "",
+    ]
+      .filter(Boolean)
+      .join("");
+    return `<div class="rp-docx">
+      <div class="rp-docx-meta">${meta}</div>
+      ${
+        styles.length
+          ? `<div class="card pad"><h4>${esc(F.t("reports.docx_styles", "Стили документа"))}</h4><div class="rp-docx-styles">${styles
+              .map(
+                s =>
+                  `<span class="rp-docx-st">${s.color ? `<i class="rp-docx-sw" style="background:#${esc(s.color)}"></i>` : ""}<b>${esc(s.id)}</b>${s.size_pt ? `<span class="muted">${esc(String(s.size_pt))} pt</span>` : ""}</span>`,
+              )
+              .join("")}</div></div>`
+          : ""
+      }
+      <div class="card pad"><h4>${esc(F.t("reports.docx_sections", "Структура разделов"))}</h4>${
+        headings.length
+          ? `<ul class="rp-docx-tree">${headings
+              .map(h => `<li data-lvl="${Number(h.level || 1)}">${esc(h.title)}</li>`)
+              .join("")}</ul>`
+          : `<p class="muted">${esc(F.t("reports.docx_empty", "Нет разделов"))}</p>`
+      }</div>
+    </div>`;
   }
   function renderPreview() {
     const draft = reps.prevOf ? draftOf(reps.prevOf) : D0();
-    if (FIXED_TPL[draft.tpl]) return renderFixedPreview(draft);
-    const tr = L10N[draft.lang] || L10N.RU;
-    const sl = SEV_L[draft.lang] || SEV;
-    // A report from history shows the SNAPSHOT taken at build time (result), not the current data.
-    const res = reps.prevOf && reps.prevOf.result;
-    const byId = id => F.db.findings.find(f => f.id === id);
-    const list = res ? res.finding_ids.map(byId).filter(Boolean) : fFindings(draft);
-    const fixed = res ? (res.fixed_ids || []).map(byId).filter(Boolean) : fFixed(draft);
-    const cnt = s => (res && res.counts ? res.counts[s] || 0 : list.filter(f => f.sev === s).length);
-    const sc = F.sel.scope.info();
-    const pages = (res && res.pages) || pagesEst(draft) || 3;
-    // Report risk is computed over the included findings; for history entries it comes from the snapshot.
-    const rk = res
-      ? { score: res.risk, level: res.risk_level || "none" }
-      : F.sel.scans().length
-        ? (s => ({
-            score: s,
-            level: F.rules.riskLevel(s, F.rules.hasCrit(list)),
-          }))(F.rules.riskScore(list))
-        : { score: null, level: "none" };
-    const by = esc(draft.company || "-");
-    const maxCount = Math.max(1, ...["crit", "high", "warn", "low", "info"].map(cnt));
-    const bars = ["crit", "high", "warn", "low", "info"]
-      .map(s => {
-        const n = cnt(s);
-        return `<div class="rp-bar"><span class="rp-bl">${sl[s]}</span><span class="rp-bt"><i class="s-${s}"
-          style="width:${(n / maxCount) * 100}%"></i></span><b>${n}</b></div>`;
-      })
-      .join("");
-    const top = list
-      .slice(0, 3)
-      .map(f => f.title)
-      .join("; ");
-    const text = tr.text({ n: list.length, c: cnt("crit"), h: cnt("high"), top, fx: fixed.length });
-    const row = (f, i) =>
-      `<tr><td>${i + 1}</td><td>${esc(f.title)}${secretsOf(f)
-        .map(v => `<div class="rp-sec">${tr.secret}: ${esc(maskAs(v, !!draft.mask))}</div>`)
-        .join(
-          "",
-        )}</td><td>${esc(f.host)}</td><td><span class="rp-sev s-${f.sev}">${sl[f.sev] || ""}</span></td></tr>`;
-    const siteRow = (f, i) =>
-      `<tr><td>${i + 1}</td><td>${esc(f.title)}</td><td class="rp-url">${esc(f.url || f.host)}</td><td><span class="rp-sev s-${f.sev}">${sl[f.sev] || ""}</span></td></tr>`;
-    const secNo = (() => {
-      let k = 0;
-      return () => ++k;
-    })();
-    // Every included row is shown: long tables continue on the next sheets (PREVIEW_ROWS rows per
-    // sheet, the header row repeats), so scrolling reaches the real end of the report tables.
-    const sheets = [];
-    const table = (h2, head, rows, render) => {
-      const parts = [];
-      for (let i = 0; i < rows.length; i += PREVIEW_ROWS) parts.push(rows.slice(i, i + PREVIEW_ROWS));
-      parts.forEach((part, k) =>
-        sheets.push(
-          `${k === 0 ? `<h2>${h2}</h2>` : `<h2 class="rp-cont">${h2} <small>${esc(tr.cont)}</small></h2>`}
-          <table class="rp-tbl"><thead><tr>${head}</tr></thead>
-          <tbody>${part.map((f, i) => render(f, k * PREVIEW_ROWS + i)).join("")}</tbody></table>`,
-        ),
-      );
+    const tpl = TPLS.find(t => t.id === draft.tpl) || TPLS[0];
+    const allowedFmts = TPL_FMTS[draft.tpl] || ["pdf", "html", "docx", "md"];
+    const fmt = allowedFmts.includes(prev.fmt) ? prev.fmt : draft.fmt;
+    const theme = THEMES.includes(prev.theme) ? prev.theme : draft.theme || "editorial";
+    const fixedTpl = FIXED_TPL[draft.tpl] ? draft.tpl : undefined;
+    const opts = {
+      tpl: tpl.t,
+      tpl_id: draft.tpl,
+      fmt,
+      theme,
+      lang: fmt === "csv" || fmt === "json" ? "-" : draft.lang,
+      min_sev: draft.minSev,
+      confirmed: !!draft.confirmed,
+      picked_only: !!draft.pickedOnly,
+      picked: draft.picked || (draft.pickedOnly ? F.sel.reportPicked() : []),
+      sections: clone(draft.sec),
+      mask: !!draft.mask,
+      company: draft.company,
+      logo: draft.logo,
+      custody: !!draft.custody,
+      ai_summary: draft.aiSummary !== false,
     };
-    const thAll = tr.th.map(x => `<th>${x}</th>`).join("");
-    if (draft.sec.summary)
-      sheets.push(`<h2>${secNo()}. ${tr.sum}</h2>
-          <div class="rp-risk"><div class="rp-rv">${rk.score == null ? "-" : rk.score}<small>/100</small></div><div><b>${tr.risk}</b><span>${tr.lvl[rk.level] || tr.nodata}</span><small class="rp-rnote">${esc(tr.riskBy(res ? res.total : list.length))}</small></div></div>
-          <p>${esc(text)}</p>
-          <div class="rp-bars">${bars}</div>`);
-    if (draft.sec.findings) {
-      const h2 = `${secNo()}. ${tr.find}`;
-      if (list.length) table(h2, thAll, list, row);
-      else sheets.push(`<h2>${h2}</h2><p>${tr.none}</p>`);
+    const pid = (F.db.project && F.db.project.id) || "";
+    const reqKey = JSON.stringify([pid, reps.prevOf ? reps.prevOf.id : null, fixedTpl || null, opts]);
+    if (prev.key !== reqKey) fetchPreview(reqKey, opts, fixedTpl);
+
+    const res = prev.data && prev.data.result;
+    const pages =
+      (res && res.pages) ||
+      (reps.prevOf && reps.prevOf.result && reps.prevOf.result.pages) ||
+      pagesEst(draft) ||
+      1;
+    const showThemes = fmt === "html" || fmt === "pdf";
+    const fmtBtns = allowedFmts
+      .map(
+        f =>
+          `<button class="chip ${fmt === f ? "on" : ""}" role="radio" aria-checked="${fmt === f}" data-act="rp-pv-fmt:${f}">${esc(FMT_L[f] || f.toUpperCase())}</button>`,
+      )
+      .join("");
+    const themeBtns = showThemes
+      ? `<div class="rp-pbar"><div class="chips wrap" role="radiogroup" aria-label="${esc(F.t("reports.theme_aria", "Тема отчёта"))}">${THEMES.map(
+          th =>
+            `<button class="chip ${theme === th ? "on" : ""}" role="radio" aria-checked="${theme === th}" data-act="rp-pv-theme:${th}">${esc(THEME_L[th])}</button>`,
+        ).join("")}</div></div>`
+      : "";
+
+    let body = "";
+    if (prev.loading && !prev.data) {
+      body = `<div class="card pad rp-hempty">${ic("spin", "spin")}<span>${esc(F.t("reports.preview_loading", "Формирование предпросмотра…"))}</span></div>`;
+    } else if (prev.err) {
+      body = `<div class="banner crit rp-tnote">${ic("alert")}<div>${esc(F.t("reports.preview_fail", "Не удалось построить предпросмотр: ") + prev.err)}</div></div>`;
+    } else if (prev.data) {
+      const d = prev.data;
+      if (d.kind === "html") {
+        body = `<div class="rp-scroll${prev.z > 1 ? " rp-zoomed" : ""}"><div class="rp-paperw" style="--z:${prev.z}">
+          <div class="rp-a4frame"><iframe class="rp-iframe" sandbox="" title="${esc(F.t("reports.preview", "Предпросмотр"))}" srcdoc="${esc(d.html || "")}"></iframe></div>
+        </div></div>`;
+      } else if (d.kind === "markdown" || d.kind === "text") {
+        body = `<div class="rp-md-wrap"><div class="rp-md-bar"><span>${esc(FMT_L[d.fmt] || d.fmt)}</span><span class="mono">${esc(d.file_name || "")}</span></div><pre class="rp-md-src"><code>${esc(d.text || "")}</code></pre></div>`;
+      } else if (d.kind === "docx") {
+        body = renderDocxPreview(d);
+      }
     }
-    // "Found on the site" (forgotten-file search, fuzz module) is a subsection of Infrastructure, as in
-    // foca-report.
-    const site = list.filter(f => f.module === "fuzz");
-    if (draft.sec.infra && site.length)
-      table(
-        `${secNo()}. ${SITE_L[draft.lang] || SITE_L.RU}`,
-        `<th>#</th><th>${tr.th[1]}</th><th>URL</th><th>${tr.th[3]}</th>`,
-        site,
-        siteRow,
-      );
-    if (draft.sec.fixed && fixed.length) table(`${secNo()}. ${tr.fixed}`, thAll, fixed, row);
-    // The footer counts the sheets of this preview; the file estimate stays in the info line.
-    const total = sheets.length + 1;
-    const head = n =>
-      `<div class="rp-ph"><span>${logoMark(draft, "rp-plogo")}${by}</span><span>${tr.conf}</span></div><div class="rp-pf"><span>${esc(F.db.project ? F.db.project.name : "")}</span><span>${tr.page} ${n} / ${total}</span></div>`;
-    const tail = `<p class="rp-more rp-end">${esc(tr.tail(pages))}</p>`;
+
     return `
       <div class="rp-ptools">
-        <span class="rp-pinfo">${FMT_L[draft.fmt] || "PDF"} · ${draft.lang} · ~${plural(pages, "reports.pl_page", "страница", "страницы", "страниц")}${draft.pickedOnly ? ` · ${esc(F.t("reports.selection_l", "выборка"))}` : ""}${res ? ` · ${esc(F.t("reports.snapshot", { d: reps.prevOf.date || "" }, "снимок {d}"))}` : ""}</span>
-        <div class="rp-zoom" role="group" aria-label="${esc(F.t("reports.zoom", "Масштаб"))}">
+        <span class="rp-pinfo">${FMT_L[fmt] || fmt.toUpperCase()} · ${opts.lang}${showThemes ? ` · ${esc(THEME_L[theme] || theme)}` : ""} · ~${plural(pages, "reports.pl_page", "страница", "страницы", "страниц")}${draft.pickedOnly ? ` · ${esc(F.t("reports.selection_l", "выборка"))}` : ""}${reps.prevOf ? ` · ${esc(F.t("reports.snapshot", { d: reps.prevOf.date || "" }, "снимок {d}"))}` : ""}</span>
+        ${
+          prev.data && prev.data.kind === "html"
+            ? `<div class="rp-zoom" role="group" aria-label="${esc(F.t("reports.zoom", "Масштаб"))}">
           <button class="ib" data-act="rp-z:-1" aria-label="${esc(F.t("reports.zoom_out", "Уменьшить"))}"
             ${prev.z <= 1 ? "disabled" : ""}>${ic("zoom-out")}</button>
           <button class="rp-zv" data-act="rp-z:0" aria-label="${esc(F.t("reports.fit_width", "По ширине"))}">${Math.round(prev.z * 100)}%</button>
           <button class="ib" data-act="rp-z:1" aria-label="${esc(F.t("reports.zoom_in", "Увеличить"))}"
             ${prev.z >= 2.5 ? "disabled" : ""}>${ic("zoom-in")}</button>
-        </div>
+        </div>`
+            : ""
+        }
       </div>
-      ${titleNote(draft.lang)}
-      <div class="rp-scroll${prev.z > 1 ? " rp-zoomed" : ""}"><div class="rp-paperw" style="--z:${prev.z}">
-        <section class="rp-paper rp-title"><div class="rp-pi">
-          ${head(1)}
-          <div class="rp-tmain">
-            ${logoMark(draft, "rp-tlogo")}
-            <div class="rp-tkind">${tr.conf.toUpperCase()}</div>
-            <h1>${tr.title}</h1>
-            <div class="rp-tline"></div>
-            <dl>
-              <dt>${tr.client}</dt><dd>${esc(sc.client || (F.db.project && F.db.project.client) || "-")}</dd>
-              <dt>${tr.by}</dt><dd>${by}</dd>
-            </dl>
-          </div>
-          ${sheets.length ? "" : tail}
-        </div></section>
-        ${sheets
-          .map(
-            (body, i) => `<section class="rp-paper"><div class="rp-pi">
-          ${head(i + 2)}
-          ${body}
-          ${i === sheets.length - 1 ? tail : ""}
-        </div></section>`,
-          )
-          .join("")}
-      </div></div>`;
+      <div class="rp-pbar"><div class="chips wrap" role="radiogroup" aria-label="${esc(F.t("reports.format", "Формат"))}">${fmtBtns}</div></div>
+      ${themeBtns}
+      ${body}`;
   }
 
   F.route("/p/report-preview", {
@@ -2438,9 +2254,20 @@
     },
     unmount() {
       reps.prevOf = null;
+      resetPrev();
     },
   });
   Object.assign(F.actions, {
+    "rp-pv-fmt": f => {
+      prev.fmt = f;
+      prev.key = "";
+      F.render(true);
+    },
+    "rp-pv-theme": th => {
+      prev.theme = th;
+      prev.key = "";
+      F.render(true);
+    },
     "rp-z": v => {
       v = +v;
       prev.z = v === 0 ? 1 : Math.max(1, Math.min(2.5, Math.round((prev.z + v * 0.5) * 10) / 10));
@@ -2453,8 +2280,9 @@
           F.snack(F.t("reports.build_first", "Сначала сформируйте отчёт: поделиться можно готовым файлом"));
         return;
       }
+      const fmt = prev.fmt || D0().fmt;
       const h = reps.prevOf || {
-        name: `${F.t("reports.draft_file", "Черновик_отчёта_")}${F.db.project ? F.db.project.name : ""}.${D0().fmt}`,
+        name: `${F.t("reports.draft_file", "Черновик_отчёта_")}${F.db.project ? F.db.project.name : ""}.${fmt}`,
         size: `~${kb(180 * (pagesEst(D0()) || 3) + 300)}`,
       };
       F.shareSheet(h.name, sizeOf(h));

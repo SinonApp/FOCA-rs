@@ -229,6 +229,7 @@ impl Engine {
             "net_proxy_check" => self.net_proxy_check(&a).await,
             "report_list" => self.report_list(&a),
             "report_build" => self.report_build(&a),
+            "report_preview" => self.report_preview(&a),
             "report_templates" => self.report_templates(&a),
             "report_delete" => self.report_delete(&a),
             "report_verify" => self.report_verify(&a),

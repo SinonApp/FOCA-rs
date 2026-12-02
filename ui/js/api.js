@@ -879,6 +879,8 @@
         REPORTS_VIEW.history.unshift(x);
         F.emit("db", { kind: "reports" });
       }),
+    report_preview: (opts, template) =>
+      run("report_preview", template ? { project: cur(), opts, template } : { project: cur(), opts }),
     report_delete: id => {
       const rid = +id;
       F.db.reports = F.db.reports.filter(r => r.id !== rid);

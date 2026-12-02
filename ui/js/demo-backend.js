@@ -11489,6 +11489,129 @@
       save();
       return clone(r);
     },
+    report_preview: ({ project, opts = {}, template } = {}) => {
+      const st = P(project);
+      const rawFmt = String(opts.fmt || "html").toLowerCase();
+      const fmt = ["pdf", "html", "md", "docx", "csv", "json"].includes(rawFmt) ? rawFmt : "html";
+      const lang = fmt === "csv" || fmt === "json" ? "-" : opts.lang || "RU";
+      const theme = ["editorial", "classic", "slate", "emerald", "dark"].includes(opts.theme)
+        ? opts.theme
+        : "editorial";
+      const o = clone(opts);
+      if (template) {
+        const t = reportTemplates(lang).find(x => x.id === template);
+        if (!t)
+          throw Object.assign(new Error(`неизвестный шаблон отчёта: ${template}`), { code: "bad_args" });
+        o.template = template;
+        o.tpl_id = template;
+        o.tpl = t.title;
+      }
+      o.fmt = fmt;
+      o.lang = lang;
+      o.theme = theme;
+      const result = reportResult(st, o);
+      const tpl = o.tpl || "Полный отчёт пентеста";
+      const file_name = reportName(st, lang, fmt === "pdf" ? "html" : fmt);
+      const rows = (result.finding_ids || [])
+        .map(fid => (st.findings || []).find(f => f.id === fid))
+        .filter(Boolean);
+      const escHtml = v =>
+        String(v ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      if (fmt === "html" || fmt === "pdf") {
+        const rowsHtml = rows
+          .slice(0, 30)
+          .map(
+            (f, i) =>
+              `<tr><td>${i + 1}</td><td>${escHtml(f.title)}</td><td>${escHtml(f.host)}</td><td><span class="badge">${escHtml(f.sev)}</span></td></tr>`,
+          )
+          .join("");
+        const html = `<!doctype html><html lang="${lang.toLowerCase()}" data-theme="${theme}"><head><meta charset="utf-8"><style>:root,html[data-theme="editorial"]{--bg:#fff;--ink:#0f172a;--line:#e2e8f0;--accent:#2563eb}html[data-theme="classic"]{--bg:#fffdf9;--ink:#1c1917;--line:#e7e5e4;--accent:#1e3a8a}html[data-theme="slate"]{--bg:#fff;--ink:#1e293b;--line:#cbd5e1;--accent:#4f46e5}html[data-theme="emerald"]{--bg:#fff;--ink:#064e3b;--line:#d1fae5;--accent:#059669}html[data-theme="dark"]{--bg:#0b1220;--ink:#e2e8f0;--line:#1e293b;--accent:#60a5fa}body{margin:16mm;font:10pt/1.5 sans-serif;background:var(--bg);color:var(--ink)}h1{border-bottom:2px solid var(--accent);padding-bottom:6px}table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.badge{border:1px solid var(--accent);padding:1px 6px;border-radius:99px;font-size:8pt}</style></head><body><h1>${escHtml(tpl)} — ${escHtml(st.project.name)}</h1><p>Risk: ${result.risk ?? "-"}/100 · Findings: ${result.total}</p><table><thead><tr><th>#</th><th>Finding</th><th>Host</th><th>Severity</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+        return {
+          fmt,
+          theme,
+          lang,
+          tpl,
+          file_name,
+          kind: "html",
+          html,
+          text: null,
+          docx: null,
+          result,
+        };
+      }
+      if (fmt === "md") {
+        const mdLines = [
+          `# ${tpl} — ${st.project.name}`,
+          "",
+          `- Risk: ${result.risk ?? "-"}/100`,
+          `- Findings: ${result.total}`,
+          "",
+          "## Findings",
+          ...rows.slice(0, 30).map((f, i) => `${i + 1}. **[${f.sev}]** ${f.title} (${f.host})`),
+        ];
+        return {
+          fmt,
+          theme,
+          lang,
+          tpl,
+          file_name,
+          kind: "markdown",
+          html: null,
+          text: mdLines.join("\n"),
+          docx: null,
+          result,
+        };
+      }
+      if (fmt === "docx") {
+        const headings = [
+          { level: 1, title: `${tpl} — ${st.project.name}` },
+          { level: 2, title: "Summary" },
+          { level: 2, title: "Findings" },
+          ...rows.slice(0, 12).map((f, i) => ({ level: 3, title: `${i + 1}. ${f.title}` })),
+        ];
+        return {
+          fmt,
+          theme,
+          lang,
+          tpl,
+          file_name,
+          kind: "docx",
+          html: null,
+          text: null,
+          docx: {
+            headings,
+            styles: [
+              { id: "Normal", name: "Normal", color: "1E293B", size_pt: 10 },
+              { id: "Heading1", name: "heading 1", color: "0F172A", size_pt: 20 },
+              { id: "Heading2", name: "heading 2", color: "1E3A8A", size_pt: 14 },
+              { id: "Heading3", name: "heading 3", color: "334155", size_pt: 11.5 },
+              { id: "TableGrid", name: "Table Grid", color: null, size_pt: null },
+            ],
+            has_chart: true,
+            has_logo: !!(opts.logo && load().reportLogo),
+            table_count: Math.max(1, rows.length ? 2 : 1),
+            bytes: Math.max(4096, rows.length * 420),
+          },
+          result,
+        };
+      }
+      return {
+        fmt,
+        theme,
+        lang,
+        tpl,
+        file_name,
+        kind: "text",
+        html: null,
+        text: JSON.stringify(result, null, 2),
+        docx: null,
+        result,
+      };
+    },
     report_delete: ({ project, id }) => {
       const st = P(project);
       st.reports = st.reports.filter(r => r.id !== +id);

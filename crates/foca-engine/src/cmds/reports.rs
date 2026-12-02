@@ -182,14 +182,20 @@ impl Engine {
         serde_json::to_value(&c.attack_paths).map_err(Into::into)
     }
 
-    pub(crate) fn report_build(&self, a: &Value) -> CmdResult {
-        let id = self.project_arg(a)?;
+    fn build_report_in_memory(
+        &self,
+        id: &str,
+        a: &Value,
+    ) -> Result<(crate::BuiltReport, Value, bool), CmdError> {
         let b = self.builder()?;
-        let (snap, _) = self.core_snapshot(&id)?;
-        let db = self.db(&id)?;
+        let (snap, _) = self.core_snapshot(id)?;
+        let db = self.db(id)?;
         let log = lock(&db).requests(None, false)?;
         let mut want_custody = a.get("custody").and_then(Value::as_bool).unwrap_or(false);
         let mut opts = a.get("opts").cloned().unwrap_or(json!({}));
+        if opts.is_null() {
+            opts = json!({});
+        }
         if let Some(o) = opts.as_object_mut() {
             o.remove("size");
             o.remove("now");
@@ -215,10 +221,8 @@ impl Engine {
             if explicit_lang.is_none() {
                 o.insert("lang".into(), json!(self.ui_lang().ui()));
             }
-        }
-        // The executor (header/cover) defaults to the name saved in Settings → Report; nothing is
-        // hard-coded, an empty name stays empty.
-        if let Some(o) = opts.as_object_mut() {
+            // The executor (header/cover) defaults to the name saved in Settings → Report; nothing is
+            // hard-coded, an empty name stays empty.
             let given = o
                 .get("company")
                 .and_then(Value::as_str)
@@ -233,10 +237,8 @@ impl Engine {
                     o.insert("company".into(), json!(c));
                 }
             }
-        }
-        // `logo: true` means "use the logo from Settings → Report": the saved image replaces
-        // the flag; without one the report falls back to the company initials.
-        if let Some(o) = opts.as_object_mut() {
+            // `logo: true` means "use the logo from Settings → Report": the saved image replaces
+            // the flag; without one the report falls back to the company initials.
             if o.get("logo") == Some(&Value::Bool(true)) {
                 if let Some(data) = self
                     .store()
@@ -246,8 +248,6 @@ impl Engine {
                     o.insert("logo".into(), json!(data));
                 }
             }
-        }
-        if let Some(o) = opts.as_object_mut() {
             if !o.contains_key(AI_SUMMARY_DATA_KEY) {
                 // A summary written before the findings changed is left out: it may cite
                 // findings that are gone or counts that no longer hold.
@@ -268,8 +268,15 @@ impl Engine {
                 }
             }
         }
-        let vis = self.report_visuals(&id, &snap);
+        let vis = self.report_visuals(id, &snap);
         let built = b.build_report(&snap, &log, &vis, &opts, self.now())?;
+        Ok((built, opts, want_custody))
+    }
+
+    pub(crate) fn report_build(&self, a: &Value) -> CmdResult {
+        let id = self.project_arg(a)?;
+        let (built, _, want_custody) = self.build_report_in_memory(&id, a)?;
+        let db = self.db(&id)?;
         let dir = self.inner.cfg.data_dir.join("reports").join(&id);
         std::fs::create_dir_all(&dir)?;
         let report_path = dir.join(&built.file_name);
@@ -281,6 +288,78 @@ impl Engine {
         let mut v = json!([serde_json::to_value(saved)?]);
         self.add_report_paths(&id, &mut v);
         Ok(v[0].take())
+    }
+
+    pub(crate) fn report_preview(&self, a: &Value) -> CmdResult {
+        let id = self.project_arg(a)?;
+        let (built, opts, _) = self.build_report_in_memory(&id, a)?;
+        let req_fmt = opts
+            .get("fmt")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "html".into());
+        let fmt = match req_fmt.as_str() {
+            "pdf" => "pdf",
+            "html" | "htm" => "html",
+            "md" | "markdown" => "md",
+            "docx" | "word" => "docx",
+            "csv" => "csv",
+            "json" => "json",
+            _ => "html",
+        };
+        let theme = built.record["opts"]["theme"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("editorial");
+        let (kind, html, text, docx) = match fmt {
+            "html" | "pdf" => (
+                "html",
+                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
+                Value::Null,
+                Value::Null,
+            ),
+            "md" => (
+                "markdown",
+                Value::Null,
+                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
+                Value::Null,
+            ),
+            "docx" => {
+                #[cfg(feature = "report")]
+                let outline = foca_report::preview_docx(&built.bytes)
+                    .and_then(|d| serde_json::to_value(d).ok())
+                    .unwrap_or(Value::Null);
+                #[cfg(not(feature = "report"))]
+                let outline = json!({
+                    "headings": [],
+                    "styles": [],
+                    "has_chart": false,
+                    "has_logo": false,
+                    "table_count": 0,
+                    "bytes": built.bytes.len(),
+                });
+                ("docx", Value::Null, Value::Null, outline)
+            }
+            _ => (
+                "text",
+                Value::Null,
+                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
+                Value::Null,
+            ),
+        };
+        Ok(json!({
+            "fmt": fmt,
+            "theme": theme,
+            "lang": built.record["lang"],
+            "tpl": built.record["tpl"],
+            "file_name": built.file_name,
+            "kind": kind,
+            "html": html,
+            "text": text,
+            "docx": docx,
+            "result": built.record["result"],
+        }))
     }
 
     /// `report_logo_get {}`: `{ logo: null | { data, mime, name, w, h, bytes } }`, the logo saved

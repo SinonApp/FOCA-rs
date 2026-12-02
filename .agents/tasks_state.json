@@ -100,7 +100,7 @@
         "WHEN format is HTML or PDF, THE SYSTEM SHALL render real HTML inside an isolated iframe at A4 scale; WHEN format is MD, it SHALL render styled Markdown source preview; WHEN format is DOCX, it SHALL render section structure and style preview."
       ],
       "verification_cmd": "cargo nextest run -p foca-engine reports --status-level fail --final-status-level fail && cargo nextest run -p foca-engine --test contract_shape --status-level fail --final-status-level fail && node --check ui/screens/reports.js",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S2-04",

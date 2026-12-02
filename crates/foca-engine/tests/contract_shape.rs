@@ -315,6 +315,21 @@ async fn contract_shape_matches_demo_backend_inner() {
         "secret_reveal",
         json!({ "project": id, "id": fref })
     );
+    c!(
+        "report_preview",
+        "report_preview",
+        json!({ "project": id, "opts": { "tpl": "Полный отчёт пентеста", "tpl_id": "full", "fmt": "html", "theme": "dark", "lang": "RU", "sections": { "summary": true, "findings": true } } })
+    );
+    c!(
+        "report_preview",
+        "report_preview",
+        json!({ "project": id, "opts": { "tpl_id": "full", "fmt": "md", "lang": "EN" } })
+    );
+    c!(
+        "report_preview",
+        "report_preview",
+        json!({ "project": id, "opts": { "tpl_id": "full", "fmt": "docx", "lang": "RU" } })
+    );
     let rep = c!(
         "report_build",
         "report_build",
