@@ -355,6 +355,8 @@
   "launch.excl_ph": "Host or network",
   "launch.doc_types": "Document types",
   "launch.doc_types_found": "those found in the project are selected",
+  "launch.select_all": "Select all",
+  "launch.unselect_all": "Deselect all",
   "launch.crawl_depth": "Crawler depth, levels",
   "launch.limits": "Limits",
   "launch.nf_maxdocs": "Documents per target",

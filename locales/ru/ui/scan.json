@@ -355,6 +355,8 @@
   "launch.excl_ph": "Хост или сеть",
   "launch.doc_types": "Типы документов",
   "launch.doc_types_found": "найденные в проекте выбраны",
+  "launch.select_all": "Выбрать все",
+  "launch.unselect_all": "Снять все",
   "launch.crawl_depth": "Глубина краулера, уровней",
   "launch.limits": "Лимиты",
   "launch.nf_maxdocs": "Документов на цель",

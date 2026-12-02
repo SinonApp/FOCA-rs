@@ -355,6 +355,8 @@
   "launch.excl_ph": "Хост або мережа",
   "launch.doc_types": "Типи документів",
   "launch.doc_types_found": "знайдені в проєкті вибрано",
+  "launch.select_all": "Вибрати всі",
+  "launch.unselect_all": "Зняти всі",
   "launch.crawl_depth": "Глибина краулера, рівнів",
   "launch.limits": "Ліміти",
   "launch.nf_maxdocs": "Документів на ціль",

@@ -428,6 +428,29 @@
     "log",
   ];
   DOC_GROUPS.forEach((g, i) => lzField(g, 0, `launch.docgrp_${i}`));
+  function syncDocGrp(idx) {
+    const g = DOC_GROUPS[idx];
+    const pg = F.page();
+    if (!g || !pg) return;
+    const exts = g[1];
+    const allOn = exts.every(d => wiz.docs.includes(d));
+    const btn = pg.querySelector(`.la-dg-btn[data-grp="${idx}"]`);
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(allOn));
+      btn.textContent = allOn
+        ? tx("launch.unselect_all", "Снять все")
+        : tx("launch.select_all", "Выбрать все");
+    }
+    const wrap = pg.querySelector(`.la-docs[data-grp="${idx}"]`);
+    if (wrap) {
+      for (const chip of wrap.querySelectorAll(".chip")) {
+        const d = (chip.dataset.act || "").replace("la-doc:", "");
+        const on = wiz.docs.includes(d);
+        chip.classList.toggle("on", on);
+        chip.setAttribute("aria-pressed", String(on));
+      }
+    }
+  }
   // User-Agent profiles: same ids as the core and Settings → Network (foca-net::ua); the value goes to
   // scan_start.ua.
   const UAS = {
@@ -772,15 +795,15 @@
         enterkeyhint="done"></div><button class="btn tonal" data-act="la-excl-add">${esc(tx("common.add", "Добавить"))}</button></div>
 
       <h3 class="sub-h la-h3">${esc(tx("launch.doc_types", "Типы документов"))}${wiz.foundExts && wiz.foundExts.length ? `<small class="la-h3s">${esc(tx("launch.doc_types_found", "найденные в проекте выбраны"))}</small>` : ""}</h3>
-      ${DOC_GROUPS.map(
-        ([label, exts]) =>
-          `<div class="la-dg">${esc(label)}</div><div class="chips wrap la-docs">${exts
-            .map(
-              d => `<button class="chip ${wiz.docs.includes(d) ? "on" : ""}"
+      ${DOC_GROUPS.map(([label, exts], idx) => {
+        const allOn = exts.every(d => wiz.docs.includes(d));
+        return `<div class="la-dg"><span>${esc(label)}</span><button class="la-dg-btn" type="button" data-act="la-doc-grp:${idx}" data-grp="${idx}" aria-pressed="${allOn}">${esc(allOn ? tx("launch.unselect_all", "Снять все") : tx("launch.select_all", "Выбрать все"))}</button></div><div class="chips wrap la-docs" data-grp="${idx}">${exts
+          .map(
+            d => `<button class="chip ${wiz.docs.includes(d) ? "on" : ""}"
         data-act="la-doc:${d}" aria-pressed="${wiz.docs.includes(d)}">.${d}</button>`,
-            )
-            .join("")}</div>`,
-      ).join("")}
+          )
+          .join("")}</div>`;
+      }).join("")}
 
       <h3 class="sub-h la-h3">${esc(tx("launch.cc_depth", "Common Crawl: глубина"))}</h3>
       <div class="seg"
@@ -1478,6 +1501,23 @@
       i >= 0 ? wiz.docs.splice(i, 1) : wiz.docs.push(d);
       el.classList.toggle("on", i < 0);
       el.setAttribute("aria-pressed", i < 0);
+      const grp = DOC_GROUPS.findIndex(([, exts]) => exts.includes(d));
+      if (grp >= 0) syncDocGrp(grp);
+    },
+    "la-doc-grp": idx => {
+      const i = Number(idx);
+      const g = DOC_GROUPS[i];
+      if (!g) return;
+      const exts = g[1];
+      const allOn = exts.every(d => wiz.docs.includes(d));
+      if (allOn) {
+        wiz.docs = wiz.docs.filter(d => !exts.includes(d));
+      } else {
+        for (const d of exts) {
+          if (!wiz.docs.includes(d)) wiz.docs.push(d);
+        }
+      }
+      syncDocGrp(i);
     },
     "la-cc": v => {
       wiz.ccDepth = v;
