@@ -155,7 +155,14 @@
       "No data"
     ],
     "incomplete_banner_title": "Incomplete scan snapshot",
-    "incomplete_banner_body": "Some sources did not respond, the scan was stopped, or the network restricted queries; removals and remediations may be incomplete."
+    "incomplete_banner_body": "Some sources did not respond, the scan was stopped, or the network restricted queries; removals and remediations may be incomplete.",
+    "diff_title": "Scan comparison (Diff)",
+    "diff_baseline": "Baseline (Scan A)",
+    "diff_target": "Target (Scan B)",
+    "diff_risk_delta": "Risk delta",
+    "diff_new": "New findings",
+    "diff_fixed": "Fixed findings",
+    "diff_persisting": "Persisting findings"
   },
   "sev": [
     "Critical",

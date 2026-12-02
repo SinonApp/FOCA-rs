@@ -57,6 +57,7 @@ pub(crate) fn render(c: &Ctx) -> String {
     if s.summary {
         summary(c, &mut h);
     }
+    diff(c, &mut h);
     if s.scope {
         scope(c, &mut h);
     }
@@ -186,6 +187,7 @@ fn toc(c: &Ctx, h: &mut String) {
             c.ai_summary().is_some(),
         ),
         ("summary", t.summary, s.summary),
+        ("diff", t.diff_title, c.diff.is_some()),
         ("scope", t.scope, s.scope),
         ("findings", t.findings, s.findings),
         ("fixed", t.fixed, s.fixed),
@@ -489,6 +491,67 @@ fn summary(c: &Ctx, h: &mut String) {
             &rows,
             &[3],
         );
+    }
+    h.push_str("</section>\n");
+}
+
+fn diff(c: &Ctx, h: &mut String) {
+    let Some(d) = &c.diff else { return };
+    let t = c.t;
+    section_open(h, "diff", t.diff_title);
+    let ra = d
+        .summary
+        .risk_a
+        .map_or_else(|| "-".into(), |x| x.to_string());
+    let rb = d
+        .summary
+        .risk_b
+        .map_or_else(|| "-".into(), |x| x.to_string());
+    let delta = d
+        .summary
+        .risk_delta
+        .map_or_else(|| "-".into(), |x| format!("{x:+}"));
+    let _ = writeln!(
+        h,
+        "<dl class=\"kv\"><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd class=\"num nowrap\">{ra} &rarr; {rb} (<span class=\"pill {}\">{delta}</span>)</dd></dl>",
+        esc(t.diff_baseline),
+        esc(&d.summary.scan_a_label),
+        esc(t.diff_target),
+        esc(&d.summary.scan_b_label),
+        esc(t.diff_risk_delta),
+        if d.summary.risk_delta.unwrap_or(0) > 0 { "warn" } else { "ok" }
+    );
+    let _ = writeln!(
+        h,
+        "<div class=\"stat-grid\">\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{delta}</div></div>\
+         </div>",
+        esc(t.diff_new),
+        d.new.len(),
+        esc(t.diff_fixed),
+        d.fixed.len(),
+        esc(t.diff_persisting),
+        d.persisting.len(),
+        esc(t.diff_risk_delta),
+    );
+    for (heading, list) in [
+        (t.diff_new, &d.new),
+        (t.diff_fixed, &d.fixed),
+        (t.diff_persisting, &d.persisting),
+    ] {
+        let _ = write!(h, "<h4>{} ({})</h4>", esc(heading), list.len());
+        if list.is_empty() {
+            empty(h, t.no_data);
+        } else {
+            let rows: Vec<Vec<String>> = list
+                .iter()
+                .map(|f| vec![c.fref(f), badge(c, f.sev), c.h(&f.title), c.h(&f.host)])
+                .collect();
+            html_table(h, &["ID", t.sev, t.finding, t.host], &rows, &[]);
+        }
     }
     h.push_str("</section>\n");
 }

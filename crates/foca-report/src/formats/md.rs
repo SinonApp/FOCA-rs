@@ -64,6 +64,7 @@ pub(crate) fn render(c: &Ctx) -> String {
     if s.summary {
         summary(c, &mut o);
     }
+    diff_md(c, &mut o);
     if s.scope {
         scope(c, &mut o);
     }
@@ -708,6 +709,45 @@ fn ai_summary(c: &Ctx, o: &mut String) {
     }
     if prev_item {
         o.push('\n');
+    }
+}
+
+fn diff_md(c: &Ctx, o: &mut String) {
+    let Some(d) = &c.diff else { return };
+    let t = c.t;
+    let _ = writeln!(o, "## {}\n", esc(t.diff_title));
+    let ra = d
+        .summary
+        .risk_a
+        .map_or_else(|| "-".into(), |x| x.to_string());
+    let rb = d
+        .summary
+        .risk_b
+        .map_or_else(|| "-".into(), |x| x.to_string());
+    let delta = d
+        .summary
+        .risk_delta
+        .map_or_else(|| "-".into(), |x| format!("{x:+}"));
+    let _ = writeln!(
+        o,
+        "- **{}:** {}\n- **{}:** {}\n- **{}:** {ra} -> {rb} ({delta})\n",
+        esc(t.diff_baseline),
+        esc(&d.summary.scan_a_label),
+        esc(t.diff_target),
+        esc(&d.summary.scan_b_label),
+        esc(t.diff_risk_delta),
+    );
+    for (heading, list) in [
+        (t.diff_new, &d.new),
+        (t.diff_fixed, &d.fixed),
+        (t.diff_persisting, &d.persisting),
+    ] {
+        let _ = writeln!(o, "### {} ({})\n", esc(heading), list.len());
+        let rows: Vec<Vec<String>> = list
+            .iter()
+            .map(|f| vec![c.fref(f), esc(c.sev(f.sev)), c.m(&f.title), c.m(&f.host)])
+            .collect();
+        md_table(t.no_data, o, &["ID", t.sev, t.finding, t.host], &rows);
     }
 }
 

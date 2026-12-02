@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Stage 2 in progress (`S2-01`..`S2-05` done)  
-**Next Task:** `S2-06` — Implement Diff Report generator (`Scan A -> Scan B`) across report engine, Engine API, and UI (`.agents/tasks_state.json`)
+**Phase:** Stage 2 complete (`S2-01`..`S2-06` done)  
+**Next Task:** Stage 3 (`S3-01`) — Add confidence + surface model to findings/DTO and recalibrate risk scoring (`.agents/tasks_state.json`)
 
 ---
 
@@ -49,3 +49,4 @@ All baseline checks passed before any feature edits:
 - **`S2-03`:** Implemented backend `report_preview` command + DOCX OOXML outline/styles parser (`preview_docx`), replaced stubbed JS `renderPreview()`/`renderFixedPreview()` with isolated A4 `<iframe>` (HTML/PDF), styled Markdown source view, DOCX section/style preview, updated `api.js`, `demo-backend.js`, `demo_shapes.json`, `contract_shape.rs`, `docs/API.md`, and 3 locales; `52/52` `foca-engine`, `FAST GATE PASSED`.
 - **`S2-04`:** Removed `overflow-wrap: anywhere` on `body`, switched tables to `table-layout: fixed` with central `<colgroup>` widths + `.nowrap`/`.wrap-url`, stabilized `.cover dl` in print, set `.viz` `break-inside: auto` + SVG `max-height: 210mm`, hid `<details>` markers in print, eliminated duplicate heatmap caption, and deduplicated graph/netmap nodes via `normalize_node_id`; `121/121` `foca-report`, `FAST GATE PASSED`.
 - **`S2-05`:** Repaired CP1251-as-Latin-1 and truncated UTF-16BE Cyrillic (`+0x0400`) PDF metadata strings (`looks_like_cp1251`, `repair_truncated_utf16be_cyrillic` in `foca-meta`), decoded percent-encoded UTF-8 URL/filename labels (`decode_percent_utf8` in `foca-report`, `F.decode`/`fname` in `ui/`) while preserving raw clickable `href`; `212/212` `foca-meta`, `122/122` `foca-report`, `FAST GATE PASSED`.
+- **`S2-06`:** Implemented Diff Report generator (`Scan A -> Scan B`) via `DiffSpec`, `ScanDiff`, `ScanDiffSummary`, `compute_diff`, HTML/MD/DOCX rendering, `report_build`/`report_preview` scan validation in `foca-engine`, Diff UI toggle + Scan A/B selectors in `reports.js` & `demo-backend.js`, `docs/API.md`, and 3 locales; `123/123` `foca-report`, `20/20` `foca-engine reports`, `FAST GATE PASSED`.

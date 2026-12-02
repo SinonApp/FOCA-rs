@@ -555,3 +555,108 @@ fn empty_hosts_and_category_keys_are_normalized() {
     });
     assert_eq!(foca_report::data::overview(&s, Lang::En).hosts, before);
 }
+
+#[test]
+fn diff_report_categorizes_new_fixed_persisting_and_risk_delta() {
+    use foca_core::api::{Scan, ScanSnapshot};
+    use foca_core::{FindingStatus, Severity};
+    use std::collections::BTreeMap;
+
+    let base_f = fixture().snap.findings[0].clone();
+    let mut snap = fixture().snap.clone();
+    snap.findings.clear();
+    snap.scans.clear();
+
+    let mut f1 = base_f.clone();
+    f1.id = 101;
+    f1.title = "Old high exposure".into();
+    f1.sev = Severity::High;
+    f1.status = FindingStatus::Fixed;
+    f1.first_scan = Some("scan-a".into());
+    f1.fixed_scan = Some("scan-b".into());
+
+    let mut f2 = base_f.clone();
+    f2.id = 102;
+    f2.title = "Persisting medium misconfig".into();
+    f2.sev = Severity::Medium;
+    f2.status = FindingStatus::Confirmed;
+    f2.first_scan = Some("scan-a".into());
+    f2.fixed_scan = None;
+
+    let mut f3 = base_f;
+    f3.id = 103;
+    f3.title = "New critical secret leak".into();
+    f3.sev = Severity::Critical;
+    f3.status = FindingStatus::New;
+    f3.first_scan = Some("scan-b".into());
+    f3.fixed_scan = None;
+
+    snap.findings = vec![f1, f2, f3];
+
+    let mut snap_a = BTreeMap::new();
+    snap_a.insert("101".into(), Severity::High);
+    snap_a.insert("102".into(), Severity::Medium);
+
+    let mut snap_b = BTreeMap::new();
+    snap_b.insert("102".into(), Severity::Medium);
+    snap_b.insert("103".into(), Severity::Critical);
+
+    snap.scans = vec![
+        Scan {
+            id: "scan-a".into(),
+            started_at: "2026-11-01T10:00:00Z".into(),
+            status: "done".into(),
+            snapshot: ScanSnapshot {
+                findings: snap_a,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        Scan {
+            id: "scan-b".into(),
+            started_at: "2026-11-10T10:00:00Z".into(),
+            status: "done".into(),
+            snapshot: ScanSnapshot {
+                findings: snap_b,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ];
+
+    for fmt in [ReportFormat::Html, ReportFormat::Md] {
+        let mut o = ReportOptions::from_ui(&serde_json::json!({
+            "fmt": fmt.ext(),
+            "lang": "en",
+            "diff": { "scan_a": "scan-a", "scan_b": "scan-b" },
+        }));
+        o.sections = Sections::for_template(Template::Full);
+        let art = build(&snap, &o);
+        let body = text(&art);
+        assert!(
+            body.contains("New critical secret leak"),
+            "{fmt:?}: missing new"
+        );
+        assert!(body.contains("Old high exposure"), "{fmt:?}: missing fixed");
+        assert!(
+            body.contains("Persisting medium misconfig"),
+            "{fmt:?}: missing persisting"
+        );
+        let diff = art.results_snapshot.diff.as_ref().expect("diff summary");
+        assert_eq!(diff.new_count, 1);
+        assert_eq!(diff.fixed_count, 1);
+        assert_eq!(diff.persisting_count, 1);
+        assert!(
+            diff.risk_delta.unwrap_or(0) > 0,
+            "critical new finding should increase risk delta: {diff:?}"
+        );
+        if fmt == ReportFormat::Html {
+            assert!(body.contains("id=\"diff\""));
+            assert!(
+                body.contains("New findings")
+                    && body.contains("Fixed findings")
+                    && body.contains("Persisting findings")
+            );
+        }
+    }
+}

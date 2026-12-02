@@ -205,6 +205,13 @@ impl SecretMode {
     }
 }
 
+/// Scan pair for Diff reports (`Scan A -> Scan B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffSpec {
+    pub scan_a: String,
+    pub scan_b: String,
+}
+
 /// Report sections (`sec` in the report builder).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -369,6 +376,8 @@ pub struct ReportOptions {
     /// Include `ai_summary` as the "Executive summary (AI-assisted)" section (`opts.ai_summary`,
     /// default true). Without a stored summary nothing is added either way.
     pub include_ai_summary: bool,
+    /// Optional scan pair (`Scan A -> Scan B`) for Diff reports.
+    pub diff: Option<DiffSpec>,
     /// Original UI `opts`, stored in the report record verbatim.
     pub raw: Value,
 }
@@ -393,6 +402,7 @@ impl Default for ReportOptions {
             version: None,
             ai_summary: None,
             include_ai_summary: true,
+            diff: None,
             raw: Value::Null,
         }
     }
@@ -486,6 +496,20 @@ impl ReportOptions {
                 .and_then(|d| serde_json::from_value::<AiSummary>(d.clone()).ok())
                 .filter(|a| !a.text.trim().is_empty()),
             include_ai_summary: b("ai_summary").unwrap_or(true),
+            diff: v.get("diff").and_then(|d| {
+                let get = |k1: &str, k2: &str| {
+                    d.get(k1)
+                        .or_else(|| d.get(k2))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|x| !x.is_empty())
+                        .map(str::to_string)
+                };
+                Some(DiffSpec {
+                    scan_a: get("scan_a", "a")?,
+                    scan_b: get("scan_b", "b")?,
+                })
+            }),
             raw: {
                 let mut raw = v.clone();
                 if let Some(o) = raw.as_object_mut() {

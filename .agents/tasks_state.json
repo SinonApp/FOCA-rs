@@ -160,7 +160,7 @@
         "WHEN Scan B resolves a previously open finding, THE SYSTEM SHALL list it in the Fixed section of the Diff report."
       ],
       "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail && cargo nextest run -p foca-engine reports --status-level fail --final-status-level fail && node qa/check-i18n.mjs",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S3-01",

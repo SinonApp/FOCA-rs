@@ -214,6 +214,35 @@ impl Engine {
                 }
                 o.insert("template".into(), json!(t));
             }
+            if let Some(d) = a
+                .get("diff")
+                .filter(|v| !v.is_null())
+                .or_else(|| o.get("diff").filter(|v| !v.is_null()))
+                .cloned()
+            {
+                let pick = |k1: &str, k2: &str| {
+                    d.get(k1)
+                        .or_else(|| d.get(k2))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                };
+                let (Some(sa), Some(sb)) = (pick("scan_a", "a"), pick("scan_b", "b")) else {
+                    return Err(CmdError::new(
+                        "bad_args",
+                        "укажите scan_a и scan_b для diff-отчёта",
+                    ));
+                };
+                let scans = lock(&db).scans()?;
+                if !scans.iter().any(|s| s.id == sa) || !scans.iter().any(|s| s.id == sb) {
+                    return Err(CmdError::new(
+                        "bad_args",
+                        format!("скан не найден: {sa} / {sb}"),
+                    ));
+                }
+                o.insert("diff".into(), json!({ "scan_a": sa, "scan_b": sb }));
+            }
             let explicit_lang = o
                 .get("lang")
                 .and_then(Value::as_str)

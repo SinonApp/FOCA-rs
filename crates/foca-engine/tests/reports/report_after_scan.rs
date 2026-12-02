@@ -454,3 +454,45 @@ async fn report_preview_renders_all_formats_and_themes_without_persisting() {
     let list = e.call("report_list", json!({ "project": id })).await;
     assert_eq!(list.as_array().unwrap().len(), 0);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn report_diff_validates_scans_and_builds_diff_sections() {
+    let e = common::env(0).await;
+    let id = e.project("Diff").await;
+    e.passive_scan(&id).await;
+    e.passive_scan(&id).await;
+    let s = e.snap(&id).await;
+    let scans = s["scans"].as_array().unwrap();
+    assert!(scans.len() >= 2);
+    let scan_a = scans[0]["id"].as_str().unwrap();
+    let scan_b = scans[1]["id"].as_str().unwrap();
+
+    let diff_rep = e
+        .call(
+            "report_build",
+            json!({
+                "project": id,
+                "opts": {
+                    "fmt": "html",
+                    "lang": "EN",
+                    "diff": { "scan_a": scan_a, "scan_b": scan_b }
+                }
+            }),
+        )
+        .await;
+    assert!(diff_rep["result"]["diff"].is_object());
+    let html = html_of(&diff_rep);
+    assert!(html.contains("id=\"diff\""));
+
+    let bad = e
+        .engine
+        .invoke(
+            "report_build",
+            json!({
+                "project": id,
+                "opts": { "fmt": "html", "diff": { "scan_a": "missing-scan", "scan_b": scan_b } }
+            }),
+        )
+        .await;
+    assert_eq!(bad.unwrap_err().code, "bad_args");
+}

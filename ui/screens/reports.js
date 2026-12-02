@@ -897,6 +897,30 @@
   const reps = (F.state.reports = F.state.reports || { history: [], d: null });
   const LEGACY_COMPANY = "ТОВ «Кібер Аудит»"; // Former hard-coded sample executor.
   const defCompany = () => String((((F.db && F.db.settings) || {}).report || {}).company || "");
+  const diffScans = () =>
+    [...(F.sel.scans() || [])]
+      .filter(s => s && s.id)
+      .sort((a, b) => String(a.started_at || "").localeCompare(String(b.started_at || "")));
+  function diffPair(draft) {
+    if (!draft.diffOn) return null;
+    const list = diffScans();
+    if (list.length < 2) return null;
+    const a = list.some(s => s.id === draft.diffA) ? draft.diffA : list[list.length - 2].id;
+    const b = list.some(s => s.id === draft.diffB) ? draft.diffB : list[list.length - 1].id;
+    return { scan_a: a, scan_b: b };
+  }
+  const diffScanLabel = id => {
+    const s = diffScans().find(x => x.id === id);
+    if (!s) return id || "-";
+    return [
+      String(s.started_at || s.id)
+        .slice(0, 16)
+        .replace("T", " "),
+      s.profile,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
   const draft0 = (tpl = "full") => ({
     tpl,
     fmt: (TPLS.find(t => t.id === tpl) || TPLS[0]).fmt,
@@ -926,6 +950,9 @@
     // Full values by default; one switch masks personal data and secrets (applied by the core).
     mask: false,
     custody: false,
+    diffOn: false,
+    diffA: "",
+    diffB: "",
     // Include the project's latest AI summary ("Executive summary (AI-assisted)"); the core adds the section
     // only when a summary was created, so the default is on.
     aiSummary: true,
@@ -1147,6 +1174,9 @@
       company: opts.company ?? base.company,
       logo: opts.logo ?? base.logo,
       custody: !!(opts.custody || hist.custody),
+      diffOn: !!(opts.diff && opts.diff.scan_a && opts.diff.scan_b),
+      diffA: (opts.diff && opts.diff.scan_a) || "",
+      diffB: (opts.diff && opts.diff.scan_b) || "",
       aiSummary: opts.ai_summary !== false,
     };
   }
@@ -1547,6 +1577,26 @@
       <div class="list rp-opts">${ui.check(!!draft.mask, F.t("reports.mask_pd", "Маскировать персональные данные и секреты"), "rp-mask", F.t("reports.mask_pd_sub", "Телефоны, IBAN, РНОКПП, карты, e-mail, имена и секреты заменяются масками"))}</div>
       ${draft.mask && sx ? `<div class="rp-secx"><span class="muted">${esc(F.t("reports.example", "Пример:"))}</span> <span class="mono">${esc(maskAs(sx, true))}</span></div>` : ""}
 
+      ${(() => {
+        const scans = [...(F.sel.scans() || [])]
+          .filter(s => s && s.id)
+          .sort((a, b) => String(a.started_at || "").localeCompare(String(b.started_at || "")));
+        if (scans.length < 2) return "";
+        const pair = diffPair({ ...draft, diffOn: true });
+        const lbl = id => diffScanLabel(id);
+        return `
+      <h3 class="sub-h rp-h3">${esc(F.t("reports.diff_h", "Сравнение сканов (Diff-отчёт)"))}</h3>
+      <div class="list rp-opts">
+        ${ui.check(!!draft.diffOn, F.t("reports.diff_on", "Включить сравнение сканов (A -> B)"), "rp-diff", F.t("reports.diff_on_sub", "Покажет новые, исправленные и сохранившиеся находки и изменение риск-скора"))}
+        ${
+          draft.diffOn && pair
+            ? `<div class="row tap" data-act="rp-diff-pick:a"><div class="body"><div class="t">${esc(F.t("reports.diff_a", "Базовый скан (A)"))}</div><div class="s">${esc(lbl(pair.scan_a))}</div></div>${ic("chev", "chev")}</div>
+               <div class="row tap" data-act="rp-diff-pick:b"><div class="body"><div class="t">${esc(F.t("reports.diff_b", "Целевой скан (B)"))}</div><div class="s">${esc(lbl(pair.scan_b))}</div></div>${ic("chev", "chev")}</div>`
+            : ""
+        }
+      </div>`;
+      })()}
+
       <h3 class="sub-h rp-h3">${esc(F.t("reports.custody_h", "Цепочка хранения (Chain of Custody) и подпись"))}</h3>
       <div class="list rp-opts">${ui.check(!!draft.custody, F.t("reports.custody", "Блок Chain of Custody и ЭЦП"), "rp-custody", F.t("reports.custody_sub", "Дайджест входных данных, файл .sha256 и подпись ECDSA P-256 (.sig.json)"))}</div>
 
@@ -1845,6 +1895,41 @@
       saveDraft();
       F.render(true);
     },
+    "rp-diff": () => {
+      const d = D0();
+      d.diffOn = !d.diffOn;
+      if (d.diffOn) {
+        const pair = diffPair(d);
+        if (pair) {
+          d.diffA = pair.scan_a;
+          d.diffB = pair.scan_b;
+        }
+      }
+      saveDraft();
+      F.render(true);
+    },
+    "rp-diff-pick": side => {
+      const scans = diffScans();
+      if (!scans.length) return;
+      const d = D0();
+      const pair = diffPair({ ...d, diffOn: true }) || {};
+      const cur = side === "a" ? pair.scan_a : pair.scan_b;
+      F.choose({
+        title:
+          side === "a"
+            ? F.t("reports.diff_a", "Базовый скан (A)")
+            : F.t("reports.diff_b", "Целевой скан (B)"),
+        value: cur,
+        options: scans.map(s => ({ v: s.id, t: diffScanLabel(s.id), s: s.id })),
+        onPick: v => {
+          d.diffOn = true;
+          if (side === "a") d.diffA = v;
+          else d.diffB = v;
+          saveDraft();
+          F.render(true);
+        },
+      });
+    },
     "rp-preview": () => {
       reps.prevOf = null;
       resetPrev();
@@ -1948,6 +2033,7 @@
                   company: draft.company,
                   logo: draft.logo,
                   custody: !!draft.custody,
+                  ...(diffPair(draft) ? { diff: diffPair(draft) } : {}),
                   ai_summary: draft.aiSummary !== false,
                 },
                 FIXED_TPL[draft.tpl] ? draft.tpl : undefined,
@@ -2169,6 +2255,7 @@
       company: draft.company,
       logo: draft.logo,
       custody: !!draft.custody,
+      ...(diffPair(draft) ? { diff: diffPair(draft) } : {}),
       ai_summary: draft.aiSummary !== false,
     };
     const pid = (F.db.project && F.db.project.id) || "";

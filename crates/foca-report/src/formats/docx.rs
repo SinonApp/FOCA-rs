@@ -996,6 +996,46 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
         }
     }
 
+    if let Some(d) = &c.diff {
+        w.heading(2, t.diff_title);
+        let ra = d
+            .summary
+            .risk_a
+            .map_or_else(|| "-".into(), |x| x.to_string());
+        let rb = d
+            .summary
+            .risk_b
+            .map_or_else(|| "-".into(), |x| x.to_string());
+        let delta = d
+            .summary
+            .risk_delta
+            .map_or_else(|| "-".into(), |x| format!("{x:+}"));
+        w.para(&format!(
+            "{}: {} -> {}: {} ({}: {ra} -> {rb}, delta {delta})",
+            t.diff_baseline,
+            d.summary.scan_a_label,
+            t.diff_target,
+            d.summary.scan_b_label,
+            t.diff_risk_delta
+        ));
+        for (heading, list) in [
+            (t.diff_new, &d.new),
+            (t.diff_fixed, &d.fixed),
+            (t.diff_persisting, &d.persisting),
+        ] {
+            w.heading(3, &format!("{heading} ({})", list.len()));
+            if list.is_empty() {
+                w.para(t.no_data);
+            } else {
+                let rows: Vec<Vec<String>> = list
+                    .iter()
+                    .map(|f| vec![c.fref(f), c.sev(f.sev).into(), c.r(&f.title), c.r(&f.host)])
+                    .collect();
+                w.table(&["ID", t.sev, t.finding, t.host], &rows);
+            }
+        }
+    }
+
     if s.scope {
         w.heading(2, t.scope);
         let sc = &snap.scope;

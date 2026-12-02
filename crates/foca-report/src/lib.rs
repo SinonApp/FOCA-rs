@@ -38,14 +38,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 
-pub use data::{Counts, LogSummary, Overview, RequestEntry, ResultSnapshot};
+pub use data::{
+    Counts, LogSummary, Overview, RequestEntry, ResultSnapshot, ScanDiff, ScanDiffSummary,
+};
 pub use export::{export, export_with_log, Artifact};
 pub use formats::docx::{preview_outline as preview_docx, DocxHeading, DocxPreview, DocxStyleInfo};
 pub use formats::logo::{self, LogoError, LogoImage, LOGO_MAX_BYTES, LOGO_MAX_SIDE};
 /// Finding text in a language (`text`, `provenance.rule`, `lang`), as reports show it.
 pub use ftext::translate as translate_finding_text;
 pub use opts::{
-    AiSummary, DictKind, ExportFormat, ExportKind, ExportOptions, Lang, Logo, MdLayout,
+    AiSummary, DictKind, DiffSpec, ExportFormat, ExportKind, ExportOptions, Lang, Logo, MdLayout,
     ReportFormat, ReportOptions, ReportTheme, SecretMode, Sections, Template, AI_SUMMARY_DATA_KEY,
 };
 pub use sections::custody;
@@ -184,6 +186,7 @@ pub(crate) struct Ctx<'a> {
     /// Report number of every included finding: position in the severity-sorted active
     /// list, then the fixed list continues the sequence.
     pub num: BTreeMap<u64, usize>,
+    pub diff: Option<data::ScanDiff<'a>>,
 }
 
 /// One block of the AI summary text, reduced to what every format can show safely.
@@ -631,8 +634,12 @@ pub fn build_report_with_visuals(
         snap
     };
     let sel = data::select(snap, o);
+    let diff = o.diff.as_ref().and_then(|d| data::compute_diff(snap, d, o));
     let pages = data::pages_estimate(o, sel.main.len(), sel.fixed.len());
-    let res = ResultSnapshot::build(snap, &sel, pages);
+    let mut res = ResultSnapshot::build(snap, &sel, pages);
+    if let Some(d) = &diff {
+        res.diff = Some(d.summary.clone());
+    }
     let ov = data::overview(snap, o.lang);
     let version = o.version.unwrap_or_else(|| next_version(snap));
     let file_name = report_file_name(snap, o, version);
@@ -707,6 +714,7 @@ pub fn build_report_with_visuals(
         vis,
         pii,
         num,
+        diff,
     };
     let bytes = match o.fmt {
         ReportFormat::Html if o.tpl.is_standalone() => templates::render_html(&ctx).into_bytes(),
@@ -754,7 +762,7 @@ pub fn build_report_with_visuals(
 /// Returns the options in the `report_build.opts` shape (the logo is reduced to a flag,
 /// without the image).
 pub fn normalized_opts(o: &ReportOptions) -> Value {
-    json!({
+    let mut v = json!({
         "tpl": tpl_label(o.tpl, o.lang),
         "tpl_id": match o.tpl { Template::Summary => "brief", t => t.id() },
         "fmt": o.fmt.ext(),
@@ -769,7 +777,11 @@ pub fn normalized_opts(o: &ReportOptions) -> Value {
         "mask": o.mask,
         "company": o.company,
         "logo": !matches!(o.logo, Logo::None),
-    })
+    });
+    if let (Some(d), Some(obj)) = (&o.diff, v.as_object_mut()) {
+        obj.insert("diff".into(), json!(d));
+    }
+    v
 }
 
 /// `report_templates`: `[{ id, title, description }]` in the UI language (`full` first).

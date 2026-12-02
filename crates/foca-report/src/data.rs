@@ -198,6 +198,131 @@ pub struct FindingBrief {
     pub host: String,
 }
 
+/// Summary of comparing Scan A -> Scan B in a Diff report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScanDiffSummary {
+    pub scan_a_id: String,
+    pub scan_a_label: String,
+    pub scan_b_id: String,
+    pub scan_b_label: String,
+    pub risk_a: Option<u8>,
+    pub risk_b: Option<u8>,
+    pub risk_delta: Option<i16>,
+    pub new_count: u32,
+    pub fixed_count: u32,
+    pub persisting_count: u32,
+}
+
+/// Categorized findings for a Diff report (`Scan A -> Scan B`).
+pub struct ScanDiff<'a> {
+    pub summary: ScanDiffSummary,
+    pub new: Vec<&'a Finding>,
+    pub fixed: Vec<&'a Finding>,
+    pub persisting: Vec<&'a Finding>,
+}
+
+fn scan_has_finding(scan: &foca_core::api::Scan, f: &Finding, strict_snapshot: bool) -> bool {
+    let key = f.id.to_string();
+    let fkey = format!("F-{key}");
+    if strict_snapshot {
+        scan.snapshot.findings.contains_key(&key) || scan.snapshot.findings.contains_key(&fkey)
+    } else {
+        let seen_first = f.first_scan.as_deref() == Some(scan.id.as_str());
+        let fixed_here =
+            f.fixed_scan.as_deref() == Some(scan.id.as_str()) || f.status == FindingStatus::Fixed;
+        seen_first && !fixed_here
+    }
+}
+
+fn format_scan_brief(s: &foca_core::api::Scan, lang: foca_core::Lang) -> String {
+    let ts = dmy_hm(&s.started_at);
+    let prof = crate::ftext::terms(&s.profile, lang);
+    match (ts.is_empty(), prof.trim().is_empty()) {
+        (false, false) => format!("{ts} · {prof}"),
+        (false, true) => ts,
+        (true, false) => prof,
+        (true, true) => s.id.clone(),
+    }
+}
+
+/// Computes `Scan A -> Scan B` diff (New, Fixed, Persisting) plus baseline/target risk delta.
+pub fn compute_diff<'a>(
+    snap: &'a Snapshot,
+    spec: &crate::opts::DiffSpec,
+    o: &ReportOptions,
+) -> Option<ScanDiff<'a>> {
+    let scan_a = snap.scans.iter().find(|s| s.id == spec.scan_a)?;
+    let scan_b = snap.scans.iter().find(|s| s.id == spec.scan_b)?;
+    let strict_snapshot = !scan_a.snapshot.findings.is_empty()
+        || !scan_b.snapshot.findings.is_empty()
+        || scan_a.findings > 0
+        || scan_b.findings > 0;
+    let pass = |f: &Finding| {
+        f.status != FindingStatus::FalsePositive
+            && o.min_sev.is_none_or(|m| f.sev.rank() >= m.rank())
+            && (!o.picked_only || o.picked.contains(&f.id))
+    };
+    let mut new = Vec::new();
+    let mut fixed = Vec::new();
+    let mut persisting = Vec::new();
+    let mut open_a = Vec::new();
+    let mut open_b = Vec::new();
+    for f in &snap.findings {
+        if !pass(f) {
+            continue;
+        }
+        let in_a = scan_has_finding(scan_a, f, strict_snapshot);
+        let resolved_in_b = f.fixed_scan.as_deref() == Some(scan_b.id.as_str());
+        let in_b = !resolved_in_b && scan_has_finding(scan_b, f, strict_snapshot);
+        if in_a {
+            open_a.push(f);
+        }
+        if in_b {
+            open_b.push(f);
+        }
+        match (in_a, in_b) {
+            (false, true) => {
+                if is_live(f) && (!o.confirmed || f.status == FindingStatus::Confirmed) {
+                    new.push(f);
+                }
+            }
+            (true, false) => fixed.push(f),
+            (true, true) => {
+                if !o.confirmed || f.status == FindingStatus::Confirmed {
+                    persisting.push(f);
+                }
+            }
+            (false, false) => {}
+        }
+    }
+    let by_sev = |a: &&Finding, b: &&Finding| b.sev.rank().cmp(&a.sev.rank()).then(a.id.cmp(&b.id));
+    new.sort_by(by_sev);
+    fixed.sort_by(by_sev);
+    persisting.sort_by(by_sev);
+
+    let risk_a = risk_of(&open_a, true);
+    let risk_b = risk_of(&open_b, true);
+    let risk_delta = risk_a.zip(risk_b).map(|(a, b)| i16::from(b) - i16::from(a));
+
+    Some(ScanDiff {
+        summary: ScanDiffSummary {
+            scan_a_id: scan_a.id.clone(),
+            scan_a_label: format_scan_brief(scan_a, o.lang),
+            scan_b_id: scan_b.id.clone(),
+            scan_b_label: format_scan_brief(scan_b, o.lang),
+            risk_a,
+            risk_b,
+            risk_delta,
+            new_count: new.len() as u32,
+            fixed_count: fixed.len() as u32,
+            persisting_count: persisting.len() as u32,
+        },
+        new,
+        fixed,
+        persisting,
+    })
+}
+
 /// Result snapshot at build time (`Report.result` in the UI: `finding_ids`, `fixed_ids`,
 /// `counts`, `total`, `risk`, `risk_level`, `pages`, `project_risk`, `at_scan`) plus short
 /// copies of the findings.
@@ -212,6 +337,8 @@ pub struct ResultSnapshot {
     pub pages: Option<u32>,
     pub project_risk: Option<u8>,
     pub at_scan: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<ScanDiffSummary>,
     pub findings: Vec<FindingBrief>,
     pub fixed: Vec<FindingBrief>,
 }
@@ -241,6 +368,7 @@ impl ResultSnapshot {
             pages,
             project_risk: risk_of(&all, hd),
             at_scan: snap.scans.last().map(|s| s.id.clone()),
+            diff: None,
             findings: sel.main.iter().map(|f| brief(f)).collect(),
             fixed: sel.fixed.iter().map(|f| brief(f)).collect(),
         }

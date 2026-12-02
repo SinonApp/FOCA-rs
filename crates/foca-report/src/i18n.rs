@@ -203,6 +203,13 @@ pub struct Strings {
     pub risk_levels: [&'static str; 5],
     pub incomplete_banner_title: &'static str,
     pub incomplete_banner_body: &'static str,
+    pub diff_title: &'static str,
+    pub diff_baseline: &'static str,
+    pub diff_target: &'static str,
+    pub diff_risk_delta: &'static str,
+    pub diff_new: &'static str,
+    pub diff_fixed: &'static str,
+    pub diff_persisting: &'static str,
 }
 
 impl<'de> Deserialize<'de> for Strings {
@@ -355,6 +362,13 @@ impl<'de> Deserialize<'de> for Strings {
             risk_levels: [String; 5],
             incomplete_banner_title: String,
             incomplete_banner_body: String,
+            diff_title: String,
+            diff_baseline: String,
+            diff_target: String,
+            diff_risk_delta: String,
+            diff_new: String,
+            diff_fixed: String,
+            diff_persisting: String,
         }
         let r = Raw::deserialize(d)?;
         Ok(Self {
@@ -504,6 +518,13 @@ impl<'de> Deserialize<'de> for Strings {
             risk_levels: leak_arr(r.risk_levels),
             incomplete_banner_title: leak(r.incomplete_banner_title),
             incomplete_banner_body: leak(r.incomplete_banner_body),
+            diff_title: leak(r.diff_title),
+            diff_baseline: leak(r.diff_baseline),
+            diff_target: leak(r.diff_target),
+            diff_risk_delta: leak(r.diff_risk_delta),
+            diff_new: leak(r.diff_new),
+            diff_fixed: leak(r.diff_fixed),
+            diff_persisting: leak(r.diff_persisting),
         })
     }
 }

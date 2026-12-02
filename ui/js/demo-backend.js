@@ -7987,7 +7987,7 @@
               (sec.appx ? pw[9] : 0),
           ),
         );
-    return {
+    const out = {
       finding_ids: sel.main.map(f => f.id),
       fixed_ids: sec.fixed === false ? [] : sel.fixed.map(f => f.id),
       counts,
@@ -7998,6 +7998,42 @@
       project_risk: riskOf(st),
       at_scan: (st.scans[st.scans.length - 1] || {}).id || null,
     };
+    if (opts.diff && opts.diff.scan_a && opts.diff.scan_b) {
+      const sa = (st.scans || []).find(s => s.id === opts.diff.scan_a);
+      const sb = (st.scans || []).find(s => s.id === opts.diff.scan_b);
+      if (!sa || !sb) throw apiErr("bad_args", `скан не найден: ${opts.diff.scan_a} / ${opts.diff.scan_b}`);
+      const has = (sc, f) => !!(sc.snapshot && sc.snapshot.findings && String(f.id) in sc.snapshot.findings);
+      const openA = [];
+      const openB = [];
+      let newC = 0;
+      let fixedC = 0;
+      let persistC = 0;
+      for (const f of st.findings || []) {
+        if (f.status === "false") continue;
+        const inA = has(sa, f);
+        const inB = f.fixed_scan !== sb.id && has(sb, f);
+        if (inA) openA.push(f);
+        if (inB) openB.push(f);
+        if (!inA && inB && f.status !== "fixed") newC++;
+        else if (inA && !inB) fixedC++;
+        else if (inA && inB) persistC++;
+      }
+      const ra = R.riskScore(openA);
+      const rb = R.riskScore(openB);
+      out.diff = {
+        scan_a_id: sa.id,
+        scan_a_label: `${sa.started_at || sa.id}`,
+        scan_b_id: sb.id,
+        scan_b_label: `${sb.started_at || sb.id}`,
+        risk_a: ra,
+        risk_b: rb,
+        risk_delta: ra != null && rb != null ? rb - ra : null,
+        new_count: newC,
+        fixed_count: fixedC,
+        persisting_count: persistC,
+      };
+    }
+    return out;
   }
   const kbStr = k =>
     k >= 1024
@@ -11529,7 +11565,10 @@
               `<tr><td>${i + 1}</td><td>${escHtml(f.title)}</td><td>${escHtml(f.host)}</td><td><span class="badge">${escHtml(f.sev)}</span></td></tr>`,
           )
           .join("");
-        const html = `<!doctype html><html lang="${lang.toLowerCase()}" data-theme="${theme}"><head><meta charset="utf-8"><style>:root,html[data-theme="editorial"]{--bg:#fff;--ink:#0f172a;--line:#e2e8f0;--accent:#2563eb}html[data-theme="classic"]{--bg:#fffdf9;--ink:#1c1917;--line:#e7e5e4;--accent:#1e3a8a}html[data-theme="slate"]{--bg:#fff;--ink:#1e293b;--line:#cbd5e1;--accent:#4f46e5}html[data-theme="emerald"]{--bg:#fff;--ink:#064e3b;--line:#d1fae5;--accent:#059669}html[data-theme="dark"]{--bg:#0b1220;--ink:#e2e8f0;--line:#1e293b;--accent:#60a5fa}body{margin:16mm;font:10pt/1.5 sans-serif;background:var(--bg);color:var(--ink)}h1{border-bottom:2px solid var(--accent);padding-bottom:6px}table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.badge{border:1px solid var(--accent);padding:1px 6px;border-radius:99px;font-size:8pt}</style></head><body><h1>${escHtml(tpl)} — ${escHtml(st.project.name)}</h1><p>Risk: ${result.risk ?? "-"}/100 · Findings: ${result.total}</p><table><thead><tr><th>#</th><th>Finding</th><th>Host</th><th>Severity</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+        const diffBlock = result.diff
+          ? `<section id="diff"><h2>Scan comparison (Diff)</h2><p>Risk: ${result.diff.risk_a ?? "-"} &rarr; ${result.diff.risk_b ?? "-"} (${result.diff.risk_delta ?? 0}) · New: ${result.diff.new_count} · Fixed: ${result.diff.fixed_count} · Persisting: ${result.diff.persisting_count}</p></section>`
+          : "";
+        const html = `<!doctype html><html lang="${lang.toLowerCase()}" data-theme="${theme}"><head><meta charset="utf-8"><style>:root,html[data-theme="editorial"]{--bg:#fff;--ink:#0f172a;--line:#e2e8f0;--accent:#2563eb}html[data-theme="classic"]{--bg:#fffdf9;--ink:#1c1917;--line:#e7e5e4;--accent:#1e3a8a}html[data-theme="slate"]{--bg:#fff;--ink:#1e293b;--line:#cbd5e1;--accent:#4f46e5}html[data-theme="emerald"]{--bg:#fff;--ink:#064e3b;--line:#d1fae5;--accent:#059669}html[data-theme="dark"]{--bg:#0b1220;--ink:#e2e8f0;--line:#1e293b;--accent:#60a5fa}body{margin:16mm;font:10pt/1.5 sans-serif;background:var(--bg);color:var(--ink)}h1{border-bottom:2px solid var(--accent);padding-bottom:6px}table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.badge{border:1px solid var(--accent);padding:1px 6px;border-radius:99px;font-size:8pt}</style></head><body><h1>${escHtml(tpl)} — ${escHtml(st.project.name)}</h1><p>Risk: ${result.risk ?? "-"}/100 · Findings: ${result.total}</p>${diffBlock}<table><thead><tr><th>#</th><th>Finding</th><th>Host</th><th>Severity</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
         return {
           fmt,
           theme,
