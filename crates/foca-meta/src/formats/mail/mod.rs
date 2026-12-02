@@ -2,5 +2,6 @@
 
 pub(crate) mod eml;
 pub(crate) mod ics;
+pub(crate) mod mbox;
 pub(crate) mod msg;
 pub(crate) mod vcf;

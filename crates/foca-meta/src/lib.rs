@@ -420,6 +420,9 @@ fn extract_ctx(bytes: &[u8], name_hint: Option<&str>, ctx: &Ctx) -> Result<Metad
         }
         DocFormat::Raw => raw::extract(bytes, ctx)?,
         DocFormat::Txt => formats::text::plain::extract(bytes),
+        DocFormat::Cert => formats::signature::cert::extract(bytes)?,
+        DocFormat::Mbox => formats::mail::mbox::extract(bytes, ctx)?,
+        DocFormat::Xps => formats::pdf::xps::extract(bytes, ctx)?,
         DocFormat::Unknown => return Err(MetaError::Unsupported("неизвестная сигнатура".into())),
     };
     meta.format = format;
@@ -540,8 +543,11 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         | DocFormat::Jxl
         | DocFormat::Jp2
         | DocFormat::Raw
+        | DocFormat::Mbox
         | DocFormat::Access => extract_ctx(bytes, None, ctx).map(|m| metadata_text(&m)),
         DocFormat::Txt => Ok(formats::text::plain::text(bytes)),
+        DocFormat::Cert => Ok(formats::signature::cert::text(bytes)),
+        DocFormat::Xps => formats::pdf::xps::text(bytes, ctx),
         // without a name a text file has no signature: plain text is returned as is
         DocFormat::Unknown
             if formats::detect::is_text(bytes)

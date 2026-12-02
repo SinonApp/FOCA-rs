@@ -150,6 +150,12 @@ pub enum DocFormat {
     Raw,
     /// Plain text file (txt, csv, tsv, log), recognised by its name.
     Txt,
+    /// X.509 certificate or PEM key/certificate bundle (`.pem`, `.crt`, `.cer`, `.der`).
+    Cert,
+    /// Unix mbox mail archive (`.mbox`).
+    Mbox,
+    /// XML Paper Specification container (`.xps`, `.oxps`).
+    Xps,
     #[default]
     Unknown,
 }
@@ -235,6 +241,9 @@ impl DocFormat {
             DocFormat::Jp2 => "jp2",
             DocFormat::Raw => "raw",
             DocFormat::Txt => "txt",
+            DocFormat::Cert => "pem",
+            DocFormat::Mbox => "mbox",
+            DocFormat::Xps => "xps",
             DocFormat::Unknown => "bin",
         }
     }

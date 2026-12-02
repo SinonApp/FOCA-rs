@@ -15,7 +15,7 @@ use foca_core::{
 };
 
 use crate::util::{find, normalize_date, truncate};
-use crate::{formats::signature, xmp, Ctx, MetaError};
+use crate::{Ctx, MetaError, formats::signature, xmp};
 
 mod fonts;
 mod glyphs;
@@ -23,9 +23,10 @@ mod ltv;
 mod redaction;
 pub(crate) mod syntax;
 mod text;
+pub(crate) mod xps;
 
 use redaction::{ExtraBox, Fill, PageScan};
-use syntax::{content_str, dget, dname, is_delim, is_ws, pdf_str, Dict, Lex, Obj};
+use syntax::{Dict, Lex, Obj, content_str, dget, dname, is_delim, is_ws, pdf_str};
 
 pub(crate) struct IObj {
     pub(crate) num: u32,
@@ -1719,7 +1720,7 @@ mod tests {
     #[test]
     fn decode_spends_budget_even_with_trailing_unsupported_filter() {
         use crate::Limits;
-        use flate2::{write::ZlibEncoder, Compression};
+        use flate2::{Compression, write::ZlibEncoder};
         use std::cell::Cell;
         use std::io::Write;
 

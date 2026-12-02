@@ -148,6 +148,11 @@ fn detect_new_binary(b: &[u8], name_hint: Option<&str>) -> Option<DocFormat> {
     {
         return Some(DocFormat::Tar);
     }
+    if matches!(ext.as_str(), "der" | "cer" | "crt")
+        && crate::formats::signature::cert::is_der_cert(b)
+    {
+        return Some(DocFormat::Cert);
+    }
     None
 }
 
@@ -212,6 +217,9 @@ fn detect_zip(b: &[u8]) -> DocFormat {
     }
     if has("visio/document.xml") {
         return DocFormat::Vsdx;
+    }
+    if has("FixedDocumentSequence.fdseq") || has("FixedDocSeq.fdseq") {
+        return DocFormat::Xps;
     }
     if let Some(f) = crate::formats::binary::jar::zip_kind(&names) {
         return f;
@@ -326,8 +334,14 @@ fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
     if lower.contains("<gpx") {
         return DocFormat::Gpx;
     }
+    if crate::formats::mail::mbox::looks_like_mbox(&head, &ext) {
+        return DocFormat::Mbox;
+    }
     if crate::formats::mail::eml::looks_like_mail(&head, &ext) {
         return DocFormat::Eml;
+    }
+    if crate::formats::signature::cert::is_pem_cert_or_key(&head) {
+        return DocFormat::Cert;
     }
     if lower.contains("<svg") {
         return DocFormat::Svg;

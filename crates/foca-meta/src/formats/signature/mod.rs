@@ -15,6 +15,7 @@ use x509_parser::prelude::{FromDer, X509Certificate, X509Name};
 
 use crate::util::{find, truncate};
 
+pub(crate) mod cert;
 pub(crate) mod kep;
 
 const MAX_DEPTH: usize = 32;
