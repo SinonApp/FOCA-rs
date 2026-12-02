@@ -40,12 +40,7 @@ fn html_embeds_the_logo_as_data_url_on_the_cover() {
 #[test]
 fn data_and_standalone_templates_show_the_logo_in_the_header() {
     let img = format!("data:image/png;base64,{PNG_8X4}");
-    for tpl in [
-        Template::Data,
-        Template::Executive,
-        Template::Compliance,
-        Template::Lab,
-    ] {
+    for tpl in [Template::Data, Template::Executive, Template::Compliance] {
         let o = ReportOptions {
             tpl,
             sections: Sections::for_template(tpl),

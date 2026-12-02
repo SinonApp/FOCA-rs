@@ -328,7 +328,7 @@ async fn contract_shape_matches_demo_backend_inner() {
     c!(
         "report_build",
         "report_build",
-        json!({ "project": id, "template": "lab", "opts": { "fmt": "html", "lang": "UA" } })
+        json!({ "project": id, "template": "compliance", "opts": { "fmt": "html", "lang": "UA" } })
     );
     c!(
         "report_templates",

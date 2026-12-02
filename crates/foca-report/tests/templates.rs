@@ -41,26 +41,6 @@ fn extra_templates_content() {
         assert!(co.contains(s), "compliance lacks {s}");
     }
     assert!(co.contains("6.1.2.5") && co.contains("WSTG"));
-    // Lab: all sections and the blank sign-off fields.
-    let lab = get(Template::Lab, Lang::Uk);
-    for s in [
-        "1. Мета",
-        "2. Методика",
-        "3. Вихідні дані",
-        "4. Хід дослідження",
-        "5. Таблиця знахідок",
-        "6. Висновки та рекомендації",
-        "Виконав",
-        "Перевірив",
-    ] {
-        assert!(lab.contains(s), "lab lacks {s}");
-    }
-    assert!(lab.contains("<dl class=\"sign\"><dt>Виконав</dt><dd><small>"));
-    let en = text(&build(
-        snap,
-        &tpl_opts(Template::Lab, Lang::En, ReportFormat::Md),
-    ));
-    assert!(en.contains("## 6. Conclusions and recommendations") && en.contains("Performed by"));
 }
 
 #[test]
@@ -80,8 +60,9 @@ fn full_template_is_unchanged_by_the_template_parameter() {
         assert_eq!(build(snap, &o).bytes, base.bytes);
     }
     // `template` takes precedence over the legacy `tpl_id`.
-    let o = ReportOptions::from_ui(&serde_json::json!({ "template": "lab", "tpl_id": "brief" }));
-    assert_eq!(o.tpl, Template::Lab);
+    let o =
+        ReportOptions::from_ui(&serde_json::json!({ "template": "compliance", "tpl_id": "brief" }));
+    assert_eq!(o.tpl, Template::Compliance);
 }
 
 #[test]
@@ -118,7 +99,7 @@ fn report_templates_catalog() {
             .iter()
             .map(|t| t["id"].as_str().unwrap())
             .collect();
-        assert_eq!(ids, ["full", "executive", "compliance", "lab"]);
+        assert_eq!(ids, ["full", "executive", "compliance"]);
         for t in v.as_array().unwrap() {
             assert!(!t["title"].as_str().unwrap().is_empty());
             assert!(!t["description"].as_str().unwrap().is_empty());
@@ -198,4 +179,22 @@ fn ai_summary_option_parsing_keeps_raw_clean() {
     let o = ReportOptions::from_ui(&serde_json::json!({ "ai_summary": false,
         "ai_summary_data": { "text": "  " } }));
     assert!(!o.include_ai_summary && o.ai_summary.is_none());
+}
+
+#[test]
+fn lab_template_removed_and_legacy_deserializes_to_full() {
+    for lang in [Lang::En, Lang::Ru, Lang::Uk] {
+        let cat = foca_report::report_templates(lang);
+        let ids: Vec<&str> = cat
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|x| x["id"].as_str())
+            .collect();
+        assert!(!ids.contains(&"lab"), "lab must not be exposed: {ids:?}");
+    }
+    let parsed: Template = serde_json::from_str("\"lab\"").unwrap();
+    assert_eq!(parsed, Template::Full);
+    let o = ReportOptions::from_ui(&serde_json::json!({ "template": "lab", "tpl_id": "brief" }));
+    assert_eq!(o.tpl, Template::Full);
 }

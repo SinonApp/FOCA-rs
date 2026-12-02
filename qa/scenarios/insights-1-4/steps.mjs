@@ -236,7 +236,7 @@ export default async (page, { out, W, fsc, theme }) => {
     // ---------- report builder: templates of the core ----------
     await go("/p/report-new"); await wait(400);
     const chips = await ev(() => [...document.querySelectorAll('.rp-tplc [role="radio"]')].map(x => x.textContent));
-    ok("report builder: six template chips incl. Руководство / КСЗІ / Лабораторная", chips.join("|") === "Полный|Сводка|Данные|Руководство|КСЗІ|Лабораторная", chips);
+    ok("report builder: five template chips incl. Руководство / КСЗІ", chips.join("|") === "Полный|Сводка|Данные|Руководство|КСЗІ", chips);
     await clickAct("rp-d:tpl:compliance"); await wait(500);
     t = await txt();
     ok("report builder: КСЗІ template, core description in the report language, fixed structure, no section switches", /Находки × стандарты|Знахідки × стандарти/.test(t) && /Структура шаблона/.test(t) && /Оговорка аудитора/.test(t) && !(await ev(() => !!document.querySelector(".rp-secs"))), t.slice(0, 300));
@@ -248,18 +248,18 @@ export default async (page, { out, W, fsc, theme }) => {
     ok("report preview: КСЗІ outline with the findings × standards table and the auditor caveat", /Стандарты/.test(t) && /CWE-212/.test(t) && /не заключение экспертизы КСЗІ/.test(t), t.slice(0, 300));
     await shot("report_preview_compliance"); await noOvf("report preview compliance");
     await go("/p/report-new"); await wait(300);
-    await clickAct("rp-d:tpl:lab"); await wait(400);
-    ok("report builder: laboratory work description", /Лабораторная работа/.test(await txt()) && /Выполнил \/ Проверил/.test(await txt()));
+    await clickAct("rp-d:tpl:executive"); await wait(400);
+    ok("report builder: executive brief description", /Для руководства/.test(await txt()));
     const nRep = await ev(() => FOCA.db.reports.length);
     await clickAct("rp-build"); await wait(4200);
     const rep = await ev(() => FOCA.db.reports[0]);
-    ok("report build: template passed to report_build (opts.tpl_id = lab, localized title)", (await ev(() => FOCA.db.reports.length)) === nRep + 1 && rep.opts.tpl_id === "lab" && rep.opts.template === "lab" && /Лаборатор/.test(rep.tpl), [rep.opts.tpl_id, rep.opts.template, rep.tpl]);
+    ok("report build: template passed to report_build (opts.tpl_id = executive, localized title)", (await ev(() => FOCA.db.reports.length)) === nRep + 1 && rep.opts.tpl_id === "executive" && rep.opts.template === "executive" && /руковод/i.test(rep.tpl), [rep.opts.tpl_id, rep.opts.template, rep.tpl]);
     await closeSheet();
     await go("/p/report-new"); await wait(300);
     await clickAct("rp-d:tpl:full"); await wait(400);
     ok("report builder: full template keeps the section switches", await ev(() => !!document.querySelector(".rp-secs")));
     await go("/p/reports"); await wait(300);
-    ok("reports tab: cards of the new templates", await ev(() => ["executive", "compliance", "lab"].every(id => !!document.querySelector(`[data-act="rp-tpl:${id}"]`))));
+    ok("reports tab: cards of the new templates", await ev(() => ["executive", "compliance"].every(id => !!document.querySelector(`[data-act="rp-tpl:${id}"]`))));
     await noOvf("reports tab");
 
     // ---------- reference case ----------
@@ -282,7 +282,7 @@ export default async (page, { out, W, fsc, theme }) => {
     await shot("help_democase"); await targets("help demo case");
 
     // ---------- help ----------
-    for (const [id, re] of [["demo-case", /ТОВ «Приклад»/], ["report-templates", /Лабораторная/], ["standards", /не заключение государственной экспертизы КСЗІ/], ["graph-chain", /Цепочка связи/], ["netmap", /CDP\/AIA/], ["timeline-activity", /7 × 24/], ["anomalies", /сигнал для аналитика/], ["kev", /проверить версию/], ["org-chart", /обоснование/], ["webaudit", /Пассивный профиль/], ["hygiene", /Подпись снимается всегда/], ["share-target", /Проверить в FOCA-rs/]]) {
+    for (const [id, re] of [["demo-case", /ТОВ «Приклад»/], ["report-templates", /КСЗІ/], ["standards", /не заключение государственной экспертизы КСЗІ/], ["graph-chain", /Цепочка связи/], ["netmap", /CDP\/AIA/], ["timeline-activity", /7 × 24/], ["anomalies", /сигнал для аналитика/], ["kev", /проверить версию/], ["org-chart", /обоснование/], ["webaudit", /Пассивный профиль/], ["hygiene", /Подпись снимается всегда/], ["share-target", /Проверить в FOCA-rs/]]) {
       await go(`/help/${id}`);
       ok(`help: ${id}`, re.test(await txt()));
       await noOvf(`help ${id}`);

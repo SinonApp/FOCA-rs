@@ -131,7 +131,7 @@ put("report_templates", call("report_templates", { lang: "UA" }));
 put("report_logo_set", call("report_logo_set", { data: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAJUlEQVR42mNgCDghF3DCJuBEVMCJioAT0wJObAk4cSngBAP1JAAgOzAh+r1X4QAAAABJRU5ErkJggg==", name: "logo.png" }));
 put("report_logo_get", call("report_logo_get", {}));
 put("report_logo_clear", call("report_logo_clear", {}));
-put("report_build", call("report_build", { project: "contoso", template: "lab", opts: { fmt: "html", lang: "UA" } }));
+put("report_build", call("report_build", { project: "contoso", template: "compliance", opts: { fmt: "html", lang: "UA" } }));
 put("report_verify", call("report_verify", { project: "contoso", id: rep.id }));
 put("report_verify", call("report_verify", { project: "contoso", id: repCust.id }));
 put("report_delete", call("report_delete", { project: "contoso", id: rep.id }));

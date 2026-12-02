@@ -7,14 +7,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Report template.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Template {
     /// Full pentest report: cover, executive summary, scope, findings with evidence, appendices.
     #[default]
     Full,
     /// Short summary (`brief` in the UI): risk and a table of top findings, no evidence.
-    #[serde(alias = "brief")]
     Summary,
     /// Data: tables without narrative.
     Data,
@@ -24,14 +23,31 @@ pub enum Template {
     /// КСЗІ / compliance: findings × standards (`signatures/standards.toml`) with the auditor's
     /// disclaimer.
     Compliance,
-    /// Laboratory work: goal, method, input data, course, findings with standards, conclusions.
-    Lab,
+}
+
+impl<'de> Deserialize<'de> for Template {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        match s.trim().to_ascii_lowercase().as_str() {
+            "full" | "technical" => Ok(Self::Full),
+            "summary" | "brief" => Ok(Self::Summary),
+            "data" => Ok(Self::Data),
+            "executive" | "exec" => Ok(Self::Executive),
+            "compliance" | "kszi" => Ok(Self::Compliance),
+            // Legacy Template::Lab configs fall back safely to the Technical (Full) report.
+            "lab" => Ok(Self::Full),
+            other => Err(serde::de::Error::unknown_variant(
+                other,
+                &["full", "summary", "data", "executive", "compliance"],
+            )),
+        }
+    }
 }
 
 impl Template {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_lowercase().as_str() {
-            "full" | "полный" | "полный отчёт пентеста" | "повний" => {
+            "full" | "technical" | "полный" | "полный отчёт пентеста" | "повний" => {
                 Some(Self::Full)
             }
             "summary" | "brief" | "сводка" | "краткая сводка" | "зведення" => {
@@ -44,8 +60,9 @@ impl Template {
             "compliance" | "kszi" | "ксзі" | "ксзи" | "соответствие" | "відповідність" => {
                 Some(Self::Compliance)
             }
-            "lab" | "лабораторная работа" | "лабораторна робота" => {
-                Some(Self::Lab)
+            // Legacy saved drafts/records referencing `lab` resolve safely to Full.
+            "lab" | "лабораторная работа" | "лабораторна робота" | "laboratory work" => {
+                Some(Self::Full)
             }
             _ => None,
         }
@@ -57,15 +74,14 @@ impl Template {
             Self::Data => "data",
             Self::Executive => "executive",
             Self::Compliance => "compliance",
-            Self::Lab => "lab",
         }
     }
     /// Templates rendered by `templates.rs` (their own layout, no section switches).
     pub fn is_standalone(self) -> bool {
-        matches!(self, Self::Executive | Self::Compliance | Self::Lab)
+        matches!(self, Self::Executive | Self::Compliance)
     }
     /// All template ids in UI order.
-    pub const ALL: [Template; 4] = [Self::Full, Self::Executive, Self::Compliance, Self::Lab];
+    pub const ALL: [Template; 3] = [Self::Full, Self::Executive, Self::Compliance];
 }
 
 /// Report file format. `pdf` from the UI is built as HTML (the WebView prints the PDF from

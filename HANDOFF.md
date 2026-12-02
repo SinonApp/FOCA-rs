@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Stage 1 completed (`S1-01`, `S1-02` done; awaiting Stage 1 Evaluator & Stage 2 start)  
-**Next Task:** `S2-01` — Remove `Template::Lab` across Rust, DTO, UI, locales, and demo backend with legacy fallback (`.agents/tasks_state.json`)
+**Phase:** Stage 2 in progress (`S2-01` done)  
+**Next Task:** `S2-02` — Implement 5 report color themes (`editorial`, `classic`, `slate`, `emerald`, `dark`) with print-safe dark fallback (`.agents/tasks_state.json`)
 
 ---
 
@@ -44,3 +44,4 @@ All baseline checks passed before any feature edits:
 - **Phase 0 (`Initializer`):** Verified baseline (`1370/1370` tests, all static QA green), condensed `AGENTS.md`, added `.agents/rules/android-net.md`, `.agents/agents/evaluator.md`, `.agents/tasks_state.json` (29 tasks), `scripts/agent_gate.sh`, and refreshed `HANDOFF.md`.
 - **`S1-01`:** Removed `play` product flavor from `build.gradle.kts`, `.github/workflows/ci.yml`, `qa/android-build.sh`, `qa/check-kotlin.sh`, `README*.md`, and `docs/dev/{android,build,architecture,ocr,README}.md`; verified via `scripts/agent_gate.sh --fast` and `gen-licenses.py --check`.
 - **`S1-02`:** Implemented `play -> foss` asset fallback (`find_apk_for_flavor`) in `crates/foca-engine/src/services/selfupdate.rs` with Red-Green unit + integration tests (`21/21` `selfupdate`/`update` tests, `37/37` `contract_shape` + `data`).
+- **`S2-01`:** Removed `Template::Lab` across `foca-report`, `foca-engine`, `foca-cli`, `ui/`, `locales/{en,ru,uk}/`, `demo-backend.js`, and QA scenarios while adding `"lab" -> Template::Full` deserialization/draft fallback; `119/119` `foca-report`, `105/105` `foca-engine`, `15/15` `foca-cli`, `6974/6974` `data-invariants`, and `FAST GATE PASSED`.

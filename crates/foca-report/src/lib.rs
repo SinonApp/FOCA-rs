@@ -431,9 +431,6 @@ pub fn tpl_label(t: Template, l: Lang) -> &'static str {
         (Template::Compliance, Lang::Ru) => "КСЗИ / Соответствие",
         (Template::Compliance, Lang::Uk) => "КСЗІ / Відповідність",
         (Template::Compliance, Lang::En) => "КСЗІ / Compliance",
-        (Template::Lab, Lang::Ru) => "Лабораторная работа",
-        (Template::Lab, Lang::Uk) => "Лабораторна робота",
-        (Template::Lab, Lang::En) => "Laboratory work",
     }
 }
 

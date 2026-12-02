@@ -1,7 +1,7 @@
-//! Additional report templates: `executive` (one page for management), `compliance` (КСЗІ /
-//! standards) and `lab` (laboratory work). Each template builds a small document model that is
-//! rendered to HTML (same CSP and print stylesheet as the full report) or Markdown; every
-//! string from data is masked (`Ctx::r`) before rendering and escaped by the renderer.
+//! Additional report templates: `executive` (one page for management) and `compliance`
+//! (КСЗІ / standards). Each template builds a small document model that is rendered to HTML (same
+//! CSP and print stylesheet as the full report) or Markdown; every string from data is masked
+//! (`Ctx::r`) before rendering and escaped by the renderer.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -36,24 +36,18 @@ pub(crate) enum Block {
     },
     List(Vec<String>),
     OList(Vec<String>),
-    Kv(Vec<(String, String)>),
     Table {
         head: Vec<String>,
         rows: Vec<Vec<Cell>>,
         num: Vec<usize>,
     },
     Note(String, String),
-    Sign(Vec<(String, String)>),
 }
 
 /// Extra styles of these templates; the shared stylesheet stays untouched so the full report
 /// is byte-for-byte the same.
 const EXTRA_CSS: &str = ".lead { font-size: 11pt; color: var(--muted); border-left: 3px solid var(--accent); padding-left: 10px; }\n\
 .disclaimer { border: 1px solid #fde68a; border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 10px 13px; margin: 1em 0; font-size: 9.2pt; }\n\
-.sign { display: grid; grid-template-columns: 42mm 1fr; gap: 16px 14px; margin-top: 2em; break-inside: avoid; }\n\
-.sign dt { font-weight: 600; color: var(--muted); }\n\
-.sign dd { margin: 0; border-bottom: 1px solid var(--ink); min-height: 1.5em; }\n\
-.sign dd small { display: block; color: var(--muted); font-size: 8pt; padding-top: 1.7em; }\n\
 .onepage { break-inside: avoid-page; }\n\
 .tpl-executive .onepage ol { padding-left: 0; list-style: none; counter-reset: ex; display: grid; gap: 6px; }\n\
 .tpl-executive .onepage ol li { counter-increment: ex; background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 7px; padding: 7px 10px; font-size: 9.5pt; }\n\
@@ -134,14 +128,6 @@ fn group(rule: &str) -> usize {
     } else {
         8
     }
-}
-
-fn fill(tpl: &str, args: &[&str]) -> String {
-    let mut s = tpl.to_string();
-    for (i, a) in args.iter().enumerate() {
-        s = s.replace(&format!("{{{i}}}"), a);
-    }
-    s
 }
 
 fn join(v: &[String]) -> String {
@@ -513,125 +499,11 @@ fn compliance(c: &Ctx, tt: &TplText) -> Vec<Block> {
     b
 }
 
-fn lab(c: &Ctx, tt: &TplText) -> Vec<Block> {
-    let snap = c.snap;
-    let object = if snap.project.domain.is_empty() {
-        c.r(&snap.project.name)
-    } else {
-        c.r(&snap.project.domain)
-    };
-    let mut b = vec![Block::H2(format!("1. {}", tt.lab_goal))];
-    b.push(Block::P(fill(tt.lab_goal_text, &[&object])));
-
-    b.push(Block::H2(format!("2. {}", tt.lab_method)));
-    let mut profiles: Vec<String> = Vec::new();
-    for s in &snap.scans {
-        let p = c.r(&s.profile);
-        if !p.is_empty() && !profiles.contains(&p) {
-            profiles.push(p);
-        }
-    }
-    let mut sources: Vec<String> = Vec::new();
-    for f in &snap.findings {
-        let s = c.r(&i18n::source_label(&f.source, c.o.lang));
-        if !s.is_empty() && !sources.contains(&s) {
-            sources.push(s);
-        }
-    }
-    sources.sort();
-    b.push(Block::Kv(vec![
-        (tt.lab_profile.into(), join(&profiles)),
-        (tt.lab_sources.into(), join(&sources)),
-        (tt.lab_tool.into(), crate::GENERATOR.into()),
-        (tt.lab_requests.into(), c.ls.total.to_string()),
-        (tt.lab_limits.into(), tt.lab_limits_text.into()),
-    ]));
-
-    b.push(Block::H2(format!("3. {}", tt.lab_input)));
-    let targets: Vec<String> = snap.scope.targets.iter().map(|t| c.r(&t.v)).collect();
-    b.push(Block::Kv(vec![
-        (tt.lab_object.into(), c.r(&snap.project.name)),
-        (c.t.client.into(), c.r(&snap.scope.client)),
-        (tt.lab_targets.into(), join(&targets)),
-        (
-            c.t.excl.into(),
-            join(&snap.scope.excl.iter().map(|x| c.r(x)).collect::<Vec<_>>()),
-        ),
-        (c.t.date.into(), c.date()),
-    ]));
-
-    b.push(Block::H2(format!("4. {}", tt.lab_course)));
-    let ov = &c.ov;
-    let k = &c.res.counts;
-    let s = |n: u32| n.to_string();
-    b.push(Block::OList(vec![
-        fill(
-            tt.lab_stage_docs,
-            &[&s(ov.docs_total), &s(ov.docs_analyzed)],
-        ),
-        fill(
-            tt.lab_stage_meta,
-            &[&s(ov.people), &s(ov.emails), &s(ov.hosts), &s(ov.software)],
-        ),
-        fill(
-            tt.lab_stage_analysis,
-            &[
-                &s(c.res.total),
-                &s(k.crit),
-                &s(k.high),
-                &s(k.warn),
-                &s(k.low),
-                &s(k.info),
-            ],
-        ),
-        fill(
-            tt.lab_stage_net,
-            &[&s(c.ls.total), &s(c.ls.passive), &s(c.ls.active)],
-        ),
-    ]));
-
-    b.push(Block::H2(format!("5. {}", tt.lab_table)));
-    if c.main.is_empty() {
-        b.push(Block::P(c.t.no_data.into()));
-    } else {
-        b.push(standards_table(c, tt, false));
-        b.push(Block::P(tt.comp_legacy.into()));
-    }
-
-    b.push(Block::H2(format!("6. {}", tt.lab_conclusions)));
-    let lvl = i18n::risk_level(c.o.lang, &c.res.risk_level);
-    let score = c
-        .res
-        .risk
-        .map(|r| r.to_string())
-        .unwrap_or_else(|| "-".into());
-    b.push(Block::P(fill(
-        tt.lab_conclusion_risk,
-        &[lvl, &score, &s(c.res.total)],
-    )));
-    let mut findings_text: Vec<String> = groups_by_severity(c)
-        .into_iter()
-        .map(|g| tt.groups[g].0.to_string())
-        .collect();
-    if findings_text.is_empty() {
-        findings_text.push(tt.exec_none.into());
-    }
-    b.push(Block::List(findings_text));
-    b.push(Block::OList(actions(c, tt, 5)));
-    b.push(disclaimer(c, tt));
-    b.push(Block::Sign(vec![
-        (tt.lab_done_by.into(), tt.lab_signature.into()),
-        (tt.lab_checked_by.into(), tt.lab_signature.into()),
-    ]));
-    b
-}
-
 pub(crate) fn blocks(c: &Ctx) -> (String, Vec<Block>) {
     let tt = i18n::tpl_text(c.o.lang);
     match c.o.tpl {
-        Template::Executive => (tt.exec_title.into(), executive(c, tt)),
         Template::Compliance => (tt.comp_title.into(), compliance(c, tt)),
-        _ => (tt.lab_title.into(), lab(c, tt)),
+        _ => (tt.exec_title.into(), executive(c, tt)),
     }
 }
 
@@ -711,14 +583,6 @@ pub(crate) fn render_html(c: &Ctx) -> String {
                 }
                 let _ = writeln!(h, "</{tag}>");
             }
-            Block::Kv(v) => {
-                h.push_str("<dl class=\"kv\">");
-                for (k, x) in v {
-                    let x = if x.is_empty() { "-" } else { x.as_str() };
-                    let _ = write!(h, "<dt>{}</dt><dd>{}</dd>", esc(k), esc(x));
-                }
-                h.push_str("</dl>\n");
-            }
             Block::Table { head, rows, num } => {
                 let head: Vec<&str> = head.iter().map(String::as_str).collect();
                 let rows: Vec<Vec<String>> = rows
@@ -734,18 +598,6 @@ pub(crate) fn render_html(c: &Ctx) -> String {
                     esc(t),
                     esc(s)
                 );
-            }
-            Block::Sign(v) => {
-                h.push_str("<dl class=\"sign\">");
-                for (k, hint) in v {
-                    let _ = write!(
-                        h,
-                        "<dt>{}</dt><dd><small>{}</small></dd>",
-                        esc(k),
-                        esc(hint)
-                    );
-                }
-                h.push_str("</dl>\n");
             }
         }
     }
@@ -840,13 +692,6 @@ pub(crate) fn render_md(c: &Ctx) -> String {
                 }
                 o.push('\n');
             }
-            Block::Kv(v) => {
-                for (k, x) in v {
-                    let x = if x.is_empty() { "-" } else { x.as_str() };
-                    let _ = writeln!(o, "- **{}:** {}", mesc(k), mesc(x));
-                }
-                o.push('\n');
-            }
             Block::Table { head, rows, .. } => {
                 let head: Vec<&str> = head.iter().map(String::as_str).collect();
                 let rows: Vec<Vec<String>> = rows
@@ -857,16 +702,6 @@ pub(crate) fn render_md(c: &Ctx) -> String {
             }
             Block::Note(t, s) => {
                 let _ = writeln!(o, "> **{}.** {}\n", mesc(t), mesc(s));
-            }
-            Block::Sign(v) => {
-                for (k, hint) in v {
-                    let _ = writeln!(
-                        o,
-                        "**{}:** ______________________ ({})\n",
-                        mesc(k),
-                        mesc(hint)
-                    );
-                }
             }
         }
     }
@@ -902,10 +737,5 @@ mod tests {
         assert_eq!(group("infra.tls_legacy_version"), 6);
         assert_eq!(group("fuzz-git"), 7);
         assert_eq!(group("whatever"), 8);
-    }
-
-    #[test]
-    fn fill_replaces_positional_args() {
-        assert_eq!(fill("{0} and {1}", &["a", "b"]), "a and b");
     }
 }

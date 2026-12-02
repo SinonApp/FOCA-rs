@@ -43,7 +43,7 @@ fn logo_name(raw: &str, mime: &str) -> String {
 }
 
 /// Template ids accepted by `report_build.template` (see `report_templates`).
-pub(crate) const REPORT_TEMPLATES: [&str; 4] = ["full", "executive", "compliance", "lab"];
+pub(crate) const REPORT_TEMPLATES: [&str; 3] = ["full", "executive", "compliance"];
 
 fn sidecar_path(report_path: &std::path::Path, suffix: &str) -> PathBuf {
     let mut os = report_path.as_os_str().to_os_string();

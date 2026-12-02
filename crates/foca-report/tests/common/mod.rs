@@ -599,10 +599,9 @@ pub fn net_findings(snap: &mut Snapshot) {
     ]);
 }
 
-pub const EXTRA_TEMPLATES: [(Template, &str); 3] = [
+pub const EXTRA_TEMPLATES: [(Template, &str); 2] = [
     (Template::Executive, "executive"),
     (Template::Compliance, "compliance"),
-    (Template::Lab, "lab"),
 ];
 
 pub fn tpl_opts(tpl: Template, lang: Lang, fmt: ReportFormat) -> ReportOptions {

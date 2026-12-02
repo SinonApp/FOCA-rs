@@ -1968,8 +1968,8 @@ for (const id of S.order) {
   for (const L of ["RU", "UA", "EN"]) {
     const t = B.invokeSync("report_templates", { lang: L });
     ok(
-      "report templates: full, executive, compliance, lab in order with a title and a description",
-      t.map(x => x.id).join() === "full,executive,compliance,lab" && t.every(x => x.title && x.description),
+      "report templates: full, executive, compliance in order with a title and a description",
+      t.map(x => x.id).join() === "full,executive,compliance" && t.every(x => x.title && x.description),
       L,
     );
   }

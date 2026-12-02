@@ -59,7 +59,7 @@
         "WHEN a legacy project or config with template 'lab' is deserialized, THE SYSTEM SHALL safely fall back to Template::Technical without breaking upgrade_b4.rs."
       ],
       "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail && cargo nextest run -p foca-engine --test contract_shape --test data --status-level fail --final-status-level fail && node qa/check-i18n.mjs && node qa/data-invariants.mjs",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S2-02",

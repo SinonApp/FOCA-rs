@@ -78,16 +78,16 @@ async fn demo_case_imports_offline_with_all_features() {
     assert!(n(&ins["netmap"]["nodes"]) > 0, "{}", ins["netmap"]);
     assert!(ins["counts"]["lineages"].as_u64().unwrap_or(0) >= 1);
 
-    // The laboratory-work report builds from it.
+    // The compliance report builds from it.
     let rep = e
         .call(
             "report_build",
-            json!({ "project": id, "template": "lab", "opts": { "fmt": "html", "lang": "UA" } }),
+            json!({ "project": id, "template": "compliance", "opts": { "fmt": "html", "lang": "UA" } }),
         )
         .await;
     let html = std::fs::read_to_string(rep["path"].as_str().unwrap()).unwrap();
-    assert!(html.contains("Лабораторна робота") && html.contains("CWE-212"));
-    assert!(html.contains("Виконав") && html.contains("Перевірив"));
+    assert!(html.contains("КСЗІ / Відповідність") && html.contains("CWE-212"));
+    assert!(html.contains("MITRE ATT&amp;CK"));
 
     // A second import creates another project; a custom name is honoured.
     let r2 = e

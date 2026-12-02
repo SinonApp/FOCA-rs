@@ -159,7 +159,6 @@ pub fn parse_scenario(raw: &str) -> Result<Scenario> {
                     | "exec"
                     | "compliance"
                     | "kszi"
-                    | "lab"
             ) {
                 bail!("неизвестный шаблон отчёта `{}`", rep.template);
             }

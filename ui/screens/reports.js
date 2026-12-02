@@ -794,21 +794,6 @@
       },
       fmt: "pdf",
     },
-    {
-      id: "lab",
-      icon: "note",
-      get t() {
-        return F.t("reports.tpl_lab_t", "Лабораторная работа");
-      },
-      f: ["HTML", "PDF", "DOCX", "Markdown"],
-      get d() {
-        return F.t(
-          "reports.tpl_lab_d",
-          "Цель, методика, исходные данные, ход работы, таблица находок со стандартами, выводы.",
-        );
-      },
-      fmt: "pdf",
-    },
   ];
   // History rows store the template title in the language of the build; show it in the UI language.
   const TPL_TITLE_RU = {
@@ -817,7 +802,7 @@
     Данные: "data",
     "Для руководства": "executive",
     "КСЗІ / Соответствие": "compliance",
-    "Лабораторная работа": "lab",
+    "Лабораторная работа": "full",
   };
   const tplTitle = h => {
     const id = (h.opts && (h.opts.tpl_id || h.opts.template)) || TPL_TITLE_RU[h.tpl];
@@ -830,7 +815,6 @@
     data: ["csv", "json"],
     executive: ["pdf", "html", "docx", "md"],
     compliance: ["pdf", "html", "docx", "md"],
-    lab: ["pdf", "html", "docx", "md"],
   };
   // Short labels of the template chips in the builder.
   const TPL_SHORT = {
@@ -849,9 +833,6 @@
     get compliance() {
       return F.t("reports.short_compliance", "КСЗІ");
     },
-    get lab() {
-      return F.t("reports.short_lab", "Лабораторная");
-    },
   };
   // Templates with a fixed structure: sections are not configurable, the core lays them out itself.
   const FIXED_TPL_RU = {
@@ -864,12 +845,6 @@
       "Таблица находка × MITRE ATT&CK v20 / CWE / OWASP Top 10:2025 / WSTG / ISO 27001 / NIST · НД ТЗІ 3.6-006-24 / НД ТЗІ / КСЗІ",
       "Сводки по каждому стандарту",
       "Оговорка аудитора",
-    ],
-    lab: [
-      "Цель и методика",
-      "Исходные данные и ход работы",
-      "Таблица находок со стандартами",
-      "Выводы, поля «Выполнил / Проверил»",
     ],
   };
   // Outline texts in the UI language (the RU preview keeps FIXED_TPL_RU).
@@ -1381,7 +1356,7 @@
         ? null
         : 1
       : FIXED_TPL[draft.tpl]
-        ? Math.max(2, Math.round((draft.tpl === "lab" ? 3 : 2) + fFindings(draft).length * 0.3))
+        ? Math.max(2, Math.round(2 + fFindings(draft).length * 0.3))
         : pagesFull(draft);
   const segH = (key, opts, cur) =>
     `<div class="seg" role="radiogroup">${opts

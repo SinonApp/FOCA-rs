@@ -392,12 +392,7 @@ async fn uk_and_en_reports_have_no_russian_for_any_rule() {
 
     let mut bad: BTreeSet<String> = BTreeSet::new();
     for lang in [Lang::Uk, Lang::En] {
-        for tpl in [
-            Template::Full,
-            Template::Executive,
-            Template::Compliance,
-            Template::Lab,
-        ] {
+        for tpl in [Template::Full, Template::Executive, Template::Compliance] {
             for fmt in [ReportFormat::Md, ReportFormat::Html] {
                 let o = ReportOptions {
                     tpl,

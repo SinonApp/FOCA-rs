@@ -80,7 +80,6 @@ fn docx_reports_are_valid_ooxml_with_png_chart_and_redacted_secrets() {
         (Template::Full, Lang::Ru),
         (Template::Executive, Lang::Uk),
         (Template::Compliance, Lang::En),
-        (Template::Lab, Lang::Uk),
     ] {
         let mut o = tpl_opts(tpl, lang, ReportFormat::Docx);
         o.custody = true;

@@ -32,21 +32,6 @@ fn lang_val(lang: Lang) -> &'static str {
     }
 }
 
-fn lang_field(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Ru | Lang::Uk => "Поле",
-        Lang::En => "Field",
-    }
-}
-
-fn lang_sig(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Ru => "Подпись",
-        Lang::Uk => "Підпис",
-        Lang::En => "Signature",
-    }
-}
-
 /// A4 printable width in twips: 11906 - 2 * 1440 = 9026.
 const PAGE_WIDTH_TWIPS: usize = 9026;
 
@@ -865,13 +850,6 @@ fn render_standalone(c: &Ctx, w: &mut DocWriter) {
                     w.para(&format!("{}. {}", i + 1, item));
                 }
             }
-            Block::Kv(v) => {
-                let rows: Vec<Vec<String>> = v
-                    .into_iter()
-                    .map(|(k, val)| vec![k, if val.is_empty() { "-".into() } else { val }])
-                    .collect();
-                w.table(&[lang_field(c.o.lang), lang_val(c.o.lang)], &rows);
-            }
             Block::Table { head, rows, .. } => {
                 let heads: Vec<&str> = head.iter().map(String::as_str).collect();
                 let str_rows: Vec<Vec<String>> = rows
@@ -888,13 +866,6 @@ fn render_standalone(c: &Ctx, w: &mut DocWriter) {
             }
             Block::Note(title, body) => {
                 w.bold_prefix_para(&title, &body);
-            }
-            Block::Sign(pairs) => {
-                let rows: Vec<Vec<String>> = pairs
-                    .into_iter()
-                    .map(|(k, hint)| vec![k, format!("________________ ({hint})")])
-                    .collect();
-                w.table(&[c.t.role, lang_sig(c.o.lang)], &rows);
             }
         }
     }

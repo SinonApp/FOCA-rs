@@ -370,30 +370,6 @@
     "col_control": "Control",
     "col_count": "Findings",
     "col_stage": "Work",
-    "lab_title": "Laboratory work",
-    "lab_goal": "Goal",
-    "lab_goal_text": "Study open sources about «{0}» with OSINT methods: collect published documents, extract metadata, find information leaks and map the findings to information security standards.",
-    "lab_method": "Method",
-    "lab_profile": "Check profile",
-    "lab_sources": "Sources",
-    "lab_tool": "Tool",
-    "lab_limits": "Limitations",
-    "lab_limits_text": "Only publicly available data and the provided files were used, with no attempt to bypass protection. The conclusions reflect the state of the sources on the study date.",
-    "lab_requests": "Network requests",
-    "lab_input": "Input data",
-    "lab_object": "Object",
-    "lab_targets": "Targets (scope)",
-    "lab_course": "Course of the study",
-    "lab_stage_docs": "Document collection: {0} ({1} analysed).",
-    "lab_stage_meta": "Metadata extraction: people {0}, e-mail addresses {1}, hosts {2}, software {3}.",
-    "lab_stage_analysis": "Analysis: findings {0} (critical {1}, high {2}, medium {3}, low {4}, info {5}).",
-    "lab_stage_net": "Network requests: {0} (passive {1}, active {2}).",
-    "lab_table": "Findings with standards mapping",
-    "lab_conclusions": "Conclusions and recommendations",
-    "lab_conclusion_risk": "Overall risk level: {0} ({1}/100). Findings: {2}.",
-    "lab_done_by": "Performed by",
-    "lab_checked_by": "Checked by",
-    "lab_signature": "Name, signature, date",
     "groups": [
       [
         "Passwords or access keys are publicly available: anyone can use them.",
@@ -452,11 +428,6 @@
       "compliance",
       "КСЗІ / Compliance",
       "Findings × standards: MITRE ATT&CK v20, CWE, OWASP Top 10:2025, ISO/IEC 27001, НД ТЗІ 3.6-006-24 / NIST SP 800-53 measures, personal data protection; НД ТЗІ 2.5-004-99 services and НД ТЗІ 3.7-003-05 stages for systems certified under КСЗІ; with the auditor's disclaimer."
-    ],
-    [
-      "lab",
-      "Laboratory work",
-      "Goal, method, input data, course of the study, findings with standards, conclusions; \"Performed / Checked by\" fields."
     ]
   ],
   "sources": {

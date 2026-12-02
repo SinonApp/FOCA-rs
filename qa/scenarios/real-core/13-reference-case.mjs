@@ -57,24 +57,24 @@ export default async (page, o) => {
     await click(`v2pf-clean:${jpg.id}`);
     ok('cleaning: before/after screen with the verdict', await until(() => FOCA.current() === '/clean/result' && /было/.test(document.querySelector('.page').innerText), null, 30000), (await text()).slice(0, 300));
     await step('refcase_before_after');
-    // 5) Laboratory-work report from the builder.
+    // 5) Compliance report from the builder.
     const nRep = s.reports.length;
     await nav('/p/report-new'); await wait(700);
-    await click('rp-d:tpl:lab'); await wait(600);
-    ok('report builder: core description of the laboratory work', /Лабораторн/.test(await text()) && !(await ev(() => !!document.querySelector('.rp-secs'))), (await text()).slice(0, 300));
+    await click('rp-d:tpl:compliance'); await wait(600);
+    ok('report builder: core description of the compliance report', /КСЗІ|КСЗИ|Compliance/.test(await text()) && !(await ev(() => !!document.querySelector('.rp-secs'))), (await text()).slice(0, 300));
     await click('rp-d:fmt:html'); await wait(300);
     await step('refcase_report_builder');
     await click('rp-build');
     ok('report: built', await until(n => FOCA.db.reports.length > n && !!document.querySelector('.sheet.show [data-act="rp-b-open"]'), nRep, 60000), await ev(() => FOCA.db.reports.length));
     const rs = (await api('project_snapshot', { id: pid })).reports;
     const rep = rs[0] || {};
-    ok('report: template lab stored with the report', rep.opts && rep.opts.tpl_id === 'lab', rep.opts);
+    ok('report: template compliance stored with the report', rep.opts && rep.opts.tpl_id === 'compliance', rep.opts);
     const html = rep.path && fs.existsSync(rep.path) ? fs.readFileSync(rep.path, 'utf8') : '';
     const body = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
-    ok('report: laboratory-work sections and the standards table', /Лабораторна робота|Лабораторная работа|Laboratory work/.test(body) && /CWE-\d+|T\d{4}/.test(body), body.length);
+    ok('report: compliance sections and the standards table', /КСЗІ|КСЗИ|Compliance/.test(body) && /CWE-\d+|T\d{4}/.test(body), body.length);
     ok('report: no undefined/NaN/null/[object Object] in the text', !/\b(undefined|NaN|null|\[object Object\])\b/.test(body), (body.match(/.{0,40}\b(undefined|NaN|null|\[object Object\])\b.{0,40}/) || [''])[0]);
     await click('rp-b-open', { within: '.sheet.show' }); await wait(800);
-    ok('report preview: laboratory-work outline', (await route()) === '/p/report-preview' && /Лаборатор/.test(await text()), await route());
+    ok('report preview: compliance report', (await route()) === '/p/report-preview', await route());
     await step('refcase_report_preview');
     // 6) Nothing went to the network.
     const log = await api('request_log_get', { project: pid, limit: 5000 });
