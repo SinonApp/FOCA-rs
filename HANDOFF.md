@@ -1,0 +1,44 @@
+# HANDOFF — FOCA-rs (`devfixes`)
+
+**Date:** 2026-12-02  
+**Branch:** `devfixes` (base commit: `9eea06b`)  
+**Phase:** Phase 0 (Harness bootstrap & Baseline) completed  
+**Next Task:** `S1-01` — Remove `play` product flavor from Gradle, CI, QA scripts, and build docs (`.agents/tasks_state.json`)
+
+---
+
+## 1. Baseline Status (at `9eea06b`)
+
+All baseline checks passed before any feature edits:
+- `cargo nextest run --status-level fail --final-status-level fail`: **1370 passed, 0 failed** (12 skipped)
+- `cargo clippy --workspace --all-targets -- -D warnings`: **0 warnings (PASS)**
+- `cargo fmt --all -- --check`: **PASS**
+- `deslop-please --allow .deslop-please.allow`: **ok (0 new errors; 1 pre-existing allowed: `shallow-module foca_core`)**
+- `rustc --edition 2021 --test src-tauri/src/policy.rs`: **13 passed, 0 failed**
+- `node qa/check-i18n.mjs`: **ALL GREEN** (0 load-time, 4476 literal, 19 dynamic prefixes, 0 missing, 318 core keys)
+- `node qa/check-ftext.mjs`: **ALL GREEN** (1466 vectors)
+- `node qa/data-invariants.mjs`: **ALL GREEN** (6974 checks passed, 0 failed)
+- `node qa/check-defaults.mjs`: **0 failed**
+- `node qa/check-release.mjs`: **0 failed** (`2.0.0-beta.5`)
+- `python qa/check-docs-links.py`: **1112 links checked, 0 broken**
+- `python qa/gen-licenses.py --check`: **OK** (589 Rust crates, 8 Android libs, 25 data/assets, 13 licenses)
+- `npm run format:check` & `npm run lint`: **PASS**
+
+## 2. Harness Files & Invariants Verified
+
+- `AGENTS.md`: condensed to <= 150 lines (constitution, commands, crate map, invariants, boundaries).
+- `.agents/rules/`: `rust-workspace.md`, `ui-qa-docs.md`, `android-net.md`.
+- `.agents/agents/evaluator.md`: independent read-only Evaluator rubric for stage audits.
+- `.agents/tasks_state.json`: 29 atomic tasks (`S1-01`..`S8-02`) across Stages 1–8 (`"passes": false`).
+- `scripts/agent_gate.sh`: deterministic `--fast` and `--full` QA gate script.
+- Protected invariants inspected: `crates/foca-engine/tests/contract_shape.rs`, `crates/foca-engine/tests/dump_demo_shapes.mjs`, `crates/foca-engine/tests/data/upgrade_b4.rs`.
+- Existing ADRs in `docs/adr/`: `0001`–`0012` (confirmed `ADR-0013` is next for Stage 7).
+
+## 3. Open Blockers / Notes
+
+- On Windows, `C:\Windows\System32\bash.exe` invokes WSL; execute shell QA scripts via Git Bash (`"C:\Program Files\Git\bin\bash.exe" scripts/agent_gate.sh --fast`).
+- Untracked legacy files (`AUDIT_3.0_DEEP_REVIEW.md`, `SESSION_SUMMARY_BETA5.md`) left untouched outside git commit.
+
+## 4. Session Log
+
+- **Phase 0 (`Initializer`):** Verified baseline (`1370/1370` tests, all static QA green), condensed `AGENTS.md`, added `.agents/rules/android-net.md`, `.agents/agents/evaluator.md`, `.agents/tasks_state.json` (29 tasks), `scripts/agent_gate.sh`, and refreshed `HANDOFF.md`.

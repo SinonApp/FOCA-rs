@@ -1,0 +1,557 @@
+{
+  "project": "FOCA-rs",
+  "base_commit": "9eea06b",
+  "tasks": [
+    {
+      "id": "S1-01",
+      "stage": 1,
+      "title": "Remove play product flavor from Gradle, CI, QA scripts, and build docs",
+      "files": [
+        "src-tauri/gen/android/app/build.gradle.kts",
+        ".github/workflows/ci.yml",
+        "qa/android-build.sh",
+        "qa/check-kotlin.sh",
+        "docs/dev/build.md",
+        "docs/dev/android.md"
+      ],
+      "ears_criteria": [
+        "WHEN CI or qa/android-build.sh runs, THE SYSTEM SHALL build only the single foss variant producing FOCA-rs-<ver>-foss-arm64.apk with zero dangling references to the play flavor.",
+        "WHEN qa/check-kotlin.sh compiles Android Kotlin sources, THE SYSTEM SHALL compile and unit-test only the foss variant."
+      ],
+      "verification_cmd": "python qa/check-docs-links.py && node qa/check-release.mjs",
+      "passes": false
+    },
+    {
+      "id": "S1-02",
+      "stage": 1,
+      "title": "Add transparent play->foss fallback in selfupdate.rs",
+      "files": [
+        "crates/foca-engine/src/services/selfupdate.rs",
+        "crates/foca-engine/src/update.rs",
+        "crates/foca-engine/tests/ops/update.rs"
+      ],
+      "ears_criteria": [
+        "WHEN a client with saved flavor/channel 'play' checks for an update against a release containing only *-foss-arm64.apk, THE SYSTEM SHALL redirect channel selection to 'foss' and resolve the *-foss-arm64.apk asset.",
+        "WHEN a client checks for an update on channel 'foss', THE SYSTEM SHALL continue resolving *-foss-arm64.apk identically."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-engine selfupdate --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S2-01",
+      "stage": 2,
+      "title": "Remove Template::Lab across Rust, DTO, UI, locales, and demo backend with legacy fallback",
+      "files": [
+        "crates/foca-report/src/templates.rs",
+        "crates/foca-report/src/opts.rs",
+        "crates/foca-report/src/i18n.rs",
+        "crates/foca-engine/src/cmds/reports.rs",
+        "ui/screens/reports.js",
+        "ui/js/demo-backend.js",
+        "locales/en/ui/reports.json",
+        "locales/ru/ui/reports.json",
+        "locales/uk/ui/reports.json",
+        "crates/foca-engine/tests/contract_shape.rs",
+        "crates/foca-engine/tests/dump_demo_shapes.mjs"
+      ],
+      "ears_criteria": [
+        "WHEN report_templates is queried or report options are rendered in the UI, THE SYSTEM SHALL NOT expose Template::Lab ('Лабораторная работа').",
+        "WHEN a legacy project or config with template 'lab' is deserialized, THE SYSTEM SHALL safely fall back to Template::Technical without breaking upgrade_b4.rs."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail && cargo nextest run -p foca-engine --test contract_shape --test data --status-level fail --final-status-level fail && node qa/check-i18n.mjs && node qa/data-invariants.mjs",
+      "passes": false
+    },
+    {
+      "id": "S2-02",
+      "stage": 2,
+      "title": "Implement 5 report color themes (editorial, classic, slate, emerald, dark) with print-safe dark fallback",
+      "files": [
+        "crates/foca-report/templates/report.css",
+        "crates/foca-report/src/opts.rs",
+        "crates/foca-report/src/formats/html.rs",
+        "crates/foca-report/src/lib.rs",
+        "ui/screens/reports.js",
+        "locales/en/ui/reports.json",
+        "locales/ru/ui/reports.json",
+        "locales/uk/ui/reports.json"
+      ],
+      "ears_criteria": [
+        "WHEN a report is built with theme editorial, classic, slate, emerald, or dark, THE SYSTEM SHALL apply CSS Custom Properties for that theme.",
+        "WHEN theme dark is exported or printed under @media print, THE SYSTEM SHALL switch to a light print-safe palette and enforce print-color-adjust: exact on severity badges."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail && node qa/check-i18n.mjs",
+      "passes": false
+    },
+    {
+      "id": "S2-03",
+      "stage": 2,
+      "title": "Implement backend report_preview command and replace hardcoded JS preview stub",
+      "files": [
+        "crates/foca-engine/src/cmds/reports.rs",
+        "crates/foca-engine/src/lib.rs",
+        "ui/screens/reports.js",
+        "ui/js/api.js",
+        "ui/js/demo-backend.js",
+        "crates/foca-engine/tests/contract_shape.rs",
+        "crates/foca-engine/tests/dump_demo_shapes.mjs"
+      ],
+      "ears_criteria": [
+        "WHEN the user changes report format (HTML, PDF, DOCX, MD) or theme (editorial..dark), THE SYSTEM SHALL invoke backend report_preview and update the preview.",
+        "WHEN format is HTML or PDF, THE SYSTEM SHALL render real HTML inside an isolated iframe at A4 scale; WHEN format is MD, it SHALL render styled Markdown source preview; WHEN format is DOCX, it SHALL render section structure and style preview."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-engine reports --status-level fail --final-status-level fail && cargo nextest run -p foca-engine --test contract_shape --status-level fail --final-status-level fail && node --check ui/screens/reports.js",
+      "passes": false
+    },
+    {
+      "id": "S2-04",
+      "stage": 2,
+      "title": "Fix report.css print layout breaks, blank SVG pages, details markers, and duplicate graph/heatmap elements",
+      "files": [
+        "crates/foca-report/templates/report.css",
+        "crates/foca-report/src/formats/html.rs",
+        "crates/foca-report/src/svg/heatmap.rs",
+        "crates/foca-report/src/svg/graph.rs",
+        "crates/foca-report/src/svg/netmap.rs",
+        "crates/foca-report/src/svg/timeline.rs"
+      ],
+      "ears_criteria": [
+        "WHEN an HTML/PDF report is generated for the large multi-page university fixture, THE SYSTEM SHALL NOT apply overflow-wrap: anywhere to body, SHALL use table-layout: fixed with colgroup widths and white-space: nowrap on codes/ports/IPs, and SHALL stabilize .cover dl under @media print.",
+        "WHEN a tall timeline SVG or heatmap/graph is rendered for print, THE SYSTEM SHALL use break-inside: auto on .viz with max-height: 210mm on SVG, hide details summary markers in print, output the heatmap caption once, and deduplicate graph/netmap nodes by normalized identifier."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S2-05",
+      "stage": 2,
+      "title": "Fix PDF metadata CP1251/UTF-16BE Cyrillic mojibake and %D0% URL display decoding",
+      "files": [
+        "crates/foca-meta/src/formats/pdf/mod.rs",
+        "crates/foca-meta/src/formats/pdf/syntax.rs",
+        "crates/foca-meta/src/util.rs",
+        "crates/foca-report/src/safe.rs",
+        "crates/foca-report/src/formats/html.rs",
+        "ui/screens/docs.js"
+      ],
+      "ears_criteria": [
+        "WHEN PDF metadata contains CP1251 bytes misread as Latin-1 or truncated UTF-16BE Cyrillic (missing 0x04 high byte from Microsoft Print to PDF), THE SYSTEM SHALL autodetect and decode valid Cyrillic titles.",
+        "WHEN percent-encoded UTF-8 URLs or filenames (%D0%...) are displayed in foca-report or UI, THE SYSTEM SHALL decode display text while preserving a valid href."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-meta --status-level fail --final-status-level fail && cargo nextest run -p foca-report --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S2-06",
+      "stage": 2,
+      "title": "Implement Diff Report generator (Scan A -> Scan B) across report engine, Engine API, and UI",
+      "files": [
+        "crates/foca-report/src/lib.rs",
+        "crates/foca-report/src/data.rs",
+        "crates/foca-report/src/formats/html.rs",
+        "crates/foca-report/src/formats/md.rs",
+        "crates/foca-engine/src/cmds/reports.rs",
+        "ui/screens/reports.js",
+        "locales/en/ui/reports.json",
+        "locales/ru/ui/reports.json",
+        "locales/uk/ui/reports.json"
+      ],
+      "ears_criteria": [
+        "WHEN a user builds a Diff report comparing Scan A and Scan B, THE SYSTEM SHALL categorize findings into New, Fixed, and Persisting and include the risk-score delta.",
+        "WHEN Scan B resolves a previously open finding, THE SYSTEM SHALL list it in the Fixed section of the Diff report."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-report --status-level fail --final-status-level fail && cargo nextest run -p foca-engine reports --status-level fail --final-status-level fail && node qa/check-i18n.mjs",
+      "passes": false
+    },
+    {
+      "id": "S3-01",
+      "stage": 3,
+      "title": "Add confidence + surface model to findings/DTO and recalibrate risk scoring",
+      "files": [
+        "crates/foca-core/src/model.rs",
+        "crates/foca-core/src/api.rs",
+        "crates/foca-analysis/src/assess/findings.rs",
+        "crates/foca-engine/src/dto.rs",
+        "crates/foca-engine/tests/contract_shape.rs",
+        "crates/foca-engine/tests/dump_demo_shapes.mjs",
+        "ui/js/demo-backend.js"
+      ],
+      "ears_criteria": [
+        "WHEN any finding is created or serialized, THE SYSTEM SHALL include mandatory confidence (confirmed | likely | heuristic) and surface (server | workstation | document | dns | cloud) fields with #[serde(default)] backwards compatibility.",
+        "WHEN risk score is calculated in assess/findings.rs, THE SYSTEM SHALL give full weight to confirmed server defects (surface=server, confidence=confirmed) and downweight workstation/heuristic findings so workstation metadata alone does not inflate perimeter risk to Critical/High."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-core -p foca-analysis --status-level fail --final-status-level fail && cargo nextest run -p foca-engine --test contract_shape --test data --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S3-02",
+      "stage": 3,
+      "title": "Version-range matching for CISA KEV & NVD CVE, EPSS v5, OpenVEX rules, and Shodan InternetDB filtering",
+      "files": [
+        "crates/foca-engine/src/analysis/cves.rs",
+        "crates/foca-engine/src/analysis/intel.rs",
+        "crates/foca-analysis/src/products/kev.rs",
+        "crates/foca-analysis/src/products/cve.rs",
+        "crates/foca-analysis/src/products/software.rs"
+      ],
+      "ears_criteria": [
+        "WHEN Ghostscript 10.04.0 is evaluated against CISA KEV CVE-2017-8291 whose NVD versionEndExcluding is below 10.04.0, THE SYSTEM SHALL NOT attach CVE-2017-8291 or raise Critical severity.",
+        "WHEN OS version is coarse (Windows 10/11 without build), THE SYSTEM SHALL NOT dump 242 unverified KEV entries; different product branches (Distiller 5.0 vs 11.0) SHALL stay separated; card header pills SHALL be capped at top-5 plus '+N'; evidence SHALL be prioritized KEV -> EPSS >= 0.1 -> CVSS >= 7.0 -> rest.",
+        "WHEN OpenVEX rules or Shodan InternetDB are evaluated, THE SYSTEM SHALL support version-bounded OpenVEX statuses/justifications separate from Accepted Risk, and SHALL drop or downgrade versionless InternetDB CPEs and check vulns against real version NVD ranges."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-analysis products --status-level fail --final-status-level fail && cargo nextest run -p foca-engine cves intel --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S3-03",
+      "stage": 3,
+      "title": "Implement Soft-404 canary autocalibration and content-confirmed host role detection",
+      "files": [
+        "crates/foca-fuzz/src/calibrate.rs",
+        "crates/foca-engine/src/scan/infra.rs",
+        "crates/foca-engine/src/analysis/calibrate.rs"
+      ],
+      "ears_criteria": [
+        "WHEN probing host paths or directory listings, THE SYSTEM SHALL first send a canary request (/foca-nonexistent-<rand>, plus trailing slash for directories) recording status, body length, word/line counts, and structural DOM hash.",
+        "WHEN evaluating infra.host_role_exposed from a subdomain name (cms.*, files.*, auth.*, helpdesk.*, dspace-api.*), THE SYSTEM SHALL emit confirmed Medium+ finding ONLY when HTTP differs from the canary and reveals real interface markers (<input type=\"password\"> + login/username, <title>Index of / + Parent Directory, title); otherwise it SHALL downgrade to Info/heuristic or suppress."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-fuzz calibrate --status-level fail --final-status-level fail && cargo nextest run -p foca-engine infra calibrate --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S3-04",
+      "stage": 3,
+      "title": "Fix document date anomalies, DOCX+PDF pairs, TLS OCSP AIA + cert grouping, PII public entities, and Gitleaks-style secrets",
+      "files": [
+        "crates/foca-analysis/src/analytics/anomalies.rs",
+        "crates/foca-net/src/tls/audit.rs",
+        "crates/foca-analysis/src/content/pii.rs",
+        "crates/foca-analysis/src/content/secrets.rs"
+      ],
+      "ears_criteria": [
+        "WHEN checking software_newer_than_document with created < modified, THE SYSTEM SHALL compare software release year against modified; PDF SAVE_SLACK SHALL be 300s; structural %%EOF (signature/DSS) SHALL be distinguished from content edits; DOCX+PDF pairs with matching stem/content SHALL merge into one finding.",
+        "WHEN checking TLS OCSP stapling and ALPN, THE SYSTEM SHALL require an OCSP URI in the certificate AIA extension before raising tls_no_ocsp_stapling and SHALL group duplicates by certificate SHA-256 fingerprint (+ port).",
+        "WHEN scanning for PII and secrets, THE SYSTEM SHALL exclude public legal entity identifiers (Treasury IBAN MFO 820172/899998, EDRPOU, Contact Center/Hotline/ECHR fax markers), exclude UUID/SHA-256/metadata hashes from entropy scanning, require keyword proximity (50-80 chars), and apply placeholder allowlists."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-analysis anomalies pii secrets --status-level fail --final-status-level fail && cargo nextest run -p foca-net tls --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S3-05",
+      "stage": 3,
+      "title": "Close missed threats (RFC1918 dns_private_ip, PPTP/POP3/IMAP/cPanel ports, Zoom pwd= links) and deduplicate h.tech",
+      "files": [
+        "crates/foca-engine/src/analysis/facts.rs",
+        "crates/foca-engine/src/scan/ports.rs",
+        "crates/foca-analysis/src/assess/portmerge.rs",
+        "crates/foca-analysis/src/content/links.rs"
+      ],
+      "ears_criteria": [
+        "WHEN a resolved host IP falls in RFC 1918, RFC 4193, or CGNAT (e.g. 172.17.12.6), THE SYSTEM SHALL compute internal=true dynamically in facts.rs and emit infra.dns_private_ip.",
+        "WHEN banner/probe confirms open 1723/tcp (PPTP), cleartext 110/POP3 or 143/IMAP, or cPanel/WHM (2082/2083/2086/2087), THE SYSTEM SHALL emit confirmed surface=server findings; concatenated URLs in links.rs SHALL split cleanly with Zoom/Teams pwd= extracted as a confirmed secret; h.tech SHALL be normalized and deduplicated."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-engine facts ports --status-level fail --final-status-level fail && cargo nextest run -p foca-analysis links portmerge --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S3-06",
+      "stage": 3,
+      "title": "Eliminate Rust hardcoded RU/EN strings, add finding_guides.json (en/ru/uk), and implement Bulk Triage",
+      "files": [
+        "crates/foca-analysis/src/analytics/netmap.rs",
+        "crates/foca-engine/src/analysis/calibrate.rs",
+        "crates/foca-engine/src/scan/ports.rs",
+        "crates/foca-net/src/tls/audit.rs",
+        "crates/foca-analysis/src/assess/infra.rs",
+        "crates/foca-engine/src/cmds/findings.rs",
+        "crates/foca-report/src/ftext.rs",
+        "ui/js/ftext.js",
+        "ui/screens/findings.js",
+        "locales/en/findings.json",
+        "locales/ru/findings.json",
+        "locales/uk/findings.json",
+        "locales/en/finding_guides.json",
+        "locales/ru/finding_guides.json",
+        "locales/uk/finding_guides.json"
+      ],
+      "ears_criteria": [
+        "WHEN reports or UI findings are rendered in EN/RU/UK, THE SYSTEM SHALL emit zero untranslated RU/EN strings from Rust (including netmap, calibrate, ports, tls/audit, all 29 infra.* rules, and mta_sts_policy_unreachable).",
+        "WHEN viewing any finding card in the UI or report reference guide, THE SYSTEM SHALL display localized 5-field guidance from locales/{lang}/finding_guides.json and provide 1-tap Bulk Triage by rule (False Positive / Accepted / Fixed)."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-report -p foca-analysis -p foca-engine findings --status-level fail --final-status-level fail && node qa/check-i18n.mjs && node qa/check-ftext.mjs",
+      "passes": false
+    },
+    {
+      "id": "S4-01",
+      "stage": 4,
+      "title": "Strict email<->person association and protect login field from email overwrite",
+      "files": [
+        "crates/foca-analysis/src/identity/textpeople/mod.rs",
+        "crates/foca-analysis/src/identity/emails.rs",
+        "crates/foca-analysis/src/identity/people.rs"
+      ],
+      "ears_criteria": [
+        "WHEN associating an extracted email with a person in textpeople/mod.rs, THE SYSTEM SHALL require transliterated surname/initials match in local-part OR co-location in the same contact line/cell without competing person names.",
+        "WHEN associating an email with a person, THE SYSTEM SHALL NEVER overwrite an existing system login field with the email address."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-analysis identity --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S4-02",
+      "stage": 4,
+      "title": "Context-aware phone validation (Presidio scoring + E.164) and fix people_text.rs evidence/masking",
+      "files": [
+        "crates/foca-analysis/src/content/natid.rs",
+        "crates/foca-analysis/src/assess/people_text.rs"
+      ],
+      "ears_criteria": [
+        "WHEN scanning documents for phone numbers in natid.rs, THE SYSTEM SHALL NOT match bare unformatted 7-12 digit numbers (such as table IDs like 2271288) without explicit context prefix (тел., моб., +380, (0xx)) or E.164 validation.",
+        "WHEN rule F-12 emits evidence in people_text.rs, THE SYSTEM SHALL populate p.emails, correctly mask phone numbers, and never emit empty 'ПІБ:' lines."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-analysis natid people_text --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S4-03",
+      "stage": 4,
+      "title": "Bibliography zone isolation, UA/RU case stemming (morph.rs), stoplist expansion, and ServiceAccount separation",
+      "files": [
+        "crates/foca-analysis/src/identity/textpeople/mod.rs",
+        "crates/foca-analysis/src/identity/textpeople/morph.rs",
+        "crates/foca-analysis/src/identity/textpeople/slavic.rs",
+        "crates/foca-analysis/src/identity/textpeople/titles.rs",
+        "crates/foca-analysis/src/identity/textpeople/merge.rs"
+      ],
+      "ears_criteria": [
+        "WHEN text appears after bibliography headings ('Список використаних джерел', 'Література', 'References'), THE SYSTEM SHALL isolate it as cited references and NOT create organization employee entities.",
+        "WHEN oblique UA/RU surname cases appear (adjectival -ського/-ської, consonant II declension -а/-у/-ові/-ом, I declension -и/-і/-у/-ою/-єю), THE SYSTEM SHALL stem them to nominative before entity merge; weak -ов/-ев/-ин surnames SHALL require context trigger or full name; software/template junk SHALL be filtered and service logins (UserZNU, Decan, Worker, Library, Buxgalter, Admin) separated as ServiceAccount."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-analysis textpeople --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S4-04",
+      "stage": 4,
+      "title": "Email Intel v2 (7 passive sources) and Mail Perimeter & Spoofing Risk summary card",
+      "files": [
+        "crates/foca-recon/src/lib.rs",
+        "crates/foca-net/src/dns/mail.rs",
+        "crates/foca-net/src/intel/rdap.rs",
+        "crates/foca-engine/src/scan/recon.rs",
+        "crates/foca-engine/src/scan/sources.rs",
+        "crates/foca-analysis/src/identity/emails.rs",
+        "crates/foca-report/src/sections/recon.rs"
+      ],
+      "ears_criteria": [
+        "WHEN passive email intelligence runs, THE SYSTEM SHALL extract addresses from contact pages/public JS bundles, Cloudflare data-cfemail XOR + [at]/[dot], JSON-LD, DNS records (SOA RNAME, DMARC rua/ruf, TLS-RPT, CAA iodef), TLS X.509 emailAddress + RDAP, PGP keyservers/WKD, and Gravatar SHA-256 checks.",
+        "WHEN mail perimeter analysis finishes, THE SYSTEM SHALL produce a unified 'Mail Perimeter & Spoofing Risk' summary combining MX, SPF, DKIM, and DMARC."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-net mail rdap --status-level fail --final-status-level fail && cargo nextest run -p foca-recon -p foca-analysis emails --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S5-01",
+      "stage": 5,
+      "title": "Persist per-source scan errors, surface failure badge, and implement Retry Failed Sources",
+      "files": [
+        "crates/foca-store/src/lib.rs",
+        "crates/foca-engine/src/scan/sources.rs",
+        "crates/foca-engine/src/scan/mod.rs",
+        "crates/foca-engine/src/facade.rs",
+        "ui/screens/scan.js",
+        "ui/screens/v2.js",
+        "locales/en/ui/scan.json",
+        "locales/ru/ui/scan.json",
+        "locales/uk/ui/scan.json"
+      ],
+      "ears_criteria": [
+        "WHEN one or more passive sources fail with HTTP 429/503/504/timeout/block during a scan, THE SYSTEM SHALL persist per-source error status in scan session state and display a failure badge on the overview screen.",
+        "WHEN the user triggers Retry Failed Sources, THE SYSTEM SHALL re-query ONLY the failed sources without re-running sources that already succeeded."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-engine sources scan --status-level fail --final-status-level fail && node qa/check-i18n.mjs",
+      "passes": false
+    },
+    {
+      "id": "S5-02",
+      "stage": 5,
+      "title": "Implement targeted Retest ('Verify Fixes') with auto-transition to Fixed and Diff link",
+      "files": [
+        "crates/foca-engine/src/scan/network.rs",
+        "crates/foca-engine/src/scan/ports.rs",
+        "crates/foca-engine/src/cmds/scans.rs",
+        "crates/foca-engine/src/facade.rs",
+        "ui/screens/findings.js",
+        "ui/js/api.js",
+        "locales/en/ui/findings.json",
+        "locales/ru/ui/findings.json",
+        "locales/uk/ui/findings.json"
+      ],
+      "ears_criteria": [
+        "WHEN targeted Retest runs on selected or open network/TLS/header/file findings, THE SYSTEM SHALL re-run only the relevant checkers without launching a full scan.",
+        "WHEN a previously open port or missing HTTP header no longer reproduces during Retest, THE SYSTEM SHALL transition the finding status to Fixed and offer direct navigation to the Diff report."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-engine scans --status-level fail --final-status-level fail && node qa/check-i18n.mjs",
+      "passes": false
+    },
+    {
+      "id": "S6-01",
+      "stage": 6,
+      "title": "Unified PointerEvent pinch-to-zoom, pan, double-tap Fit, and fullscreen graph mode",
+      "files": [
+        "ui/screens/insights.js",
+        "ui/screens/insights.css",
+        "locales/en/ui/insights.json",
+        "locales/ru/ui/insights.json",
+        "locales/uk/ui/insights.json"
+      ],
+      "ears_criteria": [
+        "WHEN interacting with the mobile relationship graph on touch devices, THE SYSTEM SHALL set touch-action: none and handle pointerdown/pointermove/pointerup/pointercancel for 2-finger pinch-to-zoom, smooth 1-finger pan, and double-tap Fit.",
+        "WHEN the user taps fullscreen graph mode, THE SYSTEM SHALL expand the graph viewport with unobstructed gesture controls."
+      ],
+      "verification_cmd": "node --check ui/screens/insights.js && npm run lint && npm run format:check && node qa/check-i18n.mjs",
+      "passes": false
+    },
+    {
+      "id": "S6-02",
+      "stage": 6,
+      "title": "Graph spacing (72-90px), >=44px hitboxes, Semantic Zoom, Ego-Graph + Bottom Sheet + Breadcrumbs, and vertical chain stepper",
+      "files": [
+        "ui/screens/insights.js",
+        "ui/screens/insights.css"
+      ],
+      "ears_criteria": [
+        "WHEN rendering the relationship graph, THE SYSTEM SHALL use column gap 72-90px (COLW 238-256 with NW 166), enforce >=44x44 CSS px node hitboxes, hide fine labels on zoom-out (Semantic Zoom), isolate 1-hop Ego-Graph with Master-Detail Bottom Sheet and Breadcrumbs on node tap.",
+        "WHEN viewing the Link Chain ('Цепочка связей') on mobile, THE SYSTEM SHALL render a vertical flow-stepper suited for portrait screens."
+      ],
+      "verification_cmd": "node --check ui/screens/insights.js && npm run lint && npm run format:check",
+      "passes": false
+    },
+    {
+      "id": "S6-03",
+      "stage": 6,
+      "title": "Material 3 tablet CSS (>=720px), flex min-width:0, fluid clamp typography, and expandable nav rail",
+      "files": [
+        "ui/css/base.css",
+        "ui/screens/v2.css",
+        "ui/screens/findings.css",
+        "ui/screens/reports.css"
+      ],
+      "ears_criteria": [
+        "WHEN viewport width is >=600px/720px/840px/1200px, THE SYSTEM SHALL align breakpoints with Material 3 window size classes, apply min-width: 0 to text/button flex children (flex-shrink: 0 only on icons), use fluid clamp typography, wrap .btnrow with explicit gap, handle .seg label overflow cleanly, and widen/expand .nav.show rail for Cyrillic labels."
+      ],
+      "verification_cmd": "npm run format:check && npm run lint && node qa/check-i18n.mjs",
+      "passes": false
+    },
+    {
+      "id": "S7-01",
+      "stage": 7,
+      "title": "Write ADR-0013 specifying unified Proxy + VPN + WebView routing and Kill-Switch",
+      "files": [
+        "docs/adr/0013-proxy-vpn-routing.md",
+        "docs/adr/README.md"
+      ],
+      "ears_criteria": [
+        "WHEN ADR-0013 is added to docs/adr/, THE SYSTEM SHALL document the unified TcpConnector, socks5h:// remote DNS, local HTTP->SOCKS5 WebView bridge, VPN-aware DeviceMonitor + policy kill-switch, and 4-channel leak diagnostics, and register ADR-0013 in docs/adr/README.md."
+      ],
+      "verification_cmd": "python qa/check-docs-links.py",
+      "passes": false
+    },
+    {
+      "id": "S7-02",
+      "stage": 7,
+      "title": "Route all outbound foca-net channels through unified TcpConnector with socks5h:// remote DNS",
+      "files": [
+        "crates/foca-net/src/tcp.rs",
+        "crates/foca-net/src/client.rs",
+        "crates/foca-net/src/dns/mod.rs",
+        "crates/foca-net/src/dns/doh.rs",
+        "crates/foca-net/src/scan/ports.rs",
+        "crates/foca-net/src/tls/handshake.rs",
+        "crates/foca-net/src/intel/rdap.rs"
+      ],
+      "ears_criteria": [
+        "WHEN a SOCKS5 proxy is configured, THE SYSTEM SHALL route HTTP, TLS, WHOIS/RDAP, DoH/TCP-DNS, and port probes through TcpConnector using socks5h:// (RFC 1928 ATYP=0x03 domain name) with zero local DNS leaks or direct bypass sockets."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-net --status-level fail --final-status-level fail",
+      "passes": false
+    },
+    {
+      "id": "S7-03",
+      "stage": 7,
+      "title": "Implement local Rust HTTP->SOCKS5 loopback bridge and Android WebView ProxyController integration",
+      "files": [
+        "crates/foca-net/src/proxy_bridge.rs",
+        "crates/foca-net/src/lib.rs",
+        "src-tauri/src/bridge.rs",
+        "src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/FocaPlugin.kt",
+        "src-tauri/gen/android/app/src/main/java/app/sinon/focars/MainActivity.kt"
+      ],
+      "ears_criteria": [
+        "WHEN Android WebView runs with an active SOCKS5 proxy, THE SYSTEM SHALL start an ephemeral loopback HTTP->SOCKS5 bridge (127.0.0.1:0) forwarding HTTP CONNECT to TcpConnector (socks5h://).",
+        "WHEN configuring WebView ProxyController, THE SYSTEM SHALL call clearProxyOverride before setProxyOverride (API 34+) and SHALL NOT register .addDirect() fallback."
+      ],
+      "verification_cmd": "cargo nextest run -p foca-net proxy --status-level fail --final-status-level fail && cargo clippy -p foca-net -p foca-rs --all-targets -- -D warnings",
+      "passes": false
+    },
+    {
+      "id": "S7-04",
+      "stage": 7,
+      "title": "VPN-aware DeviceMonitor.kt + policy.rs Kill-Switch and 4-channel Exit-IP & DNS-leak diagnostics",
+      "files": [
+        "src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/DeviceMonitor.kt",
+        "src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/MonitorLogic.kt",
+        "src-tauri/gen/android/app/src/test/java/app/sinon/focars/platform/MonitorLogicTest.kt",
+        "src-tauri/src/policy.rs",
+        "crates/foca-net/src/proxy_check.rs",
+        "crates/foca-engine/src/cmds/config.rs",
+        "ui/screens/settings.js",
+        "locales/en/ui/settings.json",
+        "locales/ru/ui/settings.json",
+        "locales/uk/ui/settings.json"
+      ],
+      "ears_criteria": [
+        "WHEN registering NetworkCallback in DeviceMonitor.kt, THE SYSTEM SHALL call .removeCapability(NET_CAPABILITY_NOT_VPN), rely on NET_CAPABILITY_INTERNET + NET_CAPABILITY_VALIDATED and async network ID tracking without TRANSPORT_WIFI-only checks, and block scan jobs via policy.rs on proxy drop or unapproved VPN change.",
+        "WHEN the user runs Exit-IP & DNS-leak diagnostics in Settings, THE SYSTEM SHALL test HTTP, Raw TCP, DNS, and WebView channels, display the observed exit IPs, and warn on route mismatch or DNS leaks."
+      ],
+      "verification_cmd": "rustc --edition 2021 --test src-tauri/src/policy.rs -o policy_test_bin && ./policy_test_bin && rm -f policy_test_bin && cargo nextest run -p foca-net proxy_check --status-level fail --final-status-level fail && node qa/check-i18n.mjs",
+      "passes": false
+    },
+    {
+      "id": "S8-01",
+      "stage": 8,
+      "title": "Synchronize docs/**, READMEs, CHANGELOG.md, HANDOFF.md and enforce <=150-line AGENTS.md",
+      "files": [
+        "README.md",
+        "README.ru.md",
+        "README.uk.md",
+        "CHANGELOG.md",
+        "HANDOFF.md",
+        "AGENTS.md",
+        "docs/API.md",
+        "docs/ROADMAP.md",
+        "docs/dev/architecture.md"
+      ],
+      "ears_criteria": [
+        "WHEN Stage 1-7 changes are complete, THE SYSTEM SHALL have updated docs/**, README*.md, CHANGELOG.md, and HANDOFF.md matching actual crate structure and commands, with AGENTS.md <=150 lines and zero broken links in check-docs-links.py."
+      ],
+      "verification_cmd": "python qa/check-docs-links.py && node qa/check-release.mjs",
+      "passes": false
+    },
+    {
+      "id": "S8-02",
+      "stage": 8,
+      "title": "Full deterministic QA gate green, independent Evaluator APPROVE, and single foss-arm64.apk verification",
+      "files": [
+        "scripts/agent_gate.sh",
+        ".agents/tasks_state.json",
+        "HANDOFF.md"
+      ],
+      "ears_criteria": [
+        "WHEN scripts/agent_gate.sh --full runs after all tasks, THE SYSTEM SHALL exit 0 across cargo nextest, clippy -D warnings, deslop-please, i18n, ftext, data-invariants, defaults, release, docs links, eslint, prettier, gen-licenses, and policy tests.",
+        "WHEN the independent Evaluator agent audits git diff 9eea06b..HEAD against .agents/tasks_state.json, THE SYSTEM SHALL achieve APPROVE with zero weakened tests or regressions."
+      ],
+      "verification_cmd": "bash scripts/agent_gate.sh --full",
+      "passes": false
+    }
+  ]
+}
