@@ -74,7 +74,7 @@ Open Reports (`/p/reports`) → New report (`/p/report-new`) → Preview (`/p/re
 | Setting | Options |
 |---|---|
 | Template | Full · Summary · Data · Executive (1 page) · KSZI / Compliance · Laboratory work ([template details](analytics-and-hygiene.md#report-templates)) |
-| Format | HTML (self-contained, zero external assets/JS, A4 print layout) · PDF (A4 file rendered on the phone) · DOCX (Word) (pure-Rust OOXML with embedded PNG severity chart, zero C dependencies) · Markdown (Obsidian-compatible) · CSV (RFC 4180, UTF-8 BOM) · JSON (`report.v1` schema) |
+| Format | HTML (self-contained, zero external assets/JS, A4 cover, SVG risk gauge, two-column finding cards) · PDF (A4 file rendered on the phone) · DOCX (Word) (pure-Rust OOXML with running headers/footers, KPI strip, shaded finding-card tables and embedded PNG severity chart) · Markdown (Obsidian callouts and collapsible large logs) · CSV (RFC 4180, UTF-8 BOM) · JSON (`report.v1` schema) |
 | Language | English (`EN`) · Ukrainian (`UA`) · Russian (`RU`): defaults to active app language |
 | Mask personal data and secrets | Off (default): values in full · On: phones, IBAN, tax numbers, cards, e-mails, names and secrets are masked in every format and in the preview |
 | Filtering | Minimum severity, Confirmed only, toggled sections (for Full) |

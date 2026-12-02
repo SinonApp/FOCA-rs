@@ -1033,5 +1033,6 @@
   "settings.chg_2_0_0_beta_5_2": "Real OS versions (Windows 10/11, 8, 7, Vista, XP, macOS, Linux with EOL/CVE) and workstation cards with timezone and locale",
   "settings.chg_2_0_0_beta_5_3": "Infra-First relationship graph by default, colour-coded layer cards, node search and cached analytics in the core",
   "settings.chg_2_0_0_beta_5_4": "Metadata vs. text filter in People and 150-item pagination across lists for 1,000+ document projects",
-  "settings.chg_2_0_0_beta_5_5": "Audited on 1,088 real files: 75% fewer PII false positives, tighter CVE matching, O(N²) stalls removed and STIX masking"
+  "settings.chg_2_0_0_beta_5_5": "Audited on 1,088 real files: 75% fewer PII false positives, tighter CVE matching, O(N²) stalls removed and STIX masking",
+  "settings.chg_2_0_0_beta_5_6": "Redesigned HTML/PDF, DOCX and Markdown reports, per-section Select all toggle in scan setup and TLS/mta-sts scan fixes"
 }

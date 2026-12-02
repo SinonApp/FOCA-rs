@@ -5,10 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
-## 2.0.0-beta.5: 2026-11-29
+## 2.0.0-beta.5: 2026-12-02
 
 ### Added
 
+- Redesigned HTML/PDF, DOCX and Markdown report layouts across all six templates: accented A4 cover, inline SVG risk gauge, five-band KPI summary strip, two-column finding cards with dark evidence blocks, normalized TLS badges, DOCX running headers/footers and finding-card tables, and Obsidian callouts with collapsible large request logs.
+- Per-section Select all / Deselect all toggle in the scan wizard file-type picker.
 - New pure-Rust parsers and metadata extractors: GeoJSON (including integer coordinates), STEP/IFC CAD/BIM headers (with `FILE_NAME` paths), HTTP Archive (`.har`, 16 MiB cap, `user:pass@` stripped from hosts), SQLite 3 (`.sqlite`/`.sqlite3`/`.db`, case-insensitive `CREATE TABLE` scan), MS Access (`.mdb`/`.accdb`, Jet 3/4 and ACE 12–16 engine versions, codepage, encryption flag, catalog tables and paths), BitTorrent (`.torrent`), AVIF and JPEG XL (`.jxl`) in default scan extensions, EML `DKIM-Signature` domain / `List-Id`, and macOS OS fingerprinting from ZIP `__MACOSX`/`.DS_Store` entries.
 - ASiC-E and ASiC-S signed archive containers (`asic:type`, CMS `.p7s` and XAdES `signatures*.xml` extraction) plus recursive parsing of `.env`, `.json`, `.sql`, `.yml`, `.yaml`, `.ini` and `.conf` files inside ZIP and TAR archives.
 - Website `mailto:` and `security.txt` contact extraction into project email entities (`site:<host>`, `security.txt:<host>`).
@@ -22,6 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ### Fixed
 
+- Excluded `mta-sts.*` mail hosts from `auth` role exposure findings, persisted `tls_active` findings on early stage stop, stopped content fuzzing immediately on deterministic TLS errors, fixed Ukrainian `infra.ptr_fcrdns_mismatch` grammar, and fixed Android 17 `libc.so` dynamic linking and 16 KB ELF alignment.
 - `foca project import` now runs `foca_engine::reanalyze` (matching offline import in the app) so imported projects compute CVE counts, insights and calibrated risk scores.
 - Eliminated O(N²) stalls in `natid`, `titles`, `textpeople`, `contacts` and `secrets` (a real-world single-line GeoJSON/text file dropped from >240s timeout to 2.16s) and in UI selectors (`segPeople`, `segPhones`, `segHosts`, `segSecrets`, `sel.js::diff()`).
 - Tightened CVE matching: major-branched open-lower ranges (`is_major_branched_key` for Adobe, Foxit, Apple OS, Android, browsers, PDF-XChange, ABBYY), `office_editions("16")` no longer assumes Office 2016, app-specific Office keys take priority over `microsoft:office`, and `s.cve` counts only bounded matches.
