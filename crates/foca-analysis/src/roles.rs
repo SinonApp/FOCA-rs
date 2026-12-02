@@ -208,6 +208,7 @@ const TOKENS: &[(&str, Role)] = &[
     ("relay", Role::Mail),
     ("roundcube", Role::Mail),
     ("zimbra", Role::Mail),
+    ("mta-sts", Role::Mail),
     // monitoring
     ("grafana", Role::Monitoring),
     ("kibana", Role::Monitoring),
@@ -388,6 +389,15 @@ pub fn classify_host(host: &str, zone: Option<&str>) -> HostRoles {
     let zone = zone.map(str::to_ascii_lowercase);
     let mut tags: Vec<RoleTag> = Vec::new();
     for label in meaningful_labels(&h, zone.as_deref()) {
+        if let Some(role) = lookup(label) {
+            if !tags.iter().any(|x| x.role == role) {
+                tags.push(RoleTag {
+                    role,
+                    token: label.to_string(),
+                });
+            }
+            continue;
+        }
         for t in tokens(label) {
             if let Some(role) = lookup(&t) {
                 if !tags.iter().any(|x| x.role == role) {
@@ -508,5 +518,16 @@ mod tests {
                 "mail.example.com"
             ]
         );
+    }
+
+    #[test]
+    fn mta_sts_is_mail_not_auth() {
+        let mta = classify_host("mta-sts.example.com", Some("example.com"));
+        let r: Vec<&str> = mta.tags.iter().map(|t| t.role.as_str()).collect();
+        assert_eq!(r, vec!["mail"]);
+        assert_eq!(mta.exposure_severity(true), Severity::Info);
+
+        assert!(roles("sts.example.com").contains(&"auth"));
+        assert!(roles("adfs-sts.example.com").contains(&"auth"));
     }
 }

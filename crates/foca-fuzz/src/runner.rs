@@ -280,6 +280,21 @@ impl Breaker {
     }
 }
 
+/// Returns `true` for a deterministic TLS handshake/certificate error.
+fn is_tls_err(e: &str) -> bool {
+    let l = e.to_ascii_lowercase();
+    [
+        "tls",
+        "ssl",
+        "certificate",
+        "handshake",
+        "invalidcontenttype",
+        "received fatal alert",
+    ]
+    .iter()
+    .any(|p| l.contains(p))
+}
+
 /// Returns `true` for a WAF/CDN challenge or block page.
 fn challenge_page(cf_mitigated: bool, status: u16, body: &[u8]) -> bool {
     if cf_mitigated {
@@ -408,15 +423,18 @@ impl Shared {
 
     /// Returns the root page sample for the context's origin and `Host`, fetching it once.
     /// A same-origin redirect of the root is followed one hop.
-    async fn root_page(&self, ctx: &CtxKey) -> (Option<Sample>, Option<Filtered>) {
+    async fn root_page(
+        &self,
+        ctx: &CtxKey,
+    ) -> (Option<Sample>, Option<Filtered>, Option<FetchErr>) {
         let key = (ctx.origin.clone(), ctx.vhost.clone());
         let mut roots = self.roots.lock().await;
         if let Some(r) = roots.get(&key) {
-            return (r.clone(), None);
+            return (r.clone(), None, None);
         }
         let Ok(mut url) = Url::parse(&format!("{}/", ctx.origin)) else {
             roots.insert(key, None);
-            return (None, None);
+            return (None, None, None);
         };
         let mut res = self.fetch(&url, ctx.vhost.as_deref()).await;
         if let Ok(f) = &res {
@@ -431,9 +449,20 @@ impl Shared {
                 res = self.fetch(&url, ctx.vhost.as_deref()).await;
             }
         }
-        let Ok(f) = res else {
-            // A failed root fetch is retried by the next context.
-            return (None, None);
+        let f = match res {
+            Ok(f) => f,
+            Err(e)
+                if matches!(
+                    &e,
+                    FetchErr::Cancelled | FetchErr::Budget | FetchErr::MaxTime
+                ) || matches!(&e, FetchErr::Net(msg) if is_tls_err(msg)) =>
+            {
+                return (None, None, Some(e));
+            }
+            Err(_) => {
+                // A failed root fetch is retried by the next context.
+                return (None, None, None);
+            }
         };
         let body = String::from_utf8_lossy(&f.body);
         let sample = Sample::with_type(
@@ -452,20 +481,32 @@ impl Shared {
             content_type: f.content_type.clone(),
             reason: FilterReason::Calibration,
         };
-        (Some(sample), Some(probe))
+        (Some(sample), Some(probe), None)
     }
 
     async fn calibrate(&self, ctx: &CtxKey, samples_n: usize, cross_probe: bool) -> TaskOut {
         let mut samples = Vec::new();
         let mut probes = Vec::new();
         let mut bad = 0;
-        let (root, root_probe) = if ctx.ext == "vhost" {
-            (None, None)
+        let (root, root_probe, root_err) = if ctx.ext == "vhost" {
+            (None, None, None)
         } else {
             self.root_page(ctx).await
         };
-        let root_requests = u64::from(root_probe.is_some());
+        let root_requests = u64::from(root_probe.is_some() || root_err.is_some());
         probes.extend(root_probe);
+        if let Some(err) = root_err {
+            return TaskOut::Calib {
+                ctx: ctx.clone(),
+                probes,
+                samples,
+                bad: u32::from(matches!(err, FetchErr::Net(_))),
+                err: Some(err),
+                root: None,
+                root_requests,
+                cross: Vec::new(),
+            };
+        }
         for i in 0..samples_n {
             let tok = rand::token(match i % 3 {
                 0 => 16,
@@ -513,7 +554,7 @@ impl Shared {
                 }
                 Err(FetchErr::Net(e)) => {
                     bad += 1;
-                    if bad as usize >= samples_n {
+                    if is_tls_err(&e) || bad as usize >= samples_n {
                         return TaskOut::Calib {
                             ctx: ctx.clone(),
                             probes,
@@ -1030,6 +1071,11 @@ impl Fuzzer {
                             }
                             FetchErr::Net(e) => {
                                 run.stats.errors += u64::from(bad);
+                                if is_tls_err(&e) {
+                                    run.set_stop(StopReason::Unreachable { detail: e });
+                                    cal.remove(&ctx);
+                                    continue;
+                                }
                                 for _ in 0..bad {
                                     match run.breaker.net_error(&e) {
                                         Some(Trip::Stop(d) | Trip::Confirm(d)) => {
@@ -1190,6 +1236,10 @@ impl Fuzzer {
                 run.stats.errors += 1;
                 run.stats.requests += 1;
                 tracing::debug!(target: "foca::fuzz", "{}: {e}", job.url);
+                if is_tls_err(&e) {
+                    run.set_stop(StopReason::Unreachable { detail: e });
+                    return;
+                }
                 match run.breaker.net_error(&e) {
                     Some(Trip::Stop(d) | Trip::Confirm(d)) => {
                         run.set_stop(StopReason::Blocked { detail: d })

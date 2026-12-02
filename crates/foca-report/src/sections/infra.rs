@@ -37,6 +37,17 @@ fn trust(t: &InfraT, v: &Value) -> String {
     }
 }
 
+fn fmt_tls_version(raw: &str) -> String {
+    match raw.trim() {
+        "TLSv1_3" | "TLSv1.3" | "TLS 1.3" => "TLS 1.3".into(),
+        "TLSv1_2" | "TLSv1.2" | "TLS 1.2" => "TLS 1.2".into(),
+        "TLSv1_1" | "TLSv1.1" | "TLS 1.1" => "TLS 1.1".into(),
+        "TLSv1_0" | "TLSv1.0" | "TLS 1.0" => "TLS 1.0".into(),
+        "SSLv3" | "SSL 3.0" => "SSL 3.0".into(),
+        other => other.to_string(),
+    }
+}
+
 fn cert_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
     list(c, "cert")
         .into_iter()
@@ -50,11 +61,36 @@ fn cert_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
                 .as_i64()
                 .map(|d| format!("{d} {}", t.days))
                 .unwrap_or_default();
-            let mode = match r["mode"].as_str().unwrap_or("tls") {
-                "starttls" => "STARTTLS",
-                "no_sni" => t.no_sni,
-                "legacy" => "TLS 1.0/1.1",
-                _ => "TLS",
+            let ver = fmt_tls_version(&s(&r["version"]));
+            let proto = match r["mode"].as_str().unwrap_or("tls") {
+                "starttls" => {
+                    if ver.is_empty() {
+                        "STARTTLS".into()
+                    } else {
+                        format!("STARTTLS {ver}")
+                    }
+                }
+                "no_sni" => {
+                    if ver.is_empty() {
+                        t.no_sni.into()
+                    } else {
+                        format!("{} {ver}", t.no_sni)
+                    }
+                }
+                "legacy" => {
+                    if ver.is_empty() {
+                        "TLS 1.0/1.1".into()
+                    } else {
+                        ver
+                    }
+                }
+                _ => {
+                    if ver.is_empty() {
+                        "TLS".into()
+                    } else {
+                        ver
+                    }
+                }
             };
             let issues: Vec<String> = r["issues"]
                 .as_array()
@@ -66,7 +102,7 @@ fn cert_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
                 .unwrap_or_default();
             [
                 format!("{}:{}", s(&r["host"]), s(&r["port"])),
-                format!("{mode} {}", s(&r["version"])).trim().to_string(),
+                proto,
                 issuer.to_string(),
                 days,
                 trust(t, &r["trust"]),

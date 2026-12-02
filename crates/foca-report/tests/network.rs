@@ -148,6 +148,8 @@ fn infra_sections() {
     assert!(h.contains("&lt;i&gt;Corp CA&lt;/i&gt;"));
     let md = text(&build(&s, &opts(ReportFormat::Md)));
     assert!(md.contains("### Сертификаты TLS") && md.contains("| contoso-group.example |"));
+    assert!(md.contains("| TLS 1.2 |"), "{md}");
+    assert!(!md.contains("TLS TLSv1_2"), "{md}");
     assert!(
         md.contains("| SaaS | Google, Microsoft 365 |"),
         "SaaS names not deduplicated"

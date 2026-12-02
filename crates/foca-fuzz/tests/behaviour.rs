@@ -187,6 +187,49 @@ async fn unreachable_host_is_not_reported_as_rate_limited() {
 }
 
 #[tokio::test]
+async fn tls_error_stops_fuzz_immediately() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_srv = hits.clone();
+    let srv = tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            hits_srv.fetch_add(1, Ordering::SeqCst);
+            let mut buf = [0u8; 256];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+            let _ = sock.shutdown().await;
+        }
+    });
+    let (net, _sink) = client("127.0.0.1", "", true);
+    let base = format!("https://127.0.0.1:{port}/");
+    let mut task = FuzzTask::new(Url::parse(&base).unwrap(), vec![Module::Content]);
+    let words: String = (0..50).map(|i| format!("p{i}\n")).collect();
+    task.content = Some(ContentSpec {
+        template: Template::path(&format!("{base}FUZZ")),
+        wordlist: Wordlist::from_text("t", &words),
+        extensions: vec![".bak".into(), ".old".into()],
+    });
+    let rep = Fuzzer::new(net, fast_cfg()).run(&task).await;
+    srv.abort();
+    assert!(
+        matches!(rep.stop, StopReason::Unreachable { .. }),
+        "{:?}",
+        rep.stop
+    );
+    assert!(
+        hits.load(Ordering::SeqCst) <= 3,
+        "expected at most 3 requests before TLS abort, got {} (stop={:?})",
+        hits.load(Ordering::SeqCst),
+        rep.stop
+    );
+}
+
+#[tokio::test]
 async fn redirect_out_of_scope_not_followed() {
     let srv = start_site(SiteOpts::default()).await;
     let (net, sink) = client("127.0.0.1", "", true);

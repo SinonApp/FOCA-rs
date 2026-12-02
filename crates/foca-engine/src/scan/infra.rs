@@ -1565,65 +1565,89 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
             .buffered(c.hosts_parallel())
     };
     tokio::pin!(probes);
+    let mut stop: Option<Stop> = None;
     while let Some(found) = probes.next().await {
-        for p in found? {
-            record_inspection(
-                c,
-                &mut f,
-                &hosts_known,
-                p.mode,
-                p.module,
-                &p.ins,
-                p.extra,
-                p.legacy.as_ref(),
-                &now,
-                &sid,
-            );
-            n += 1;
-        }
-    }
-    // origin candidates: confirmed only when the candidate IP is in scope (never otherwise)
-    let origins = lock(&c.db).infra_list("origin").unwrap_or_default();
-    for (domain, an) in origins {
-        for v in an["candidates"].as_array().cloned().unwrap_or_default() {
-            let Some(ip) = v["ip"].as_str() else { continue };
-            if (v["score"].as_u64().unwrap_or(0) as u8) < ORIGIN_MIN_SCORE
-                || shared.contains(ip)
-                || !rules::check(&c.scope, ip, &known).ok
-            {
-                continue;
-            }
-            c.gate().await?;
-            match tls::inspect_no_sni(&net, ip, 443, &opts()).await {
-                Ok(ins) if !ins.chain.is_empty() => {
-                    let extra: Vec<Issue> = tls::handshake::no_sni_issue(&ins, &domain)
-                        .into_iter()
-                        .collect();
+        match found {
+            Ok(list) => {
+                for p in list {
                     record_inspection(
                         c,
                         &mut f,
                         &hosts_known,
-                        "no_sni",
-                        "tls-no-sni",
-                        &ins,
-                        extra,
-                        None,
+                        p.mode,
+                        p.module,
+                        &p.ins,
+                        p.extra,
+                        p.legacy.as_ref(),
                         &now,
                         &sid,
                     );
                     n += 1;
                 }
-                Ok(_) => {}
-                Err(e) if cancelled(&e) => return Err(Stop::Cancelled),
-                Err(_) => {}
+            }
+            Err(e) => {
+                stop = Some(e);
+                break;
+            }
+        }
+    }
+    // origin candidates: confirmed only when the candidate IP is in scope (never otherwise)
+    if stop.is_none() {
+        let origins = lock(&c.db).infra_list("origin").unwrap_or_default();
+        'origins: for (domain, an) in origins {
+            for v in an["candidates"].as_array().cloned().unwrap_or_default() {
+                let Some(ip) = v["ip"].as_str() else { continue };
+                if (v["score"].as_u64().unwrap_or(0) as u8) < ORIGIN_MIN_SCORE
+                    || shared.contains(ip)
+                    || !rules::check(&c.scope, ip, &known).ok
+                {
+                    continue;
+                }
+                if let Err(e) = c.gate().await {
+                    stop = Some(e);
+                    break 'origins;
+                }
+                match tls::inspect_no_sni(&net, ip, 443, &opts()).await {
+                    Ok(ins) if !ins.chain.is_empty() => {
+                        let extra: Vec<Issue> = tls::handshake::no_sni_issue(&ins, &domain)
+                            .into_iter()
+                            .collect();
+                        record_inspection(
+                            c,
+                            &mut f,
+                            &hosts_known,
+                            "no_sni",
+                            "tls-no-sni",
+                            &ins,
+                            extra,
+                            None,
+                            &now,
+                            &sid,
+                        );
+                        n += 1;
+                    }
+                    Ok(_) => {}
+                    Err(e) if cancelled(&e) => {
+                        stop = Some(Stop::Cancelled);
+                        break 'origins;
+                    }
+                    Err(_) => {}
+                }
             }
         }
     }
     facts::put(&lock(&c.db), facts::K_NET, &f)?;
-    if n > 0 {
-        c.source_event(SRC_TLS, "ok", Some(n));
+    if n > 0 && !matches!(stop, Some(Stop::Cancelled)) {
+        c.source_event(
+            SRC_TLS,
+            if stop.is_some() { "skipped" } else { "ok" },
+            Some(n),
+        );
         let ids = super::reanalyze_bg(c).await?;
         c.findings_events(&ids);
+    }
+    if let Some(e) = stop {
+        return Err(e);
     }
     Ok(())
 }
