@@ -301,6 +301,7 @@ impl Engine {
             "setting": setting,
             "ui": ui_json(resolved),
             "findings": findings_json(resolved),
+            "guides": foca_analysis::guides::bundle_json(resolved.code()),
             "help": help,
         }))
     }

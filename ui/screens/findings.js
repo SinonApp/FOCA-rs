@@ -32,6 +32,56 @@
         : "";
     return `<p class="fhint fd-code">${ic("info")}<span>${esc(t)}</span>${help && F.helpBtn ? F.helpBtn(help, F.t("common.details", "Подробнее")) : ""}</p>${toDoc ? `<div class="btnrow fd-todoc-r">${toDoc}</div>` : ""}`;
   };
+  const guideHtml = (rule, cat) => {
+    const b = F.guides;
+    if (!b || !b.labels || !b.guides) return "";
+    const r = String(rule || "").trim();
+    const key =
+      (b.rules && b.rules[r]) ||
+      (r.startsWith("infra.tls_legacy") || r.startsWith("infra.tls_weak")
+        ? "tls-crypto"
+        : r.startsWith("infra.cert_") || r.startsWith("infra.tls_")
+          ? "tls-cert"
+          : r.startsWith("mail-") || r.startsWith("mail.")
+            ? "dns-mail"
+            : r.startsWith("pii.")
+              ? "pii"
+              : r.startsWith("doc.")
+                ? "doc-sanitize"
+                : b.guides[cat]
+                  ? cat
+                  : "general");
+    const g = b.guides[key] || b.guides.general;
+    if (!g) return "";
+    const L = b.labels;
+    const rows = [
+      [L.summary, g.summary],
+      [L.risk, g.risk],
+      [L.verify, g.verify],
+      [L.fix, g.fix],
+      [L.false_positive, g.false_positive],
+    ]
+      .filter(([, v]) => v)
+      .map(([k, v]) => `<div class="fd-guide-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
+      .join("");
+    return `<div class="card pad fd-guide">
+      <div class="fd-guide-h">${ic("info")}<span>${esc(g.title || F.t("findings.guide_title", "Справочник по правилу"))}</span></div>
+      <dl class="fd-guide-list">${rows}</dl>
+    </div>`;
+  };
+  const ruleBulkHtml = (finding, rule) => {
+    if (!rule) return "";
+    const n = ALL.filter(x => x.provenance && x.provenance.rule === rule).length;
+    if (!n) return "";
+    return `<div class="card pad fd-rule-bulk">
+      <div class="fd-rule-bulk-h"><span>${esc(F.t("findings.rule_triage", { n }, "Массово по этому правилу ({n})"))}</span><span class="mono">${esc(rule)}</span></div>
+      <div class="fd-rule-bulk-row">
+        <button class="btn" data-act="fd-rule-bulk:${finding.id}:false">${ic("x")}<span>${esc(ST.false.l)}</span></button>
+        <button class="btn" data-act="fd-rule-bulk:${finding.id}:accepted">${ic("flag")}<span>${esc(ST.accepted.l)}</span></button>
+        <button class="btn" data-act="fd-rule-bulk:${finding.id}:fixed">${ic("shield")}<span>${esc(ST.fixed.l)}</span></button>
+      </div>
+    </div>`;
+  };
   const CAT = tt("findings.cat", {
     docs: "Документы и секреты",
     sw: "ПО и CVE",
@@ -1162,6 +1212,8 @@
 
       ${ui.secH(F.t("findings.recommendation", "Рекомендация"), "", `<button class="sec-a" data-act="fd-playbook:${finding.id}">${ic("shield")}${esc(F.t("findings.playbook", "План исправления (Playbook)"))}</button>`)}
       <div class="card pad fd-text fd-rec">${ic("shield")}<span>${esc(finding.recommendation)}</span></div>
+      ${guideHtml(pv.rule, finding.category)}
+      ${ruleBulkHtml(finding, pv.rule)}
 
       ${rel.length ? ui.secH(F.t("findings.related", "Связанное"), rel.length) + `<div class="list">${rel.join("")}</div>` : ""}
 
@@ -1315,6 +1367,29 @@
       const [id, st] = a.split(":");
       const f = byId(id);
       setStatus(+id, f && f.status === st ? "new" : st);
+    },
+    "fd-rule-bulk": a => {
+      const [id, st] = a.split(":");
+      const f = byId(id);
+      const rule = f && f.provenance && f.provenance.rule;
+      if (!rule || !F.api.finding_bulk_triage) return;
+      const snapshot = ALL.filter(x => x.provenance && x.provenance.rule === rule).map(x => [x.id, x.status]);
+      F.api.finding_bulk_triage(rule, st).then(r => {
+        F.render(true);
+        const n = (r && r.updated) || 0;
+        if (!n) {
+          F.snack(F.t("findings.already", { st: ST[st].l }, "Уже «{st}»"));
+          return;
+        }
+        F.snack(F.t("findings.rule_bulk_done", { n, st: ST[st].l }, "Обновлено {n} → «{st}»"), {
+          label: F.t("findings.undo", "Отменить"),
+          action: () => {
+            Promise.all(
+              snapshot.filter(([, prev]) => prev !== st).map(([fid, prev]) => setSt(fid, prev)),
+            ).then(() => F.render(true));
+          },
+        });
+      });
     },
     "fd-rel": path => {
       if (F.actions["dt-nav"]) F.actions["dt-nav"](path);

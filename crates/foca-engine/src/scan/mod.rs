@@ -657,7 +657,6 @@ mod network;
 pub(crate) mod plugins;
 pub(crate) mod ports;
 pub(crate) mod recon;
-pub(crate) mod roles;
 pub(crate) mod search;
 pub(crate) use documents::crawl;
 pub(crate) mod selection;

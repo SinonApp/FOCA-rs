@@ -192,6 +192,7 @@
       if (bundle.ui && typeof bundle.ui === "object") i18nState.dict = bundle.ui;
       // Finding texts written by the core in Russian are rendered from this catalog (ui/js/ftext.js).
       if (F.ftext) F.ftext.setCatalog(i18nState.lang, bundle.findings || null);
+      F.guides = (bundle && bundle.guides) || null;
       if (bundle.help && typeof bundle.help === "object") i18nState.helpCache[i18nState.lang] = bundle.help;
       syncStaticChrome();
       if (!silent) {

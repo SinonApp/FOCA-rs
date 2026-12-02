@@ -515,6 +515,7 @@ pub(crate) fn render(c: &Ctx) -> String {
                 &rows,
             );
         }
+        crate::sections::guides::render_md(c, &mut o);
         let _ = writeln!(o, "### {}\n", esc(t.report_params));
         let min = c.o.min_sev.map(|s| c.sev(s)).unwrap_or(t.all);
         for (k, v) in [
@@ -601,7 +602,7 @@ fn visuals(c: &Ctx, o: &mut String) {
                         o,
                         "{pad}- {}: {}{role}",
                         esc(v.net_kinds[k as usize]),
-                        esc(&flat(&r.label))
+                        esc(&netmap::display_label(&r.label, v))
                     );
                 }
                 None => {

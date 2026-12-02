@@ -6,4 +6,5 @@ pub mod kev;
 pub(crate) mod repack;
 pub mod software;
 pub mod vercmp;
+mod verparse;
 pub mod vex;

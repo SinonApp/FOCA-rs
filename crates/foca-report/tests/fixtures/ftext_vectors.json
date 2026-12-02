@@ -1261,6 +1261,72 @@
  },
  {
   "lang": "en",
+  "rule": "infra.x",
+  "text": "истёк X1 дн. назад",
+  "out": "expired X1 days ago"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "срок действия ещё не наступил",
+  "out": "validity starts in the future"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "истекает через X1 дн. (< X2)",
+  "out": "expires in X1 days (< X2)"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "издатель: X1",
+  "out": "issuer: X1"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "не хватает промежуточного сертификата для X1",
+  "out": "missing intermediate for X1"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "X1 не указан в [X2]",
+  "out": "X1 not in [X2]"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "X1 X2 бит",
+  "out": "X1 X2 bits"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "сервер не прикладывает OCSP-ответ (OCSP stapling)",
+  "out": "the server does not staple an OCSP response"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "протокол ALPN не согласован (нет HTTP/2)",
+  "out": "no ALPN protocol negotiated (no HTTP/2)"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.dns_private_ip",
+  "text": "DNS возвращает внутренний IP-адрес: X1",
+  "out": "DNS returns a private IP address: X1"
+ },
+ {
+  "lang": "en",
+  "rule": "infra.x",
+  "text": "Убрать внутренние/частные IP-адреса (RFC 1918, RFC 4193, CGNAT) из публичного DNS и настроить split-horizon DNS.",
+  "out": "Remove internal/private IP addresses (RFC 1918, RFC 4193, CGNAT) from public DNS and configure split-horizon DNS."
+ },
+ {
+  "lang": "en",
   "rule": "mail-x",
   "text": "BIMI без принудительного DMARC: логотип не будет показан",
   "out": "BIMI without an enforced DMARC: the logo will not be shown"
@@ -1628,14 +1694,128 @@
  {
   "lang": "en",
   "rule": "ports-exposed",
-  "text": "Порт X1/tcp (X2) на X3 (X4) принимает соединения из интернета. X5",
-  "out": "Port X1/tcp (X2) on X3 (X4) accepts connections from the internet. X5"
+  "text": "Порт X1/tcp (X2) на X3 (X4) принимает соединения из интернета.",
+  "out": "Port X1/tcp (X2) on X3 (X4) accepts connections from the internet."
  },
  {
   "lang": "en",
   "rule": "ports-exposed",
-  "text": "X1 Redis ответил на PING без пароля: авторизация не требуется.",
-  "out": "X1 Redis answered PING without a password: no authentication is required."
+  "text": "Порт X1/tcp (X2) на X3 (X4) принимает соединения из интернета, протокол подтверждён ответом сервиса.",
+  "out": "Port X1/tcp (X2) on X3 (X4) accepts connections from the internet; protocol confirmed by service response."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "POP3 без TLS передаёт логин, пароль и письма открытым текстом.",
+  "out": "POP3 without TLS transmits login, password, and emails in cleartext."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "Отключите открытый POP3 (110/tcp) или переведите на POP3S (995/tcp) / StartTLS.",
+  "out": "Disable cleartext POP3 (110/tcp) or switch to POP3S (995/tcp) / StartTLS."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "IMAP без TLS передаёт учётные данные и переписку открытым текстом.",
+  "out": "IMAP without TLS transmits credentials and mail in cleartext."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "Отключите открытый IMAP (143/tcp) или переведите на IMAPS (993/tcp) с обязательным TLS.",
+  "out": "Disable cleartext IMAP (143/tcp) or switch to IMAPS (993/tcp) with mandatory TLS."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "PPTP использует уязвимый MS-CHAPv2 (поддаётся быстрому перебору и перехвату ключей).",
+  "out": "PPTP uses weak MS-CHAPv2 authentication (vulnerable to rapid cracking and key capture)."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "Отключите PPTP (1723/tcp) и перейдите на WireGuard, OpenVPN или IPsec IKEv2.",
+  "out": "Disable PPTP (1723/tcp) and migrate to WireGuard, OpenVPN, or IPsec IKEv2."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "Redis ответил на PING без пароля: авторизация не требуется.",
+  "out": "Redis answered PING without a password: no authentication is required."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "Elasticsearch отдал сведения о кластере без авторизации.",
+  "out": "Elasticsearch returned cluster information without authentication."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "Сервис требует авторизацию: риск перебора паролей и уязвимостей.",
+  "out": "The service requires authentication: risk of password brute-forcing and vulnerabilities."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-exposed",
+  "text": "Тот же адрес у имён: X1.",
+  "out": "The same IP address is shared by: X1."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-unconfirmed",
+  "text": "Открыт порт X1/tcp (X2), сервис не подтверждён: X3",
+  "out": "Open port X1/tcp (X2), service unconfirmed: X3"
+ },
+ {
+  "lang": "en",
+  "rule": "ports-unconfirmed",
+  "text": "Порт X1/tcp на X2 (X3) принимает TCP-соединения, но протокол X4 не подтверждён.",
+  "out": "Port X1/tcp on X2 (X3) accepts TCP connections, but the X4 protocol is not confirmed."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-unconfirmed",
+  "text": "TLS требует клиентский сертификат, без него доступа нет.",
+  "out": "TLS requires a client certificate; access is denied without it."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-unconfirmed",
+  "text": "Сервис не ответил своим протоколом: возможно, порт принимает соединения фильтр, балансировщик или VPN.",
+  "out": "The service did not answer with its protocol: a firewall, load balancer, or VPN may be accepting connections."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-unconfirmed",
+  "text": "Проверьте вручную, что за сервис слушает порт; лишние порты закройте на периметре.",
+  "out": "Verify manually which service is listening on the port; close unnecessary ports at the perimeter."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-unconfirmed",
+  "text": "X1 открыт (X2), протокол не подтверждён",
+  "out": "X1 open (X2), protocol unconfirmed"
+ },
+ {
+  "lang": "en",
+  "rule": "ports-admin",
+  "text": "Панель администрирования X1 из интернета: X2",
+  "out": "Admin panel X1 exposed to the internet: X2"
+ },
+ {
+  "lang": "en",
+  "rule": "ports-admin",
+  "text": "На X1:X2 (X3) отвечает X4, интерфейс управления инфраструктурой доступен из интернета: перебор паролей, уязвимости панели, полный контроль при компрометации.",
+  "out": "X4 responds on X1:X2 (X3), an infrastructure management interface accessible from the internet: password brute-forcing, panel vulnerabilities, full control on compromise."
+ },
+ {
+  "lang": "en",
+  "rule": "ports-admin",
+  "text": "Уберите панель из интернета: доступ только из VPN/сети управления, MFA, актуальные обновления.",
+  "out": "Remove the panel from the internet: allow access only via VPN or a management network, enable MFA, and keep updates current."
  },
  {
   "lang": "en",
@@ -3494,6 +3674,12 @@
  {
   "lang": "en",
   "rule": "reqlog",
+  "text": "некорректная политика MTA-STS",
+  "out": "not an MTA-STS policy"
+ },
+ {
+  "lang": "en",
+  "rule": "reqlog",
   "text": "ввод-вывод: X1",
   "out": "I/O: X1"
  },
@@ -4100,20 +4286,20 @@
  {
   "lang": "en",
   "rule": "sw.office_outdated",
-  "text": "X1: документов X2, последний X3.",
-  "out": "X1: X2 documents, last X3."
- },
- {
-  "lang": "en",
-  "rule": "sw.office_outdated",
   "text": "X1: документов X2, последний X3, поддержка завершена X4.",
-  "out": "X1: X2 documents, last X3, поддержка завершена X4."
+  "out": "X1: X2 documents, last X3, support ended X4."
  },
  {
   "lang": "en",
   "rule": "sw.office_outdated",
   "text": "X1: документов X2, последний X3, снято с поддержки.",
-  "out": "X1: X2 documents, last X3, снято с поддержки."
+  "out": "X1: X2 documents, last X3, no longer supported."
+ },
+ {
+  "lang": "en",
+  "rule": "sw.office_outdated",
+  "text": "X1: документов X2, последний X3.",
+  "out": "X1: X2 documents, last X3."
  },
  {
   "lang": "en",
@@ -5659,6 +5845,72 @@
  },
  {
   "lang": "uk",
+  "rule": "infra.x",
+  "text": "истёк X1 дн. назад",
+  "out": "термін дії минув X1 дн. тому"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "срок действия ещё не наступил",
+  "out": "термін дії ще не настав"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "истекает через X1 дн. (< X2)",
+  "out": "закінчується через X1 дн. (< X2)"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "издатель: X1",
+  "out": "видавець: X1"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "не хватает промежуточного сертификата для X1",
+  "out": "бракує проміжного сертифіката для X1"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "X1 не указан в [X2]",
+  "out": "X1 не вказано в [X2]"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "X1 X2 бит",
+  "out": "X1 X2 біт"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "сервер не прикладывает OCSP-ответ (OCSP stapling)",
+  "out": "сервер не додає OCSP-відповідь (OCSP stapling)"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "протокол ALPN не согласован (нет HTTP/2)",
+  "out": "протокол ALPN не узгоджено (немає HTTP/2)"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.dns_private_ip",
+  "text": "DNS возвращает внутренний IP-адрес: X1",
+  "out": "DNS повертає внутрішню IP-адресу: X1"
+ },
+ {
+  "lang": "uk",
+  "rule": "infra.x",
+  "text": "Убрать внутренние/частные IP-адреса (RFC 1918, RFC 4193, CGNAT) из публичного DNS и настроить split-horizon DNS.",
+  "out": "Прибрати внутрішні/приватні IP-адреси (RFC 1918, RFC 4193, CGNAT) з публічного DNS і налаштувати split-horizon DNS."
+ },
+ {
+  "lang": "uk",
   "rule": "mail-x",
   "text": "BIMI без принудительного DMARC: логотип не будет показан",
   "out": "BIMI без примусового DMARC: логотип не буде показано"
@@ -6026,14 +6278,128 @@
  {
   "lang": "uk",
   "rule": "ports-exposed",
-  "text": "Порт X1/tcp (X2) на X3 (X4) принимает соединения из интернета. X5",
-  "out": "Порт X1/tcp (X2) на X3 (X4) приймає з'єднання з інтернету. X5"
+  "text": "Порт X1/tcp (X2) на X3 (X4) принимает соединения из интернета.",
+  "out": "Порт X1/tcp (X2) на X3 (X4) приймає з'єднання з інтернету."
  },
  {
   "lang": "uk",
   "rule": "ports-exposed",
-  "text": "X1 Redis ответил на PING без пароля: авторизация не требуется.",
-  "out": "X1 Redis відповів на PING без пароля: авторизація не потрібна."
+  "text": "Порт X1/tcp (X2) на X3 (X4) принимает соединения из интернета, протокол подтверждён ответом сервиса.",
+  "out": "Порт X1/tcp (X2) на X3 (X4) приймає з'єднання з інтернету, протокол підтверджено відповіддю сервісу."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "POP3 без TLS передаёт логин, пароль и письма открытым текстом.",
+  "out": "POP3 без TLS передає логін, пароль і листи відкритим текстом."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "Отключите открытый POP3 (110/tcp) или переведите на POP3S (995/tcp) / StartTLS.",
+  "out": "Вимкніть відкритий POP3 (110/tcp) або перейдіть на POP3S (995/tcp) / StartTLS."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "IMAP без TLS передаёт учётные данные и переписку открытым текстом.",
+  "out": "IMAP без TLS передає облікові дані й листування відкритим текстом."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "Отключите открытый IMAP (143/tcp) или переведите на IMAPS (993/tcp) с обязательным TLS.",
+  "out": "Вимкніть відкритий IMAP (143/tcp) або перейдіть на IMAPS (993/tcp) з обов'язковим TLS."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "PPTP использует уязвимый MS-CHAPv2 (поддаётся быстрому перебору и перехвату ключей).",
+  "out": "PPTP використовує вразливий MS-CHAPv2 (піддається швидкому перебору й перехопленню ключів)."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "Отключите PPTP (1723/tcp) и перейдите на WireGuard, OpenVPN или IPsec IKEv2.",
+  "out": "Вимкніть PPTP (1723/tcp) і перейдіть на WireGuard, OpenVPN або IPsec IKEv2."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "Redis ответил на PING без пароля: авторизация не требуется.",
+  "out": "Redis відповів на PING без пароля: автентифікація не потрібна."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "Elasticsearch отдал сведения о кластере без авторизации.",
+  "out": "Elasticsearch віддав відомості про кластер без автентифікації."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "Сервис требует авторизацию: риск перебора паролей и уязвимостей.",
+  "out": "Сервіс вимагає автентифікації: ризик перебору паролів та вразливостей."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-exposed",
+  "text": "Тот же адрес у имён: X1.",
+  "out": "Та сама адреса в імен: X1."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-unconfirmed",
+  "text": "Открыт порт X1/tcp (X2), сервис не подтверждён: X3",
+  "out": "Відкрито порт X1/tcp (X2), сервіс не підтверджено: X3"
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-unconfirmed",
+  "text": "Порт X1/tcp на X2 (X3) принимает TCP-соединения, но протокол X4 не подтверждён.",
+  "out": "Порт X1/tcp на X2 (X3) приймає TCP-з'єднання, але протокол X4 не підтверджено."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-unconfirmed",
+  "text": "TLS требует клиентский сертификат, без него доступа нет.",
+  "out": "TLS вимагає клієнтський сертифікат, без нього доступу немає."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-unconfirmed",
+  "text": "Сервис не ответил своим протоколом: возможно, порт принимает соединения фильтр, балансировщик или VPN.",
+  "out": "Сервіс не відповів своїм протоколом: можливо, порт приймає з'єднання фільтр, балансувальник або VPN."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-unconfirmed",
+  "text": "Проверьте вручную, что за сервис слушает порт; лишние порты закройте на периметре.",
+  "out": "Перевірте вручну, який сервіс слухає порт; зайві порти закрийте на периметрі."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-unconfirmed",
+  "text": "X1 открыт (X2), протокол не подтверждён",
+  "out": "X1 відкрито (X2), протокол не підтверджено"
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-admin",
+  "text": "Панель администрирования X1 из интернета: X2",
+  "out": "Панель адміністрування X1 з інтернету: X2"
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-admin",
+  "text": "На X1:X2 (X3) отвечает X4, интерфейс управления инфраструктурой доступен из интернета: перебор паролей, уязвимости панели, полный контроль при компрометации.",
+  "out": "На X1:X2 (X3) відповідає X4, інтерфейс керування інфраструктурою доступний з інтернету: перебір паролів, вразливості панелі, повний контроль у разі компрометації."
+ },
+ {
+  "lang": "uk",
+  "rule": "ports-admin",
+  "text": "Уберите панель из интернета: доступ только из VPN/сети управления, MFA, актуальные обновления.",
+  "out": "Приберіть панель з інтернету: доступ лише з VPN або мережі керування, MFA та своєчасні оновлення."
  },
  {
   "lang": "uk",
@@ -7892,6 +8258,12 @@
  {
   "lang": "uk",
   "rule": "reqlog",
+  "text": "некорректная политика MTA-STS",
+  "out": "некоректна політика MTA-STS"
+ },
+ {
+  "lang": "uk",
+  "rule": "reqlog",
   "text": "ввод-вывод: X1",
   "out": "введення-виведення: X1"
  },
@@ -8498,20 +8870,20 @@
  {
   "lang": "uk",
   "rule": "sw.office_outdated",
-  "text": "X1: документов X2, последний X3.",
-  "out": "X1: документів X2, останній X3."
- },
- {
-  "lang": "uk",
-  "rule": "sw.office_outdated",
   "text": "X1: документов X2, последний X3, поддержка завершена X4.",
-  "out": "X1: документів X2, останній X3, поддержка завершена X4."
+  "out": "X1: документів X2, останній X3, підтримку завершено X4."
  },
  {
   "lang": "uk",
   "rule": "sw.office_outdated",
   "text": "X1: документов X2, последний X3, снято с поддержки.",
-  "out": "X1: документів X2, останній X3, снято с поддержки."
+  "out": "X1: документів X2, останній X3, знято з підтримки."
+ },
+ {
+  "lang": "uk",
+  "rule": "sw.office_outdated",
+  "text": "X1: документов X2, последний X3.",
+  "out": "X1: документів X2, останній X3."
  },
  {
   "lang": "uk",

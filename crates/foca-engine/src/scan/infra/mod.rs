@@ -29,7 +29,7 @@ use futures_util::stream::{self, StreamExt};
 use serde_json::{json, Value};
 
 use super::{Ctx, Stop, RESOLVER_STEPS, SRC_SUBDOMAINS, SRC_TLS};
-use crate::analysis::facts::{self, NetFacts, NetHost};
+use crate::analysis::facts::{self, NetFacts};
 use crate::analysis::rules::{self, KnownHost};
 use crate::engine::lock;
 
@@ -43,15 +43,14 @@ const MAX_TLS_HOSTS_HEADLESS: usize = 5;
 const ORIGIN_MIN_SCORE: u8 = 60;
 const ABANDONED_GRACE_DAYS: i64 = 30;
 
+mod helpers;
+pub(in crate::scan) mod roles;
+
+pub(crate) use helpers::open_ports;
+use helpers::{add_finding, put};
+
 fn cancelled(e: &NetError) -> bool {
     matches!(e, NetError::Cancelled)
-}
-
-pub(super) fn put(c: &Ctx, kind: &str, key: &str, v: &Value) {
-    let db = lock(&c.db);
-    if let Err(e) = db.infra_put(kind, key, v, Some(&c.scan_id)) {
-        tracing::warn!(target: "foca::scan", "infra {kind}/{key}: {e}");
-    }
 }
 
 /// Records an out-of-scope candidate (never requested): `kind` is `san`, `org_pivot`,
@@ -102,11 +101,6 @@ pub(crate) fn mail_policy_advice(id: &str) -> (&'static str, &'static str) {
     }
 }
 
-pub(super) fn add_finding(f: &mut NetFacts, x: InfraFinding<'_>) {
-    let nf = rules_infra::finding(x);
-    f.findings.entry(nf.id).or_insert(nf);
-}
-
 /// A host found by an infrastructure module (provenance in `source`, no request made here).
 fn add_host(f: &mut NetFacts, name: &str, ips: &[String], source: &str, sid: &str) -> bool {
     let fresh = !f.hosts.contains_key(name);
@@ -129,15 +123,6 @@ fn add_host(f: &mut NetFacts, name: &str, ips: &[String], source: &str, sid: &st
         }
     }
     fresh
-}
-
-/// Open ports of a host confirmed by our liveness check or port scan (`port/tcp`, service).
-pub(crate) fn open_ports(h: &NetHost) -> Vec<(u16, String)> {
-    h.services
-        .iter()
-        .filter(|s| s.2 != "Shodan InternetDB")
-        .filter_map(|s| Some((s.0.split('/').next()?.parse().ok()?, s.1.clone())))
-        .collect()
 }
 
 /// Host name, address and open ports (`open_ports`).
@@ -1650,13 +1635,6 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
         return Err(e);
     }
     Ok(())
-}
-
-// ---------------------------------------------------------------- roles
-
-/// Classifies host names by role and verifies exposed web services before raising findings.
-pub(super) async fn roles(c: &Ctx, f: &mut NetFacts, now: &str, sid: &str) -> Result<(), Stop> {
-    super::roles::roles(c, f, now, sid).await
 }
 
 // ---------------------------------------------------------------- views

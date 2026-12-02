@@ -726,6 +726,20 @@
         return r;
       });
     },
+    finding_bulk_triage: (rule, status, ids = null) => {
+      const idSet = Array.isArray(ids) ? new Set(ids.map(Number)) : null;
+      F.db.findings.forEach(f => {
+        const fr = f.provenance && f.provenance.rule;
+        if (fr === rule && (!idSet || idSet.has(f.id))) f.status = status;
+      });
+      F.emit("db", { kind: "findings", rule });
+      const args = { project: cur(), rule, status };
+      if (Array.isArray(ids)) args.ids = ids.map(Number);
+      return run("finding_bulk_triage", args).then(r => {
+        refreshList();
+        return r;
+      });
+    },
     finding_update: (id, patch) => {
       const f = F.db.findings.find(x => x.id === +id);
       if (f) Object.assign(f, patch);

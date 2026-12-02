@@ -318,17 +318,7 @@ impl KevCatalog {
     }
 }
 
-/// Where a matched subject comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SubjectKind {
-    /// Document software (`Analysis.software`): installed on the authors' workstations.
-    Software,
-    /// Operating system from document metadata (`Analysis.os`).
-    Os,
-    /// Web technology or server banner of a host.
-    Tech,
-}
+pub use crate::cve::SubjectKind;
 
 /// A detected product to look up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

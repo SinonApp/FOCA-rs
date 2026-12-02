@@ -207,25 +207,25 @@ pub fn audit_chain(
         issues.push(Issue::new(
             "cert_expired",
             Severity::High,
-            format!("expired {} days ago", -days_left),
+            format!("истёк {} дн. назад", -days_left),
         ));
     } else if cfg.now < leaf.not_before {
         issues.push(Issue::new(
             "cert_not_yet_valid",
             Severity::Medium,
-            "validity starts in the future",
+            "срок действия ещё не наступил",
         ));
     } else if days_left < cfg.crit_days {
         issues.push(Issue::new(
             "cert_expires_soon",
             Severity::Medium,
-            format!("expires in {days_left} days (< {})", cfg.crit_days),
+            format!("истекает через {days_left} дн. (< {})", cfg.crit_days),
         ));
     } else if days_left < cfg.warn_days {
         issues.push(Issue::new(
             "cert_expires_soon",
             Severity::Low,
-            format!("expires in {days_left} days (< {})", cfg.warn_days),
+            format!("истекает через {days_left} дн. (< {})", cfg.warn_days),
         ));
     }
     match &trust {
@@ -238,12 +238,15 @@ pub fn audit_chain(
         TrustStatus::UnknownCa => issues.push(Issue::new(
             "cert_unknown_ca",
             Severity::Medium,
-            format!("issuer: {}", leaf.issuer.text),
+            format!("издатель: {}", leaf.issuer.text),
         )),
         TrustStatus::IncompleteChain => issues.push(Issue::new(
             "cert_incomplete_chain",
             Severity::Low,
-            format!("missing intermediate for {}", leaf.issuer.text),
+            format!(
+                "не хватает промежуточного сертификата для {}",
+                leaf.issuer.text
+            ),
         )),
         TrustStatus::Invalid(e) => issues.push(Issue::new(
             "cert_invalid_chain",
@@ -257,7 +260,7 @@ pub fn audit_chain(
             "cert_hostname_mismatch",
             Severity::Medium,
             format!(
-                "{} not in [{}]",
+                "{} не указан в [{}]",
                 host.unwrap_or(""),
                 leaf.names().join(", ")
             ),
@@ -290,7 +293,7 @@ pub fn audit_chain(
         issues.push(Issue::new(
             "cert_weak_key",
             sev,
-            format!("{} {} bits", leaf.key_type, leaf.key_bits),
+            format!("{} {} бит", leaf.key_type, leaf.key_bits),
         ));
     }
     Ok(CertAudit {
@@ -317,14 +320,14 @@ pub fn handshake_issues(
         v.push(Issue::new(
             "tls_no_ocsp_stapling",
             Severity::Info,
-            "the server does not staple an OCSP response",
+            "сервер не прикладывает OCSP-ответ (OCSP stapling)",
         ));
     }
     if alpn.is_none() {
         v.push(Issue::new(
             "tls_no_alpn",
             Severity::Info,
-            "no ALPN protocol negotiated (no HTTP/2)",
+            "протокол ALPN не согласован (нет HTTP/2)",
         ));
     }
     v

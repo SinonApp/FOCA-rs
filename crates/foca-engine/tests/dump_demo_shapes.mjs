@@ -88,6 +88,8 @@ call("oos_decide", { project: "contoso", id: cand.id, decision: "new" });
 put("oos_add_to_scope", call("oos_add_to_scope", { project: "contoso", id: cand.id }));
 put("scope_add_hosts", call("scope_add_hosts", { project: "contoso", hosts: ["intranet.contoso-partner.example", "portal.contoso.example"], dry_run: true }));
 put("finding_set_status", call("finding_set_status", { project: "contoso", id: 5, status: "confirmed" }));
+put("finding_bulk_triage", call("finding_bulk_triage", { project: "contoso", rule: "secret", status: "accepted" }));
+call("finding_bulk_triage", { project: "contoso", rule: "secret", status: "new" });
 put("finding_update", call("finding_update", { project: "contoso", id: 7, patch: { notes: [{ text: "t", who: "Вы", time: "20.11" }] } }));
 put("finding_photo_add", call("finding_photo_add", { project: "contoso", id: 7, name: "a.jpg" }));
 put("cve_list", call("cve_list", { product: "microsoft:office", version: "15.0.4420" }));

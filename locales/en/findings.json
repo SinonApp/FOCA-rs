@@ -1258,7 +1258,73 @@
       "id": "f210",
       "rules": "infra.*",
       "pattern": "Обнаружено при проверке {}: {}",
-      "text": "Found when checking {0}: {1}"
+      "text": "Found when checking {0}: {1!}"
+    },
+    {
+      "id": "f210a",
+      "rules": "infra.*",
+      "pattern": "истёк {} дн. назад",
+      "text": "expired {0} days ago"
+    },
+    {
+      "id": "f210b",
+      "rules": "infra.*",
+      "pattern": "срок действия ещё не наступил",
+      "text": "validity starts in the future"
+    },
+    {
+      "id": "f210c",
+      "rules": "infra.*",
+      "pattern": "истекает через {} дн. (< {})",
+      "text": "expires in {0} days (< {1})"
+    },
+    {
+      "id": "f210d",
+      "rules": "infra.*",
+      "pattern": "издатель: {}",
+      "text": "issuer: {0}"
+    },
+    {
+      "id": "f210e",
+      "rules": "infra.*",
+      "pattern": "не хватает промежуточного сертификата для {}",
+      "text": "missing intermediate for {0}"
+    },
+    {
+      "id": "f210f",
+      "rules": "infra.*",
+      "pattern": "{} не указан в [{}]",
+      "text": "{0} not in [{1}]"
+    },
+    {
+      "id": "f210g",
+      "rules": "infra.*",
+      "pattern": "{} {} бит",
+      "text": "{0} {1} bits"
+    },
+    {
+      "id": "f210h",
+      "rules": "infra.*",
+      "pattern": "сервер не прикладывает OCSP-ответ (OCSP stapling)",
+      "text": "the server does not staple an OCSP response"
+    },
+    {
+      "id": "f210i",
+      "rules": "infra.*",
+      "pattern": "протокол ALPN не согласован (нет HTTP/2)",
+      "text": "no ALPN protocol negotiated (no HTTP/2)"
+    },
+    {
+      "id": "f210j",
+      "rules": "infra.dns_private_ip",
+      "pattern": "DNS возвращает внутренний IP-адрес: {}",
+      "text": "DNS returns a private IP address: {0}"
+    },
+    {
+      "id": "f210k",
+      "rules": "infra.*",
+      "pattern": "Убрать внутренние/частные IP-адреса (RFC 1918, RFC 4193, CGNAT) из публичного DNS и настроить split-horizon DNS.",
+      "text": "Remove internal/private IP addresses (RFC 1918, RFC 4193, CGNAT) from public DNS and configure split-horizon DNS."
     },
     {
       "id": "f211",
@@ -1629,14 +1695,128 @@
     {
       "id": "f266",
       "rules": "ports-exposed",
-      "pattern": "Порт {}/tcp ({}) на {} ({}) принимает соединения из интернета. {}",
-      "text": "Port {0}/tcp ({1}) on {2} ({3}) accepts connections from the internet. {4!}"
+      "pattern": "Порт {}/tcp ({}) на {} ({}) принимает соединения из интернета.",
+      "text": "Port {0}/tcp ({1}) on {2} ({3}) accepts connections from the internet."
     },
     {
-      "id": "f267",
+      "id": "f266a",
       "rules": "ports-exposed",
-      "pattern": "{} Redis ответил на PING без пароля: авторизация не требуется.",
-      "text": "{0!} Redis answered PING without a password: no authentication is required."
+      "pattern": "Порт {}/tcp ({}) на {} ({}) принимает соединения из интернета, протокол подтверждён ответом сервиса.",
+      "text": "Port {0}/tcp ({1}) on {2} ({3}) accepts connections from the internet; protocol confirmed by service response."
+    },
+    {
+      "id": "f266b",
+      "rules": "ports-exposed",
+      "pattern": "POP3 без TLS передаёт логин, пароль и письма открытым текстом.",
+      "text": "POP3 without TLS transmits login, password, and emails in cleartext."
+    },
+    {
+      "id": "f266c",
+      "rules": "ports-exposed",
+      "pattern": "Отключите открытый POP3 (110/tcp) или переведите на POP3S (995/tcp) / StartTLS.",
+      "text": "Disable cleartext POP3 (110/tcp) or switch to POP3S (995/tcp) / StartTLS."
+    },
+    {
+      "id": "f266d",
+      "rules": "ports-exposed",
+      "pattern": "IMAP без TLS передаёт учётные данные и переписку открытым текстом.",
+      "text": "IMAP without TLS transmits credentials and mail in cleartext."
+    },
+    {
+      "id": "f266e",
+      "rules": "ports-exposed",
+      "pattern": "Отключите открытый IMAP (143/tcp) или переведите на IMAPS (993/tcp) с обязательным TLS.",
+      "text": "Disable cleartext IMAP (143/tcp) or switch to IMAPS (993/tcp) with mandatory TLS."
+    },
+    {
+      "id": "f266f",
+      "rules": "ports-exposed",
+      "pattern": "PPTP использует уязвимый MS-CHAPv2 (поддаётся быстрому перебору и перехвату ключей).",
+      "text": "PPTP uses weak MS-CHAPv2 authentication (vulnerable to rapid cracking and key capture)."
+    },
+    {
+      "id": "f266g",
+      "rules": "ports-exposed",
+      "pattern": "Отключите PPTP (1723/tcp) и перейдите на WireGuard, OpenVPN или IPsec IKEv2.",
+      "text": "Disable PPTP (1723/tcp) and migrate to WireGuard, OpenVPN, or IPsec IKEv2."
+    },
+    {
+      "id": "f267a",
+      "rules": "ports-exposed",
+      "pattern": "Redis ответил на PING без пароля: авторизация не требуется.",
+      "text": "Redis answered PING without a password: no authentication is required."
+    },
+    {
+      "id": "f267b",
+      "rules": "ports-exposed",
+      "pattern": "Elasticsearch отдал сведения о кластере без авторизации.",
+      "text": "Elasticsearch returned cluster information without authentication."
+    },
+    {
+      "id": "f267c",
+      "rules": "ports-exposed",
+      "pattern": "Сервис требует авторизацию: риск перебора паролей и уязвимостей.",
+      "text": "The service requires authentication: risk of password brute-forcing and vulnerabilities."
+    },
+    {
+      "id": "f267d",
+      "rules": "ports-exposed,ports-unconfirmed,ports-admin",
+      "pattern": "Тот же адрес у имён: {}.",
+      "text": "The same IP address is shared by: {0}."
+    },
+    {
+      "id": "f288a",
+      "rules": "ports-unconfirmed",
+      "pattern": "Открыт порт {}/tcp ({}), сервис не подтверждён: {}",
+      "text": "Open port {0}/tcp ({1}), service unconfirmed: {2}"
+    },
+    {
+      "id": "f288b",
+      "rules": "ports-unconfirmed",
+      "pattern": "Порт {}/tcp на {} ({}) принимает TCP-соединения, но протокол {} не подтверждён.",
+      "text": "Port {0}/tcp on {1} ({2}) accepts TCP connections, but the {3} protocol is not confirmed."
+    },
+    {
+      "id": "f288c",
+      "rules": "ports-unconfirmed",
+      "pattern": "TLS требует клиентский сертификат, без него доступа нет.",
+      "text": "TLS requires a client certificate; access is denied without it."
+    },
+    {
+      "id": "f288d",
+      "rules": "ports-unconfirmed",
+      "pattern": "Сервис не ответил своим протоколом: возможно, порт принимает соединения фильтр, балансировщик или VPN.",
+      "text": "The service did not answer with its protocol: a firewall, load balancer, or VPN may be accepting connections."
+    },
+    {
+      "id": "f288e",
+      "rules": "ports-unconfirmed",
+      "pattern": "Проверьте вручную, что за сервис слушает порт; лишние порты закройте на периметре.",
+      "text": "Verify manually which service is listening on the port; close unnecessary ports at the perimeter."
+    },
+    {
+      "id": "f288f",
+      "rules": "ports-unconfirmed",
+      "pattern": "{} открыт ({}), протокол не подтверждён",
+      "text": "{0} open ({1}), protocol unconfirmed"
+    },
+    {
+      "id": "f288g",
+      "rules": "ports-admin",
+      "pattern": "Панель администрирования {} из интернета: {}",
+      "text": "Admin panel {0} exposed to the internet: {1}"
+    },
+    {
+      "id": "f288h",
+      "rules": "ports-admin",
+      "pattern": "На {}:{} ({}) отвечает {}, интерфейс управления инфраструктурой доступен из интернета: перебор паролей, уязвимости панели, полный контроль при компрометации.",
+      "text": "{3} responds on {0}:{1} ({2}), an infrastructure management interface accessible from the internet: password brute-forcing, panel vulnerabilities, full control on compromise."
+    },
+    {
+      "id": "f288i",
+      "rules": "ports-admin",
+      "pattern": "Уберите панель из интернета: доступ только из VPN/сети управления, MFA, актуальные обновления.",
+      "text": "Remove the panel from the internet: allow access only via VPN or a management network, enable MFA, and keep updates current."
     },
     {
       "id": "f268",
@@ -3493,6 +3673,12 @@
       "text": "response parsing: {0!}"
     },
     {
+      "id": "f574a",
+      "rules": "reqlog,mail-mta_sts_policy_unreachable",
+      "pattern": "некорректная политика MTA-STS",
+      "text": "not an MTA-STS policy"
+    },
+    {
       "id": "f575",
       "rules": "reqlog,mail-mta_sts_policy_unreachable",
       "pattern": "ввод-вывод: {}",
@@ -4099,12 +4285,6 @@
       "text": "The organisation's documents were made in Microsoft Office versions without support or with known vulnerabilities: reconnaissance about the authors' workstations (phishing with malicious attachments), not a site vulnerability."
     },
     {
-      "id": "f677",
-      "rules": "sw.office_outdated",
-      "pattern": "{}: документов {}, последний {}.",
-      "text": "{0}: {1} documents, last {2}."
-    },
-    {
       "id": "f678",
       "rules": "sw.office_outdated",
       "pattern": "{}: документов {}, последний {}, поддержка завершена {}.",
@@ -4115,6 +4295,12 @@
       "rules": "sw.office_outdated",
       "pattern": "{}: документов {}, последний {}, снято с поддержки.",
       "text": "{0}: {1} documents, last {2}, no longer supported."
+    },
+    {
+      "id": "f677",
+      "rules": "sw.office_outdated",
+      "pattern": "{}: документов {}, последний {}.",
+      "text": "{0}: {1} documents, last {2}."
     },
     {
       "id": "f680",
@@ -4136,13 +4322,13 @@
     },
     {
       "id": "f683",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech,sw.office_outdated",
       "pattern": "Документы с этой версией получены не с хостов в скоупе ({}): генератор может принадлежать не организации.",
       "text": "Documents with this version did not come from hosts in the scope ({0}): the generator may not belong to the organisation."
     },
     {
       "id": "f684",
-      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech",
+      "rules": "sw.cve,sw.kev,eol-software,eol-os,recon.vuln_js_lib,recon.outdated_tech,sw.office_outdated",
       "pattern": "Документы отданы хостами в скоупе: {}.",
       "text": "Documents were served by hosts in the scope: {0}."
     },

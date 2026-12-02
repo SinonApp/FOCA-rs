@@ -781,7 +781,7 @@ pub async fn fetch_mta_sts_policy(
     let r = net.send(req).await?.ensure_success()?;
     let body = r.text_limited(64 * 1024).await?;
     parse_mta_sts_policy(&body)
-        .ok_or_else(|| crate::NetError::Parse("not an MTA-STS policy".into()))
+        .ok_or_else(|| crate::NetError::Parse("некорректная политика MTA-STS".into()))
 }
 
 /// Turns the outcome of [`fetch_mta_sts_policy`] into [`PolicyInputs::mta_sts_policy`]. A request

@@ -349,7 +349,8 @@
     "critical": "critical",
     "see_html": "The diagram is in the HTML/PDF version of the report.",
     "timestamps": "timestamps",
-    "peak": "peak"
+    "peak": "peak",
+    "unknown_domain": "Internal network (domain unknown)"
   },
   "tpl": {
     "exec_title": "Executive one-pager",

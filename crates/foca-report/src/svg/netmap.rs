@@ -252,6 +252,15 @@ pub(crate) fn more_label(more: &str, l: Lang, count: usize) -> String {
     }
 }
 
+/// Translates synthetic fallback node labels (such as `domain:unknown`) into the report language.
+pub(crate) fn display_label(raw: &str, v: &crate::i18n::VizStrings) -> String {
+    if raw == "Внутренняя сеть (домен не установлен)" {
+        v.unknown_domain.to_string()
+    } else {
+        flat(raw)
+    }
+}
+
 const W: f64 = 400.0;
 const PAD: f64 = 6.0;
 const ROW_H: f64 = 22.0;
@@ -330,7 +339,7 @@ pub fn render(m: &NetMap, l: Lang) -> Option<Figure> {
         };
         let ink = INK[kind as usize];
         let role = row.role.map(|r| t.roles[r as usize]);
-        let full = flat(&row.label);
+        let full = display_label(&row.label, t);
         let title = match role {
             Some(r) => format!("{}: {full} · {r}", t.net_kinds[kind as usize]),
             None => format!("{}: {full}", t.net_kinds[kind as usize]),

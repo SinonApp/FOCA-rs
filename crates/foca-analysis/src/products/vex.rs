@@ -8,8 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::cve::{cpe_key, VerRange};
 use super::vercmp::extract_semver;
+use super::verparse::{cpe_key, VerRange};
 
 /// Four official OpenVEX status values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

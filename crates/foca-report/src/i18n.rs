@@ -694,6 +694,7 @@ pub struct VizStrings {
     pub see_html: &'static str,
     pub timestamps: &'static str,
     pub peak: &'static str,
+    pub unknown_domain: &'static str,
 }
 
 impl<'de> Deserialize<'de> for VizStrings {
@@ -726,6 +727,7 @@ impl<'de> Deserialize<'de> for VizStrings {
             see_html: String,
             timestamps: String,
             peak: String,
+            unknown_domain: String,
         }
         let r = Raw::deserialize(d)?;
         Ok(Self {
@@ -755,6 +757,7 @@ impl<'de> Deserialize<'de> for VizStrings {
             see_html: leak(r.see_html),
             timestamps: leak(r.timestamps),
             peak: leak(r.peak),
+            unknown_domain: leak(r.unknown_domain),
         })
     }
 }

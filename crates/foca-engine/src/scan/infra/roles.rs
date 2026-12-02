@@ -18,8 +18,8 @@ use serde_json::{json, Value};
 
 use crate::analysis::facts::NetFacts;
 
-use super::infra::{add_finding, open_ports, put};
-use super::{Ctx, Stop};
+use super::super::{Ctx, Stop};
+use super::helpers::{add_finding, open_ports, put};
 
 const ROLE_BODY_LIMIT: usize = 64 * 1024;
 const MAX_ROLE_HTTP_HOSTS: usize = 25;
@@ -366,7 +366,12 @@ pub(crate) async fn evaluate_roles(
 }
 
 /// Classifies host names by role and verifies exposed web services before raising `Medium+` findings.
-pub(super) async fn roles(c: &Ctx, f: &mut NetFacts, now: &str, sid: &str) -> Result<(), Stop> {
+pub(in crate::scan) async fn roles(
+    c: &Ctx,
+    f: &mut NetFacts,
+    now: &str,
+    sid: &str,
+) -> Result<(), Stop> {
     if !c.module("infra") {
         return Ok(());
     }

@@ -2,9 +2,14 @@
 
 use std::collections::BTreeMap;
 
+use foca_core::api::Finding;
 use foca_core::Document;
+use rusqlite::params;
 
-use crate::project::{in_list, ProjectDb, StoredDoc, PROVENANCE_KEY};
+use crate::live::RETIRED;
+use crate::project::{
+    fstatus_str, in_list, parse_finding_status, ProjectDb, StoredDoc, PROVENANCE_KEY,
+};
 use crate::{Result, StoreError};
 
 impl ProjectDb {
@@ -112,5 +117,68 @@ impl ProjectDb {
             .conn()
             .query_row("SELECT COUNT(*) FROM scans", [], |r| r.get(0))?;
         Ok(format!("{dc}:{dmax}:{ddel}|{eupd}|{fc}:{fupd}|{ic}:{sc}"))
+    }
+
+    /// Bulk-updates the status of all non-retired findings matching `rule` (optionally
+    /// restricted to `hash_ids`). Returns the hash ids whose status changed.
+    pub fn finding_bulk_triage(
+        &self,
+        rule: &str,
+        status: &str,
+        hash_ids: Option<&[u64]>,
+    ) -> Result<Vec<u64>> {
+        let rule = rule.trim();
+        if rule.is_empty() {
+            return Ok(Vec::new());
+        }
+        let s = parse_finding_status(status)?;
+        let st_str = fstatus_str(s);
+        let hidden = self.findings_of_deleted_docs()?;
+        let mut st = self.conn().prepare(&format!(
+            "SELECT id, status, data_json FROM findings WHERE NOT ({})",
+            RETIRED
+        ))?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)? as u64,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(st);
+
+        let mut changed = Vec::new();
+        for (fid, cur_st, data_json) in rows {
+            if hidden.contains(&fid) {
+                continue;
+            }
+            if let Some(filter) = hash_ids {
+                if !filter.contains(&fid) {
+                    continue;
+                }
+            }
+            let Ok(f) = serde_json::from_str::<Finding>(&data_json) else {
+                continue;
+            };
+            if f.provenance.rule == rule && cur_st != st_str {
+                changed.push(fid);
+            }
+        }
+        if changed.is_empty() {
+            return Ok(changed);
+        }
+        let now = self.now();
+        let tx = self.conn().unchecked_transaction()?;
+        for fid in &changed {
+            tx.execute(
+                "UPDATE findings SET status = ?2, updated_at = ?3 WHERE id = ?1",
+                params![*fid as i64, st_str, now],
+            )?;
+        }
+        tx.commit()?;
+        changed.sort_unstable();
+        Ok(changed)
     }
 }

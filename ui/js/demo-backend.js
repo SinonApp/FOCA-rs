@@ -9170,6 +9170,77 @@
       sources: { ...pairs(DEMO_SOURCES), ...(base.sources || {}) },
     };
   };
+  const demoGuidesBundle = lang => {
+    const full = typeof window !== "undefined" && window.FOCA_DEMO_GUIDES && window.FOCA_DEMO_GUIDES[lang];
+    if (full) return full;
+    const isEn = lang === "en";
+    const isUk = lang === "uk";
+    const labels = isEn
+      ? {
+          heading: "Finding Reference Guide",
+          summary: "Summary",
+          risk: "Risk",
+          verify: "Verification",
+          fix: "Remediation",
+          false_positive: "False positive",
+        }
+      : isUk
+        ? {
+            heading: "Довідник щодо знахідок",
+            summary: "Суть",
+            risk: "Ризик",
+            verify: "Перевірка",
+            fix: "Виправлення",
+            false_positive: "Хибне спрацювання",
+          }
+        : {
+            heading: "Справочник по находкам",
+            summary: "Суть",
+            risk: "Риск",
+            verify: "Проверка",
+            fix: "Исправление",
+            false_positive: "Ложное срабатывание",
+          };
+    const general = isEn
+      ? {
+          key: "general",
+          title: "General Assessment Finding",
+          summary:
+            "Security observation identified across collected documents, passive sources or network checks.",
+          risk: "Expands external attack surface or leaks internal context.",
+          verify: "Verify finding description, evidence and provenance against authorized scope.",
+          fix: "Apply least privilege, remove unnecessary public exposure and re-scan.",
+          false_positive: "Intentional public test data or out-of-scope third-party artifacts.",
+        }
+      : isUk
+        ? {
+            key: "general",
+            title: "Загальна довідка щодо знахідки",
+            summary:
+              "Спостереження безпеки за підсумками аналізу документів, пасивних джерел або мережевих перевірок.",
+            risk: "Розширює зовнішню поверхню атаки або розкриває технічний контекст організації.",
+            verify: "Зіставте опис, доказ та джерело знахідки з авторизованим периметром.",
+            fix: "Застосуйте принцип мінімальних привілеїв, приберіть зайву публічну експозицію та виконайте повторне сканування.",
+            false_positive:
+              "Навмисно відкриті тестові дані або артефакти сторонніх організацій поза скоупом.",
+          }
+        : {
+            key: "general",
+            title: "Общая справка по находке",
+            summary:
+              "Наблюдение безопасности по итогам анализа документов, пассивных источников или сетевых проверок.",
+            risk: "Расширяет внешнюю поверхность атаки или раскрывает технический контекст организации.",
+            verify: "Сопоставьте описание, доказательство и источник находки с авторизованным периметром.",
+            fix: "Примените принцип минимальных привилегий, уберите лишнюю публичную экспозицию и выполните повторный скан.",
+            false_positive:
+              "Намеренно открытые тестовые данные или артефакты сторонних организаций вне скоупа.",
+          };
+    return {
+      labels,
+      rules: { secret: "general", pii: "general" },
+      guides: { general },
+    };
+  };
   const demoHelpBundle = lang => {
     // QA harness (qa/shoot.mjs) passes the real bundle from locales/<lang>/help.json.
     const full = typeof window !== "undefined" && window.FOCA_DEMO_HELP && window.FOCA_DEMO_HELP[lang];
@@ -11264,6 +11335,25 @@
       save();
       return clone(f);
     },
+    finding_bulk_triage: ({ project, rule, status, ids }) => {
+      const r = String(rule || "").trim();
+      if (!r) throw apiErr("bad_args", "empty rule");
+      if (!["new", "confirmed", "false", "accepted", "fixed"].includes(status))
+        throw apiErr("bad_status", status);
+      const st = P(project);
+      const idSet = Array.isArray(ids) ? new Set(ids.map(Number)) : null;
+      const updatedIds = [];
+      for (const f of st.findings || []) {
+        const fr = f.provenance && f.provenance.rule;
+        if (fr === r && (!idSet || idSet.has(f.id)) && f.status !== status) {
+          f.status = status;
+          updatedIds.push(f.id);
+        }
+      }
+      updatedIds.sort((a, b) => a - b);
+      if (updatedIds.length) save();
+      return { rule: r, status, updated: updatedIds.length, ids: updatedIds };
+    },
     finding_update: ({ project, id, patch }) => {
       const st = P(project);
       const f = touchFinding(st, id);
@@ -12450,6 +12540,7 @@
             DEMO_I18N_UI.en),
         },
         findings: demoFindingsBundle(r.lang),
+        guides: demoGuidesBundle(r.lang),
         help: include_help ? demoHelpBundle(r.lang) : null,
       };
     },

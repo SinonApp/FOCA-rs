@@ -1289,6 +1289,7 @@ fn appx(c: &Ctx, h: &mut String) {
             .collect();
         html_table(h, &[t.kind, t.file, t.path, t.sev, t.secret], &rows, &[]);
     }
+    crate::sections::guides::render_html(c, h);
     let _ = write!(h, "<h3>{}</h3><dl class=\"kv\">", esc(t.report_params));
     let min = c.o.min_sev.map(|s| c.sev(s)).unwrap_or(t.all);
     for (k, v) in [

@@ -124,7 +124,7 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
         if sel.tls() {
             infra::tls_standard(c, &mut f, &hosts_known, &now, &sid).await?;
         }
-        infra::roles(c, &mut f, &now, &sid).await?;
+        infra::roles::roles(c, &mut f, &now, &sid).await?;
         facts::put(&lock(&c.db), facts::K_NET, &f)?;
         let new = reanalyze_bg(c).await?;
         c.findings_events(&new);
@@ -561,7 +561,7 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
             }
         }
     }
-    infra::roles(c, &mut f, &now, &sid).await?;
+    infra::roles::roles(c, &mut f, &now, &sid).await?;
     facts::put(&lock(&c.db), facts::K_NET, &f)?;
     let new = reanalyze_bg(c).await?;
     c.findings_events(&new);

@@ -207,6 +207,7 @@ impl Engine {
             "attack_paths_get" => self.attack_paths_get(&a),
             "oos_add_to_scope" => self.oos_add_to_scope(&a),
             "finding_set_status" => self.finding_set_status(&a),
+            "finding_bulk_triage" => self.finding_bulk_triage(&a),
             "finding_update" => self.finding_update(&a),
             "finding_photo_add" => self.finding_photo_add(&a),
             "doc_delete" => self.doc_delete(&a, true),

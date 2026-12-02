@@ -1233,6 +1233,17 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
                 .collect();
             w.table(&[t.kind, t.file, t.path, t.sev, t.secret], &rows);
         }
+        if let Some((gl, guides)) = crate::sections::guides::collect(c) {
+            w.heading(3, &gl.heading);
+            for g in guides {
+                w.heading(4, &g.title);
+                w.bold_prefix_para(&format!("{}: ", gl.summary), &g.summary);
+                w.bold_prefix_para(&format!("{}: ", gl.risk), &g.risk);
+                w.bold_prefix_para(&format!("{}: ", gl.verify), &g.verify);
+                w.bold_prefix_para(&format!("{}: ", gl.fix), &g.fix);
+                w.bold_prefix_para(&format!("{}: ", gl.false_positive), &g.false_positive);
+            }
+        }
         let param_rows = vec![
             vec![t.only_confirmed.into(), c.yes_no(c.o.confirmed).into()],
             vec![

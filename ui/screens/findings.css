@@ -887,3 +887,51 @@ html.fs-lg .fd-foot .fd-foot-row .btn {
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
+.fd-guide {
+  margin-top: 10px;
+}
+.fd-guide-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.fd-guide-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.fd-guide-row dt {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.fd-guide-row dd {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.fd-rule-bulk {
+  margin-top: 10px;
+}
+.fd-rule-bulk-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+.fd-rule-bulk-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.fd-rule-bulk-row .btn {
+  min-width: 0;
+  padding-inline: 8px;
+  font-size: 0.84rem;
+}

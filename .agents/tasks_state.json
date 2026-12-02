@@ -278,7 +278,7 @@
         "WHEN viewing any finding card in the UI or report reference guide, THE SYSTEM SHALL display localized 5-field guidance from locales/{lang}/finding_guides.json and provide 1-tap Bulk Triage by rule (False Positive / Accepted / Fixed)."
       ],
       "verification_cmd": "cargo nextest run -p foca-report -p foca-analysis -p foca-engine findings --status-level fail --final-status-level fail && node qa/check-i18n.mjs && node qa/check-ftext.mjs",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S4-01",

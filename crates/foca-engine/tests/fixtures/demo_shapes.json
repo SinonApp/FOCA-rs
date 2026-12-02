@@ -11526,6 +11526,34 @@
     }
    }
   },
+  "finding_bulk_triage": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "rule": {
+     "t": [
+      "string"
+     ]
+    },
+    "status": {
+     "t": [
+      "string"
+     ]
+    },
+    "updated": {
+     "t": [
+      "number"
+     ]
+    },
+    "ids": {
+     "t": [
+      "array"
+     ],
+     "items": null
+    }
+   }
+  },
   "finding_update": {
    "t": [
     "object"
@@ -19776,6 +19804,116 @@
         "t": [
          "string"
         ]
+       }
+      }
+     }
+    },
+    "guides": {
+     "t": [
+      "object"
+     ],
+     "keys": {
+      "labels": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "heading": {
+         "t": [
+          "string"
+         ]
+        },
+        "summary": {
+         "t": [
+          "string"
+         ]
+        },
+        "risk": {
+         "t": [
+          "string"
+         ]
+        },
+        "verify": {
+         "t": [
+          "string"
+         ]
+        },
+        "fix": {
+         "t": [
+          "string"
+         ]
+        },
+        "false_positive": {
+         "t": [
+          "string"
+         ]
+        }
+       }
+      },
+      "rules": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "secret": {
+         "t": [
+          "string"
+         ]
+        },
+        "pii": {
+         "t": [
+          "string"
+         ]
+        }
+       }
+      },
+      "guides": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "general": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "key": {
+           "t": [
+            "string"
+           ]
+          },
+          "title": {
+           "t": [
+            "string"
+           ]
+          },
+          "summary": {
+           "t": [
+            "string"
+           ]
+          },
+          "risk": {
+           "t": [
+            "string"
+           ]
+          },
+          "verify": {
+           "t": [
+            "string"
+           ]
+          },
+          "fix": {
+           "t": [
+            "string"
+           ]
+          },
+          "false_positive": {
+           "t": [
+            "string"
+           ]
+          }
+         }
+        }
        }
       }
      }

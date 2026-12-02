@@ -215,6 +215,20 @@ async fn contract_shape_matches_demo_backend_inner() {
         "finding_set_status",
         json!({ "project": id, "id": fid, "status": "confirmed" })
     );
+    let rule = s["findings"][0]["provenance"]["rule"]
+        .as_str()
+        .unwrap_or("secret")
+        .to_string();
+    c!(
+        "finding_bulk_triage",
+        "finding_bulk_triage",
+        json!({ "project": id, "rule": rule, "status": "accepted" })
+    );
+    e.call(
+        "finding_bulk_triage",
+        json!({ "project": id, "rule": rule, "status": "new" }),
+    )
+    .await;
     c!(
         "finding_update",
         "finding_update",

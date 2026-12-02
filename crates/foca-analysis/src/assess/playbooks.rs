@@ -332,7 +332,7 @@ fn infer_port(f: &Finding) -> Option<u16> {
     None
 }
 
-fn template_key_for(rule: &str, category: &str) -> &'static str {
+pub(crate) fn template_key_for(rule: &str, category: &str) -> &'static str {
     match rule {
         "secret" | "rdp-password" | "ica-password" | "recon.js_secret" | "uri-credentials"
         | "git-extraheader" | "env-secret" | "pass" | "doc.links" => "secrets",
@@ -400,22 +400,31 @@ fn template_key_for(rule: &str, category: &str) -> &'static str {
         | "infra.ptr_shared_hosting"
         | "infra.ptr_fcrdns_mismatch"
         | "infra.ct_abandoned_subdomain"
+        | "infra.dns_private_ip"
         | "mail.internal_relay"
         | "mail.originating_ip"
         | "mail.reply_to_mismatch" => "dns-mail",
 
         "eol-software"
         | "eol-os"
+        | "sw.cve"
         | "sw.kev"
+        | "sw.office_outdated"
         | "recon.outdated_tech"
         | "recon.vuln_js_lib"
         | "ports-outdated"
         | "internetdb-cve" => "sw-cve",
 
         "ports-exposed"
+        | "ports-admin"
+        | "ports-unconfirmed"
         | "infra.origin_exposed"
         | "infra.tls_origin_confirmed"
         | "infra.host_role_exposed" => "ports-infra",
+
+        r if r.starts_with("mail-") || r.starts_with("mail.") => "dns-mail",
+        r if r.starts_with("pii.") => "pii",
+        r if r.starts_with("doc.") => "doc-sanitize",
 
         "internal-addresses"
         | "internal-paths"

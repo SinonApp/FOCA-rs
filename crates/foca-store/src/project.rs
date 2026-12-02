@@ -233,7 +233,7 @@ fn ui_status(s: DocStatus) -> &'static str {
     }
 }
 
-fn fstatus_str(s: FindingStatus) -> &'static str {
+pub(crate) fn fstatus_str(s: FindingStatus) -> &'static str {
     match s {
         FindingStatus::New => "new",
         FindingStatus::Confirmed => "confirmed",
@@ -244,7 +244,7 @@ fn fstatus_str(s: FindingStatus) -> &'static str {
 }
 
 /// Parses a finding status from its contract string (`new|confirmed|false|accepted|fixed`).
-fn parse_finding_status(s: &str) -> Result<FindingStatus> {
+pub(crate) fn parse_finding_status(s: &str) -> Result<FindingStatus> {
     s.parse().map_err(StoreError::BadStatus)
 }
 
