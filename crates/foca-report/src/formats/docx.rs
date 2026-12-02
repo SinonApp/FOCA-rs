@@ -60,6 +60,8 @@ const CHART_CY_EMU: &str = "1543050";
 const LOGO_MAX_CY_EMU: u64 = 720_000;
 const LOGO_MAX_CX_EMU: u64 = 2_160_000;
 const LOGO_RID: &str = "rIdLogo1";
+const HDR_RID: &str = "rIdHdr1";
+const FTR_RID: &str = "rIdFtr1";
 
 /// The report logo as a DOCX image part: bytes, part extension and display size in EMUs.
 struct DocxLogo {
@@ -90,6 +92,8 @@ pub(crate) fn render(c: &Ctx) -> Vec<u8> {
     let png = render_severity_chart_png(c);
     let logo = docx_logo(c);
     let document_xml = build_document_xml(c, logo.as_ref());
+    let header_xml = build_header_xml(c);
+    let footer_xml = build_footer_xml(c);
     let content_types = build_content_types_xml(logo.as_ref());
     let root_rels = build_root_rels_xml();
     let doc_rels = build_doc_rels_xml(logo.as_ref());
@@ -111,6 +115,8 @@ pub(crate) fn render(c: &Ctx) -> Vec<u8> {
         ("docProps/app.xml", app_xml.as_slice()),
         ("word/_rels/document.xml.rels", doc_rels.as_slice()),
         ("word/styles.xml", styles_xml.as_slice()),
+        ("word/header1.xml", header_xml.as_slice()),
+        ("word/footer1.xml", footer_xml.as_slice()),
         ("word/document.xml", document_xml.as_slice()),
         ("word/media/chart_sev.png", png.as_slice()),
     ];
@@ -372,6 +378,7 @@ impl DocWriter {
             "w:tblW",
             &[("w:w", &PAGE_WIDTH_TWIPS.to_string()), ("w:type", "dxa")],
         );
+        self.cell_margins("70", "110");
         self.end("w:tblPr");
         self.start("w:tblGrid", &[]);
         for _ in 0..cols {
@@ -379,20 +386,25 @@ impl DocWriter {
         }
         self.end("w:tblGrid");
 
-        // Header row.
+        // Header row: dark slate background with crisp white bold text.
         self.start("w:tr", &[]);
         for th in head {
-            self.table_cell(th, &col_w_str, true, Some("F1F5F9"));
+            self.table_cell_colored(th, &col_w_str, true, Some("1E293B"), Some("FFFFFF"), None);
         }
         self.end("w:tr");
 
-        // Data rows.
+        // Data rows with optional legend fill or subtle zebra striping.
         for (r, row) in rows.iter().enumerate() {
             self.start("w:tr", &[]);
+            let zebra = if r % 2 == 1 { Some("F8FAFC") } else { None };
             for i in 0..cols {
                 let val = row.get(i).map(String::as_str).unwrap_or("");
-                let fill = if i == 0 { fills.get(r).copied() } else { None };
-                self.table_cell(val, &col_w_str, false, fill);
+                let fill = if i == 0 {
+                    fills.get(r).copied().or(zebra)
+                } else {
+                    zebra
+                };
+                self.table_cell_colored(val, &col_w_str, false, fill, None, None);
             }
             self.end("w:tr");
         }
@@ -400,10 +412,29 @@ impl DocWriter {
         self.para("");
     }
 
-    fn table_cell(&mut self, text: &str, col_w: &str, bold: bool, fill: Option<&str>) {
+    fn cell_margins(&mut self, tb: &str, lr: &str) {
+        self.start("w:tblCellMar", &[]);
+        for (side, val) in [("top", tb), ("bottom", tb), ("left", lr), ("right", lr)] {
+            self.empty(&format!("w:{side}"), &[("w:w", val), ("w:type", "dxa")]);
+        }
+        self.end("w:tblCellMar");
+    }
+
+    fn table_cell_colored(
+        &mut self,
+        text: &str,
+        col_w: &str,
+        bold: bool,
+        fill: Option<&str>,
+        fg: Option<&str>,
+        span: Option<&str>,
+    ) {
         self.start("w:tc", &[]);
         self.start("w:tcPr", &[]);
         self.empty("w:tcW", &[("w:w", col_w), ("w:type", "dxa")]);
+        if let Some(sp) = span {
+            self.empty("w:gridSpan", &[("w:val", sp)]);
+        }
         if let Some(bg) = fill {
             self.empty(
                 "w:shd",
@@ -413,10 +444,201 @@ impl DocWriter {
         self.end("w:tcPr");
         for line in lines(text) {
             self.start("w:p", &[]);
-            self.run(line, bold, None);
+            self.run(line, bold, fg);
             self.end("w:p");
         }
         self.end("w:tc");
+    }
+
+    fn cover_banner(&mut self, kicker: &str, title: &str, meta: &str, client_line: Option<&str>) {
+        let w = PAGE_WIDTH_TWIPS.to_string();
+        self.start("w:tbl", &[]);
+        self.start("w:tblPr", &[]);
+        self.empty("w:tblW", &[("w:w", &w), ("w:type", "dxa")]);
+        self.start("w:tblBorders", &[]);
+        self.empty(
+            "w:left",
+            &[
+                ("w:val", "single"),
+                ("w:sz", "24"),
+                ("w:space", "0"),
+                ("w:color", "2563EB"),
+            ],
+        );
+        for side in ["top", "bottom", "right"] {
+            self.empty(
+                &format!("w:{side}"),
+                &[
+                    ("w:val", "single"),
+                    ("w:sz", "4"),
+                    ("w:space", "0"),
+                    ("w:color", "E2E8F0"),
+                ],
+            );
+        }
+        self.end("w:tblBorders");
+        self.cell_margins("140", "200");
+        self.end("w:tblPr");
+        self.start("w:tblGrid", &[]);
+        self.empty("w:gridCol", &[("w:w", &w)]);
+        self.end("w:tblGrid");
+        self.start("w:tr", &[]);
+        self.start("w:tc", &[]);
+        self.start("w:tcPr", &[]);
+        self.empty("w:tcW", &[("w:w", &w), ("w:type", "dxa")]);
+        self.empty(
+            "w:shd",
+            &[
+                ("w:val", "clear"),
+                ("w:color", "auto"),
+                ("w:fill", "F8FAFC"),
+            ],
+        );
+        self.end("w:tcPr");
+        self.start("w:p", &[]);
+        self.run(kicker, true, Some("2563EB"));
+        self.end("w:p");
+        self.start("w:p", &[]);
+        self.empty("w:pStyle", &[("w:val", "Heading1")]);
+        self.run(title, true, Some("0F172A"));
+        self.end("w:p");
+        self.start("w:p", &[]);
+        self.run(meta, false, Some("475569"));
+        self.end("w:p");
+        if let Some(cl) = client_line {
+            self.start("w:p", &[]);
+            self.run(cl, true, Some("1E293B"));
+            self.end("w:p");
+        }
+        self.end("w:tc");
+        self.end("w:tr");
+        self.end("w:tbl");
+        self.para("");
+    }
+
+    fn finding_card(&mut self, c: &Ctx, f: &foca_core::api::Finding) {
+        let t = c.t;
+        let lbl_w = "1900";
+        let val_w = (PAGE_WIDTH_TWIPS - 1900).to_string();
+        let full_w = PAGE_WIDTH_TWIPS.to_string();
+        let accent = sev_hex(f.sev);
+
+        self.start("w:tbl", &[]);
+        self.start("w:tblPr", &[]);
+        self.empty("w:tblW", &[("w:w", &full_w), ("w:type", "dxa")]);
+        self.start("w:tblBorders", &[]);
+        self.empty(
+            "w:left",
+            &[
+                ("w:val", "single"),
+                ("w:sz", "24"),
+                ("w:space", "0"),
+                ("w:color", accent),
+            ],
+        );
+        for side in ["top", "bottom", "right", "insideH", "insideV"] {
+            self.empty(
+                &format!("w:{side}"),
+                &[
+                    ("w:val", "single"),
+                    ("w:sz", "4"),
+                    ("w:space", "0"),
+                    ("w:color", "CBD5E1"),
+                ],
+            );
+        }
+        self.end("w:tblBorders");
+        self.cell_margins("70", "120");
+        self.end("w:tblPr");
+        self.start("w:tblGrid", &[]);
+        self.empty("w:gridCol", &[("w:w", lbl_w)]);
+        self.empty("w:gridCol", &[("w:w", &val_w)]);
+        self.end("w:tblGrid");
+
+        // Header row spanning 2 columns.
+        self.start("w:tr", &[]);
+        self.table_cell_colored(
+            &format!(
+                "[{}] {} · {}",
+                c.sev(f.sev).to_uppercase(),
+                c.fref(f),
+                c.r(&f.title)
+            ),
+            &full_w,
+            true,
+            Some("F8FAFC"),
+            Some("0F172A"),
+            Some("2"),
+        );
+        self.end("w:tr");
+
+        let mut kv_row = |k: &str, v: &str, fill: Option<&str>, fg: Option<&str>| {
+            self.start("w:tr", &[]);
+            self.table_cell_colored(k, lbl_w, true, fill, fg.or(Some("475569")), None);
+            self.table_cell_colored(v, &val_w, false, fill, None, None);
+            self.end("w:tr");
+        };
+
+        let mut meta = vec![
+            format!("{}: {}", t.host, c.r(&f.host)),
+            format!("{}: {}", t.status, c.status(f.status)),
+        ];
+        if !f.category.is_empty() {
+            meta.push(format!("{}: {}", t.category, c.r(&f.category)));
+        }
+        if !f.cve.is_empty() {
+            meta.push(c.r(&f.cve.join(", ")));
+        }
+        if let Some(cv) = f.cvss {
+            meta.push(format!("CVSS {cv:.1}"));
+        }
+        if !f.mitre.is_empty() {
+            meta.push(format!("{}: {}", t.mitre, c.r(&f.mitre)));
+        }
+        if let Some(fs) = &f.first_scan {
+            meta.push(format!("{}: {}", t.first_seen, c.r(&c.scan_label(fs))));
+        }
+        kv_row(t.scope_col, &meta.join(" · "), None, None);
+
+        if let Some(u) = f.url.as_deref().filter(|u| !u.is_empty()) {
+            kv_row(t.url, &c.r(u), None, None);
+        }
+        if !f.description.is_empty() {
+            kv_row(t.description, &c.r(&f.description), None, None);
+        }
+        if !f.evidence.is_empty() {
+            kv_row(t.evidence, &c.r(&f.evidence), Some("F1F5F9"), None);
+        }
+        if !f.recommendation.is_empty() {
+            kv_row(
+                t.recommendation,
+                &c.r(&f.recommendation),
+                Some("ECFDF5"),
+                Some("065F46"),
+            );
+        }
+        let p = &f.provenance;
+        let mut prov = Vec::new();
+        if !p.rule.is_empty() {
+            prov.push(format!("{} {}", t.rule, c.r(&p.rule)));
+        }
+        if !p.docs.is_empty() {
+            let docs: Vec<String> = p.docs.iter().map(|d| c.r(&c.doc_name(*d))).collect();
+            prov.push(format!("{}: {}", t.source_docs, docs.join(", ")));
+        }
+        if !prov.is_empty() {
+            kv_row(t.provenance, &prov.join("; "), None, None);
+        }
+        for n in &f.notes {
+            kv_row(
+                &format!("{} · {}", c.r(&n.who), c.r(&c.ts(&n.time))),
+                &c.r(&n.text),
+                None,
+                None,
+            );
+        }
+        self.end("w:tbl");
+        self.para("");
     }
 
     fn chart_drawing(&mut self, rid: &str, caption: &str) {
@@ -531,8 +753,7 @@ fn build_document_xml(c: &Ctx, logo: Option<&DocxLogo>) -> Vec<u8> {
         let file = format!("logo.{}", l.ext);
         w.picture(LOGO_RID, "Logo", &file, "2", (&cx, &cy));
     }
-    w.heading(1, &format!("{} - {}", t.title, c.r(&c.snap.project.name)));
-    w.muted_para(&format!(
+    let cover_meta = format!(
         "{} · {} · {} ({}){}",
         t.conf,
         c.tpl_label(),
@@ -543,10 +764,18 @@ fn build_document_xml(c: &Ctx, logo: Option<&DocxLogo>) -> Vec<u8> {
         } else {
             format!(" · {}", c.r(&c.o.company))
         }
-    ));
-    if !client.is_empty() {
-        w.bold_prefix_para(t.client, &client);
-    }
+    );
+    let client_line = if client.is_empty() {
+        None
+    } else {
+        Some(format!("{}: {client}", t.client))
+    };
+    w.cover_banner(
+        c.tpl_label(),
+        &format!("{} - {}", t.title, c.r(&c.snap.project.name)),
+        &cover_meta,
+        client_line.as_deref(),
+    );
 
     if let Some((banner_title, banner_body)) = i18n::incomplete_banner(c.o.lang, &c.snap.scans) {
         w.bold_prefix_para(&format!("⚠ {banner_title}"), &banner_body);
@@ -579,8 +808,16 @@ fn build_document_xml(c: &Ctx, logo: Option<&DocxLogo>) -> Vec<u8> {
         t.conf
     ));
 
-    // Section properties (A4 page).
+    // Section properties (A4 page with running header and page-numbered footer).
     w.start("w:sectPr", &[]);
+    w.empty(
+        "w:headerReference",
+        &[("w:type", "default"), ("r:id", HDR_RID)],
+    );
+    w.empty(
+        "w:footerReference",
+        &[("w:type", "default"), ("r:id", FTR_RID)],
+    );
     w.empty("w:pgSz", &[("w:w", "11906"), ("w:h", "16838")]);
     w.empty(
         "w:pgMar",
@@ -695,7 +932,23 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
                 )
             })
             .unwrap_or_else(|| c.t.no_data.to_string());
-        w.bold_prefix_para(t.risk, &risk);
+        let kpi_head = [
+            t.risk,
+            c.sev(Severity::Critical),
+            c.sev(Severity::High),
+            c.sev(Severity::Medium),
+            c.sev(Severity::Low),
+            c.sev(Severity::Info),
+        ];
+        let kpi_row = vec![
+            risk,
+            c.res.counts.crit.to_string(),
+            c.res.counts.high.to_string(),
+            c.res.counts.warn.to_string(),
+            c.res.counts.low.to_string(),
+            c.res.counts.info.to_string(),
+        ];
+        w.table(&kpi_head, &[kpi_row]);
         if let Some(n) = c.oos_caveat() {
             w.muted_para(&n);
         }
@@ -802,59 +1055,7 @@ fn render_classic(c: &Ctx, w: &mut DocWriter) {
             w.para(t.none);
         } else if c.o.tpl == Template::Full {
             for f in &c.main {
-                w.heading(
-                    3,
-                    &format!("{} · {} ({})", c.fref(f), c.r(&f.title), c.sev(f.sev)),
-                );
-                w.bold_prefix_para(
-                    t.host,
-                    &format!("{} · {}: {}", c.r(&f.host), t.status, c.status(f.status)),
-                );
-                if !f.category.is_empty() {
-                    w.bold_prefix_para(t.category, &c.r(&f.category));
-                }
-                if !f.cve.is_empty() {
-                    w.bold_prefix_para(t.cve, &c.r(&f.cve.join(", ")));
-                }
-                if let Some(cv) = f.cvss {
-                    w.bold_prefix_para("CVSS", &format!("{cv:.1}"));
-                }
-                if let Some(fs) = &f.first_scan {
-                    w.bold_prefix_para(t.first_seen, &c.r(&c.scan_label(fs)));
-                }
-                if !f.mitre.is_empty() {
-                    w.bold_prefix_para(t.mitre, &c.r(&f.mitre));
-                }
-                if let Some(u) = f.url.as_deref().filter(|u| !u.is_empty()) {
-                    w.bold_prefix_para(t.url, &c.r(u));
-                }
-                if !f.description.is_empty() {
-                    w.bold_prefix_para(t.description, &c.r(&f.description));
-                }
-                if !f.evidence.is_empty() {
-                    w.bold_prefix_para(t.evidence, &c.r(&f.evidence));
-                }
-                if !f.recommendation.is_empty() {
-                    w.bold_prefix_para(t.recommendation, &c.r(&f.recommendation));
-                }
-                let p = &f.provenance;
-                let mut prov = Vec::new();
-                if !p.rule.is_empty() {
-                    prov.push(format!("{} {}", t.rule, c.r(&p.rule)));
-                }
-                if !p.docs.is_empty() {
-                    let docs: Vec<String> = p.docs.iter().map(|d| c.r(&c.doc_name(*d))).collect();
-                    prov.push(format!("{}: {}", t.source_docs, docs.join(", ")));
-                }
-                if !prov.is_empty() {
-                    w.muted_para(&format!("{}: {}", t.provenance, prov.join("; ")));
-                }
-                for n in &f.notes {
-                    w.bold_prefix_para(
-                        &format!("{} · {}", c.r(&n.who), c.r(&c.ts(&n.time))),
-                        &c.r(&n.text),
-                    );
-                }
+                w.finding_card(c, f);
             }
         } else {
             let rows: Vec<Vec<String>> = c
@@ -1091,6 +1292,26 @@ fn build_content_types_xml(logo: Option<&DocxLogo>) -> Vec<u8> {
     w.empty(
         "Override",
         &[
+            ("PartName", "/word/header1.xml"),
+            (
+                "ContentType",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
+            ),
+        ],
+    );
+    w.empty(
+        "Override",
+        &[
+            ("PartName", "/word/footer1.xml"),
+            (
+                "ContentType",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml",
+            ),
+        ],
+    );
+    w.empty(
+        "Override",
+        &[
             ("PartName", "/docProps/core.xml"),
             (
                 "ContentType",
@@ -1181,6 +1402,28 @@ fn build_doc_rels_xml(logo: Option<&DocxLogo>) -> Vec<u8> {
     w.empty(
         "Relationship",
         &[
+            ("Id", HDR_RID),
+            (
+                "Type",
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
+            ),
+            ("Target", "header1.xml"),
+        ],
+    );
+    w.empty(
+        "Relationship",
+        &[
+            ("Id", FTR_RID),
+            (
+                "Type",
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer",
+            ),
+            ("Target", "footer1.xml"),
+        ],
+    );
+    w.empty(
+        "Relationship",
+        &[
             ("Id", "rIdChart1"),
             (
                 "Type",
@@ -1204,6 +1447,58 @@ fn build_doc_rels_xml(logo: Option<&DocxLogo>) -> Vec<u8> {
         );
     }
     w.end("Relationships");
+    w.finish()
+}
+
+fn build_header_xml(c: &Ctx) -> Vec<u8> {
+    let mut w = DocWriter::new();
+    w.start(
+        "w:hdr",
+        &[(
+            "xmlns:w",
+            "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+        )],
+    );
+    w.start("w:p", &[]);
+    w.start("w:pPr", &[]);
+    w.empty("w:jc", &[("w:val", "right")]);
+    w.end("w:pPr");
+    w.run(
+        &format!(
+            "{} · {} · {}",
+            crate::GENERATOR,
+            c.r(&c.snap.project.name),
+            c.t.conf
+        ),
+        false,
+        Some("64748B"),
+    );
+    w.end("w:p");
+    w.end("w:hdr");
+    w.finish()
+}
+
+fn build_footer_xml(c: &Ctx) -> Vec<u8> {
+    let mut w = DocWriter::new();
+    w.start(
+        "w:ftr",
+        &[(
+            "xmlns:w",
+            "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+        )],
+    );
+    w.start("w:p", &[]);
+    w.start("w:pPr", &[]);
+    w.empty("w:jc", &[("w:val", "right")]);
+    w.end("w:pPr");
+    w.run(
+        &format!("{} {} · {} · ", c.t.generator, crate::GENERATOR, c.date()),
+        false,
+        Some("64748B"),
+    );
+    w.empty("w:fldSimple", &[("w:instr", "PAGE")]);
+    w.end("w:p");
+    w.end("w:ftr");
     w.finish()
 }
 
@@ -1286,8 +1581,8 @@ fn build_styles_xml() -> Vec<u8> {
         w.end("w:rPr");
         w.end("w:style");
     };
-    style("Normal", "paragraph", "Normal", "21", false, "1E293B");
-    style("Heading1", "paragraph", "heading 1", "36", true, "0F172A");
+    style("Normal", "paragraph", "Normal", "20", false, "1E293B");
+    style("Heading1", "paragraph", "heading 1", "40", true, "0F172A");
     style("Heading2", "paragraph", "heading 2", "28", true, "1E3A8A");
     style("Heading3", "paragraph", "heading 3", "23", true, "334155");
 
@@ -1329,6 +1624,16 @@ fn sev_rgb(s: Severity) -> [u8; 3] {
         Severity::Medium => [217, 119, 6],
         Severity::Low => [37, 99, 235],
         Severity::Info => [100, 116, 139],
+    }
+}
+
+fn sev_hex(s: Severity) -> &'static str {
+    match s {
+        Severity::Critical => "B91C1C",
+        Severity::High => "C2410C",
+        Severity::Medium => "D97706",
+        Severity::Low => "2563EB",
+        Severity::Info => "64748B",
     }
 }
 

@@ -48,12 +48,17 @@ pub(crate) enum Block {
 
 /// Extra styles of these templates; the shared stylesheet stays untouched so the full report
 /// is byte-for-byte the same.
-const EXTRA_CSS: &str = ".lead { font-size: 11.5pt; color: var(--muted); }\n\
-.disclaimer { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 6px; padding: 8px 12px; margin: 1em 0; font-size: 9.5pt; }\n\
-.sign { display: grid; grid-template-columns: 40mm 1fr; gap: 14px 12px; margin-top: 2em; }\n\
-.sign dd { margin: 0; border-bottom: 1px solid var(--ink); min-height: 1.4em; }\n\
-.sign dd small { display: block; color: var(--muted); font-size: 8pt; padding-top: 1.6em; }\n\
-.onepage { break-inside: avoid-page; }\n";
+const EXTRA_CSS: &str = ".lead { font-size: 11pt; color: var(--muted); border-left: 3px solid var(--accent); padding-left: 10px; }\n\
+.disclaimer { border: 1px solid #fde68a; border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 10px 13px; margin: 1em 0; font-size: 9.2pt; }\n\
+.sign { display: grid; grid-template-columns: 42mm 1fr; gap: 16px 14px; margin-top: 2em; break-inside: avoid; }\n\
+.sign dt { font-weight: 600; color: var(--muted); }\n\
+.sign dd { margin: 0; border-bottom: 1px solid var(--ink); min-height: 1.5em; }\n\
+.sign dd small { display: block; color: var(--muted); font-size: 8pt; padding-top: 1.7em; }\n\
+.onepage { break-inside: avoid-page; }\n\
+.tpl-executive .onepage ol { padding-left: 0; list-style: none; counter-reset: ex; display: grid; gap: 6px; }\n\
+.tpl-executive .onepage ol li { counter-increment: ex; background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 7px; padding: 7px 10px; font-size: 9.5pt; }\n\
+.tpl-executive .onepage ol li::before { content: counter(ex) \". \"; font-weight: 800; color: var(--accent); }\n\
+.tpl-executive .riskbox { grid-template-columns: 1fr; }\n";
 
 /// Finding groups for plain-language explanations (index into `TplText::groups`).
 fn group(rule: &str) -> usize {
@@ -685,12 +690,12 @@ pub(crate) fn render_html(c: &Ctx) -> String {
                 label,
             } => {
                 let lvl: String = lvl.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                let gauge = crate::page::risk_gauge(score.parse::<u8>().ok(), &lvl);
                 let _ = writeln!(
                     h,
                     "<div class=\"riskbox\"><div class=\"risk {lvl}\"><div class=\"s\">{}</div>\
-                     <div class=\"n\">{}<small>/100</small></div><div class=\"l\">{}</div></div></div>",
+                     {gauge}<div class=\"l\">{}</div></div></div>",
                     esc(label),
-                    esc(score),
                     esc(level)
                 );
             }

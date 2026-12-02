@@ -204,6 +204,38 @@ fn oos_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 3]> {
         .collect()
 }
 
+fn tls_proto_html(c: &Ctx, proto: &str) -> String {
+    let cls = if proto.contains("1.0") || proto.contains("1.1") || proto.contains("SSL") {
+        "warn"
+    } else if proto.contains("1.2") || proto.contains("1.3") {
+        "ok"
+    } else {
+        return c.h(proto);
+    };
+    format!("<span class=\"pill {cls}\">{}</span>", c.h(proto))
+}
+
+fn html_cert_table(c: &Ctx, h: &mut String, head: [&str; 6], rows: &[[String; 6]]) {
+    h.push_str("<table><thead><tr>");
+    for th in head {
+        let _ = write!(h, "<th>{}</th>", esc(th));
+    }
+    h.push_str("</tr></thead><tbody>\n");
+    for r in rows {
+        let _ = writeln!(
+            h,
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            c.h(&r[0]),
+            tls_proto_html(c, &r[1]),
+            c.h(&r[2]),
+            c.h(&r[3]),
+            c.h(&r[4]),
+            c.h(&r[5])
+        );
+    }
+    h.push_str("</tbody></table>\n");
+}
+
 fn html_table<const N: usize>(c: &Ctx, h: &mut String, head: [&str; N], rows: &[[String; N]]) {
     h.push_str("<table><thead><tr>");
     for th in head {
@@ -246,7 +278,7 @@ pub(crate) fn html(c: &Ctx, h: &mut String) {
     let certs = cert_rows(c, t);
     if !certs.is_empty() {
         let _ = write!(h, "<h3 id=\"certs\">{}</h3>", esc(t.certs));
-        html_table(
+        html_cert_table(
             c,
             h,
             [t.endpoint, t.protocol, t.issuer, t.valid, t.trust, t.issues],

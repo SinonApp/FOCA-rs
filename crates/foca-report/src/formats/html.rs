@@ -294,24 +294,69 @@ fn chart(c: &Ctx) -> String {
     s
 }
 
+fn kpi_grid(c: &Ctx) -> String {
+    let mut s = String::from("<div class=\"kpi-grid\">");
+    let total = c.res.total.max(1) as f64;
+    for sev in SEV_ORDER {
+        let id = sev_id(sev);
+        let n = c.res.counts.get(sev);
+        let active = if n > 0 { " active" } else { "" };
+        let _ = write!(
+            s,
+            "<div class=\"kpi-card {id}{active}\"><div class=\"k-num\">{n}</div><div class=\"k-lbl\">{}</div></div>",
+            esc(c.sev(sev))
+        );
+    }
+    s.push_str("</div><div class=\"sev-stack\">");
+    for sev in SEV_ORDER {
+        let n = c.res.counts.get(sev);
+        if n > 0 {
+            let pct = 100.0 * f64::from(n) / total;
+            let _ = write!(
+                s,
+                "<span class=\"{}\" style=\"width:{pct:.1}%\"></span>",
+                sev_id(sev)
+            );
+        }
+    }
+    s.push_str("</div>");
+    s
+}
+
 fn summary(c: &Ctx, h: &mut String) {
     let t = c.t;
     section_open(h, "summary", t.summary);
     let lvl = c.res.risk_level.as_str();
-    let score = c
-        .res
-        .risk
-        .map(|r| format!("{r}<small>/100</small>"))
-        .unwrap_or_else(|| "-".into());
+    let gauge = crate::page::risk_gauge(c.res.risk, lvl);
+    let kpis = kpi_grid(c);
     let _ = writeln!(
         h,
-        "<div class=\"riskbox\"><div class=\"risk {lvl}\"><div class=\"s\">{}</div><div class=\"n\">{score}</div>\
-         <div class=\"l\">{}</div><div class=\"s\">{}</div></div><div class=\"chart\"><h4>{}</h4>{}</div></div>",
+        "<div class=\"riskbox\"><div class=\"risk {lvl}\"><div class=\"s\">{}</div>{gauge}\
+         <div class=\"l\">{}</div><div class=\"s\">{}</div></div><div class=\"chart\"><h4>{}</h4>{kpis}{}</div></div>",
         esc(t.risk),
         esc(i18n::risk_level(c.o.lang, lvl)),
         esc(t.risk_by),
         esc(t.by_sev),
         chart(c)
+    );
+    let ov = &c.ov;
+    let _ = writeln!(
+        h,
+        "<div class=\"stat-grid\">\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{} / {}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         </div>",
+        esc(t.hosts),
+        ov.hosts,
+        esc(t.docs),
+        ov.docs_analyzed,
+        ov.docs_total,
+        esc(t.software),
+        ov.software,
+        esc(t.log_total),
+        c.ls.total,
     );
     if c.o.tpl != Template::Data {
         let n = c.res.total;
@@ -557,13 +602,25 @@ fn finding_card(c: &Ctx, h: &mut String, f: &Finding) {
         let _ = write!(h, "<span>{m}</span>");
     }
     h.push_str("</div>\n");
-    if !f.description.is_empty() {
-        let _ = writeln!(
-            h,
-            "<h4>{}</h4><p class=\"txt\">{}</p>",
-            esc(t.description),
-            c.h(&f.description)
-        );
+    if !f.description.is_empty() || !f.recommendation.is_empty() {
+        h.push_str("<div class=\"finding-grid\">\n");
+        if !f.description.is_empty() {
+            let _ = writeln!(
+                h,
+                "<div class=\"finding-desc\"><h4>{}</h4><p class=\"txt\">{}</p></div>",
+                esc(t.description),
+                c.h(&f.description)
+            );
+        }
+        if !f.recommendation.is_empty() {
+            let _ = writeln!(
+                h,
+                "<div class=\"finding-rec\"><h4>{}</h4><p class=\"txt\">{}</p></div>",
+                esc(t.recommendation),
+                c.h(&f.recommendation)
+            );
+        }
+        h.push_str("</div>\n");
     }
     if !f.evidence.is_empty() {
         let _ = writeln!(
@@ -582,14 +639,6 @@ fn finding_card(c: &Ctx, h: &mut String, f: &Finding) {
             "<p class=\"small\">{}: {}</p>",
             esc(t.url),
             link_or_text(c, u)
-        );
-    }
-    if !f.recommendation.is_empty() {
-        let _ = writeln!(
-            h,
-            "<h4>{}</h4><p class=\"txt\">{}</p>",
-            esc(t.recommendation),
-            c.h(&f.recommendation)
         );
     }
     if !f.mitre.is_empty() {
@@ -1001,12 +1050,27 @@ fn log(c: &Ctx, h: &mut String) {
         esc(&c.tz())
     );
     let _ = write!(h, "<h4>{}</h4>", esc(t.log_by_module));
-    let rows: Vec<Vec<String>> = ls
+    let max_m = ls
         .by_module
         .iter()
-        .map(|(m, n)| vec![c.h(m), n.to_string()])
-        .collect();
-    html_table(h, &[t.module, t.count], &rows, &[1]);
+        .map(|(_, n)| *n)
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    h.push_str("<table><thead><tr><th>");
+    h.push_str(&esc(t.module));
+    h.push_str("</th><th></th><th class=\"num\">");
+    h.push_str(&esc(t.count));
+    h.push_str("</th></tr></thead><tbody>\n");
+    for (m, n) in &ls.by_module {
+        let pct = 100.0 * (*n as f64) / (max_m as f64);
+        let _ = writeln!(
+            h,
+            "<tr><td class=\"mono\">{}</td><td><div class=\"bar-track\"><div class=\"bar-fill\" style=\"width:{pct:.1}%\"></div></div></td><td class=\"num\">{n}</td></tr>",
+            c.h(m)
+        );
+    }
+    h.push_str("</tbody></table>\n");
     let req_rows = |blocked: bool| -> Vec<Vec<String>> {
         c.log
             .iter()
@@ -1046,6 +1110,28 @@ fn log(c: &Ctx, h: &mut String) {
         let rows = req_rows(blocked);
         if rows.is_empty() {
             empty(h, t.no_data);
+        } else if !blocked && rows.len() > 30 {
+            let _ = writeln!(
+                h,
+                "<details class=\"log-fold\"><summary>{} ({})</summary>",
+                esc(title),
+                rows.len()
+            );
+            html_table(
+                h,
+                &[
+                    t.time,
+                    t.method,
+                    t.url,
+                    t.code,
+                    t.size_type,
+                    t.module,
+                    t.error,
+                ],
+                &rows,
+                &[3],
+            );
+            h.push_str("</details>\n");
         } else {
             html_table(
                 h,

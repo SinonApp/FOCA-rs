@@ -299,7 +299,7 @@ pub const TAGS: &[&str] = &[
     "html", "head", "meta", "title", "style", "body", "header", "footer", "nav", "section",
     "article", "div", "span", "h1", "h2", "h3", "h4", "p", "b", "small", "br", "ul", "ol", "li",
     "dl", "dt", "dd", "table", "thead", "tbody", "tr", "th", "td", "pre", "a", "img", "svg",
-    "text", "rect",
+    "text", "rect", "circle", "details", "summary",
 ];
 
 pub fn tags(html: &str) -> Vec<String> {

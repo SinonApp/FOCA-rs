@@ -58,7 +58,7 @@ pub(crate) fn render(c: &Ctx) -> String {
         }
     );
     if let Some((title, body)) = i18n::incomplete_banner(c.o.lang, &c.snap.scans) {
-        let _ = writeln!(o, "> **⚠ {}:** {}\n", esc(title), esc(&body));
+        let _ = writeln!(o, "> [!warning] {}\n> {}\n", esc(title), esc(&body));
     }
     ai_summary(c, &mut o);
     if s.summary {
@@ -406,6 +406,28 @@ pub(crate) fn render(c: &Ctx) -> String {
                     .collect();
                 if rows.is_empty() {
                     let _ = writeln!(o, "*{}*\n", esc(t.no_data));
+                } else if !blocked && rows.len() > 25 {
+                    let _ = writeln!(
+                        o,
+                        "<details>\n<summary>{} ({})</summary>\n",
+                        esc(title),
+                        rows.len()
+                    );
+                    md_table(
+                        c.t.no_data,
+                        &mut o,
+                        &[
+                            t.time,
+                            t.method,
+                            t.url,
+                            t.code,
+                            t.size_type,
+                            t.module,
+                            t.error,
+                        ],
+                        &rows,
+                    );
+                    o.push_str("</details>\n\n");
                 } else {
                     md_table(
                         c.t.no_data,
@@ -694,7 +716,7 @@ fn summary(c: &Ctx, o: &mut String) {
     let _ = writeln!(o, "## {}\n", esc(t.summary));
     let _ = writeln!(
         o,
-        "**{}: {}** ({}): {}\n",
+        "> [!info] **{}: {}** ({})\n> {}\n",
         esc(t.risk),
         c.res
             .risk
@@ -703,11 +725,12 @@ fn summary(c: &Ctx, o: &mut String) {
         esc(i18n::risk_level(c.o.lang, &c.res.risk_level)),
         esc(t.risk_by)
     );
-    let rows: Vec<Vec<String>> = SEV_ORDER
+    let head: Vec<&str> = SEV_ORDER.iter().map(|s| c.sev(*s)).collect();
+    let row: Vec<String> = SEV_ORDER
         .iter()
-        .map(|s| vec![esc(c.sev(*s)), c.res.counts.get(*s).to_string()])
+        .map(|s| c.res.counts.get(*s).to_string())
         .collect();
-    md_table(c.t.no_data, o, &[t.sev, t.count], &rows);
+    md_table(c.t.no_data, o, &head, &[row]);
     if !c.fixed.is_empty() {
         let _ = writeln!(o, "{}: **{}**\n", esc(t.summary_fixed), c.fixed.len());
     }
@@ -859,7 +882,13 @@ fn card(c: &Ctx, o: &mut String, f: &Finding) {
     }
     let _ = writeln!(o, "{}\n", meta.join(" · "));
     if !f.description.is_empty() {
-        let _ = writeln!(o, "**{}.** {}\n", esc(t.description), c.m(&f.description));
+        let mut lines = f.description.lines().filter(|l| !l.trim().is_empty());
+        if let Some(first) = lines.next() {
+            let _ = writeln!(o, "**{}.** {}\n", esc(t.description), c.m(first));
+        }
+        for l in lines {
+            let _ = writeln!(o, "{}\n", c.m(l));
+        }
     }
     if !f.evidence.is_empty() {
         let _ = writeln!(
@@ -874,12 +903,11 @@ fn card(c: &Ctx, o: &mut String, f: &Finding) {
         let _ = writeln!(o, "**{}:** {}\n", esc(t.url), c.m(u));
     }
     if !f.recommendation.is_empty() {
-        let _ = writeln!(
-            o,
-            "**{}.** {}\n",
-            esc(t.recommendation),
-            c.m(&f.recommendation)
-        );
+        let _ = writeln!(o, "> [!tip] **{}**", esc(t.recommendation));
+        for l in f.recommendation.lines().filter(|l| !l.trim().is_empty()) {
+            let _ = writeln!(o, "> {}", c.m(l));
+        }
+        o.push('\n');
     }
     let p = &f.provenance;
     let mut parts = Vec::new();
