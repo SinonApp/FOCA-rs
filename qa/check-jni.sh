@@ -103,6 +103,13 @@ else:
     for w in sorted(want - have):
         fail(f"external fun without a symbol in the .so: {w}")
 
+    readelf = shutil.which("llvm-readelf") or next(iter(sorted(glob.glob(
+        os.environ.get("ANDROID_HOME", os.environ.get("ANDROID_SDK_ROOT", "")) + "/ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-readelf*"))), None) or shutil.which("readelf")
+    if readelf:
+        dyn = subprocess.run([readelf, "-d", so], capture_output=True, text=True).stdout
+        if "libc.so" not in dyn:
+            fail(f"{so}: libc.so missing from DT_NEEDED (static libc.a shadowed dynamic Bionic)")
+
 print(f"check-jni: {'OK' if not fails else str(len(fails)) + ' FAIL'} (package {pkg})")
 sys.exit(1 if fails else 0)
 PY
