@@ -398,3 +398,29 @@ fn browser_open_lo_ranges_do_not_bleed_across_major_branches() {
         m122.matched
     );
 }
+
+#[test]
+fn sort_order_prioritizes_kev_then_epss_gte_01_then_cvss_gte_7_then_rest() {
+    let t = "# foca-nvd v1 snapshot=2099-06-01 epss=2099-05-31
+C\t2099-0001\t2099\t9.9\t31\t\t\t500
+C\t2099-0002\t2099\t5.0\t31\t\t\t2500
+C\t2099-0003\t2099\t6.0\t31\t\tK\t100
+C\t2099-0004\t2099\t5.5\t31\t\t\t100
+P\tvendor:app\ts
+0\t[1.0,2.0)
+1\t[1.0,2.0)
+1\t[1.0,2.0)
+1\t[1.0,2.0)
+";
+    let d = CveDb::parse_text(t).unwrap();
+    let s = d.lookup(&q(&["vendor:app"], Some("1.5"))).unwrap();
+    assert_eq!(
+        ids(&s),
+        vec![
+            "CVE-2099-0003", // Tier 0: KEV
+            "CVE-2099-0002", // Tier 1: EPSS 0.25 >= 0.1 (beats CVSS 9.9 with EPSS 0.05)
+            "CVE-2099-0001", // Tier 2: CVSS 9.9 >= 7.0
+            "CVE-2099-0004", // Tier 3: rest
+        ]
+    );
+}

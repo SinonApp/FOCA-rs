@@ -1117,11 +1117,14 @@
             ? `<div class="fd-scores">
           ${finding.cvss != null ? `<span class="fd-cvss sev-${finding.sev}"><b>${finding.cvss.toFixed(1)}</b><small>CVSS 3.1</small></span>` : ""}
           ${finding.cve
+            .slice(0, 5)
             .map(
               c => `<a class="pill info fd-cve" href="#"
             data-act="fd-cve:${esc(c)}">${ic("link")}${esc(c)}</a>`,
             )
-            .join("")}
+            .join(
+              "",
+            )}${finding.cve.length > 5 ? `<span class="pill mute fd-cve-more">+${finding.cve.length - 5}</span>` : ""}
         </div>`
             : ""
         }

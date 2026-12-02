@@ -167,6 +167,23 @@ fn cve_list(cves: &[String]) -> String {
     s
 }
 
+fn parse_cpe_key_ver(c: &str) -> Option<(String, Option<String>)> {
+    let key = foca_analysis::cve::cpe_key(c)?;
+    let low = c.trim();
+    let raw_ver = if low.to_ascii_lowercase().starts_with("cpe:2.3:") {
+        low.split(':').nth(5)
+    } else if low.to_ascii_lowercase().starts_with("cpe:/") {
+        low.split(':').nth(4)
+    } else {
+        None
+    };
+    let ver = raw_ver
+        .map(|x| foca_search::filter::percent_decode(x).replace('\\', ""))
+        .map(|x| x.trim().to_string())
+        .filter(|x| !x.is_empty() && x != "-" && x != "*");
+    Some((key, ver))
+}
+
 /// Applies a response to the facts of host `name` (plus a CVE finding). Returns the CVE count.
 /// A finding for a host outside the project scope is tagged
 /// [`foca_analysis::findings::OUT_OF_SCOPE_TAG`]: it stays visible as environment context but
@@ -201,13 +218,71 @@ pub fn apply(
     if d.vulns.is_empty() {
         return 0;
     }
-    let mut cves = d.vulns.clone();
+    let parsed_cpes: Vec<(String, Option<String>)> =
+        d.cpes.iter().filter_map(|c| parse_cpe_key_ver(c)).collect();
+    let versioned_cpes: Vec<(String, String)> = parsed_cpes
+        .iter()
+        .filter_map(|(k, v)| v.as_ref().map(|ver| (k.clone(), ver.clone())))
+        .collect();
+    let versionless_only = !d.cpes.is_empty() && versioned_cpes.is_empty();
+
+    let cve_db = foca_analysis::cve::db();
+    let vex = foca_analysis::vex::VexRuleSet::builtin();
+    let mut cves: Vec<String> = d
+        .vulns
+        .iter()
+        .filter(|cve_id| {
+            if versioned_cpes.is_empty() {
+                return true;
+            }
+            let mut any_not_affected = false;
+            let mut any_vulnerable_or_unknown = false;
+            for (k, v) in &versioned_cpes {
+                if vex.is_suppressed(cve_id, &[k.as_str()], v) {
+                    any_not_affected = true;
+                    continue;
+                }
+                if let Some(pk) = foca_analysis::vercmp::product_key_for_cpe(k) {
+                    match foca_analysis::vercmp::check_known_cve(pk, cve_id, v) {
+                        Some(false) => {
+                            any_not_affected = true;
+                            continue;
+                        }
+                        Some(true) => {
+                            any_vulnerable_or_unknown = true;
+                            continue;
+                        }
+                        None => {}
+                    }
+                }
+                match cve_db.check_cve_version(cve_id, std::slice::from_ref(k), v) {
+                    foca_analysis::cve::CveRangeVerdict::NotAffected { .. } => {
+                        any_not_affected = true;
+                    }
+                    _ => any_vulnerable_or_unknown = true,
+                }
+            }
+            !(any_not_affected && !any_vulnerable_or_unknown)
+        })
+        .cloned()
+        .collect();
+    if cves.is_empty() {
+        return 0;
+    }
     cves.sort();
+    let (sev, conf) = if versionless_only {
+        (Severity::Info, foca_core::FindingConfidence::Heuristic)
+    } else {
+        (
+            cve_severity(cves.len()),
+            foca_core::FindingConfidence::Likely,
+        )
+    };
     let mut nf = facts::net_finding(
         "internetdb-cve",
         &format!("{name}@{}", d.ip),
         format!("Известные уязвимости (по данным Shodan): {name}"),
-        cve_severity(cves.len()),
+        sev,
         name,
         "vuln",
         "Shodan InternetDB",
@@ -232,7 +307,7 @@ pub fn apply(
         ),
         Some(format!("https://internetdb.shodan.io/{}", d.ip)),
     );
-    nf.confidence = foca_core::FindingConfidence::Likely;
+    nf.confidence = conf;
     nf.surface = foca_core::FindingSurface::Server;
     let tag = foca_analysis::findings::OUT_OF_SCOPE_TAG;
     let caveat = " Хост вне скоупа проекта: находка приведена как контекст окружения и не \
@@ -344,7 +419,8 @@ mod tests {
             .any(|s| s.0 == "8080/tcp" && s.1 == "http"));
         assert_eq!(h.tech, "Apache Tomcat, Java (JRE)");
         let fd = f.findings.values().next().unwrap();
-        assert_eq!(fd.sev, Severity::Medium);
+        assert_eq!(fd.sev, Severity::Info);
+        assert_eq!(fd.confidence, foca_core::FindingConfidence::Heuristic);
         assert!(fd.title.contains("по данным Shodan"));
         assert_eq!(cve_severity(12), Severity::High);
     }
@@ -484,5 +560,50 @@ mod cpe_name_tests {
         .map(|s| s.to_string())
         .collect();
         assert_eq!(cpe_tech(&j), "Joomla!, nginx");
+    }
+
+    #[test]
+    fn versionless_cpes_downgrade_and_openssh_9_9_filters_old_cves() {
+        let d_unver = parse_internetdb(
+            r#"{"cpes":["cpe:/a:apache:http_server","cpe:/a:f5:nginx","cpe:/a:jquery:jquery"],"hostnames":["web.example.test"],"ip":"203.0.113.10","ports":[80,443],"tags":[],"vulns":["CVE-2021-41773","CVE-2021-23017","CVE-2019-11358","CVE-2020-11022","CVE-2020-11023","CVE-2015-9251","CVE-2012-6708","CVE-2019-0211","CVE-2020-1927","CVE-2021-42013"]}"#,
+        )
+        .unwrap();
+        let mut f1 = NetFacts::default();
+        apply(
+            &mut f1,
+            "web.example.test",
+            &d_unver,
+            "2026-11-20T10:00:00",
+            "s1",
+            false,
+        );
+        for fd in f1.findings.values() {
+            assert_eq!(
+                fd.sev,
+                Severity::Info,
+                "versionless InternetDB CPEs must downgrade to Info, got {:?}",
+                fd.sev
+            );
+            assert_eq!(fd.confidence, foca_core::FindingConfidence::Heuristic);
+        }
+
+        let d_ssh = parse_internetdb(
+            r#"{"cpes":["cpe:/a:openbsd:openssh:9.9"],"hostnames":["ssh.example.test"],"ip":"203.0.113.11","ports":[22],"tags":[],"vulns":["CVE-2007-2768","CVE-2008-3844"]}"#,
+        )
+        .unwrap();
+        let mut f2 = NetFacts::default();
+        let added = apply(
+            &mut f2,
+            "ssh.example.test",
+            &d_ssh,
+            "2026-11-20T10:00:00",
+            "s1",
+            false,
+        );
+        assert_eq!(
+            added, 0,
+            "OpenSSH 9.9 must filter out 2007/2008 NVD CVEs, got {:?}",
+            f2.findings
+        );
     }
 }

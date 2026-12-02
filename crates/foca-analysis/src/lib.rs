@@ -42,7 +42,7 @@ pub use analytics::{anomalies, chain, clusters, correlate, graphview, insights, 
 pub use assess::{attack_paths, findings, forensic, infra, playbooks, portmerge, standards};
 pub use content::{artifacts, links, natid, pii, rules, secrets};
 pub use identity::{emails, orgchart, people, textpeople, translit, wordlist};
-pub use products::{cve, kev, software, vercmp};
+pub use products::{cve, kev, software, vercmp, vex};
 
 use std::collections::{BTreeMap, BTreeSet};
 

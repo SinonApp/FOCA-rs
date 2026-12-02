@@ -324,9 +324,14 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
         if foca_analysis::vercmp::extract_semver(name, "").is_some() {
             return true;
         }
-        // Recognise explicit edition numbers in product names (`Windows 7`, `Windows 10`,
-        // `Word 2010`, `Server 2019`), while rejecting digits embedded in product names
-        // (`Microsoft 365`, `PDF24`, `7-Zip`, `Base64`, `HTML5`).
+        // Recognise explicit historical/EOL edition numbers (`Windows 7`, `Word 2010`,
+        // `Server 2019`) while rejecting coarse modern labels without a build (`Windows 10/11`,
+        // `Windows 10`, `Windows 11`) and digits embedded in product names (`Microsoft 365`,
+        // `PDF24`, `7-Zip`, `Base64`, `HTML5`).
+        let low = name.to_ascii_lowercase();
+        if low.contains("windows 10") || low.contains("windows 11") {
+            return false;
+        }
         name.split(|c: char| c.is_whitespace() || matches!(c, '/' | '(' | ')' | ',' | ';'))
             .any(|tok| {
                 let t = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric());
@@ -337,8 +342,8 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
                     return false;
                 }
                 if let Ok(n) = t.parse::<u32>() {
-                    // Explicit Windows/OS version numbers (7, 8, 10, 11) or 4-digit release years
-                    matches!(n, 7 | 8 | 10 | 11 | 95 | 98 | 2000) || (1995..=2035).contains(&n)
+                    // Explicit Windows/OS historical edition numbers or 4-digit release years
+                    matches!(n, 7 | 8 | 95 | 98 | 2000) || (1995..=2035).contains(&n)
                 } else {
                     false
                 }

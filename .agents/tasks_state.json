@@ -199,7 +199,7 @@
         "WHEN OpenVEX rules or Shodan InternetDB are evaluated, THE SYSTEM SHALL support version-bounded OpenVEX statuses/justifications separate from Accepted Risk, and SHALL drop or downgrade versionless InternetDB CPEs and check vulns against real version NVD ranges."
       ],
       "verification_cmd": "cargo nextest run -p foca-analysis products --status-level fail --final-status-level fail && cargo nextest run -p foca-engine cves intel --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S3-03",

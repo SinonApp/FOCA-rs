@@ -387,7 +387,92 @@ pub const KNOWN_CVE_RANGES: &[CveVersionRange] = &[
         to_exc: "10.13.1",
         os_hint: None,
     },
+    // Artifex Ghostscript (`ghostscript`)
+    CveVersionRange {
+        product_key: "ghostscript",
+        cve: "CVE-2017-8291",
+        from_inc: "0",
+        to_exc: "9.21",
+        os_hint: None,
+    },
+    CveVersionRange {
+        product_key: "ghostscript",
+        cve: "CVE-2023-36664",
+        from_inc: "0",
+        to_exc: "10.01.2",
+        os_hint: None,
+    },
+    CveVersionRange {
+        product_key: "ghostscript",
+        cve: "CVE-2023-43115",
+        from_inc: "0",
+        to_exc: "10.02.0",
+        os_hint: None,
+    },
+    CveVersionRange {
+        product_key: "ghostscript",
+        cve: "CVE-2024-29510",
+        from_inc: "0",
+        to_exc: "10.03.1",
+        os_hint: None,
+    },
+    // OpenSSH (`openssh` / `openbsd:openssh`)
+    CveVersionRange {
+        product_key: "openssh",
+        cve: "CVE-2007-2768",
+        from_inc: "0",
+        to_exc: "4.6",
+        os_hint: None,
+    },
+    CveVersionRange {
+        product_key: "openssh",
+        cve: "CVE-2008-3844",
+        from_inc: "0",
+        to_exc: "5.1",
+        os_hint: None,
+    },
+    CveVersionRange {
+        product_key: "openssh",
+        cve: "CVE-2024-6387",
+        from_inc: "8.5",
+        to_exc: "9.8",
+        os_hint: None,
+    },
 ];
+
+/// Maps a normalized CPE `vendor:product` key to its curated range `product_key`.
+pub fn product_key_for_cpe(cpe_key: &str) -> Option<&'static str> {
+    Some(match cpe_key.trim().to_ascii_lowercase().as_str() {
+        "artifex:ghostscript" => "ghostscript",
+        "apache:http_server" => "apache_httpd",
+        "apache:tomcat" => "apache_tomcat",
+        "php:php" => "php",
+        "exim:exim" => "exim",
+        "openssl:openssl" => "openssl",
+        "wordpress:wordpress" => "wordpress",
+        "joomla:joomla!" | "joomla:joomla\\!" => "joomla",
+        "drupal:drupal" => "drupal",
+        "roundcube:webmail" => "roundcube",
+        "gitlab:gitlab" => "gitlab",
+        "owncloud:owncloud" => "owncloud",
+        "openbsd:openssh" => "openssh",
+        _ => return None,
+    })
+}
+
+/// Checks a single CVE against [`KNOWN_CVE_RANGES`] for `(product_key, ver)`:
+/// `Some(true)` if inside an affected range, `Some(false)` if curated ranges exist for that
+/// CVE+product and none cover `ver`, `None` if no curated range exists for `(product_key, cve)`.
+pub fn check_known_cve(product_key: &str, cve_id: &str, ver: &str) -> Option<bool> {
+    let entries: Vec<&CveVersionRange> = KNOWN_CVE_RANGES
+        .iter()
+        .filter(|r| r.product_key == product_key && r.cve.eq_ignore_ascii_case(cve_id.trim()))
+        .collect();
+    if entries.is_empty() {
+        return None;
+    }
+    Some(entries.iter().any(|r| in_range(ver, r.from_inc, r.to_exc)))
+}
 
 /// Outcome of evaluating a product's detected version against [`KNOWN_CVE_RANGES`].
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -92,7 +92,19 @@ fn absorb(into: &mut api::Finding, from: &api::Finding) {
     if from.sev.rank() > into.sev.rank() {
         into.sev = from.sev;
     }
-    push_lines(&mut into.description, &from.description);
+    let filtered_desc: Vec<&str> = from
+        .description
+        .lines()
+        .filter(|line| {
+            let l = line.to_ascii_lowercase();
+            let contradicts = (into.surface == foca_core::FindingSurface::Server
+                && l.contains("рабочих станц"))
+                || (into.surface == foca_core::FindingSurface::Workstation
+                    && l.contains("серверн"));
+            !contradicts
+        })
+        .collect();
+    push_lines(&mut into.description, &filtered_desc.join("\n"));
     push_lines(&mut into.evidence, &from.evidence);
     for d in &from.rel.docs {
         if !into.rel.docs.contains(d) && into.rel.docs.len() < 50 {
@@ -319,12 +331,30 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     a.findings.push(f);
 }
 
-/// Document software (not Office) and OS: one finding per product family (all versions of a
-/// product share the end-of-life finding), capped at medium.
+fn major_branch(a: &Analysis, kind: SubjectKind, id: &str) -> String {
+    if kind != SubjectKind::Software {
+        return String::new();
+    }
+    let Some(s) = a.software.iter().find(|s| s.id == id) else {
+        return String::new();
+    };
+    let ver = s.ver.trim();
+    if let Some(maj) = ver
+        .split('.')
+        .next()
+        .filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    {
+        return maj.to_string();
+    }
+    s.id.clone()
+}
+
+/// Document software (not Office) and OS: one finding per product branch (distinct major
+/// release branches like Distiller 5.0 vs 11.0 stay separated), capped at medium for workstation.
 fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
     let office = office_ids(a);
-    // (kind, family eol id or subject id) -> subject ids
-    let mut groups: Vec<(SubjectKind, String, Vec<String>)> = Vec::new();
+    // (kind, family eol id or subject id, major branch) -> subject ids
+    let mut groups: Vec<(SubjectKind, String, String, Vec<String>)> = Vec::new();
     for (kind, id) in ins
         .kev
         .iter()
@@ -337,22 +367,35 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
         let fam = eol_id(&a.software, kind, &id)
             .map(|x| x.to_string())
             .unwrap_or_else(|| id.clone());
-        match groups.iter_mut().find(|g| g.0 == kind && g.1 == fam) {
+        let branch = major_branch(a, kind, &id);
+        match groups
+            .iter_mut()
+            .find(|g| g.0 == kind && g.1 == fam && g.2 == branch)
+        {
             Some(g) => {
-                if !g.2.contains(&id) {
-                    g.2.push(id);
+                if !g.3.contains(&id) {
+                    g.3.push(id);
                 }
             }
-            None => groups.push((kind, fam, vec![id])),
+            None => groups.push((kind, fam, branch, vec![id])),
         }
     }
-    for (kind, _, members) in groups {
+    let fam_counts: Vec<(SubjectKind, String)> = groups
+        .iter()
+        .map(|(k, fam, _, _)| (*k, fam.clone()))
+        .collect();
+    for (kind, fam, _, members) in groups {
+        let multi_branch = fam_counts
+            .iter()
+            .filter(|(k, f)| *k == kind && f == &fam)
+            .count()
+            > 1;
         let server = kind == SubjectKind::Software
             && a.software
                 .iter()
                 .any(|s| members.contains(&s.id) && s.side == "server");
         // KEV first (the head keeps its id and triage, as before families), then the family
-        // end-of-life finding, then CVE findings.
+        // end-of-life finding (only when a single branch exists), then CVE findings.
         let mut ids: Vec<u64> = Vec::new();
         for id in &members {
             ids.extend(
@@ -362,8 +405,10 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
                     .map(kev_id),
             );
         }
-        for id in &members {
-            ids.extend(eol_id(&a.software, kind, id));
+        if !multi_branch {
+            for id in &members {
+                ids.extend(eol_id(&a.software, kind, id));
+            }
         }
         for id in &members {
             ids.extend(
@@ -747,5 +792,74 @@ mod tests {
         assert!(a.findings[0].tags.contains(&CONTEXT_TAG.to_string()));
         assert_eq!(a.findings[0].cvss, None);
         assert_eq!(a.risk.score, Some(0));
+    }
+
+    #[test]
+    fn distiller_branches_stay_separated_without_contradictory_paragraphs() {
+        let mut a = Analysis::default();
+        a.software = vec![
+            Software {
+                id: "distiller5".into(),
+                name: "Acrobat Distiller".into(),
+                ver: "5.0".into(),
+                cpe: vec!["adobe:acrobat".into()],
+                side: "workstation".into(),
+                eol: true,
+                ..Default::default()
+            },
+            Software {
+                id: "distiller11".into(),
+                name: "Acrobat Distiller".into(),
+                ver: "11.0".into(),
+                cpe: vec!["adobe:acrobat".into()],
+                side: "workstation".into(),
+                eol: true,
+                ..Default::default()
+            },
+        ];
+        a.facts = vec![
+            doc(
+                1,
+                "distiller5",
+                "https://www.example.com/a.pdf",
+                "www.example.com",
+            ),
+            doc(
+                2,
+                "distiller11",
+                "https://www.example.com/b.pdf",
+                "www.example.com",
+            ),
+        ];
+        let ins = Insights {
+            cve: vec![
+                m(
+                    "distiller5",
+                    "Acrobat Distiller",
+                    "5.0",
+                    "workstation",
+                    sum("5.0", 7.8, 0),
+                ),
+                m(
+                    "distiller11",
+                    "Acrobat Distiller",
+                    "11.0",
+                    "workstation",
+                    sum("11.0", 8.8, 1),
+                ),
+            ],
+            ..Default::default()
+        };
+        run(&mut a, &ins);
+        let distiller_findings: Vec<&api::Finding> = a
+            .findings
+            .iter()
+            .filter(|f| f.title.contains("Distiller"))
+            .collect();
+        assert_eq!(
+            distiller_findings.len(),
+            2,
+            "Distiller 5.0 and 11.0 branches must remain separate findings, got {distiller_findings:?}"
+        );
     }
 }

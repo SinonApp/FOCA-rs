@@ -80,7 +80,8 @@ pub enum VerRange {
 }
 
 impl VerRange {
-    fn parse(s: &str) -> Option<VerRange> {
+    /// Parses a range expression (`*`, `=1.2.3`, `[1.0,2.0)`).
+    pub fn parse(s: &str) -> Option<VerRange> {
         if s == "*" {
             return Some(VerRange::All);
         }
@@ -658,8 +659,83 @@ impl CveDb {
         None
     }
 
-    /// Looks a product version up. `None` when the table has no CVE for the product.
+    /// Looks a product version up using built-in OpenVEX rules and default EPSS threshold (`0.1`).
     pub fn lookup(&self, q: &CveQuery) -> Option<CveSummary> {
+        self.lookup_with_vex(
+            q,
+            &crate::vex::VexRuleSet::builtin(),
+            DEFAULT_EPSS_THRESHOLD,
+        )
+    }
+
+    /// Evaluates a single CVE id against NVD version ranges for normalized `keys` and concrete `ver`.
+    pub fn check_cve_version(&self, cve_id: &str, keys: &[String], ver: &str) -> CveRangeVerdict {
+        let Some(cve_idx) = self
+            .cves
+            .iter()
+            .position(|c| c.id().eq_ignore_ascii_case(cve_id.trim()))
+        else {
+            return CveRangeVerdict::Unknown;
+        };
+        let target_idx = cve_idx as u32;
+        let resolved: Vec<String> = keys
+            .iter()
+            .filter_map(|k| cpe_key(k))
+            .filter(|k| self.products.contains_key(k))
+            .collect();
+        let mut saw_bounded = false;
+        let mut max_fix: Option<String> = None;
+        for k in &resolved {
+            let cands = Self::candidates(k, Some(ver));
+            if cands.is_empty() {
+                continue;
+            }
+            for (idx, a, b) in self.products.get(k).into_iter().flatten() {
+                if *idx != target_idx {
+                    continue;
+                }
+                for (raw, r) in self.ranges_of(*a, *b) {
+                    if r == VerRange::All {
+                        continue;
+                    }
+                    saw_bounded = true;
+                    if let VerRange::Between(_, Some((v, false))) = &r {
+                        if max_fix
+                            .as_deref()
+                            .is_none_or(|m| cmp_ver(v, m) == Ordering::Greater)
+                        {
+                            max_fix = Some(v.clone());
+                        }
+                    }
+                    if cands.iter().any(|c| range_matches_product(k, &r, c)) {
+                        let fixed = Hit {
+                            idx: *idx,
+                            range: Some(raw.to_string()),
+                            unbounded: false,
+                        }
+                        .fixed();
+                        return CveRangeVerdict::Vulnerable {
+                            range: Some(raw.to_string()),
+                            fixed,
+                        };
+                    }
+                }
+            }
+        }
+        if saw_bounded {
+            CveRangeVerdict::NotAffected { fixed: max_fix }
+        } else {
+            CveRangeVerdict::Unknown
+        }
+    }
+
+    /// Looks a product version up, applying version-bounded OpenVEX suppressions and `epss_threshold`.
+    pub fn lookup_with_vex(
+        &self,
+        q: &CveQuery,
+        vex: &crate::vex::VexRuleSet,
+        epss_threshold: f32,
+    ) -> Option<CveSummary> {
         let (keys, known, mut hits) = self.matches(q)?;
         let ver = query_version(q);
         let before = hits.len();
@@ -667,6 +743,13 @@ impl CveDb {
             hits.retain(|h| self.cves[h.idx as usize].year <= y);
         }
         let later = (before - hits.len()) as u32;
+        if let Some(v) = ver {
+            let key_refs: Vec<&str> = keys.iter().map(String::as_str).collect();
+            hits.retain(|h| {
+                let id = self.cves[h.idx as usize].id();
+                !vex.is_suppressed(&id, &key_refs, v)
+            });
+        }
         let version_known = ver.is_some_and(|v| norm_ver(v).is_some());
         let mut s = CveSummary {
             product: keys.join(","),
@@ -700,7 +783,7 @@ impl CveDb {
         if version_known && !hits.is_empty() {
             s.fixed_in = self.fixed_in(&keys, &hits);
         }
-        sort_hits(&mut hits, &self.cves);
+        sort_hits_with_threshold(&mut hits, &self.cves, epss_threshold);
         s.cves = hits
             .iter()
             .map(|h| {
@@ -888,15 +971,48 @@ fn query_version(q: &CveQuery) -> Option<&str> {
         .filter(|v| !v.is_empty() && *v != "-")
 }
 
-/// KEV first, then CVSS, EPSS, newer first; unbounded matches after the bounded ones.
+/// Default EPSS v5 prioritization threshold (`0.1`).
+pub const DEFAULT_EPSS_THRESHOLD: f32 = 0.1;
+
+/// Outcome of checking a single CVE id against NVD version ranges for a product version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CveRangeVerdict {
+    Vulnerable {
+        range: Option<String>,
+        fixed: Option<String>,
+    },
+    NotAffected {
+        fixed: Option<String>,
+    },
+    Unknown,
+}
+
+/// 4-tier evidence priority: `0` KEV, `1` `epss >= threshold`, `2` `cvss >= 7.0`, `3` rest.
+pub fn cve_priority_tier(rec: &CveRec, epss_threshold: f32) -> u8 {
+    if rec.kev {
+        0
+    } else if rec.epss.is_some_and(|e| e >= epss_threshold) {
+        1
+    } else if rec.cvss.is_some_and(|s| s >= 7.0) {
+        2
+    } else {
+        3
+    }
+}
+
+/// KEV first, then EPSS >= 0.1, then CVSS >= 7.0, then rest; unbounded matches after bounded ones.
 fn sort_hits(hits: &mut [Hit], cves: &[CveRec]) {
+    sort_hits_with_threshold(hits, cves, DEFAULT_EPSS_THRESHOLD);
+}
+
+fn sort_hits_with_threshold(hits: &mut [Hit], cves: &[CveRec], epss_threshold: f32) {
     hits.sort_by(|x, y| {
         let (a, b) = (&cves[x.idx as usize], &cves[y.idx as usize]);
         x.unbounded
             .cmp(&y.unbounded)
-            .then(b.kev.cmp(&a.kev))
-            .then(cmp_f(b.cvss, a.cvss))
+            .then(cve_priority_tier(a, epss_threshold).cmp(&cve_priority_tier(b, epss_threshold)))
             .then(cmp_f(b.epss, a.epss))
+            .then(cmp_f(b.cvss, a.cvss))
             .then(b.year.cmp(&a.year))
             .then(a.id_year.cmp(&b.id_year))
             .then(a.id_num.cmp(&b.id_num))

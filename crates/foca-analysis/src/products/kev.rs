@@ -434,9 +434,88 @@ pub fn subjects_from(a: &Analysis) -> Vec<KevSubject> {
     out
 }
 
-/// Matches subjects against the catalog. One result per (subject, product group); a subject
-/// may belong to several groups (e.g. Windows and Internet Explorer).
+fn kev_product_cpes(product_key: &str) -> &'static [&'static str] {
+    match product_key {
+        "ms_office" => &[
+            "microsoft:office",
+            "microsoft:word",
+            "microsoft:excel",
+            "microsoft:powerpoint",
+            "microsoft:outlook",
+        ],
+        "ms_windows" => &[
+            "microsoft:windows_10",
+            "microsoft:windows_11",
+            "microsoft:windows_7",
+            "microsoft:windows_server_2008",
+            "microsoft:windows_server_2012",
+            "microsoft:windows_server_2016",
+            "microsoft:windows_server_2019",
+            "microsoft:windows_server_2022",
+        ],
+        "ms_ie" => &["microsoft:internet_explorer", "microsoft:edge"],
+        "ms_exchange" => &["microsoft:exchange_server"],
+        "ms_sharepoint" => &["microsoft:sharepoint_server"],
+        "ms_iis" => &["microsoft:internet_information_services", "microsoft:iis"],
+        "ms_sql" => &["microsoft:sql_server"],
+        "ms_adfs" => &["microsoft:active_directory_federation_services"],
+        "ms_dotnet" => &["microsoft:.net_framework"],
+        "adobe_acrobat" => &[
+            "adobe:acrobat",
+            "adobe:acrobat_dc",
+            "adobe:acrobat_reader_dc",
+        ],
+        "adobe_coldfusion" => &["adobe:coldfusion"],
+        "adobe_flash" => &["adobe:flash_player"],
+        "adobe_magento" => &["adobe:magento", "magento:magento"],
+        "apache_httpd" => &["apache:http_server"],
+        "apache_tomcat" => &["apache:tomcat"],
+        "apache_struts" => &["apache:struts"],
+        "apache_log4j" => &["apache:log4j"],
+        "oracle_java" => &["oracle:jdk", "oracle:jre"],
+        "php" => &["php:php"],
+        "openssl" => &["openssl:openssl"],
+        "exim" => &["exim:exim"],
+        "wordpress" => &["wordpress:wordpress"],
+        "joomla" => &["joomla:joomla\\!"],
+        "drupal" => &["drupal:drupal"],
+        "roundcube" => &["roundcube:webmail"],
+        "gitlab" => &["gitlab:gitlab"],
+        "owncloud" => &["owncloud:owncloud", "nextcloud:nextcloud_server"],
+        "ghostscript" => &["artifex:ghostscript"],
+        "nginx" => &["f5:nginx"],
+        "winrar" => &["rarlab:winrar"],
+        _ => &[],
+    }
+}
+
+fn kev_priority_tier(cat: &KevCatalog, e: &KevEntry) -> u8 {
+    let enr = cat.enrichment(&e.cve);
+    let epss = enr.and_then(|x| x.epss).unwrap_or(0.0);
+    let cvss = enr.and_then(|x| x.cvss).unwrap_or(0.0);
+    if e.ransomware || epss >= super::cve::DEFAULT_EPSS_THRESHOLD {
+        0
+    } else if cvss >= 7.0 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Matches subjects against the catalog using built-in OpenVEX rules. One result per
+/// `(subject, product group)`; a subject may belong to several groups.
 pub fn lookup(cat: &KevCatalog, subjects: &[KevSubject]) -> Vec<KevMatch> {
+    lookup_with_vex(cat, subjects, &crate::vex::VexRuleSet::builtin())
+}
+
+/// Matches subjects against the KEV catalog with explicit NVD `cpeMatch` range checks and OpenVEX
+/// suppression rules.
+pub fn lookup_with_vex(
+    cat: &KevCatalog,
+    subjects: &[KevSubject],
+    vex: &crate::vex::VexRuleSet,
+) -> Vec<KevMatch> {
+    let cve_db = super::cve::db();
     let mut out = Vec::new();
     for s in subjects {
         let probe = if s.ver.is_empty() || s.name.contains(&s.ver) {
@@ -444,7 +523,14 @@ pub fn lookup(cat: &KevCatalog, subjects: &[KevSubject]) -> Vec<KevMatch> {
         } else {
             format!("{} {}", s.name, s.ver)
         };
+        let parsed_ver = crate::vercmp::extract_semver(&s.name, &s.ver);
         for p in cat.products_for(&probe) {
+            // Coarse Windows OS labels without build numbers (`Windows 10/11`, `Windows 10`)
+            // must not dump 242 unverified Windows KEV entries.
+            if p.key == "ms_windows" && s.kind == SubjectKind::Os && parsed_ver.is_none() && !s.eol
+            {
+                continue;
+            }
             let ver_eval = crate::vercmp::eval_product_version_with_context(
                 &p.key, &s.name, &s.ver, &s.context,
             );
@@ -457,21 +543,83 @@ pub fn lookup(cat: &KevCatalog, subjects: &[KevSubject]) -> Vec<KevMatch> {
             if refs.is_empty() {
                 continue;
             }
-            refs.sort_by(|a, b| b.date_added.cmp(&a.date_added).then(a.cve.cmp(&b.cve)));
+            let cpes: Vec<String> = kev_product_cpes(&p.key)
+                .iter()
+                .map(|k| (*k).to_string())
+                .collect();
+            let cpe_refs: Vec<&str> = cpes.iter().map(String::as_str).collect();
             let mut version_confirmed = false;
+            let mut nvd_confirmed: Vec<String> = Vec::new();
+
+            if let Some(ref v) = parsed_ver {
+                let mut filtered_refs = Vec::with_capacity(refs.len());
+                for e in &refs {
+                    if vex.is_suppressed(&e.cve, &cpe_refs, v) {
+                        continue;
+                    }
+                    // Skip CVEs explicitly outside curated ranges when ver_eval confirmed subset.
+                    let in_curated_ranges = crate::vercmp::KNOWN_CVE_RANGES
+                        .iter()
+                        .any(|r| r.product_key == p.key && r.cve == e.cve);
+                    if in_curated_ranges {
+                        if let crate::vercmp::VersionEval::Confirmed { ref cves, .. } = ver_eval {
+                            if !cves.contains(&e.cve.as_str()) {
+                                continue;
+                            }
+                        } else {
+                            continue;
+                        }
+                    }
+                    match cve_db.check_cve_version(&e.cve, &cpes, v) {
+                        super::cve::CveRangeVerdict::NotAffected { .. } => continue,
+                        super::cve::CveRangeVerdict::Vulnerable { .. } => {
+                            nvd_confirmed.push(e.cve.clone());
+                        }
+                        super::cve::CveRangeVerdict::Unknown => {}
+                    }
+                    filtered_refs.push(*e);
+                }
+                refs = filtered_refs;
+            }
+            if refs.is_empty() {
+                continue;
+            }
+
             if let crate::vercmp::VersionEval::Confirmed { ref cves, .. } = ver_eval {
                 // Restrict to CVEs confirmed by version range when present in KEV so unrelated
                 // legacy CVEs (e.g. CVE-2021-41773 on 2.4.58) do not pollute the finding.
                 let filtered: Vec<&KevEntry> = refs
                     .iter()
                     .copied()
-                    .filter(|e| cves.contains(&e.cve.as_str()))
+                    .filter(|e| cves.contains(&e.cve.as_str()) || nvd_confirmed.contains(&e.cve))
+                    .collect();
+                if !filtered.is_empty() {
+                    refs = filtered;
+                    version_confirmed = true;
+                }
+            } else if !nvd_confirmed.is_empty() {
+                let filtered: Vec<&KevEntry> = refs
+                    .iter()
+                    .copied()
+                    .filter(|e| nvd_confirmed.contains(&e.cve))
                     .collect();
                 if !filtered.is_empty() {
                     refs = filtered;
                     version_confirmed = true;
                 }
             }
+
+            refs.sort_by(|a, b| {
+                kev_priority_tier(cat, a)
+                    .cmp(&kev_priority_tier(cat, b))
+                    .then_with(|| {
+                        let ea = cat.enrichment(&a.cve).and_then(|x| x.epss).unwrap_or(-1.0);
+                        let eb = cat.enrichment(&b.cve).and_then(|x| x.epss).unwrap_or(-1.0);
+                        eb.partial_cmp(&ea).unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .then(b.date_added.cmp(&a.date_added))
+                    .then(a.cve.cmp(&b.cve))
+            });
             let ransomware = refs.iter().filter(|e| e.ransomware).count() as u32;
             let after: Vec<&&KevEntry> = match (&s.eol_date, s.eol) {
                 (Some(d), true) => refs
@@ -490,6 +638,9 @@ pub fn lookup(cat: &KevCatalog, subjects: &[KevSubject]) -> Vec<KevMatch> {
                     distro_backport: true,
                     ..
                 } if version_confirmed => ("possible", 45u8, Severity::Medium),
+                _ if !nvd_confirmed.is_empty() && version_confirmed => {
+                    ("likely", 85u8, Severity::High)
+                }
                 _ if s.eol && !after.is_empty() => {
                     let sev = if after_ransom {
                         Severity::High
@@ -538,6 +689,13 @@ pub fn lookup(cat: &KevCatalog, subjects: &[KevSubject]) -> Vec<KevMatch> {
                     reason.push_str(&format!(
                         " Базовая версия {ver} (< {fixed_in}: {}), однако выявлен дистрибутивный пакет (возможны бэкпорты исправлений): сверьте патч-уровень {probe} в ОС.",
                         cves.join(", ")
+                    ));
+                }
+                _ if !nvd_confirmed.is_empty() && version_confirmed => {
+                    let ver_s = parsed_ver.as_deref().unwrap_or(&s.ver);
+                    reason.push_str(&format!(
+                        " Семантическая проверка CPE/CVE: версия {ver_s} попадает в уязвимый диапазон ({}).",
+                        nvd_confirmed.join(", ")
                     ));
                 }
                 _ => {
@@ -779,5 +937,48 @@ mod tests {
             name: "Synthetic Test KEV".into(),
         }]);
         assert!(c2.for_key("nginx").any(|e| e.cve == "CVE-2099-99999"));
+    }
+
+    #[test]
+    fn ghostscript_10_04_0_and_coarse_windows_do_not_false_positive() {
+        let c = KevCatalog::builtin();
+        let gs = KevSubject {
+            kind: SubjectKind::Software,
+            id: "gs".into(),
+            name: "Ghostscript".into(),
+            ver: "10.04.0".into(),
+            eol: false,
+            eol_date: None,
+            docs: 1,
+            context: "GPL Ghostscript 10.04.0".into(),
+        };
+        let m_gs = lookup(c, &[gs]);
+        let has_2017_8291 = m_gs
+            .iter()
+            .any(|m| m.cves.iter().any(|r| r.cve == "CVE-2017-8291"));
+        assert!(
+            !has_2017_8291,
+            "Ghostscript 10.04.0 must not attach patched CVE-2017-8291: {m_gs:?}"
+        );
+        assert!(
+            m_gs.iter().all(|m| m.sev != Severity::Critical),
+            "Ghostscript 10.04.0 must not trigger Critical: {m_gs:?}"
+        );
+
+        let win10 = KevSubject {
+            kind: SubjectKind::Os,
+            id: "win10".into(),
+            name: "Windows 10/11".into(),
+            ver: String::new(),
+            eol: false,
+            eol_date: None,
+            docs: 5,
+            context: String::new(),
+        };
+        let m_win = lookup(c, &[win10]);
+        assert!(
+            m_win.is_empty() || m_win.iter().all(|m| m.total < 50),
+            "coarse Windows 10/11 without build must not dump 242 KEV entries: {m_win:?}"
+        );
     }
 }
