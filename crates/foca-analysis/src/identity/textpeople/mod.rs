@@ -210,54 +210,93 @@ pub(crate) fn init_gap(line: &str, a: &Tok, b: &Tok) -> bool {
     cs.next() == Some('.') && cs.all(|c| c == ' ' || c == '\u{a0}') && gap.len() <= 4
 }
 
-/// Per-document lowercase vocabulary: a capitalised word that the document also writes in
-/// lowercase is an ordinary word, not a surname.
-pub(crate) struct Vocab(HashSet<String>);
+/// Per-document capitalization vocabulary:
+/// - `lower`: words written in all-lowercase somewhere in the document.
+/// - `mid_cap`: words written capitalized strictly mid-sentence (not at line/sentence start).
+///
+/// A word with `lower` and without `mid_cap` (`R_mid == 0`) is an ordinary noun/role that only
+/// got capitalized at sentence/line starts (`Замовник Микола Олександрович`, `Franco Dictatorship`).
+pub(crate) struct Vocab {
+    lower: HashSet<String>,
+    mid_cap: HashSet<String>,
+}
 
 impl Vocab {
     fn new(text: &str) -> Self {
-        let mut set = HashSet::new();
+        let mut lower = HashSet::new();
+        let mut mid_cap = HashSet::new();
         let word = |c: char| c.is_alphabetic() || is_apos(c) || c == '-';
-        let mut start: Option<usize> = None;
-        let mut prev: Option<char> = None;
-        let mut add = |s: usize, e: usize, before: Option<char>, after: Option<char>| {
-            let w = &text[s..e];
-            // Parts of e-mail addresses, URLs and identifiers are not vocabulary.
-            let glued = |c: Option<char>| {
-                c.is_some_and(|c| matches!(c, '.' | '@' | '/' | '_' | ':') || c.is_ascii_digit())
-            };
-            if w.chars().next().is_some_and(char::is_lowercase)
-                && !w.chars().any(char::is_uppercase)
-                && w.chars().count() >= 3
-                && !glued(before)
-                && !glued(after)
-            {
-                set.insert(fold(w));
-            }
+        let glued = |c: Option<char>| {
+            c.is_some_and(|c| matches!(c, '.' | '@' | '/' | '_' | ':') || c.is_ascii_digit())
         };
-        let mut before: Option<char> = None;
-        for (i, c) in text.char_indices() {
-            match (word(c), start) {
-                (true, None) => {
-                    start = Some(i);
-                    before = prev;
+        for line in text.lines() {
+            let mut start: Option<usize> = None;
+            let mut prev: Option<char> = None;
+            let mut before: Option<char> = None;
+            let mut add = |s: usize, e: usize, bef: Option<char>, aft: Option<char>| {
+                let w = &line[s..e];
+                if w.chars().count() < 3 || glued(bef) || glued(aft) {
+                    return;
                 }
-                (false, Some(s)) => {
-                    add(s, i, before, Some(c));
-                    start = None;
+                if w.chars().next().is_some_and(char::is_lowercase)
+                    && !w.chars().any(char::is_uppercase)
+                {
+                    let f = fold(w);
+                    // Also record nominative stem for inflected Cyrillic lowercase nouns
+                    // (e.g. `замовника` / `замовником` -> `замовник`, `директора` -> `директор`).
+                    if Script::of_word(w) == Script::Cyrillic {
+                        for suf in [
+                            "ові", "еві", "ами", "ями", "ом", "ем", "єм", "ів", "ам", "ям", "ах",
+                            "ях", "ою", "ею", "єю", "а", "у", "і", "и", "е", "ю", "я",
+                        ] {
+                            if let Some(stem) = f.strip_suffix(suf) {
+                                if stem.chars().count() >= 5 {
+                                    lower.insert(stem.to_string());
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    lower.insert(f);
+                } else if is_cap(w) {
+                    let pre = line[..s].trim_end();
+                    let is_start = pre.is_empty()
+                        || pre.ends_with(['.', '!', '?', ':', ';', '—', '–', '-', '•', '\t']);
+                    if !is_start {
+                        mid_cap.insert(fold(w));
+                    }
                 }
-                _ => {}
+            };
+            for (i, c) in line.char_indices() {
+                match (word(c), start) {
+                    (true, None) => {
+                        start = Some(i);
+                        before = prev;
+                    }
+                    (false, Some(s)) => {
+                        add(s, i, before, Some(c));
+                        start = None;
+                    }
+                    _ => {}
+                }
+                prev = Some(c);
             }
-            prev = Some(c);
+            if let Some(s) = start {
+                add(s, line.len(), before, None);
+            }
         }
-        if let Some(s) = start {
-            add(s, text.len(), before, None);
-        }
-        Vocab(set)
+        Vocab { lower, mid_cap }
     }
 
     pub fn common(&self, w: &str) -> bool {
-        self.0.contains(&fold(w))
+        self.lower.contains(&fold(w))
+    }
+
+    /// `true` when the word appears lowercase in the document and is never capitalized
+    /// mid-sentence (`R_mid == 0`): strong evidence of a common noun or role heading.
+    pub fn only_start_cap(&self, w: &str) -> bool {
+        let k = fold(w);
+        self.lower.contains(&k) && !self.mid_cap.contains(&k)
     }
 }
 

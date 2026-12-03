@@ -142,6 +142,10 @@ const SERVICE: &[&str] = &[
     "windows user",
     "microsoft office user",
     "office user",
+    "authorised user",
+    "authorized user",
+    "utilisateur",
+    "utilisateur de microsoft office",
     "пользователь windows",
     "користувач windows",
     "unknown",
@@ -301,15 +305,47 @@ pub fn is_org_name(raw: &str) -> bool {
     }
 }
 
+/// Software tools and OS-tagged technical logins that PDF/Office generators write into `Author`
+/// (`Icecream PDF Converter`, `PDF24 Creator`, `Foxit PhantomPDF`, `Speed_XP`).
+fn is_software_or_tech_author(raw: &str) -> bool {
+    let k = ident_key(raw);
+    if k.is_empty() {
+        return false;
+    }
+    const SW_SUBSTRS: &[&str] = &[
+        "pdf",
+        "converter",
+        "acrobat",
+        "distiller",
+        "ghostscript",
+        "libreoffice",
+        "openoffice",
+        "foxit",
+        "icecream",
+    ];
+    if SW_SUBSTRS.iter().any(|s| k.contains(s)) {
+        return true;
+    }
+    // Windows OS-tagged technical accounts like `Speed_XP`, `Home_Win`, `Office_PC`.
+    if ["_xp", "_win", "_pc", "-xp", "-win"]
+        .iter()
+        .any(|s| k.ends_with(s))
+    {
+        return true;
+    }
+    false
+}
+
 /// Returns `true` for a service account rather than a person: `Administrator`, `User1`,
 /// localized equivalents, `DESKTOP-4F2K1`, `scan`, …, and for values that are no person at
-/// all (organisation names, abbreviations, numbers).
+/// all (organisation names, software authors, abbreviations, numbers).
 pub fn is_service(raw: &str) -> bool {
     let k = ident_key(raw);
     k.is_empty()
         || is_shared_account(raw)
         || !k.chars().any(char::is_alphabetic)
         || is_org_name(raw)
+        || is_software_or_tech_author(raw)
 }
 
 /// Returns `true` only for a real shared or generic account (`Administrator`, `User1`,
@@ -1331,6 +1367,13 @@ mod tests {
             "NIST",
             "CBSC",
             "Workforce Services",
+            "Icecream PDF Converter",
+            "PDF24 Creator",
+            "Foxit PhantomPDF",
+            "Speed_XP",
+            "Utilisateur",
+            "Utilisateur de Microsoft Office",
+            "Authorised User",
         ] {
             assert!(is_service(n), "{n}");
         }

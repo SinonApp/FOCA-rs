@@ -67,3 +67,67 @@ fn cjk_labels_honorific_strip_and_short_latin_surnames() {
         assert!(n_lat.contains(&expected.to_string()), "{n_lat:?}");
     }
 }
+
+#[test]
+fn statistical_rmid_roles_placeholders_and_geo_are_filtered() {
+    // 1. Ukrainian roles that appear lowercase in the document (R_mid == 0) + placeholders
+    let ua = "Договір укладено між сторонами. Замовник зобов'язується оплатити, \
+              а представник замовника та позивач і відповідач підписують акт.\n\
+              Замовник Микола Олександрович\n\
+              Представник Микола Олександрович\n\
+              Позивач Олександр Вікторович\n\
+              Відповідач Сергій Миколайович\n\
+              Укажите фамилию: Фамилия И.О.\n\
+              Прізвище І.Б.\n\
+              Ректор Петренко Микола Олександрович\n\
+              Контакт: Коваленко Олена Миколаївна\n";
+    let n_ua = names(ua);
+    assert!(
+        n_ua.contains(&"Петренко Микола Олександрович".to_string()),
+        "{n_ua:?}"
+    );
+    assert!(
+        n_ua.contains(&"Коваленко Олена Миколаївна".to_string()),
+        "{n_ua:?}"
+    );
+    for bad in [
+        "Замовник Микола Олександрович",
+        "Представник Микола Олександрович",
+        "Позивач Олександр Вікторович",
+        "Відповідач Сергій Миколайович",
+        "Фамилия И.О.",
+        "Прізвище І.Б.",
+    ] {
+        assert!(
+            !n_ua.contains(&bad.to_string()),
+            "unexpected FP {bad} in {n_ua:?}"
+        );
+    }
+
+    // 2. Latin geo/regime/org/initialism FPs
+    let lat = "Week 4 covers the Franco Dictatorship and economic policy during the dictatorship.\n\
+               Sites: Fraser Canyon, Charlotte Sound, Fraser Panel, Fraser Chum, Arctic Char.\n\
+               Address: 1200 Blvd Bldg, D.O. City. Coast: Marina Italiana, Marina di Lizzano, W. Brytania.\n\
+               Signed by Dr. Jane Smith, Paola De Caro, and Dariusz Ankiewicz.\n";
+    let n_lat = names(lat);
+    for ok in ["Jane Smith", "Paola De Caro", "Dariusz Ankiewicz"] {
+        assert!(n_lat.contains(&ok.to_string()), "missed {ok} in {n_lat:?}");
+    }
+    for bad in [
+        "Franco Dictatorship",
+        "Fraser Canyon",
+        "Charlotte Sound",
+        "Fraser Panel",
+        "Fraser Chum",
+        "Arctic Char",
+        "D.O. City",
+        "Marina Italiana",
+        "Marina di Lizzano",
+        "W. Brytania",
+    ] {
+        assert!(
+            !n_lat.contains(&bad.to_string()),
+            "unexpected FP {bad} in {n_lat:?}"
+        );
+    }
+}

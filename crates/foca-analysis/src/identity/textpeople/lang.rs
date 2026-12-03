@@ -126,6 +126,7 @@ pub struct Registry {
     after: HashSet<String>,
     labels: Vec<String>,
     pub titles: Vec<Title>,
+    title_words: HashSet<String>,
     stop: HashSet<String>,
     function: HashSet<String>,
 }
@@ -162,6 +163,7 @@ fn build() -> Registry {
         after: HashSet::new(),
         labels: Vec::new(),
         titles: Vec::new(),
+        title_words: HashSet::new(),
         stop: HashSet::new(),
         function: HashSet::new(),
     };
@@ -258,6 +260,11 @@ fn build() -> Registry {
     r.labels.dedup();
     r.titles
         .sort_by_key(|t| std::cmp::Reverse(t.pat.chars().count()));
+    for t in &r.titles {
+        if !t.pat.contains(' ') && !t.pat.contains('.') && t.pat.chars().count() >= 4 {
+            r.title_words.insert(t.pat.clone());
+        }
+    }
     // Latin spellings of Slavic given names (`Olena`, `Oleksandr`, `Sergey`).
     for (w, g, _) in &slavic {
         for lat in [crate::translit::uk(w), crate::translit::ru(w)] {
@@ -319,6 +326,11 @@ impl Registry {
         let f = fold(w);
         self.stop.contains(&f)
             || (f.contains(['-', '\'']) && f.split(['-', '\'']).any(|p| self.stop.contains(p)))
+    }
+
+    /// `true` when the word is a known single-word job title or academic position.
+    pub fn is_title_word(&self, w: &str) -> bool {
+        self.title_words.contains(&fold(w))
     }
 
     pub fn particle(&self, w: &str) -> bool {

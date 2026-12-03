@@ -157,7 +157,7 @@ pub const MAX_LINKS: usize = 1000;
 fn re_url() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
-        Regex::new(r#"(?i)\b(?:https?://|www\.)[^\s<>"'`{}|\\^\[\]]{3,2048}"#).expect("url regex")
+        Regex::new(r#"(?i)\b(?:https?://?|www\.)[^\s<>"'`{}|\\^\[\]]{3,2048}"#).expect("url regex")
     })
 }
 
@@ -168,12 +168,20 @@ fn split_concatenated_urls(chunk: &str) -> Vec<&str> {
     let mut i = 1usize;
     while i < bytes.len() {
         let tail = &bytes[i..];
-        let is_scheme = tail
+        let http_scheme = tail
+            .get(..6)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"http:/"))
+            && tail
+                .get(6)
+                .is_some_and(|b| *b == b'/' || b.is_ascii_alphanumeric());
+        let https_scheme = tail
             .get(..7)
-            .is_some_and(|p| p.eq_ignore_ascii_case(b"http://"))
-            || tail
-                .get(..8)
-                .is_some_and(|p| p.eq_ignore_ascii_case(b"https://"))
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"https:/"))
+            && tail
+                .get(7)
+                .is_some_and(|b| *b == b'/' || b.is_ascii_alphanumeric());
+        let is_scheme = http_scheme
+            || https_scheme
             || (tail
                 .get(..4)
                 .is_some_and(|p| p.eq_ignore_ascii_case(b"www."))
@@ -186,8 +194,10 @@ fn split_concatenated_urls(chunk: &str) -> Vec<&str> {
                     parts.push(&chunk[start..i]);
                 }
                 start = i;
-                i += if matches!(bytes[i], b'h' | b'H') {
+                i += if https_scheme {
                     7
+                } else if http_scheme {
+                    6
                 } else {
                     4
                 };
@@ -279,6 +289,20 @@ struct Parts<'a> {
 fn split(url: &str) -> Option<Parts<'_>> {
     let rest = match url.find("://") {
         Some(i) => &url[i + 3..],
+        None if url
+            .as_bytes()
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"https:/")) =>
+        {
+            &url[7..]
+        }
+        None if url
+            .as_bytes()
+            .get(..6)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"http:/")) =>
+        {
+            &url[6..]
+        }
         None => url,
     };
     let auth_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -943,5 +967,23 @@ mod tests {
         assert_eq!(hits.len(), 2, "expected 2 split UTF-8 URLs, got {hits:#?}");
         assert_eq!(hits[0].host, "data.gov.ua");
         assert_eq!(hits[1].host, "example.org");
+    }
+
+    #[test]
+    fn splits_and_parses_single_slash_https_urls() {
+        let glued = "https://www.example.edu/doc1.pdfhttps:/www.example.edu/doc2.pdf";
+        let hits = extract(glued);
+        assert_eq!(hits.len(), 2, "expected 2 split URLs, got {hits:#?}");
+        assert_eq!(hits[0].host, "www.example.edu");
+        assert_eq!(hits[1].host, "www.example.edu");
+        assert!(hits[1].raw.expose().ends_with("/doc2.pdf"), "{hits:#?}");
+
+        let solo = extract("See https:/example.org/report.pdf for details");
+        assert_eq!(
+            solo.len(),
+            1,
+            "expected 1 solo single-slash URL, got {solo:#?}"
+        );
+        assert_eq!(solo[0].host, "example.org");
     }
 }

@@ -146,6 +146,7 @@ fn is_place_or_inst_prefix(w: &str) -> bool {
         "località",
         "localita",
         "lido",
+        "marina",
         "istituto",
         "scuola",
         "liceo",
@@ -257,6 +258,20 @@ fn is_place_or_org_suffix(w: &str) -> bool {
         "park",
         "bridge",
         "valley",
+        "canyon",
+        "sound",
+        "panel",
+        "dictatorship",
+        "regime",
+        "chum",
+        "char",
+        "italiana",
+        "brytania",
+        "city",
+        "bldg",
+        "resources",
+        "energy",
+        "display",
         "river",
         "lake",
         "bay",
@@ -349,6 +364,9 @@ fn is_non_person_inits(inits: &str) -> bool {
             | "S.P.A."
             | "A.G."
             | "P.O."
+            | "D.O."
+            | "S.P."
+            | "E.F."
             | "N.B."
             | "E.G."
             | "I.E."
@@ -560,7 +578,12 @@ fn match_at(
                 && !is_upper(sur_tok.text)
                 && !a.text.contains('-')
                 && middle.is_empty();
-            if !only_given {
+            // Italian coastal towns (`Marina di Lizzano`, `Marina di Carrara`), not a person.
+            let it_coast = fold(a.text) == "marina"
+                && parts
+                    .first()
+                    .is_some_and(|p| matches!(fold(p).as_str(), "di" | "del" | "della"));
+            if !only_given && !it_coast {
                 let mut name = a.text.to_string();
                 for m in &middle {
                     name.push(' ');

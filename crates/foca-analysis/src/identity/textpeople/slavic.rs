@@ -32,10 +32,34 @@ fn surname_shape(t: &Tok, v: &Vocab, strict: bool) -> bool {
         return false;
     }
     let n = t.text.chars().filter(|c| c.is_alphabetic()).count();
-    if !(3..=30).contains(&n) || registry().stop(t.text) || abstract_noun(t.text) {
+    let r = registry();
+    if !(3..=30).contains(&n)
+        || r.stop(t.text)
+        || r.is_title_word(t.text)
+        || abstract_noun(t.text)
+        || form_placeholder(t.text)
+        || v.only_start_cap(t.text)
+    {
         return false;
     }
     !(strict && v.common(t.text))
+}
+
+/// Template form placeholders that never denote a real surname (`Прізвище І.Б.`, `Фамилия И.О.`).
+fn form_placeholder(w: &str) -> bool {
+    matches!(
+        w.to_lowercase().as_str(),
+        "прізвище" | "фамилия" | "підпис" | "подпись" | "ініціали" | "инициалы"
+    )
+}
+
+/// Masculine-only agentive role suffixes (`Директор`, `Замовник`, `Представник`, `Виконавець`):
+/// cannot act as a surname before a feminine given name + patronymic.
+fn masc_role_suffix(w: &str) -> bool {
+    let l = w.to_lowercase();
+    ["ник", "тель", "вець", "тор", "чик", "щик"]
+        .iter()
+        .any(|s| l.ends_with(s))
 }
 
 /// Ukrainian/Russian abstract-noun endings that never end a surname (`Відповідність`,
@@ -111,8 +135,13 @@ fn match_at(
             if let Some((p_nom, pg, pc)) = patronymic(c.text) {
                 let sur_strong = r.surname_suffix(a.text) || is_upper(a.text);
                 let given = given_of(b, v, sur_strong);
+                let gender_clash = pg == Gender::Female && masc_role_suffix(a.text);
                 if let Some(g_nom) = given {
-                    if !gps_next && surname_shape(a, v, false) && !nom_given(a.text) {
+                    if !gps_next
+                        && !gender_clash
+                        && surname_shape(a, v, false)
+                        && !nom_given(a.text)
+                    {
                         let sur = surname_nom(a.text, pg, pc);
                         let name = format!("{sur} {g_nom} {p_nom}");
                         return Some((found(name, NameForm::Full, a.s, c.e, lang), 3));
