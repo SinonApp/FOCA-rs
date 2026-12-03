@@ -1,9 +1,9 @@
 # HANDOFF — FOCA-rs (`devfixes`)
 
 **Date:** 2026-12-03  
-**Branch:** `devfixes` (base commit: `9eea06b`)  
-**Phase:** Stage 3 complete (`S3-01`..`S3-06` done; `scripts/agent_gate.sh --full` PASSED with 1402/1402 tests; pending Evaluator re-audit)  
-**Next Task:** `S4-01` — Preflight document hygiene & clean-before-publish workflow (`.agents/tasks_state.json`)
+**Branch:** `devfixes` (HEAD: `a93f2f8`, base: `9eea06b`, synced with `origin/devfixes`)  
+**Phase:** Stages 1–3 **COMPLETE & EVALUATOR APPROVED** (`14/29` tasks = `48.3%`), plus bonus corpus/NER/ONNX improvements (`6f0dfbe`, `ca31a75`, `c46cd8a`, `a93f2f8`).  
+**Next Task:** `S4-01` — Strict email↔person association and protect `login` field from email overwrite (`.agents/tasks_state.json`; followed by `S4-02`, `S4-03`, `S4-04` for Stage 4).
 
 ---
 
@@ -37,7 +37,12 @@ All baseline checks passed before any feature edits:
 ## 3. Open Blockers / Notes
 
 - On Windows, `C:\Windows\System32\bash.exe` invokes WSL; execute shell QA scripts via Git Bash (`"C:\Program Files\Git\bin\bash.exe" scripts/agent_gate.sh --fast`).
-- Untracked legacy files (`AUDIT_3.0_DEEP_REVIEW.md`, `SESSION_SUMMARY_BETA5.md`) left untouched outside git commit.
+- Untracked legacy files (`AUDIT_3.0_DEEP_REVIEW.md`, `SESSION_SUMMARY_BETA5.md`) and `progress/` (ignored) left outside git.
+- Concrete Stage 4 targets from real-world report testing:
+  1. Reversed login generation on `Surname Given Patronymic` (e.g. `Петренко Олександр Іванович` -> `p.oleksandr` instead of `o.petrenko`; bare patronymic -> Cyrillic login).
+  2. `F-22` (`people.text_contacts`, `S4-02`): empty email evidence (`Name: `), bare 7-digit ID treated as phone, unmasked/duplicated phone numbers.
+  3. `People` table noise (`S4-03`): commemorative/bibliography names (`Тарас Шевченко`, etc.), metadata junk (`Professional`, bare patronymics), truncated role/dept strings.
+  4. Duplicate truncated Zoom `pwd=` link in meeting-passcode findings.
 
 ## 4. Session Log
 
@@ -56,4 +61,12 @@ All baseline checks passed before any feature edits:
 - **`S3-04`:** Updated document anomalies (`SAVE_SLACK = 300`, `software_newer_than_document` checking `modified` when `created < modified`), distinguished structural signature/DSS `%%EOF` increments from content edits (`ltv::is_structural_sig_or_dss_tail` + `pdf/mod.rs`), merged matching DOCX+PDF pairs (`merge_docx_pdf_findings` in `grouped.rs` + `findings.rs` + `calibrate.rs`), required OCSP AIA URI before raising `tls_no_ocsp_stapling` (`audit.rs` + `handshake.rs`) and grouped duplicate TLS/cert findings by `sha256` + port (`merge_by_cert_fingerprint` in `portmerge.rs`), excluded Treasury IBAN MFO `820172`/`899998`, EDRPOU findings, and Contact Center/Hotline/ECHR fax numbers in `pii.rs`/`grouped.rs`, and added UUID/SHA-256 exclusion, 80-char keyword proximity, and extended placeholder allowlist in `secrets.rs`; `200/200` `foca-analysis`, `24/24` + `12/12` `foca-net tls`, `12/12` `foca-meta forensics`, `123/123` `foca-report`, `FAST GATE PASSED`.
 - **`S3-05`:** Computed `Host.internal` dynamically in `facts.rs` across RFC 1918, RFC 4193, and CGNAT (`100.64.0.0/10`) and emitted `infra.dns_private_ip`, added confirmed `surface=server` port rules for `1723/tcp` (PPTP), cleartext `110` (POP3) / `143` (IMAP), and cPanel/WHM (`2082`/`2083`/`2086`/`2087`), added `split_concatenated_urls` and Teams `pwd=`/`passcode=` extraction in `links.rs`, and normalized/deduplicated `h.tech` in `scan/ports.rs`; `38/38` `foca-engine facts ports`, `14/14` `foca-analysis links portmerge`, `FAST GATE PASSED`.
 - **`S3-06`:** Eliminated raw English/untranslated strings in `tls/audit.rs`, `dns/mail.rs` (`mta_sts_policy_unreachable`), `ports.rs` (confirmed/unconfirmed/admin + POP3/IMAP/PPTP), `calibrate.rs` (reordered specific `f678`/`f679` before `f677` + `sw.office_outdated` scope rules), `infra.dns_private_ip`, and `netmap` (`domain:unknown` localized across SVG/MD/report locales), added 5-field `locales/{en,ru,uk}/finding_guides.json` + `foca_analysis::guides` + `foca-report` Reference Guide (`appx`) + UI card guidance, implemented 1-tap rule `finding_bulk_triage` across store/engine/API/demo/UI/contract shapes, and resolved `deslop-please` workspace hygiene (`verparse.rs`, `scan/infra/{mod,roles,helpers}.rs`, `project_fast.rs`); `33/33` `findings` tests, `124/124` `foca-report`, `FAST GATE PASSED`.
-- **Stage 3 Full Gate & Audit Fixes:** Fixed `portmerge.rs`, `grouped.rs`, and `scan/infra/roles.rs` localization defects (`dbbc793`), refined `foca-fuzz/src/calibrate.rs` (`same_catch_all`/`same_page_as`) to require matching HTML tag structure when DOM >= 5 tags (with `same_title_different_dom_is_not_catch_all` regression test, `60/60` `foca-fuzz`), and disabled `sources.ports` in `hosts_parallel.rs::fuzz_env_with` so fuzz tests do not accidentally port-scan host `127.0.0.1` `TOP_100` on Windows; `scripts/agent_gate.sh --full` **FULL GATE PASSED** (`1402/1402` tests, `1532` ftext vectors, `6974` data invariants, `deslop-please: ok`).
+- **Stage 3 Full Gate & Audit Fixes (`4b04576`):** Fixed `portmerge.rs`, `grouped.rs`, and `scan/infra/roles.rs` localization defects (`dbbc793`), refined `foca-fuzz/src/calibrate.rs` (`same_catch_all`/`same_page_as`) to require matching HTML tag structure when DOM >= 5 tags (with `same_title_different_dom_is_not_catch_all` regression test, `60/60` `foca-fuzz`), and disabled `sources.ports` in `hosts_parallel.rs::fuzz_env_with` so fuzz tests do not accidentally port-scan host `127.0.0.1` `TOP_100` on Windows; `scripts/agent_gate.sh --full` **FULL GATE PASSED** (`1402/1402` tests, `1532` ftext vectors, `6974` data invariants, `deslop-please: ok`). Independent Evaluator returned **`APPROVE`**.
+- **Real 1,088-Doc Corpus Stress Test & Bonus Fixes (`6f0dfbe`, `ca31a75`, `c46cd8a`):**
+  - `6f0dfbe`: Fixed UTF-8 char-boundary panic in `links.rs::split_concatenated_urls`.
+  - `ca31a75`: Excluded invalid `+3800...` / URL-path numeric IDs from `pii.rs` UA phones and added `+380 XX XXX-XX-XX` format support.
+  - `c46cd8a`: Implemented Variant 1 NER in Rust (`Vocab` document-level `R_mid` mid-sentence capitalization + Slavic lowercase inflection stemming, `Registry::is_title_word`, Slavic masculine-role/feminine-patronymic gender check, Latin geo/org/initialism filters, software/OS author filter in `people::is_service`) + single-slash `https:/` URL splitting/parsing in `links.rs`. Production `foca.exe` NER benchmark jumped from `F1 77.6% (16 FP)` to `F1 91.7% (3 FP)`.
+- **Optional Downloadable ONNX NER via `tract-onnx` (`a93f2f8`):**
+  - User approved adding pure-Rust `tract-onnx = "0.21"` (Apache-2.0/MIT, 0 C++ deps, `licenses.json` 100% GPL-3.0/FOSS clean).
+  - Added `crates/foca-analysis/src/identity/textpeople/onnx_ner.rs` (pure-Rust WordPiece tokenizer + `concretize_dims`/`into_optimized` DistilBERT Multilingual INT8 runner; hybrid mode enhances Latin lines while Cyrillic stays on deterministic Variant 1).
+  - Added `crates/foca-engine/src/services/ner_models.rs` + `ner_status`/`ner_model_download`/`ner_model_remove` commands (downloads via `TcpConnector`, verifies pinned SHA-256, atomic install), Settings UI block under `/settings/signatures`, `api.js`/`demo-backend.js`, and `locales/{en,ru,uk}/ui/settings.json` (`4502` keys, `0` missing; `39/39` `contract_shape`+`data`; `clippy -D warnings` clean).
