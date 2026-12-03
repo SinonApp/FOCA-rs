@@ -1,0 +1,138 @@
+# Manual on-demand Android FOSS arm64 APK build.
+# Trigger from GitHub -> Actions -> "Build Android APK (Manual)" -> "Run workflow".
+# Optional signing: add repository secrets ANDROID_KEYSTORE_B64 (base64 of .jks)
+# and ANDROID_KEYSTORE_PASSWORD, then tick `sign = true` when launching.
+name: Build Android APK (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: "Sign APK with GitHub Secrets (ANDROID_KEYSTORE_B64 + ANDROID_KEYSTORE_PASSWORD)"
+        type: boolean
+        default: false
+      run_checks:
+        description: "Run Kotlin unit tests before packaging (adds ~2 min)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: manual-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: "29.0.14206865"
+
+jobs:
+  build-apk:
+    name: Build FOSS arm64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+
+      - name: Install Android NDK & build-tools
+        run: |
+          sdkmanager "ndk;${NDK_VERSION}" "build-tools;36.0.0"
+
+      - name: Configure Gradle memory
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: "aarch64-linux-android"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: "android-release"
+
+      - name: Install native build tools (cmake, ninja)
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+
+      - name: Build arm64 release .so and FOSS APK
+        run: bash qa/android-build.sh apk
+        env:
+          NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}"
+
+      - name: Verify JNI symbols
+        run: bash qa/check-jni.sh target/aarch64-linux-android/release/libfoca_rs_lib.so
+
+      - name: Optional Kotlin checks
+        if: ${{ inputs.run_checks }}
+        run: bash qa/check-kotlin.sh
+
+      - name: Align, optionally sign, and prepare release artifact
+        id: pkg
+        env:
+          SIGN_APK: ${{ inputs.sign }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          VER=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          BRANCH=$(echo "${GITHUB_REF_NAME}" | tr '/ ' '--')
+          OUT_DIR="$RUNNER_TEMP/apk-out"
+          mkdir -p "$OUT_DIR"
+
+          RAW_APK=$(ls src-tauri/gen/android/app/build/outputs/apk/universalFoss/release/*.apk | head -n 1)
+          BT="${ANDROID_SDK_ROOT}/build-tools/36.0.0"
+          ALIGNED="$RUNNER_TEMP/aligned.apk"
+          "$BT/zipalign" -f -p 4 "$RAW_APK" "$ALIGNED"
+
+          if [ "$SIGN_APK" = "true" ]; then
+            if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${KEYSTORE_PASS:-}" ]; then
+              echo "::error::sign=true requested, but ANDROID_KEYSTORE_B64 or ANDROID_KEYSTORE_PASSWORD secret is missing."
+              exit 1
+            fi
+            KS="$RUNNER_TEMP/release.jks"
+            trap 'rm -f "$KS" "$ALIGNED"' EXIT
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+            FINAL="$OUT_DIR/FOCA-rs-${VER}-${BRANCH}-foss-arm64.apk"
+            ALIAS_ARGS=()
+            if [ -n "${KEY_ALIAS:-}" ]; then
+              ALIAS_ARGS=(--ks-key-alias "$KEY_ALIAS")
+            fi
+            "$BT/apksigner" sign \
+              --ks "$KS" \
+              --ks-pass "env:KEYSTORE_PASS" \
+              --key-pass "env:KEYSTORE_PASS" \
+              "${ALIAS_ARGS[@]}" \
+              --out "$FINAL" \
+              "$ALIGNED"
+            "$BT/apksigner" verify --print-certs "$FINAL"
+            echo "artifact_name=FOCA-rs-${VER}-${BRANCH}-foss-arm64-signed" >> "$GITHUB_OUTPUT"
+          else
+            FINAL="$OUT_DIR/FOCA-rs-${VER}-${BRANCH}-foss-arm64-unsigned.apk"
+            cp "$ALIGNED" "$FINAL"
+            rm -f "$ALIGNED"
+            echo "artifact_name=FOCA-rs-${VER}-${BRANCH}-foss-arm64-unsigned" >> "$GITHUB_OUTPUT"
+          fi
+
+          (cd "$OUT_DIR" && sha256sum "$(basename "$FINAL")" > SHA256SUMS.txt)
+          ls -lh "$OUT_DIR"
+          cat "$OUT_DIR/SHA256SUMS.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pkg.outputs.artifact_name }}
+          path: ${{ runner.temp }}/apk-out/*
+          retention-days: 14
+          if-no-files-found: error
