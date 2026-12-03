@@ -6,7 +6,7 @@ date: 2026-11-20
 template: executive
 lang: en
 risk: 86
-findings: 90
+findings: 94
 ---
 
 # Executive one-pager
@@ -17,7 +17,7 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 
 **Overall risk level: 86/100 - High**
 
-Findings in total: 90; 4 critical and 24 high.
+Findings in total: 94; 4 critical and 24 high.
 
 ## Key findings
 

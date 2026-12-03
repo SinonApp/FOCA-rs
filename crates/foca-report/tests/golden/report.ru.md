@@ -7,11 +7,11 @@ template: full
 lang: ru
 risk: 86
 risk_level: high
-findings: 90
+findings: 94
 findings_crit: 4
 findings_high: 24
 findings_warn: 36
-findings_low: 22
+findings_low: 26
 findings_info: 4
 secrets: hide
 generator: "FOCA-rs 2.0.0-beta.5"
@@ -29,7 +29,7 @@ tags: [foca, pentest, report]
 
 | Критический | Высокий | Средний | Низкий | Инфо |
 | --- | --- | --- | --- | --- |
-| 4 | 24 | 36 | 22 | 4 |
+| 4 | 24 | 36 | 26 | 4 |
 
 Исправлено к моменту отчёта: **1**
 
@@ -744,16 +744,17 @@ iOS 16.6: документов 1, поддержка завершена 2024-09-
 
 *Происхождение: Правило eol-software; Документы: iphone.mov, photo.heic, photo.jpg*
 
-### F-30 · Контакты людей в тексте документов: 1 человек - Средний
+### F-30 · Контакты людей в тексте документов: 2 человека - Средний
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · CVSS 5.3 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
 
-**Описание.** Рядом с именами в опубликованных документах указаны контакты: телефон: 1, e-mail: 1, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.
+**Описание.** Рядом с именами в опубликованных документах указаны контакты: телефон: 2, e-mail: 2, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.
 
 **Доказательство:**
 
 ```text
-Іван Петренко: 440000000; card, iban, passport, rnokpp
+Іван Петренко: +380440000000; card, iban, passport, rnokpp
+John Doe: головний бухгалтер; +380440000001; +380670000000
 ```
 
 > [!tip] **Рекомендация**
@@ -1453,7 +1454,27 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило eol-software; Документы: report.pdf*
 
-### F-65 · Комментарии рецензентов сохранены в schedule.xlsx - Низкий
+### F-65 · Один номер телефона в 2 документах · backup.zip (+1) #1 - Низкий
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+
+**Описание.** Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.
+
+**Доказательство:**
+
+```text
+backup.zip: +380 67 000 00 00; +380 44 000 00 01
+contacts.vcf: TEL;type=CELL;type=VOICE;type=pref:+380 67 000 00 00
+```
+
+**URL:** https://files.contoso.example/corpus/archive/backup.zip
+
+> [!tip] **Рекомендация**
+> Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.
+
+*Происхождение: Правило pii; Документы: backup.zip, contacts.vcf*
+
+### F-66 · Комментарии рецензентов сохранены в schedule.xlsx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1473,7 +1494,7 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило revisions; Документы: schedule.xlsx*
 
-### F-66 · Внутренние адреса и имена хостов в документе (2) · budget.msg - Низкий
+### F-67 · Внутренние адреса и имена хостов в документе (2) · budget.msg - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1493,7 +1514,7 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило internal-addresses; Документы: budget.msg*
 
-### F-67 · OpenOffice.org 3.2 (EOL) у 1 документа - Низкий
+### F-68 · OpenOffice.org 3.2 (EOL) у 1 документа - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1203 · Exploitation for Client Execution
 
@@ -1514,7 +1535,7 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило eol-software; Документы: exiftool-OpenDoc.ods*
 
-### F-68 · Комментарии рецензентов сохранены в strategy.pptx - Низкий
+### F-69 · Комментарии рецензентов сохранены в strategy.pptx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1533,7 +1554,7 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило revisions; Документы: strategy.pptx*
 
-### F-69 · Внутренние адреса и имена хостов в документе (1) · contract.docx - Низкий
+### F-70 · Внутренние адреса и имена хостов в документе (1) · contract.docx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1552,7 +1573,26 @@ EXAMPLE-BODY-0042
 
 *Происхождение: Правило internal-addresses; Документы: contract.docx*
 
-### F-70 · Внутренние пути и логины в метаданных 17 документов - Низкий
+### F-71 · Номер телефона в документе (personal.docx) - Низкий
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+
+**Описание.** В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.
+
+**Доказательство:**
+
+```text
+Тел. +380 67 123 45 67
+```
+
+**URL:** https://files.contoso.example/corpus/forensics/personal.docx
+
+> [!tip] **Рекомендация**
+> Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.
+
+*Происхождение: Правило pii; Документы: personal.docx*
+
+### F-72 · Внутренние пути и логины в метаданных 17 документов - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592 · Gather Victim Host Information
 
@@ -1576,7 +1616,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-paths; Документы: backup.zip, hidden.xlsx, photo.jpg, scan.tiff, screenshot.png, annual.indd, network.lnk, report.lnk, letter.odt, legacy.doc, contract.docx, schedule.xlsx, meeting.ics, SRV-TS01.rdp, buh.ica, logo.svg, network.vsdx*
 
-### F-71 · Внутренние адреса и имена хостов в документе (1) · buh.ica - Низкий
+### F-73 · Внутренние адреса и имена хостов в документе (1) · buh.ica - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1595,7 +1635,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-addresses; Документы: buh.ica*
 
-### F-72 · Устаревшая ОС Windows 7 / Server 2008 R2 у 1 документа - Низкий
+### F-74 · Устаревшая ОС Windows 7 / Server 2008 R2 у 1 документа - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
@@ -1616,7 +1656,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило eol-os; Документы: legacy.doc*
 
-### F-73 · Устаревшая ОС Windows XP у 2 документов - Низкий
+### F-75 · Устаревшая ОС Windows XP у 2 документов - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
@@ -1637,7 +1677,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило eol-os; Документы: poi-SampleDoc.doc, poi-SampleSS.xls*
 
-### F-74 · Идентификатор арендатора Microsoft 365 в письме (budget.eml) - Низкий
+### F-76 · Идентификатор арендатора Microsoft 365 в письме (budget.eml) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
@@ -1656,7 +1696,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило mail.m365\_tenant; Документы: budget.eml*
 
-### F-75 · Комментарии рецензентов сохранены в network.vsdx - Низкий
+### F-77 · Комментарии рецензентов сохранены в network.vsdx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1675,7 +1715,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило revisions; Документы: network.vsdx*
 
-### F-76 · Внутренние адреса и имена хостов в документе (4) - Низкий
+### F-78 · Внутренние адреса и имена хостов в документе (4) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1697,7 +1737,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-addresses; Документы: backup.zip*
 
-### F-77 · Идентификатор арендатора Microsoft 365 в письме (backup.zip) - Низкий
+### F-79 · Идентификатор арендатора Microsoft 365 в письме (backup.zip) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
@@ -1716,7 +1756,47 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило mail.m365\_tenant; Документы: backup.zip*
 
-### F-78 · Предыдущие версии метаданных сохранены в legacy.doc - Низкий
+### F-80 · Один номер телефона в 2 документах · redacted.pdf (+1) - Низкий
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+
+**Описание.** Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.
+
+**Доказательство:**
+
+```text
+redacted.pdf: Phone +380 44 000 00 00
+budget.eml: тел. +380 44 000 00 00
+```
+
+**URL:** https://files.contoso.example/corpus/forensics/redacted.pdf
+
+> [!tip] **Рекомендация**
+> Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.
+
+*Происхождение: Правило pii; Документы: redacted.pdf, budget.eml*
+
+### F-81 · Один номер телефона в 2 документах · backup.zip (+1) #2 - Низкий
+
+**Статус:** Новая · **Хост:** files.contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
+
+**Описание.** Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.
+
+**Доказательство:**
+
+```text
+backup.zip: +380 67 000 00 00; +380 44 000 00 01
+contacts.vcf: TEL;type=CELL;type=VOICE;type=pref:+380 67 000 00 00
+```
+
+**URL:** https://files.contoso.example/corpus/archive/backup.zip
+
+> [!tip] **Рекомендация**
+> Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.
+
+*Происхождение: Правило pii; Документы: backup.zip, contacts.vcf*
+
+### F-82 · Предыдущие версии метаданных сохранены в legacy.doc - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213 · Data from Information Repositories
 
@@ -1736,7 +1816,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило pdf-revisions; Документы: legacy.doc*
 
-### F-79 · Внутренние адреса и имена хостов в документе (2) · budget.eml - Низкий
+### F-83 · Внутренние адреса и имена хостов в документе (2) · budget.eml - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1756,7 +1836,7 @@ C:\Users\m.shevchuk\Pictures\Screenshots\portal.png
 
 *Происхождение: Правило internal-addresses; Документы: budget.eml*
 
-### F-80 · Имена 9 компьютеров и серверов внутренней сети - Низкий
+### F-84 · Имена 9 компьютеров и серверов внутренней сети - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.1 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590 · Gather Victim Network Information
 
@@ -1775,7 +1855,7 @@ ENG-WS11, SRV-FILE01, MFP-2F, BUH-PC-07, WS-042, NAS02, SRV-PRN01, SRV-SQL02, FS
 
 *Происхождение: Правило internal-pcs; Документы: photo.jpg, scan.tiff, network.lnk, report.lnk, letter.odt, legacy.doc, contract.docx, schedule.xlsx, meeting.ics*
 
-### F-81 · Время подписи и метка TSA расходятся более чем на сутки (signed\_hidden.docx) - Низкий
+### F-85 · Время подписи и метка TSA расходятся более чем на сутки (signed\_hidden.docx) - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
@@ -1801,7 +1881,7 @@ ENG-WS11, SRV-FILE01, MFP-2F, BUH-PC-07, WS-042, NAS02, SRV-PRN01, SRV-SQL02, FS
 
 *Происхождение: Правило doc.signature\_tsa\_gap; Документы: signed\_hidden.docx*
 
-### F-82 · Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp - Низкий
+### F-86 · Параметры удалённого доступа раскрыты в файле SRV-TS01.rdp - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
 
@@ -1822,7 +1902,7 @@ gateway: rdgw.contoso.example
 
 *Происхождение: Правило remote-file; Документы: SRV-TS01.rdp*
 
-### F-83 · Параметры удалённого доступа раскрыты в файле buh.ica - Низкий
+### F-87 · Параметры удалённого доступа раскрыты в файле buh.ica - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.002 · Gather Victim Network Information: DNS
 
@@ -1843,7 +1923,7 @@ gateway: ctx.contoso.example:8080
 
 *Происхождение: Правило remote-file; Документы: buh.ica*
 
-### F-84 · Раскрыты имена 19 сотрудников в метаданных документов - Низкий
+### F-88 · Раскрыты имена 19 сотрудников в метаданных документов - Низкий
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1589.003 · Gather Victim Identity Information: Employee Names
 
@@ -1867,7 +1947,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 *Происхождение: Правило mass-names*
 
-### F-85 · Внутренние адреса и имена хостов в документе (1) · network.vsdx - Низкий
+### F-89 · Внутренние адреса и имена хостов в документе (1) · network.vsdx - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · CVSS 3.7 · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1590.005 · Gather Victim Network Information: IP Addresses
 
@@ -1886,7 +1966,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 *Происхождение: Правило internal-addresses; Документы: network.vsdx*
 
-### F-86 · Устаревшая ОС Windows XP x64 / Server 2003 у 1 документа - Низкий
+### F-90 · Устаревшая ОС Windows XP x64 / Server 2003 у 1 документа - Низкий
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** sw · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1592.002 · Gather Victim Host Information: Software
 
@@ -1907,7 +1987,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 *Происхождение: Правило eol-os; Документы: poi-basic\_test\_ppt\_file.ppt*
 
-### F-87 · Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example - Инфо
+### F-91 · Определён шаблон корпоративных e-mail: {f}.{last}@contoso.example - Инфо
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1589.002 · Gather Victim Identity Information: Email Addresses
 
@@ -1924,7 +2004,7 @@ Phil Harvey · вероятный логин: p.harvey
 
 *Происхождение: Правило email-pattern*
 
-### F-88 · Сканы без текстового слоя: 3 документа - Инфо
+### F-92 · Сканы без текстового слоя: 3 документа - Инфо
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40
 
@@ -1945,7 +2025,7 @@ exiftool-PDF2.pdf
 
 *Происхождение: Правило doc.scan\_without\_text; Документы: scan.pdf, exiftool-PDF.pdf, exiftool-PDF2.pdf*
 
-### F-89 · Ссылки на публичное облачное хранилище Google Drive: 1 документ - Инфо
+### F-93 · Ссылки на публичное облачное хранилище Google Drive: 1 документ - Инфо
 
 **Статус:** Новая · **Хост:** files.contoso.example · **Категория:** docs · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1213.003 · Data from Information Repositories: Code Repositories
 
@@ -1964,7 +2044,7 @@ personal.docx: https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxY
 
 *Происхождение: Правило doc.links; Документы: personal.docx*
 
-### F-90 · Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name - Инфо
+### F-94 · Служебные учётные записи в метаданных: Administrator, admin, author, scan, user name - Инфо
 
 **Статус:** Новая · **Хост:** contoso.example · **Категория:** people · **Впервые:** 20.11.2026 11:40 · **MITRE ATT&CK v20:** T1087 · Account Discovery
 
@@ -1989,7 +2069,7 @@ user name · документов: 1
 
 | ID | Важность | Находка | Хост | Исправлено в скане |
 | --- | --- | --- | --- | --- |
-| F-91 | Высокий | Внутренние почтовые серверы и адреса в заголовках письма (budget.eml) | files.contoso.example | \- |
+| F-95 | Высокий | Внутренние почтовые серверы и адреса в заголовках письма (budget.eml) | files.contoso.example | \- |
 
 ## Люди
 
@@ -2173,11 +2253,11 @@ user name · документов: 1
 
 | \# | Файл | Автор | Программное обеспечение | Создан | Признаки |
 | --- | --- | --- | --- | --- | --- |
-| 1 | backup.zip |  |  | 14.03.2024 | path, secret |
+| 1 | backup.zip |  |  | 14.03.2024 | path, secret, pii |
 | 2 | broken.zip |  |  | 14.03.2024 |  |
 | 3 | hidden.xlsx | john.doe |  |  | path, forensic |
 | 4 | personal.docx | o.kovalenko |  | 14.03.2024 | secret, pii |
-| 5 | redacted.pdf |  |  |  | forensic |
+| 5 | redacted.pdf |  |  |  | forensic, pii |
 | 6 | revisions.pdf | j.roe |  |  | forensic |
 | 7 | scan.pdf |  |  |  | forensic |
 | 8 | signed.pdf | i.petrenko |  | 01.03.2024 | forensic, pii |
@@ -2201,7 +2281,7 @@ user name · документов: 1
 | 26 | report.lnk |  |  | 01.03.2024 | path |
 | 27 | broken-mime.eml | john.doe |  |  |  |
 | 28 | broken.msg |  |  |  |  |
-| 29 | budget.eml | i.petrenko | Microsoft Office Outlook 2016-2024 / 365 | 14.03.2024 | path, secret |
+| 29 | budget.eml | i.petrenko | Microsoft Office Outlook 2016-2024 / 365 | 14.03.2024 | path, secret, pii |
 | 30 | budget.msg | i.petrenko | Microsoft Office Outlook 2016-2024 / 365 | 14.03.2024 | path, secret |
 | 31 | broken-boxes.mp4 |  |  |  |  |
 | 32 | broken-iloc.heic |  |  |  |  |
@@ -2221,7 +2301,7 @@ user name · документов: 1
 | 46 | report.pdf | administrator | Microsoft Office Word 2013 (15) | 14.03.2024 | eol, revisions |
 | 47 | broken.ics |  |  |  |  |
 | 48 | broken.vcf |  |  |  |  |
-| 49 | contacts.vcf |  |  |  | gps |
+| 49 | contacts.vcf |  |  |  | gps, pii |
 | 50 | meeting.ics |  |  | 14.03.2024 | path |
 | 51 | exiftool-ExifTool.jpg | p.harvey | Fujifilm (камера) | 19.05.2001 | eol |
 | 52 | exiftool-ExifTool.tif |  | Canon (камера) |  |  |
@@ -2282,6 +2362,10 @@ user name · документов: 1
 | signed.pdf (+2) | РНОКПП (ІПН) | 1 | Высокий |
 | personal.docx | Паспорт | 1 | Высокий |
 | personal.docx | Гриф ограничения доступа | 1 | Средний |
+| backup.zip (+1) | Телефон | 1 | Низкий |
+| personal.docx | Телефон | 1 | Низкий |
+| redacted.pdf (+1) | Телефон | 1 | Низкий |
+| backup.zip (+1) | Телефон | 1 | Низкий |
 
 ## Журнал запросов
 

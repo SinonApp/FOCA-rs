@@ -6,7 +6,7 @@ date: 2026-11-20
 template: compliance
 lang: en
 risk: 86
-findings: 90
+findings: 94
 ---
 
 # КСЗІ / Standards compliance
@@ -52,7 +52,7 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 | 27 | High | One individual's RNOKPP (tax number) in 3 documents | T1213 | CWE-359, A01:2025 | \- | 5.34, 8.11, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
 | 28 | High | Passport series and number in the document (personal.docx) | T1213 | CWE-359, A01:2025 | \- | 5.34, 8.11, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
 | 29 | Medium | iOS (EOL) in 3 documents | T1203 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
-| 30 | Medium | Contacts of people in document text: 1 person | T1589.003, T1589.002 | CWE-359, A01:2025 | \- | 5.34, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
+| 30 | Medium | Contacts of people in document text: 2 people | T1589.003, T1589.002 | CWE-359, A01:2025 | \- | 5.34, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
 | 31 | Medium | Adobe Photoshop (EOL) in 5 documents | T1203 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
 | 32 | Medium | Document with VBA macros: legacy.doc | T1059.005 | \- | \- | 8.7 | SC-18 | \- | \- |
 | 33 | Medium | Microsoft Office (EOL) in 9 documents | T1203 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
@@ -87,32 +87,36 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 | 62 | Medium | External data sources in network.vsdx | T1590 | CWE-497, A01:2025 | \- | 8.12 | AC-22 | \- | 6.1.2.4 |
 | 63 | Medium | Device serial number in a media file (photo.heic) | T1592.001 | \- | \- | 8.12 | AC-22 | \- | 6.1.2.4 |
 | 64 | Medium | Adobe Acrobat Pro XI (EOL) in 1 document | T1203 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
-| 65 | Low | Reviewer comments kept in schedule.xlsx | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
-| 66 | Low | Internal addresses and host names in the document (2) · budget.msg | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 67 | Low | OpenOffice.org 3.2 (EOL) in 1 document | T1203 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
-| 68 | Low | Reviewer comments kept in strategy.pptx | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
-| 69 | Low | Internal addresses and host names in the document (1) · contract.docx | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 70 | Low | Internal paths and logins in the metadata of 17 documents | T1592 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 71 | Low | Internal addresses and host names in the document (1) · buh.ica | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 72 | Low | Outdated OS Windows 7 / Server 2008 R2 in 1 document | T1592.002 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
-| 73 | Low | Outdated OS Windows XP in 2 documents | T1592.002 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
-| 74 | Low | Microsoft 365 tenant ID in the message (budget.eml) | \- | \- | \- | \- | \- | \- | \- |
-| 75 | Low | Reviewer comments kept in network.vsdx | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
-| 76 | Low | Internal addresses and host names in the document (4) | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 77 | Low | Microsoft 365 tenant ID in the message (backup.zip) | \- | \- | \- | \- | \- | \- | \- |
-| 78 | Low | Previous metadata versions kept in legacy.doc | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
-| 79 | Low | Internal addresses and host names in the document (2) · budget.eml | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 80 | Low | Names of 9 computers and servers of the internal network | T1590 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 81 | Low | Signing time and TSA time stamp differ by more than a day (signed\_hidden.docx) | \- | \- | \- | 8.24 | \- | НА | \- |
-| 82 | Low | Remote access settings exposed in the file SRV-TS01.rdp | T1590.002 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 83 | Low | Remote access settings exposed in the file buh.ica | T1590.002 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 84 | Low | Names of 19 employees exposed in document metadata | T1589.003 | CWE-359, A01:2025 | WSTG-INFO-01 | 5.34, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.7 |
-| 85 | Low | Internal addresses and host names in the document (1) · network.vsdx | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
-| 86 | Low | Outdated OS Windows XP x64 / Server 2003 in 1 document | T1592.002 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
-| 87 | Info | Corporate e-mail pattern identified: {f}.{last}@contoso.example | T1589.002 | \- | WSTG-INFO-01 | 6.3 | AT-2(3) | \- | 6.1.2.7 |
-| 88 | Info | Scans without a text layer: 3 documents | \- | \- | \- | \- | \- | \- | \- |
-| 89 | Info | Links to public cloud storage Google Drive: 1 document | T1213.003 | \- | \- | \- | \- | \- | \- |
-| 90 | Info | Shared/service accounts in metadata: Administrator, admin, author, scan, user name | T1087 | CWE-497, A01:2025 | \- | 8.12 | AC-22 | \- | 6.1.2.7 |
+| 65 | Low | One phone number in 2 documents · backup.zip (+1) #1 | T1213 | CWE-359, A01:2025 | \- | 5.34, 8.11, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
+| 66 | Low | Reviewer comments kept in schedule.xlsx | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
+| 67 | Low | Internal addresses and host names in the document (2) · budget.msg | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 68 | Low | OpenOffice.org 3.2 (EOL) in 1 document | T1203 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
+| 69 | Low | Reviewer comments kept in strategy.pptx | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
+| 70 | Low | Internal addresses and host names in the document (1) · contract.docx | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 71 | Low | Phone number in the document (personal.docx) | T1213 | CWE-359, A01:2025 | \- | 5.34, 8.11, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
+| 72 | Low | Internal paths and logins in the metadata of 17 documents | T1592 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 73 | Low | Internal addresses and host names in the document (1) · buh.ica | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 74 | Low | Outdated OS Windows 7 / Server 2008 R2 in 1 document | T1592.002 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
+| 75 | Low | Outdated OS Windows XP in 2 documents | T1592.002 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
+| 76 | Low | Microsoft 365 tenant ID in the message (budget.eml) | \- | \- | \- | \- | \- | \- | \- |
+| 77 | Low | Reviewer comments kept in network.vsdx | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
+| 78 | Low | Internal addresses and host names in the document (4) | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 79 | Low | Microsoft 365 tenant ID in the message (backup.zip) | \- | \- | \- | \- | \- | \- | \- |
+| 80 | Low | One phone number in 2 documents · redacted.pdf (+1) | T1213 | CWE-359, A01:2025 | \- | 5.34, 8.11, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
+| 81 | Low | One phone number in 2 documents · backup.zip (+1) #2 | T1213 | CWE-359, A01:2025 | \- | 5.34, 8.11, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.5 |
+| 82 | Low | Previous metadata versions kept in legacy.doc | T1213 | CWE-212 | \- | 8.10, 8.12 | AC-22 | \- | 6.1.2.5 |
+| 83 | Low | Internal addresses and host names in the document (2) · budget.eml | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 84 | Low | Names of 9 computers and servers of the internal network | T1590 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 85 | Low | Signing time and TSA time stamp differ by more than a day (signed\_hidden.docx) | \- | \- | \- | 8.24 | \- | НА | \- |
+| 86 | Low | Remote access settings exposed in the file SRV-TS01.rdp | T1590.002 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 87 | Low | Remote access settings exposed in the file buh.ica | T1590.002 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 88 | Low | Names of 19 employees exposed in document metadata | T1589.003 | CWE-359, A01:2025 | WSTG-INFO-01 | 5.34, 8.12 | AC-22, SI-12(1) | \- | 6.1.2.7 |
+| 89 | Low | Internal addresses and host names in the document (1) · network.vsdx | T1590.005 | CWE-497, A01:2025 | WSTG-INFO-01 | 8.12 | AC-22 | \- | 6.1.2.4 |
+| 90 | Low | Outdated OS Windows XP x64 / Server 2003 in 1 document | T1592.002 | CWE-1104, A03:2025 | \- | 8.8 | SA-22 | \- | 6.1.2.4 |
+| 91 | Info | Corporate e-mail pattern identified: {f}.{last}@contoso.example | T1589.002 | \- | WSTG-INFO-01 | 6.3 | AT-2(3) | \- | 6.1.2.7 |
+| 92 | Info | Scans without a text layer: 3 documents | \- | \- | \- | \- | \- | \- | \- |
+| 93 | Info | Links to public cloud storage Google Drive: 1 document | T1213.003 | \- | \- | \- | \- | \- | \- |
+| 94 | Info | Shared/service accounts in metadata: Administrator, admin, author, scan, user name | T1087 | CWE-497, A01:2025 | \- | 8.12 | AC-22 | \- | 6.1.2.7 |
 
 НД ТЗІ 2.5-004-99 and НД ТЗІ 3.7-003-05 are given for systems certified under КСЗІ. НД ТЗІ 3.6-006-24 measure codes are the NIST SP 800-53 codes.
 
@@ -120,23 +124,23 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 
 | Control | Name | Findings |
 | --- | --- | --- |
-| AC-22 | Publicly Accessible Content | 51 |
+| AC-22 | Publicly Accessible Content | 55 |
 | AT-2(3) | Literacy Training and Awareness \| Social Engineering and Mining | 3 |
 | IA-5(7) | Authenticator Management \| No Embedded Unencrypted Static Authenticators | 7 |
 | SA-22 | Unsupported System Components | 10 |
 | SC-18 | Mobile Code | 5 |
 | SI-10 | Information Input Validation | 1 |
-| SI-12(1) | Information Management and Retention \| Limit Personally Identifiable Information Elements | 13 |
+| SI-12(1) | Information Management and Retention \| Limit Personally Identifiable Information Elements | 17 |
 
 ## Personal data protection (GDPR, Law No. 2297-VI)
 
 | Name | Findings |
 | --- | --- |
-| GDPR Art. 5(1)(c): data minimisation | 14 |
-| GDPR Art. 5(1)(f): integrity and confidentiality | 13 |
-| GDPR Art. 32: security of processing | 14 |
-| Law of Ukraine No. 2297-VI "On Personal Data Protection", Art. 6(3): data relevant, adequate and not excessive | 14 |
-| Law of Ukraine No. 2297-VI "On Personal Data Protection", Art. 24: protection of personal data | 14 |
+| GDPR Art. 5(1)(c): data minimisation | 18 |
+| GDPR Art. 5(1)(f): integrity and confidentiality | 17 |
+| GDPR Art. 32: security of processing | 18 |
+| Law of Ukraine No. 2297-VI "On Personal Data Protection", Art. 6(3): data relevant, adequate and not excessive | 18 |
+| Law of Ukraine No. 2297-VI "On Personal Data Protection", Art. 24: protection of personal data | 18 |
 
 ## НД ТЗІ 2.5-004-99 functional services (for systems certified under КСЗІ)
 
@@ -151,13 +155,13 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 | Control | Name | Findings |
 | --- | --- | --- |
 | A.5.17 | Authentication information | 7 |
-| A.5.34 | Privacy and protection of PII | 12 |
+| A.5.34 | Privacy and protection of PII | 16 |
 | A.6.3 | Information security awareness, education and training | 3 |
 | A.8.7 | Protection against malware | 6 |
 | A.8.8 | Management of technical vulnerabilities | 10 |
 | A.8.10 | Information deletion | 14 |
-| A.8.11 | Data masking | 7 |
-| A.8.12 | Data leakage prevention | 54 |
+| A.8.11 | Data masking | 11 |
+| A.8.12 | Data leakage prevention | 58 |
 | A.8.21 | Security of network services | 5 |
 | A.8.24 | Use of cryptography | 2 |
 
@@ -166,7 +170,7 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 | Clause | Work | Findings |
 | --- | --- | --- |
 | 6.1.2.4 | Survey of the ITS computing system | 34 |
-| 6.1.2.5 | Survey of the information environment | 30 |
+| 6.1.2.5 | Survey of the information environment | 34 |
 | 6.1.2.7 | Survey of the user environment | 9 |
 
 Findings without a standards mapping: 8.

@@ -6,7 +6,8 @@
       "ext": "zip",
       "flags": [
         "path",
-        "secret"
+        "secret",
+        "pii"
       ],
       "id": 1,
       "modified": "2024-03-14T18:42:00",
@@ -70,7 +71,8 @@
       "created": null,
       "ext": "pdf",
       "flags": [
-        "forensic"
+        "forensic",
+        "pii"
       ],
       "id": 5,
       "modified": null,
@@ -439,7 +441,8 @@
       "ext": "eml",
       "flags": [
         "path",
-        "secret"
+        "secret",
+        "pii"
       ],
       "id": 29,
       "modified": null,
@@ -757,7 +760,8 @@
       "created": null,
       "ext": "vcf",
       "flags": [
-        "gps"
+        "gps",
+        "pii"
       ],
       "id": 49,
       "modified": "2024-03-14T18:00:00",
@@ -2335,9 +2339,9 @@
       "category": "people",
       "cve": [],
       "cvss": 5.3,
-      "description": "Рядом с именами в опубликованных документах указаны контакты: телефон: 1, e-mail: 1, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.",
+      "description": "Рядом с именами в опубликованных документах указаны контакты: телефон: 2, e-mail: 2, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.",
       "documents": [],
-      "evidence": "Іван Петренко: 440000000; card, iban, passport, rnokpp",
+      "evidence": "Іван Петренко: +380440000000; card, iban, passport, rnokpp\nJohn Doe: головний бухгалтер; +380440000001; +380670000000",
       "first_scan": "s1",
       "fixed_scan": null,
       "host": "contoso.example",
@@ -2360,7 +2364,7 @@
         "pii"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "Контакты людей в тексте документов: 1 человек",
+      "title": "Контакты людей в тексте документов: 2 человека",
       "url": null
     },
     {
@@ -3692,6 +3696,49 @@
     },
     {
       "active": false,
+      "category": "people",
+      "cve": [],
+      "cvss": null,
+      "description": "Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+      "documents": [
+        {
+          "id": 1,
+          "name": "backup.zip"
+        },
+        {
+          "id": 49,
+          "name": "contacts.vcf"
+        }
+      ],
+      "evidence": "backup.zip: +380 67 000 00 00; +380 44 000 00 01\ncontacts.vcf: TEL;type=CELL;type=VOICE;type=pref:+380 67 000 00 00",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 768858660940364,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "текст, строка 67",
+          "текст, строка 9"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+      "severity": "low",
+      "severity_label": "Низкий",
+      "source": "Персональные данные",
+      "status": "new",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Один номер телефона в 2 документах",
+      "url": "https://files.contoso.example/corpus/archive/backup.zip"
+    },
+    {
+      "active": false,
       "category": "docs",
       "cve": [],
       "cvss": 3.1,
@@ -3874,6 +3921,44 @@
       "time": "2026-11-20T12:00:00",
       "title": "Внутренние адреса и имена хостов в документе (1)",
       "url": "https://files.contoso.example/corpus/ooxml/contract.docx"
+    },
+    {
+      "active": false,
+      "category": "people",
+      "cve": [],
+      "cvss": null,
+      "description": "В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.",
+      "documents": [
+        {
+          "id": 4,
+          "name": "personal.docx"
+        }
+      ],
+      "evidence": "Тел. +380 67 123 45 67",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 2863330624449670,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "текст, строка 7"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.",
+      "severity": "low",
+      "severity_label": "Низкий",
+      "source": "Персональные данные",
+      "status": "new",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Номер телефона в документе (personal.docx)",
+      "url": "https://files.contoso.example/corpus/forensics/personal.docx"
     },
     {
       "active": false,
@@ -4235,6 +4320,92 @@
       "tags": [],
       "time": "2026-11-20T12:00:00",
       "title": "Идентификатор арендатора Microsoft 365 в письме (backup.zip)",
+      "url": "https://files.contoso.example/corpus/archive/backup.zip"
+    },
+    {
+      "active": false,
+      "category": "people",
+      "cve": [],
+      "cvss": null,
+      "description": "Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+      "documents": [
+        {
+          "id": 5,
+          "name": "redacted.pdf"
+        },
+        {
+          "id": 29,
+          "name": "budget.eml"
+        }
+      ],
+      "evidence": "redacted.pdf: Phone +380 44 000 00 00\nbudget.eml: тел. +380 44 000 00 00",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 4906284796541467,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "текст, строка 3",
+          "текст, строка 6"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+      "severity": "low",
+      "severity_label": "Низкий",
+      "source": "Персональные данные",
+      "status": "new",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Один номер телефона в 2 документах",
+      "url": "https://files.contoso.example/corpus/forensics/redacted.pdf"
+    },
+    {
+      "active": false,
+      "category": "people",
+      "cve": [],
+      "cvss": null,
+      "description": "Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+      "documents": [
+        {
+          "id": 1,
+          "name": "backup.zip"
+        },
+        {
+          "id": 49,
+          "name": "contacts.vcf"
+        }
+      ],
+      "evidence": "backup.zip: +380 67 000 00 00; +380 44 000 00 01\ncontacts.vcf: TEL;type=CELL;type=VOICE;type=pref:+380 67 000 00 00",
+      "first_scan": "s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 5821078471023794,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "provenance": {
+        "fields": [
+          "текст, строка 67",
+          "текст, строка 9"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+      "severity": "low",
+      "severity_label": "Низкий",
+      "source": "Персональные данные",
+      "status": "new",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Один номер телефона в 2 документах",
       "url": "https://files.contoso.example/corpus/archive/backup.zip"
     },
     {
@@ -6402,7 +6573,7 @@
       "crit": 4,
       "high": 24,
       "info": 4,
-      "low": 22,
+      "low": 26,
       "warn": 36
     },
     "fixed": 1,
@@ -6410,6 +6581,6 @@
     "project_risk": 86,
     "risk": 86,
     "risk_level": "high",
-    "total": 90
+    "total": 94
   }
 }
