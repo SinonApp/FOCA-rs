@@ -167,16 +167,16 @@ fn split_concatenated_urls(chunk: &str) -> Vec<&str> {
     let bytes = chunk.as_bytes();
     let mut i = 1usize;
     while i < bytes.len() {
-        let tail = &chunk[i..];
+        let tail = &bytes[i..];
         let is_scheme = tail
             .get(..7)
-            .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"http://"))
             || tail
                 .get(..8)
-                .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+                .is_some_and(|p| p.eq_ignore_ascii_case(b"https://"))
             || (tail
                 .get(..4)
-                .is_some_and(|p| p.eq_ignore_ascii_case("www."))
+                .is_some_and(|p| p.eq_ignore_ascii_case(b"www."))
                 && !bytes[i - 1].is_ascii_alphanumeric()
                 && bytes[i - 1] != b'.');
         if is_scheme {
@@ -186,7 +186,7 @@ fn split_concatenated_urls(chunk: &str) -> Vec<&str> {
                     parts.push(&chunk[start..i]);
                 }
                 start = i;
-                i += if tail.starts_with('h') || tail.starts_with('H') {
+                i += if matches!(bytes[i], b'h' | b'H') {
                     7
                 } else {
                     4
@@ -934,5 +934,14 @@ mod tests {
             nested[0].raw.expose(),
             "https://login.example.org/?next=https://app.example.org/home"
         );
+    }
+
+    #[test]
+    fn splits_concatenated_urls_with_utf8_paths() {
+        let glued = "https://data.gov.ua/звіт/café/środahttps://example.org/ok";
+        let hits = extract(glued);
+        assert_eq!(hits.len(), 2, "expected 2 split UTF-8 URLs, got {hits:#?}");
+        assert_eq!(hits[0].host, "data.gov.ua");
+        assert_eq!(hits[1].host, "example.org");
     }
 }
