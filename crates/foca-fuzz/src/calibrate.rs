@@ -198,7 +198,7 @@ impl Sample {
     }
 
     /// Returns `true` if both are 2xx answers with the same page: the same normalized body, or
-    /// sizes within 3% with the same title or tag sequence (a catch-all page with a token).
+    /// sizes within 3% with matching tag structure (or matching title when DOM markup is minimal).
     pub fn same_catch_all(&self, other: &Sample) -> bool {
         if !(200..300).contains(&self.status) || !(200..300).contains(&other.status) {
             return false;
@@ -207,8 +207,12 @@ impl Sample {
             return true;
         }
         let near = self.size.abs_diff(other.size) * 100 <= other.size.max(1) * 3;
-        near && ((other.title.is_some() && self.title == other.title)
-            || (other.tags >= 5 && self.skeleton == other.skeleton))
+        let same_struct = other.tags >= 5
+            && self.tags >= 5
+            && (self.skeleton == other.skeleton || self.tagset == other.tagset);
+        let minimal_dom_title =
+            (other.tags < 5 || self.tags < 5) && other.title.is_some() && self.title == other.title;
+        near && (same_struct || minimal_dom_title)
     }
 
     pub fn is_redirect(&self) -> bool {
@@ -249,8 +253,10 @@ impl Sample {
         let near = |pct: u64| self.size.abs_diff(root.size) * 100 <= root.size * pct;
         let same_title = root.title.is_some() && self.title == root.title;
         let same_skel = root.tags >= 5 && self.skeleton == root.skeleton;
-        let same_set = root.tags >= 5 && self.tagset == root.tagset;
-        (same_title && (same_skel || near(5) || (same_set && near(25)))) || (same_skel && near(10))
+        let same_set = root.tags >= 5 && self.tags >= 5 && self.tagset == root.tagset;
+        let minimal_dom = root.tags < 5 || self.tags < 5;
+        (same_title && (same_skel || (minimal_dom && near(5)) || (same_set && near(25))))
+            || (same_skel && near(10))
     }
 }
 
@@ -538,5 +544,30 @@ mod tests {
         assert_eq!(a.structural_dom_hash(), b.structural_dom_hash());
         let base = Baseline::new(vec![a]);
         assert!(base.matches(&b));
+    }
+
+    #[test]
+    fn same_title_different_dom_is_not_catch_all() {
+        let index = "<!doctype html><html lang=ru><head><meta charset=utf-8><title>Contoso</title></head>\
+                     <body><h1>Contoso</h1><p><a href=\"/files/report.pdf\">Report</a></p></body></html>";
+        let soft404 = "<!doctype html><html><head><title>Contoso</title></head>\
+                       <body><h1>Not found</h1><p>No such page: /foca-nonexistent-1234567890abcdef.pdf (pad text)</p></body></html>";
+        let root = Sample::with_type(200, index.len() as u64, index, None, "", Some("text/html"));
+        let canary = Sample::with_type(
+            200,
+            soft404.len() as u64,
+            soft404,
+            None,
+            "foca-nonexistent-1234567890abcdef.pdf",
+            Some("text/html"),
+        );
+        assert!(
+            !canary.same_catch_all(&root),
+            "different HTML tag structure must not match as catch-all"
+        );
+        assert!(
+            !canary.same_page_as(&root),
+            "different HTML tag structure must not match as same page"
+        );
     }
 }

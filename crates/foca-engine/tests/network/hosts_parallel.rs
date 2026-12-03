@@ -57,6 +57,7 @@ async fn fuzz_env_with(limited: Option<&'static str>, delay_ms: u64) -> Env {
     e.call(
         "settings_set",
         json!({ "patch": { "net": { "rps": 0, "threads": 8 },
+            "sources": { "ports": { "enabled": false } },
             "fuzz": { "modules": ["docs", "backups", "exposed", "dirlisting"],
             "max_requests": 30000, "max_hosts": 2, "threads": 2 } } }),
     )
