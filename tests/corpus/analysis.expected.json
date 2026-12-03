@@ -240,7 +240,8 @@
       "first_scan": "corpus-s1",
       "flags": [
         "path",
-        "secret"
+        "secret",
+        "pii"
       ],
       "folder": "\\\\FS01.corp.example.test",
       "gps": null,
@@ -256,7 +257,7 @@
       "size": 6,
       "software": null,
       "status": "analyzed",
-      "text_contacts": 4,
+      "text_contacts": 6,
       "text_people": 3,
       "thumb_diff": false,
       "title": "backup",
@@ -361,7 +362,8 @@
       "ext": "pdf",
       "first_scan": "corpus-s1",
       "flags": [
-        "forensic"
+        "forensic",
+        "pii"
       ],
       "folder": null,
       "gps": null,
@@ -1085,7 +1087,8 @@
       "first_scan": "corpus-s1",
       "flags": [
         "path",
-        "secret"
+        "secret",
+        "pii"
       ],
       "folder": null,
       "gps": null,
@@ -1749,7 +1752,8 @@
       "ext": "vcf",
       "first_scan": "corpus-s1",
       "flags": [
-        "gps"
+        "gps",
+        "pii"
       ],
       "folder": null,
       "gps": {
@@ -5580,9 +5584,9 @@
       "confidence": "confirmed",
       "cve": [],
       "cvss": 5.3,
-      "description": "Рядом с именами в опубликованных документах указаны контакты: телефон: 1, e-mail: 1, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.",
+      "description": "Рядом с именами в опубликованных документах указаны контакты: телефон: 2, e-mail: 2, личные идентификаторы: 1. Такие данные используют для фишинга и социальной инженерии; значения телефонов и идентификаторов хранятся только в виде масок.",
       "doc": null,
-      "evidence": "Іван Петренко: 440000000; card, iban, passport, rnokpp",
+      "evidence": "Іван Петренко: +380440000000; card, iban, passport, rnokpp\nJohn Doe: головний бухгалтер; +380440000001; +380670000000",
       "first_scan": "corpus-s1",
       "fixed_scan": null,
       "host": "-",
@@ -5603,7 +5607,8 @@
         "docs": [],
         "pcs": [],
         "people": [
-          "i.petrenko"
+          "i.petrenko",
+          "john.doe"
         ]
       },
       "request": "",
@@ -5615,7 +5620,7 @@
         "pii"
       ],
       "time": "2026-11-20T12:00:00",
-      "title": "Контакты людей в тексте документов: 1 человек",
+      "title": "Контакты людей в тексте документов: 2 человека",
       "url": null
     },
     {
@@ -7111,6 +7116,199 @@
       "time": "2026-11-20T12:00:00",
       "title": "Комментарии рецензентов сохранены в strategy.pptx",
       "url": "https://files.contoso.example/corpus/ooxml/strategy.pptx"
+    },
+    {
+      "active": false,
+      "category": "people",
+      "confidence": "confirmed",
+      "cve": [],
+      "cvss": null,
+      "description": "В документе найдено значений: 1. Значения проверены по контрольным суммам, где это возможно.",
+      "doc": 4,
+      "evidence": "Тел. +380 67 123 45 67",
+      "first_scan": "corpus-s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 1797234858102895,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "photos": [],
+      "provenance": {
+        "docs": [
+          4
+        ],
+        "fields": [
+          "текст, строка 7"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемого документа (обезличить) или убрать документ; оценить уведомление владельцев данных.",
+      "rel": {
+        "docs": [
+          4
+        ],
+        "pcs": [],
+        "people": []
+      },
+      "request": "",
+      "sev": "low",
+      "source": "Персональные данные",
+      "status": "new",
+      "surface": "document",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Номер телефона в документе (personal.docx)",
+      "url": "https://files.contoso.example/corpus/forensics/personal.docx"
+    },
+    {
+      "active": false,
+      "category": "people",
+      "confidence": "confirmed",
+      "cve": [],
+      "cvss": null,
+      "description": "Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+      "doc": 5,
+      "evidence": "redacted.pdf: Phone +380 44 000 00 00\nbudget.eml: тел. +380 44 000 00 00",
+      "first_scan": "corpus-s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 4906284796541467,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "photos": [],
+      "provenance": {
+        "docs": [
+          5,
+          29
+        ],
+        "fields": [
+          "текст, строка 3",
+          "текст, строка 6"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+      "rel": {
+        "docs": [
+          5,
+          29
+        ],
+        "pcs": [],
+        "people": []
+      },
+      "request": "",
+      "sev": "low",
+      "source": "Персональные данные",
+      "status": "new",
+      "surface": "document",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Один номер телефона в 2 документах",
+      "url": "https://files.contoso.example/corpus/forensics/redacted.pdf"
+    },
+    {
+      "active": false,
+      "category": "people",
+      "confidence": "confirmed",
+      "cve": [],
+      "cvss": null,
+      "description": "Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+      "doc": 1,
+      "evidence": "backup.zip: +380 67 000 00 00; +380 44 000 00 01\ncontacts.vcf: TEL;type=CELL;type=VOICE;type=pref:+380 67 000 00 00",
+      "first_scan": "corpus-s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 5821078471023794,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "photos": [],
+      "provenance": {
+        "docs": [
+          1,
+          49
+        ],
+        "fields": [
+          "текст, строка 67",
+          "текст, строка 9"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+      "rel": {
+        "docs": [
+          1,
+          49
+        ],
+        "pcs": [],
+        "people": []
+      },
+      "request": "",
+      "sev": "low",
+      "source": "Персональные данные",
+      "status": "new",
+      "surface": "document",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Один номер телефона в 2 документах",
+      "url": "https://files.contoso.example/corpus/archive/backup.zip"
+    },
+    {
+      "active": false,
+      "category": "people",
+      "confidence": "confirmed",
+      "cve": [],
+      "cvss": null,
+      "description": "Одно и то же значение найдено в 2 документах (часто данные подписанта или реквизиты, повторённые в нескольких публикациях). Значения проверены по контрольным суммам, где это возможно.",
+      "doc": 1,
+      "evidence": "backup.zip: +380 67 000 00 00; +380 44 000 00 01\ncontacts.vcf: TEL;type=CELL;type=VOICE;type=pref:+380 67 000 00 00",
+      "first_scan": "corpus-s1",
+      "fixed_scan": null,
+      "host": "files.contoso.example",
+      "id": 768858660940364,
+      "mitre": "T1213 · Data from Information Repositories",
+      "module": "pii",
+      "notes": [],
+      "photos": [],
+      "provenance": {
+        "docs": [
+          1,
+          49
+        ],
+        "fields": [
+          "текст, строка 67",
+          "текст, строка 9"
+        ],
+        "rule": "pii"
+      },
+      "recommendation": "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.",
+      "rel": {
+        "docs": [
+          1,
+          49
+        ],
+        "pcs": [],
+        "people": []
+      },
+      "request": "",
+      "sev": "low",
+      "source": "Персональные данные",
+      "status": "new",
+      "surface": "document",
+      "tags": [
+        "pii"
+      ],
+      "time": "2026-11-20T12:00:00",
+      "title": "Один номер телефона в 2 документах",
+      "url": "https://files.contoso.example/corpus/archive/backup.zip"
     },
     {
       "active": false,
@@ -10912,7 +11110,7 @@
       "name": "Іван Петренко",
       "pc": null,
       "phones": [
-        "440000000"
+        "+380440000000"
       ],
       "role": "",
       "service": false,
@@ -10933,6 +11131,10 @@
       "login": "john.doe",
       "name": "John Doe",
       "pc": null,
+      "phones": [
+        "+380440000001",
+        "+380670000000"
+      ],
       "role": "",
       "service": false,
       "src": "Метаданные документов",
@@ -11292,32 +11494,32 @@
   ],
   "phones": [
     {
-      "country": "",
+      "country": "UA",
       "docs": 2,
       "login": "i.petrenko",
       "src_doc": 5,
-      "value": "440000000"
+      "value": "+380440000000"
     },
     {
-      "country": "",
-      "docs": 1,
-      "login": null,
-      "src_doc": 49,
-      "value": "440000001"
+      "country": "UA",
+      "docs": 2,
+      "login": "john.doe",
+      "src_doc": 1,
+      "value": "+380440000001"
     },
     {
-      "country": "",
-      "docs": 1,
-      "login": null,
-      "src_doc": 49,
-      "value": "670000000"
+      "country": "UA",
+      "docs": 2,
+      "login": "john.doe",
+      "src_doc": 1,
+      "value": "+380670000000"
     },
     {
-      "country": "",
+      "country": "UA",
       "docs": 1,
       "login": null,
       "src_doc": 4,
-      "value": "671234567"
+      "value": "+380671234567"
     }
   ],
   "printers": [

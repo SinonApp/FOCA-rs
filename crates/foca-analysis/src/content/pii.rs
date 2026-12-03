@@ -173,7 +173,7 @@ lazy_re!(
 lazy_re!(re_d9, r"\b\d{9}\b");
 lazy_re!(
     re_phone_ua,
-    r"(?:\+[ \u00a0]?|\b)38[ \u00a0\-]?\(?0\d{2}\)?[ \u00a0\-]?\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2}\b|(?:^|[^\d+])(\(?0(?:39|50|63|66|67|68|73|89|91|92|93|94|95|96|97|98|99)\)?[ \u00a0\-]\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2})\b"
+    r"(?:\+[ \u00a0]?|\b)38[ \u00a0\-]?\(?0[ \u00a0\-]?[1-9]\d\)?[ \u00a0\-]?\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2}\b|(?:^|[^\d+])(\(?0(?:39|50|63|66|67|68|73|89|91|92|93|94|95|96|97|98|99)\)?[ \u00a0\-]\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2})\b"
 );
 lazy_re!(
     re_phone_intl,
@@ -940,11 +940,16 @@ fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
         if glued(c.text, s, e) || c.near(s, e, PUBLIC_CONTACT_WORDS) {
             continue;
         }
+        // Reject numeric IDs embedded inside URL paths (`/proyecto/38003185-0001/`).
+        if c.text[..s].ends_with('/') && c.text[e..].starts_with('/') {
+            continue;
+        }
         let mut d = digits(m.as_str());
         if d.len() == 10 {
             d = format!("38{d}");
         }
-        if d.len() != 12 {
+        // Ukrainian numbers are +380 followed by a non-zero area/operator digit (1..=9).
+        if d.len() != 12 || d.as_bytes()[3] == b'0' {
             continue;
         }
         let conf = if c.near(s, e, PHONE_WORDS) {
@@ -1681,5 +1686,24 @@ mod tests {
             "public entity IBAN/EDRPOU/hotline/fax must produce zero PII findings: {:?}",
             ann.pii
         );
+    }
+
+    #[test]
+    fn excludes_invalid_ua_phone_and_url_path_ids() {
+        let url_text =
+            "Centro;https://www3.gobiernodecanarias.org/medusa/proyecto/38003185-0001/;;Activa";
+        let url_hits = scan(url_text, "текст");
+        assert!(
+            !url_hits.iter().any(|h| h.kind == PiiKind::Phone),
+            "URL path id 38003185-0001 must not match as UA phone: {url_hits:?}"
+        );
+
+        let valid_hits = scan("Телефон: +380 67 512-34-89", "текст");
+        let valid_phones: Vec<&str> = valid_hits
+            .iter()
+            .filter(|h| h.kind == PiiKind::Phone)
+            .map(|h| h.value.expose())
+            .collect();
+        assert_eq!(valid_phones, vec!["+380675123489"]);
     }
 }
