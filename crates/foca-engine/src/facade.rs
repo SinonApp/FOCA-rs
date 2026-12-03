@@ -217,7 +217,13 @@ impl Engine {
             "secret_reveal" => self.secret_reveal(&a),
             "secret_hibp_check" => self.secret_hibp_check(&a).await,
             "settings_get" => self.public_settings(),
-            "settings_set" => self.settings_set(&a),
+            "settings_set" => {
+                let res = self.settings_set(&a);
+                if res.is_ok() && a.get("ner").is_some() {
+                    self.sync_ner_runtime();
+                }
+                res
+            }
             "mobile_usage" => Ok(self.mobile.status()),
             "i18n_bundle" => self.i18n_bundle(&a),
             "licenses_get" => self.licenses_get(),
@@ -250,6 +256,9 @@ impl Engine {
             "ocr_status" => self.ocr_status(),
             "ocr_model_download" => self.ocr_model_download(&a).await,
             "ocr_model_remove" => self.ocr_model_remove(&a),
+            "ner_status" => self.ner_status(),
+            "ner_model_download" => self.ner_model_download().await,
+            "ner_model_remove" => self.ner_model_remove(),
             "plugins_list" => self.plugins_list(),
             "plugin_install" => self.plugin_install(&a),
             "plugin_toggle" => self.plugin_toggle(&a),

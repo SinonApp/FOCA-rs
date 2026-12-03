@@ -27,6 +27,7 @@ mod lang;
 mod latin;
 mod merge;
 mod morph;
+pub mod onnx_ner;
 mod other;
 mod slavic;
 mod titles;
@@ -437,12 +438,32 @@ fn find_in_line(line: &str, v: &Vocab, doc_lang: &'static str) -> Vec<Found> {
         ));
     }
     if has(Script::Latin) {
-        out.extend(latin::find(
-            line,
-            &t,
-            v,
-            r.lang_for(Script::Latin, doc_lang),
-        ));
+        let lat_lang = r.lang_for(Script::Latin, doc_lang);
+        if let Some(ner_hits) = onnx_ner::find_latin_line(line) {
+            let lat_hits = latin::find(line, &t, v, lat_lang);
+            let mut merged: Vec<Found> = ner_hits
+                .into_iter()
+                .map(|(name, s, e)| Found {
+                    name,
+                    form: NameForm::GivenSurname,
+                    s,
+                    e,
+                    lang: lat_lang,
+                })
+                .collect();
+            // Keep structured `Last, First` or initials forms that ONNX may skip.
+            for f in lat_hits {
+                let is_structured = f.form == NameForm::Initials
+                    || line.get(f.s..f.e).is_some_and(|sub| sub.contains(','));
+                let overlaps = merged.iter().any(|m| f.s < m.e && m.s < f.e);
+                if is_structured && !overlaps {
+                    merged.push(f);
+                }
+            }
+            out.extend(merged);
+        } else {
+            out.extend(latin::find(line, &t, v, lat_lang));
+        }
     }
     if has(Script::Han) || has(Script::Hangul) {
         out.extend(cjk::find(line, doc_lang));

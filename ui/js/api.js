@@ -818,6 +818,9 @@
     ocr_status: () => run("ocr_status", {}),
     ocr_model_download: lang => run("ocr_model_download", { lang }),
     ocr_model_remove: lang => run("ocr_model_remove", { lang }),
+    ner_status: () => run("ner_status", {}),
+    ner_model_download: () => run("ner_model_download", {}),
+    ner_model_remove: () => run("ner_model_remove", {}),
     // --- export, AI, PIN, full wipe ---
     export_build: (kind, fmt, opts = {}) => run("export_build", { project: cur(), kind, fmt, opts }),
     ai_models_list: (provider, base_url, refresh = false, show_all = false) =>

@@ -3090,6 +3090,58 @@
       ${ui.secH(F.t("settings.ocr_langs", "Языки распознавания"))}
       <div class="list st-ocr-langs">${langs}</div>`;
   }
+  // Optional on-device ONNX NER (tract-onnx, DistilBERT multilingual INT8 for Latin hybrid mode).
+  const nerState = { data: null, loading: false, busy: false, error: "" };
+  function loadNer(force = false) {
+    if (!F.api || !F.api.ner_status) return;
+    if (nerState.loading || (nerState.data && !force)) return;
+    nerState.loading = true;
+    F.api.ner_status().then(
+      d => {
+        nerState.data = d;
+        nerState.loading = false;
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
+      },
+      e => {
+        nerState.loading = false;
+        nerState.error = (e && e.message) || String(e || "error");
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
+      },
+    );
+  }
+  function renderNer(ner) {
+    loadNer(false);
+    const d = nerState.data;
+    if (!d) return nerState.error ? `<p class="fhint">${esc(nerState.error)}</p>` : ui.skeletonCards(1);
+    const mb = (Number(d.bytes || 0) / 1e6)
+      .toFixed(1)
+      .replace(".", F.i18n && F.i18n.lang() === "en" ? "." : ",");
+    const ready = !!d.ready;
+    const enabled = !!ner.enabled && ready;
+    const btn = d.installed
+      ? `<button class="btn sm" data-act="st-ner-rm" ${nerState.busy ? "disabled" : ""}>${ic("trash")}${esc(F.t("settings.ocr_remove", "Удалить"))}</button>`
+      : `<button class="btn sm tonal" data-act="st-ner-dl" ${nerState.busy ? "disabled" : ""}>${ic(nerState.busy ? "spin" : "download", nerState.busy ? "spin" : "")}${esc(F.t("settings.ocr_download", "Скачать"))}</button>`;
+    return `
+      ${!ready ? `<div class="banner info">${ic("info")}<div>${esc(F.t("settings.ner_need_model", "Опциональная модель DistilBERT INT8 (136 МБ, tract-onnx) усиливает поиск латинских имён (EN/DE/FR/IT/PL/ES) и отсекает географию/организации. Кириллица всегда работает через быстрый встроенный движок. Загружается через прокси приложения и проверяется по SHA-256."))}</div></div>` : ""}
+      <div class="list">
+        <div class="row">
+          ${ui.leadIcon("users", enabled ? "var(--ok)" : "")}
+          <div class="body">
+            <div class="t">${esc(F.t("settings.ner_t", "Нейросетевой NER для латиницы (ONNX)"))}</div>
+            <div class="s">${esc(F.t("settings.ner_s", "Локальный tract-onnx на устройстве, документы никуда не отправляются. Гибрид поверх встроенного движка."))}</div>
+          </div>
+          <div class="tail">${ui.toggle(enabled, "st-ner-tog", `aria-label="${esc(F.t("settings.ner_aria", "Нейросетевой ONNX NER"))}" ${ready ? "" : "disabled"}`)}</div>
+        </div>
+        <div class="row">
+          ${ui.leadIcon("db", d.installed ? "var(--ok)" : "")}
+          <div class="body">
+            <div class="t">${esc(F.t("settings.ner_pack", "DistilBERT Multilingual NER (INT8)"))}</div>
+            <div class="s">${esc(d.installed ? F.t("settings.ocr_installed", { mb }, "Установлен, {mb} МБ") : F.t("settings.ocr_size", { mb }, "{mb} МБ"))}</div>
+          </div>
+          <div class="tail">${btn}</div>
+        </div>
+      </div>`;
+  }
   function renderSig() {
     loadAboutMeta();
     const d = sigState.data;
@@ -3312,7 +3364,10 @@
           }),
         )
         .join("")}</div>
-      <p class="fhint st-hint">${ic("lock")}${esc(F.t("settings.ocr_hint", "Включается после загрузки моделей. Распознанный текст индексируется в FTS5 и проверяется детекторами ПДн и секретов; находки из него помечены как OCR."))}</p>`;
+      <p class="fhint st-hint">${ic("lock")}${esc(F.t("settings.ocr_hint", "Включается после загрузки моделей. Распознанный текст индексируется в FTS5 и проверяется детекторами ПДн и секретов; находки из него помечены как OCR."))}</p>
+
+      ${ui.secH(F.t("settings.ner_h", "Нейросетевой поиск людей (ONNX NER)"))}
+      ${renderNer((F.db.settings || {}).ner || { enabled: false })}`;
   }
   F.route("/settings/signatures", {
     title: () => F.t("signatures.title", "Базы сигнатур"),
@@ -3500,6 +3555,51 @@
       F.api.ocr_model_remove(lang).then(
         d => {
           ocrState.data = d;
+          if (F.current() === "/settings/signatures") F.render(true);
+        },
+        e => F.snack((e && e.message) || F.t("settings.ocr_rm_fail", "Не удалось удалить модель")),
+      );
+    },
+    "st-ner-tog": () => {
+      if (!(nerState.data && nerState.data.ready)) return;
+      const cur = ((F.db.settings || {}).ner || {}).enabled;
+      F.api.settings_set({ ner: { enabled: !cur } }).then(() => {
+        loadNer(true);
+        F.render(true);
+      });
+    },
+    "st-ner-dl": () => {
+      if (!F.api.ner_model_download || nerState.busy) return;
+      nerState.busy = true;
+      F.render(true);
+      F.api.ner_model_download().then(
+        d => {
+          nerState.busy = false;
+          nerState.data = d;
+          (F.api.settings_get ? F.api.settings_get() : Promise.resolve(null))
+            .then(st => {
+              if (st) Object.assign(F.db.settings || (F.db.settings = {}), st);
+            })
+            .catch(() => {})
+            .then(() => F.current() === "/settings/signatures" && F.render(true));
+          F.snack(F.t("settings.ner_downloaded", "Модель ONNX NER установлена"));
+        },
+        e => {
+          nerState.busy = false;
+          F.snack(
+            F.coreMsg((e && e.message) || "", e && e.message_msg) ||
+              F.t("settings.ocr_dl_fail", "Не удалось скачать модель"),
+          );
+          if (F.current() === "/settings/signatures") F.render(true);
+        },
+      );
+    },
+    "st-ner-rm": () => {
+      if (!F.api.ner_model_remove || nerState.busy) return;
+      F.api.ner_model_remove().then(
+        d => {
+          nerState.data = d;
+          if (F.db.settings && F.db.settings.ner) F.db.settings.ner.enabled = false;
           if (F.current() === "/settings/signatures") F.render(true);
         },
         e => F.snack((e && e.message) || F.t("settings.ocr_rm_fail", "Не удалось удалить модель")),

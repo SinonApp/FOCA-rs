@@ -8,6 +8,7 @@ pub mod i18n;
 pub mod licenses;
 pub mod logs;
 pub(crate) mod mobile;
+pub mod ner_models;
 pub mod ocr;
 pub mod ocr_models;
 pub mod plugins;

@@ -1,0 +1,460 @@
+//! Optional on-device ONNX NER engine (`tract-onnx`, pure Rust, zero C++ dependencies).
+//!
+//! Model: `Davlan/distilbert-base-multilingual-cased-ner-hrl` (INT8 quantized ONNX, 135.1 MB)
+//! downloaded on demand by the user in Settings into `<data_dir>/models/ner-distilbert-int8/`.
+//!
+//! Architecture:
+//! * Pure-Rust WordPiece tokenizer over `vocab.txt` (zero external tokenizer C deps).
+//! * Used strictly as a **Hybrid enhancer for Latin-script lines** (`en`/`de`/`fr`/`es`/`it`/`pl`):
+//!   Cyrillic lines continue using our deterministic Variant 1 Slavic engine (`100% F1`).
+//! * When the model is not installed or disabled in Settings, every call is a zero-cost no-op.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock, RwLock};
+
+use tract_onnx::prelude::*;
+
+/// Pinned file descriptor for the downloadable ONNX NER model pack.
+#[derive(Debug, Clone, Copy)]
+pub struct NerFile {
+    pub local_name: &'static str,
+    pub remote_path: &'static str,
+    pub bytes: u64,
+    pub sha256: &'static str,
+}
+
+pub const MODEL_ID: &str = "distilbert-multi-ner-int8";
+pub const MODEL_DIR_NAME: &str = "ner-distilbert-int8";
+pub const DEFAULT_BASE_URL: &str =
+    "https://huggingface.co/Xenova/distilbert-base-multilingual-cased-ner-hrl/resolve/main";
+
+pub const MODEL_FILE: NerFile = NerFile {
+    local_name: "model_int8.onnx",
+    remote_path: "onnx/model_int8.onnx",
+    bytes: 135_115_720,
+    sha256: "92977e4b2335a2ee2fb95225e32fd0743a608091856b245c27d9001772023b06",
+};
+
+pub const VOCAB_FILE: NerFile = NerFile {
+    local_name: "vocab.txt",
+    remote_path: "vocab.txt",
+    bytes: 995_526,
+    sha256: "fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c",
+};
+
+pub const FILES: &[NerFile] = &[VOCAB_FILE, MODEL_FILE];
+
+/// Total size of the downloadable ONNX NER pack in bytes (~136.1 MB).
+pub const TOTAL_BYTES: u64 = MODEL_FILE.bytes + VOCAB_FILE.bytes;
+
+/// DistilBERT NER label IDs (`Davlan/distilbert-base-multilingual-cased-ner-hrl`).
+const LABEL_B_PER: usize = 3;
+const LABEL_I_PER: usize = 4;
+const FIXED_SEQ_LEN: usize = 128;
+
+/// Returns `true` when both `model_int8.onnx` and `vocab.txt` exist in `dir`.
+pub fn is_installed(dir: &Path) -> bool {
+    FILES.iter().all(|f| {
+        std::fs::metadata(dir.join(f.local_name))
+            .map(|m| m.len() == f.bytes)
+            .unwrap_or(false)
+    })
+}
+
+/// Pure-Rust cased WordPiece tokenizer compatible with `bert-base-multilingual-cased` / `distilbert`.
+pub struct WordPiece {
+    vocab: HashMap<String, i64>,
+    cls_id: i64,
+    sep_id: i64,
+    unk_id: i64,
+}
+
+impl WordPiece {
+    pub fn from_file(path: &Path) -> Result<Self, String> {
+        let raw = std::fs::read_to_string(path).map_err(|e| format!("read vocab: {e}"))?;
+        Ok(Self::from_vocab_str(&raw))
+    }
+
+    pub fn from_vocab_str(raw: &str) -> Self {
+        let mut vocab = HashMap::with_capacity(120_000);
+        for (idx, line) in raw.lines().enumerate() {
+            let tok = line.trim_end_matches('\r');
+            if !tok.is_empty() {
+                vocab.insert(tok.to_string(), idx as i64);
+            }
+        }
+        let cls_id = *vocab.get("[CLS]").unwrap_or(&101);
+        let sep_id = *vocab.get("[SEP]").unwrap_or(&102);
+        let unk_id = *vocab.get("[UNK]").unwrap_or(&100);
+        Self {
+            vocab,
+            cls_id,
+            sep_id,
+            unk_id,
+        }
+    }
+
+    /// Encodes `text` into `(input_ids, attention_mask, byte_offsets)` with `[CLS]` / `[SEP]`.
+    pub fn encode(&self, text: &str) -> (Vec<i64>, Vec<i64>, Vec<(usize, usize)>) {
+        let mut ids = Vec::with_capacity(64);
+        let mut offsets = Vec::with_capacity(64);
+        ids.push(self.cls_id);
+        offsets.push((0, 0));
+
+        for (ws, we) in basic_split(text) {
+            if ids.len() >= FIXED_SEQ_LEN - 1 {
+                break;
+            }
+            let word = &text[ws..we];
+            if word.chars().count() > 100 {
+                ids.push(self.unk_id);
+                offsets.push((ws, we));
+                continue;
+            }
+            let mut sub_ids: Vec<(i64, usize, usize)> = Vec::new();
+            let mut start = 0usize;
+            let mut is_bad = false;
+            while start < word.len() {
+                let mut end = word.len();
+                let mut found: Option<i64> = None;
+                while start < end {
+                    let piece = &word[start..end];
+                    let key = if start == 0 {
+                        piece.to_string()
+                    } else {
+                        format!("##{piece}")
+                    };
+                    if let Some(&id) = self.vocab.get(&key) {
+                        found = Some(id);
+                        break;
+                    }
+                    // Step back one UTF-8 character.
+                    let prev_char_len = piece.chars().next_back().map(char::len_utf8).unwrap_or(1);
+                    end -= prev_char_len;
+                }
+                if let Some(id) = found {
+                    sub_ids.push((id, ws + start, ws + end));
+                    start = end;
+                } else {
+                    is_bad = true;
+                    break;
+                }
+            }
+            if is_bad {
+                ids.push(self.unk_id);
+                offsets.push((ws, we));
+            } else {
+                for (id, s, e) in sub_ids {
+                    if ids.len() >= FIXED_SEQ_LEN - 1 {
+                        break;
+                    }
+                    ids.push(id);
+                    offsets.push((s, e));
+                }
+            }
+        }
+
+        ids.push(self.sep_id);
+        offsets.push((0, 0));
+        let mask = vec![1i64; ids.len()];
+        (ids, mask, offsets)
+    }
+}
+
+/// Basic BERT pre-tokenization: splits on whitespace and isolates ASCII/Unicode punctuation.
+fn basic_split(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start: Option<usize> = None;
+    for (i, c) in text.char_indices() {
+        if c.is_whitespace() {
+            if let Some(s) = start.take() {
+                spans.push((s, i));
+            }
+        } else if is_bert_punct(c) {
+            if let Some(s) = start.take() {
+                spans.push((s, i));
+            }
+            spans.push((i, i + c.len_utf8()));
+        } else if start.is_none() {
+            start = Some(i);
+        }
+    }
+    if let Some(s) = start {
+        spans.push((s, text.len()));
+    }
+    spans
+}
+
+fn is_bert_punct(c: char) -> bool {
+    let cp = c as u32;
+    (33..=47).contains(&cp)
+        || (58..=64).contains(&cp)
+        || (91..=96).contains(&cp)
+        || (123..=126).contains(&cp)
+        || matches!(c, '—' | '–' | '«' | '»' | '“' | '”' | '’' | '•')
+}
+
+type RunnableNerModel = SimplePlan<TypedFact, Box<dyn TypedOp>, Graph<TypedFact, Box<dyn TypedOp>>>;
+
+/// Loaded `tract-onnx` DistilBERT NER session.
+pub struct OnnxNerEngine {
+    tokenizer: WordPiece,
+    model: RunnableNerModel,
+    dir: PathBuf,
+}
+
+impl OnnxNerEngine {
+    pub fn load(dir: &Path) -> Result<Self, String> {
+        let vocab_path = dir.join(VOCAB_FILE.local_name);
+        let model_path = dir.join(MODEL_FILE.local_name);
+        let tokenizer = WordPiece::from_file(&vocab_path)?;
+        let raw = tract_onnx::onnx()
+            .model_for_path(&model_path)
+            .map_err(|e| format!("load onnx: {e}"))?;
+        let batch = raw.symbols.sym("batch_size");
+        let seq = raw.symbols.sym("sequence_length");
+        let vals = SymbolValues::default()
+            .with(&batch, 1)
+            .with(&seq, FIXED_SEQ_LEN as i64);
+        let model = raw
+            .into_typed()
+            .map_err(|e| format!("type onnx: {e:?}"))?
+            .concretize_dims(&vals)
+            .map_err(|e| format!("concretize onnx: {e:?}"))?
+            .into_optimized()
+            .map_err(|e| format!("optimize onnx: {e:?}"))?
+            .into_runnable()
+            .map_err(|e| format!("prepare onnx runnable: {e:?}"))?;
+        Ok(Self {
+            tokenizer,
+            model,
+            dir: dir.to_path_buf(),
+        })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Extracts `(normalized_name, byte_start, byte_end)` for `PER` spans in one text chunk.
+    pub fn extract_people(&self, text: &str) -> Vec<(String, usize, usize)> {
+        if text.trim().is_empty() {
+            return Vec::new();
+        }
+        let (mut ids, mut mask, mut offsets) = self.tokenizer.encode(text);
+        if ids.len() <= 2 {
+            return Vec::new();
+        }
+        ids.resize(FIXED_SEQ_LEN, 0);
+        mask.resize(FIXED_SEQ_LEN, 0);
+        offsets.resize(FIXED_SEQ_LEN, (0, 0));
+        let seq_len = FIXED_SEQ_LEN;
+        let Ok(ids_t) = tract_ndarray::Array2::from_shape_vec((1, seq_len), ids) else {
+            return Vec::new();
+        };
+        let Ok(mask_t) = tract_ndarray::Array2::from_shape_vec((1, seq_len), mask) else {
+            return Vec::new();
+        };
+        let outputs = match self.model.run(tvec!(
+            Tensor::from(ids_t).into(),
+            Tensor::from(mask_t).into()
+        )) {
+            Ok(o) => o,
+            Err(e) => {
+                #[cfg(test)]
+                eprintln!("tract-onnx run error: {e:?}");
+                let _ = e;
+                return Vec::new();
+            }
+        };
+        let Ok(logits) = outputs[0].to_array_view::<f32>() else {
+            return Vec::new();
+        };
+        let shape = logits.shape();
+        if shape.len() != 3 || shape[1] != seq_len || shape[2] < 5 {
+            return Vec::new();
+        }
+        let num_labels = shape[2];
+
+        let mut out: Vec<(String, usize, usize)> = Vec::new();
+        let mut cur: Option<(usize, usize)> = None;
+        for (i, &(s, e)) in offsets.iter().enumerate() {
+            if s == 0 && e == 0 {
+                continue;
+            }
+            let mut best_lbl = 0usize;
+            let mut best_val = f32::NEG_INFINITY;
+            for l in 0..num_labels {
+                let v = logits[[0, i, l]];
+                if v > best_val {
+                    best_val = v;
+                    best_lbl = l;
+                }
+            }
+            match best_lbl {
+                LABEL_B_PER => {
+                    if let Some((cs, ce)) = cur {
+                        if s == ce {
+                            cur = Some((cs, e));
+                        } else {
+                            push_span(text, cs, ce, &mut out);
+                            cur = Some((s, e));
+                        }
+                    } else {
+                        cur = Some((s, e));
+                    }
+                }
+                LABEL_I_PER => {
+                    if let Some((cs, _)) = cur {
+                        cur = Some((cs, e));
+                    } else {
+                        cur = Some((s, e));
+                    }
+                }
+                _ => {
+                    if let Some((cs, ce)) = cur.take() {
+                        push_span(text, cs, ce, &mut out);
+                    }
+                }
+            }
+        }
+        if let Some((cs, ce)) = cur {
+            push_span(text, cs, ce, &mut out);
+        }
+        out
+    }
+}
+
+fn push_span(text: &str, s: usize, e: usize, out: &mut Vec<(String, usize, usize)>) {
+    let Some(slice) = text.get(s..e) else {
+        return;
+    };
+    let trimmed = slice.trim_matches(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                ',' | '.' | ';' | ':' | '(' | ')' | '"' | '\'' | '—' | '–' | '-'
+            )
+    });
+    if trimmed.is_empty() {
+        return;
+    }
+    let normalized = if let Some((a, b)) = trimmed.split_once(',') {
+        let a = a.trim();
+        let b = b.trim();
+        if !a.is_empty() && !b.is_empty() && !b.contains(',') {
+            format!("{b} {a}")
+        } else {
+            trimmed.split_whitespace().collect::<Vec<_>>().join(" ")
+        }
+    } else {
+        trimmed.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    // Require at least 2 words (matching FOCA's person-name definition) and title-case ALL-CAPS surnames.
+    let words: Vec<&str> = normalized.split_whitespace().collect();
+    if words.len() < 2 {
+        return;
+    }
+    let display = words
+        .into_iter()
+        .map(|w| {
+            if w.chars().count() >= 3 && w.chars().all(|c| !c.is_lowercase()) {
+                super::morph::title_case(w)
+            } else {
+                w.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !out.iter().any(|(n, _, _)| n.eq_ignore_ascii_case(&display)) {
+        out.push((display, s, e));
+    }
+}
+
+static GLOBAL_NER: OnceLock<RwLock<Option<Arc<OnnxNerEngine>>>> = OnceLock::new();
+
+fn slot() -> &'static RwLock<Option<Arc<OnnxNerEngine>>> {
+    GLOBAL_NER.get_or_init(|| RwLock::new(None))
+}
+
+/// Configures (or disables) the optional global ONNX NER engine used by `textpeople::scan`.
+/// Safe to call repeatedly when the user toggles Settings or downloads/removes the model.
+pub fn configure(dir: Option<&Path>) -> Result<bool, String> {
+    let mut guard = slot()
+        .write()
+        .map_err(|_| "ner lock poisoned".to_string())?;
+    match dir {
+        None => {
+            *guard = None;
+            Ok(false)
+        }
+        Some(d) => {
+            if let Some(existing) = guard.as_ref() {
+                if existing.dir() == d && is_installed(d) {
+                    return Ok(true);
+                }
+            }
+            if !is_installed(d) {
+                *guard = None;
+                return Ok(false);
+            }
+            let engine = OnnxNerEngine::load(d)?;
+            *guard = Some(Arc::new(engine));
+            Ok(true)
+        }
+    }
+}
+
+/// Returns `true` if the optional ONNX NER engine is currently loaded and active.
+pub fn is_active() -> bool {
+    slot()
+        .read()
+        .ok()
+        .and_then(|g| g.as_ref().map(|_| true))
+        .unwrap_or(false)
+}
+
+/// Runs the active ONNX NER engine on a Latin-script line (if loaded).
+pub(crate) fn find_latin_line(line: &str) -> Option<Vec<(String, usize, usize)>> {
+    let eng = slot().read().ok()?.clone()?;
+    Some(eng.extract_people(line))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wordpiece_splits_words_subwords_and_offsets() {
+        let wp = WordPiece::from_vocab_str("[PAD]\n[UNK]\n[CLS]\n[SEP]\nDr\n.\nJane\nSmi\n##th\n");
+        let text = "Dr. Jane Smith";
+        let (ids, mask, offs) = wp.encode(text);
+        assert_eq!(ids.len(), mask.len());
+        assert_eq!(ids.len(), offs.len());
+        // [CLS], Dr, ., Jane, Smi, ##th, [SEP]
+        assert_eq!(ids, vec![2, 4, 5, 6, 7, 8, 3]);
+        assert_eq!(&text[offs[3].0..offs[3].1], "Jane");
+        assert_eq!(&text[offs[4].0..offs[5].1], "Smith");
+    }
+
+    #[test]
+    fn real_tract_onnx_inference_if_bench_model_present() {
+        let dir = Path::new("../../progress/ner_bench/onnx_model");
+        if !is_installed(dir) {
+            return;
+        }
+        let eng = OnnxNerEngine::load(dir).expect("tract-onnx must load model_int8.onnx");
+        let hits = eng.extract_people(
+            "Fisheries and Oceans Canada — Pacific Region Stock Assessment. \
+             Sampling sites included Juan de Fuca, Bella Coola, Charlotte Sound, and Fraser Canyon. \
+             Report prepared by Dr. Jane Smith and Hector Tello.",
+        );
+        let names: Vec<&str> = hits.iter().map(|(n, _, _)| n.as_str()).collect();
+        assert!(names.contains(&"Jane Smith"), "got {names:?}");
+        assert!(names.contains(&"Hector Tello"), "got {names:?}");
+        assert!(!names.contains(&"Juan de Fuca"), "FP in {names:?}");
+        assert!(!names.contains(&"Bella Coola"), "FP in {names:?}");
+        assert!(!names.contains(&"Fraser Canyon"), "FP in {names:?}");
+    }
+}

@@ -11814,6 +11814,50 @@
       save();
       return demoOcrStatus();
     },
+    ner_status: () => {
+      const db = load();
+      const installed = !!db._nerInstalled;
+      const enabled = !!(db.settings && db.settings.ner && db.settings.ner.enabled) && installed;
+      return {
+        engine: "tract-onnx",
+        model_id: "distilbert-multi-ner-int8",
+        bytes: 136111246,
+        installed,
+        enabled,
+        active: enabled,
+        ready: installed,
+      };
+    },
+    ner_model_download: () => {
+      const db = load();
+      db._nerInstalled = true;
+      db.settings.ner = Object.assign({}, db.settings.ner, { enabled: true });
+      save();
+      return {
+        engine: "tract-onnx",
+        model_id: "distilbert-multi-ner-int8",
+        bytes: 136111246,
+        installed: true,
+        enabled: true,
+        active: true,
+        ready: true,
+      };
+    },
+    ner_model_remove: () => {
+      const db = load();
+      db._nerInstalled = false;
+      db.settings.ner = Object.assign({}, db.settings.ner, { enabled: false });
+      save();
+      return {
+        engine: "tract-onnx",
+        model_id: "distilbert-multi-ner-int8",
+        bytes: 136111246,
+        installed: false,
+        enabled: false,
+        active: false,
+        ready: false,
+      };
+    },
     signatures_import: ({ bundle_json, bundle }) => {
       let b = bundle;
       if (!b && typeof bundle_json === "string") {
