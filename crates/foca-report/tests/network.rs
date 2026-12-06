@@ -437,3 +437,59 @@ fn host_software_fills_summary_and_port_versions() {
     // RDP has no matching technology: the version cell stays empty.
     assert!(md.contains("| www.example.com | 3389/tcp | rdp |  |"));
 }
+
+/// Mail perimeter card (`snapshot.infra.mail_perimeter`): MX, SPF, DKIM, DMARC and the spoofing
+/// risk with translated reasons in three languages; Email Intel addresses in the website block.
+#[test]
+fn mail_perimeter_and_email_intel() {
+    let mut s = fixture().snap.clone();
+    s.infra = serde_json::json!({
+        "mail_perimeter": [{ "domain": "contoso.example", "mx": ["mx1.contoso.example"], "spf": "~all",
+            "dkim": [], "dmarc": "quarantine", "dmarc_pct": 40, "risk": "medium",
+            "reasons": [{ "id": "dmarc_pct", "arg": "40" }, { "id": "dkim_not_found" }] }],
+    });
+    s.recon = serde_json::json!({
+        "email_intel": [{ "addr": "hostmaster@contoso.example", "sources": ["soa", "rdap"],
+            "pgp": true, "wkd": false, "gravatar": true }],
+    });
+    let h = text(&build(&s, &opts(ReportFormat::Html)));
+    assert_safe_html(&h);
+    for want in [
+        "Почтовый периметр и риск подделки",
+        "mx1.contoso.example",
+        "~all",
+        "quarantine (40%)",
+        "средний: DMARC применяется только к 40 % писем",
+        "не найден",
+        "Публичные адреса e-mail (Email Intel)",
+        "hostmaster@contoso.example",
+        "soa, rdap",
+        "Ключ PGP, Gravatar",
+    ] {
+        assert!(h.contains(want), "{want}");
+    }
+    let en = text(&build(
+        &s,
+        &ReportOptions {
+            lang: Lang::En,
+            ..opts(ReportFormat::Md)
+        },
+    ));
+    assert!(en.contains("### Mail perimeter and spoofing risk"), "{en}");
+    assert!(
+        en.contains("medium: DMARC applies to 40% of mail only"),
+        "{en}"
+    );
+    assert!(en.contains("Public e-mail addresses (Email Intel)"), "{en}");
+    let uk = text(&build(
+        &s,
+        &ReportOptions {
+            lang: Lang::Uk,
+            ..opts(ReportFormat::Html)
+        },
+    ));
+    assert!(uk.contains("Поштовий периметр і ризик підробки") && uk.contains("середній"));
+    let j: Value = serde_json::from_slice(&build(&s, &opts(ReportFormat::Json)).bytes).unwrap();
+    assert_eq!(j["infra"]["mail_perimeter"][0][0], "contoso.example");
+    assert_eq!(j["website"]["emails"][0]["pgp"], true);
+}

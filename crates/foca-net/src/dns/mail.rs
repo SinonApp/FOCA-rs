@@ -62,6 +62,9 @@ pub struct Dmarc {
     pub sp: Option<String>,
     pub pct: u32,
     pub rua: Vec<String>,
+    /// Forensic report addresses (`ruf=mailto:...`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ruf: Vec<String>,
 }
 
 /// Parses a DMARC record (`v=DMARC1; p=...`). Returns `None` if it is not DMARC.
@@ -88,6 +91,7 @@ pub fn parse_dmarc(txt: &str) -> Option<Dmarc> {
             "sp" => d.sp = Some(v.to_ascii_lowercase()),
             "pct" => d.pct = v.parse().unwrap_or(100).min(100),
             "rua" => d.rua = v.split(',').map(|x| x.trim().to_string()).collect(),
+            "ruf" => d.ruf = v.split(',').map(|x| x.trim().to_string()).collect(),
             _ => {}
         }
     }
@@ -111,6 +115,9 @@ pub struct MailIssue {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MailReport {
     pub has_mx: bool,
+    /// MX records as returned by DNS (`10 mx.example.com`), when the caller looked them up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mx: Vec<String>,
     pub spf: Option<Spf>,
     pub dmarc: Option<Dmarc>,
     /// DKIM selectors found (from a dictionary of common ones).
@@ -257,6 +264,7 @@ pub fn analyze_mail(
 
     MailReport {
         has_mx,
+        mx: Vec::new(),
         spf,
         dmarc,
         dkim_selectors: dkim_selectors.to_vec(),
@@ -317,11 +325,12 @@ pub async fn check_mail(dns: &dyn DnsLookup, domain: &str) -> MailReport {
         .await
         .map(|a| a.values(RType::TXT))
         .unwrap_or_default();
-    let has_mx = dns
+    let mx = dns
         .lookup(domain, RType::MX)
         .await
-        .map(|a| !a.values(RType::MX).is_empty())
-        .unwrap_or(false);
+        .map(|a| a.values(RType::MX))
+        .unwrap_or_default();
+    let has_mx = !mx.is_empty();
     let mut dkim = Vec::new();
     if has_mx {
         // wildcard: a random selector also returns a DKIM record, so the dictionary proves nothing
@@ -344,7 +353,155 @@ pub async fn check_mail(dns: &dyn DnsLookup, domain: &str) -> MailReport {
             }
         }
     }
-    analyze_mail(domain, &root, &dmarc, &dkim, has_mx)
+    MailReport {
+        mx,
+        ..analyze_mail(domain, &root, &dmarc, &dkim, has_mx)
+    }
+}
+
+/// One reason behind a spoofing level: a stable id (translated by the report and the UI) and an
+/// optional value (`pct` for `dmarc_pct`, `p=reject; -all` for `enforced`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpoofReason {
+    /// `spf_pass_all`, `dmarc_missing`, `dmarc_none`, `spf_hardfail_no_dmarc`, `spf_missing`,
+    /// `dmarc_pct`, `spf_weak_with_dmarc`, `enforced`, `sp_none`, `dkim_not_found`, `no_mx`.
+    pub id: String,
+    #[serde(default)]
+    pub arg: String,
+}
+
+fn reason(id: &str, arg: impl Into<String>) -> SpoofReason {
+    SpoofReason {
+        id: id.into(),
+        arg: arg.into(),
+    }
+}
+
+/// Spoofing risk of the domain's mail (`low` | `medium` | `high`) from SPF and DMARC: DMARC
+/// with `reject`/`quarantine` for all mail plus a working SPF is `low`; no enforced DMARC is
+/// `high` unless SPF `-all` still stops foreign servers (`medium`); SPF `+all` is `high`.
+pub fn spoofing_level(m: &MailReport) -> (&'static str, Vec<SpoofReason>) {
+    let mut why: Vec<SpoofReason> = Vec::new();
+    let has = |id: &str| m.issues.iter().any(|i| i.id == id);
+    let spf_all = m.spf.as_ref().and_then(|s| s.all);
+    let spf_redirect = m.spf.as_ref().is_some_and(|s| s.redirect.is_some());
+    let spf_broken = has("spf_multiple") || has("spf_too_many_lookups");
+    let dmarc_p = m
+        .dmarc
+        .as_ref()
+        .map(|d| d.p.as_str())
+        .filter(|_| !has("dmarc_multiple"));
+    let dmarc_pct = m.dmarc.as_ref().map(|d| d.pct).unwrap_or(100);
+    let enforced = matches!(dmarc_p, Some("reject") | Some("quarantine"));
+    let level = if spf_all == Some('+') {
+        why.push(reason("spf_pass_all", ""));
+        "high"
+    } else if !enforced {
+        why.push(reason(
+            if dmarc_p.is_none() {
+                "dmarc_missing"
+            } else {
+                "dmarc_none"
+            },
+            "",
+        ));
+        if spf_all == Some('-') && !spf_broken {
+            why.push(reason("spf_hardfail_no_dmarc", ""));
+            "medium"
+        } else {
+            if m.spf.is_none() {
+                why.push(reason("spf_missing", ""));
+            }
+            "high"
+        }
+    } else if dmarc_pct < 100 {
+        why.push(reason("dmarc_pct", dmarc_pct.to_string()));
+        "medium"
+    } else if m.spf.is_none() || spf_broken || !(matches!(spf_all, Some('-' | '~')) || spf_redirect)
+    {
+        why.push(reason("spf_weak_with_dmarc", ""));
+        "medium"
+    } else {
+        let spf = spf_all
+            .map(|c| format!("{c}all"))
+            .unwrap_or_else(|| "redirect".into());
+        why.push(reason(
+            "enforced",
+            format!("p={}; {spf}", dmarc_p.unwrap_or("")),
+        ));
+        "low"
+    };
+    if m.dmarc.as_ref().and_then(|d| d.sp.as_deref()) == Some("none") && enforced {
+        why.push(reason("sp_none", ""));
+    }
+    if m.dkim_selectors.is_empty() && m.has_mx {
+        why.push(reason("dkim_not_found", ""));
+    }
+    if !m.has_mx {
+        why.push(reason("no_mx", ""));
+    }
+    (level, why)
+}
+
+/// The mail perimeter of a domain in one record: MX, SPF, DKIM and DMARC states and the
+/// spoofing risk they add up to (`mail_perimeter` infra record, report card).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailPerimeter {
+    pub domain: String,
+    /// MX host names in preference order.
+    pub mx: Vec<String>,
+    /// `-all` | `~all` | `?all` | `+all` | `redirect` | `no_all` | `missing` | `broken`.
+    pub spf: String,
+    /// DKIM selectors found in the dictionary.
+    pub dkim: Vec<String>,
+    /// `reject` | `quarantine` | `none` | `missing` | `broken`.
+    pub dmarc: String,
+    pub dmarc_pct: u32,
+    /// `low` | `medium` | `high`.
+    pub risk: String,
+    pub reasons: Vec<SpoofReason>,
+}
+
+/// Builds the [`MailPerimeter`] summary of an analyzed domain.
+pub fn mail_perimeter(domain: &str, m: &MailReport) -> MailPerimeter {
+    let has = |id: &str| m.issues.iter().any(|i| i.id == id);
+    let mut mx: Vec<(u32, String)> =
+        m.mx.iter()
+            .map(|r| match r.trim().split_once(char::is_whitespace) {
+                Some((p, h)) => (p.parse().unwrap_or(0), h.trim()),
+                None => (0, r.trim()),
+            })
+            .map(|(p, h)| (p, h.trim_end_matches('.').to_ascii_lowercase()))
+            .filter(|(_, h)| !h.is_empty())
+            .collect();
+    mx.sort();
+    mx.dedup_by(|a, b| a.1 == b.1);
+    let spf = match &m.spf {
+        _ if has("spf_multiple") || has("spf_too_many_lookups") => "broken".to_string(),
+        None => "missing".into(),
+        Some(s) => match (s.all, &s.redirect) {
+            (Some(c), _) => format!("{c}all"),
+            (None, Some(_)) => "redirect".into(),
+            (None, None) => "no_all".into(),
+        },
+    };
+    let dmarc = match &m.dmarc {
+        _ if has("dmarc_multiple") => "broken".to_string(),
+        None => "missing".into(),
+        Some(d) if d.p.is_empty() => "none".into(),
+        Some(d) => d.p.clone(),
+    };
+    let (risk, reasons) = spoofing_level(m);
+    MailPerimeter {
+        domain: domain.to_ascii_lowercase(),
+        mx: mx.into_iter().map(|(_, h)| h).collect(),
+        spf,
+        dkim: m.dkim_selectors.clone(),
+        dmarc,
+        dmarc_pct: m.dmarc.as_ref().map(|d| d.pct).unwrap_or(100),
+        risk: risk.into(),
+        reasons,
+    }
 }
 
 /// A parsed BIMI record (`default._bimi.<domain>`, `v=BIMI1; l=...; a=...`).
@@ -1104,6 +1261,52 @@ mod tests {
         assert_eq!(d.sp.as_deref(), Some("none"));
         assert_eq!(d.pct, 50);
         assert!(parse_dmarc("v=spf1 -all").is_none());
+        let d = parse_dmarc("v=DMARC1; p=none; ruf=mailto:f@x.ua,mailto:g@y.ua").unwrap();
+        assert_eq!(d.ruf, vec!["mailto:f@x.ua", "mailto:g@y.ua"]);
+    }
+
+    #[test]
+    fn mail_perimeter_summary() {
+        let mut r = analyze_mail(
+            "A.ua",
+            &s(&["v=spf1 mx -all"]),
+            &s(&["v=DMARC1; p=reject"]),
+            &s(&["selector1"]),
+            true,
+        );
+        r.mx = s(&["20 mx2.a.ua.", "10 MX1.a.ua", "10 mx1.a.ua"]);
+        let p = mail_perimeter("A.ua", &r);
+        assert_eq!(p.domain, "a.ua");
+        assert_eq!(p.mx, vec!["mx1.a.ua", "mx2.a.ua"]);
+        assert_eq!((p.spf.as_str(), p.dmarc.as_str()), ("-all", "reject"));
+        assert_eq!(p.dkim, vec!["selector1"]);
+        assert_eq!(p.risk, "low");
+        assert_eq!(p.reasons[0].id, "enforced");
+
+        let bare = mail_perimeter("a.ua", &analyze_mail("a.ua", &[], &[], &[], false));
+        assert_eq!(
+            (bare.spf.as_str(), bare.dmarc.as_str()),
+            ("missing", "missing")
+        );
+        assert_eq!(bare.risk, "high");
+        let ids: Vec<_> = bare.reasons.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(ids, vec!["dmarc_missing", "spf_missing", "no_mx"]);
+
+        let multi = analyze_mail(
+            "a.ua",
+            &s(&["v=spf1 -all", "v=spf1 mx -all"]),
+            &s(&["v=DMARC1; p=quarantine; pct=30"]),
+            &[],
+            true,
+        );
+        let p = mail_perimeter("a.ua", &multi);
+        assert_eq!((p.spf.as_str(), p.dmarc_pct), ("broken", 30));
+        assert_eq!(p.risk, "medium");
+        assert!(p
+            .reasons
+            .iter()
+            .any(|x| x.id == "dmarc_pct" && x.arg == "30"));
+        assert!(p.reasons.iter().any(|x| x.id == "dkim_not_found"));
     }
 
     #[test]

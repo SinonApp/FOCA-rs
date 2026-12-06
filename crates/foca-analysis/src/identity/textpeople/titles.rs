@@ -379,6 +379,87 @@ pub fn cited(c: &Ctx) -> bool {
     numbered && (year || next.starts_with(',') || next.starts_with(|ch: char| ch.is_uppercase()))
 }
 
+/// Weak surname endings (`-ов`, `-ев`, `-ин`): towns, adjectives and possessives share them, so
+/// a two-word name ending this way needs a title, a unit or a signature next to it.
+pub fn weak_surname(name: &str) -> bool {
+    const WEAK: [&str; 16] = [
+        "ов", "ова", "ев", "ева", "єв", "єва", "ёв", "ёва", "ін", "іна", "ин", "ина", "ын", "ына",
+        "їн", "їна",
+    ];
+    let Some(last) = name.split_whitespace().last() else {
+        return false;
+    };
+    let l = last.to_lowercase();
+    l.chars()
+        .all(|c| Script::of(c) == Script::Cyrillic || !c.is_alphabetic())
+        && WEAK.iter().any(|s| l.ends_with(s))
+        && !l.ends_with("ишин")
+        && !l.ends_with("ишина")
+}
+
+/// A bibliography heading (`Список використаних джерел`, `Література`, `References`): the
+/// lines after it are cited works, not staff.
+pub fn bib_heading(line: &str) -> bool {
+    let h = heading_key(line);
+    if h.is_empty() || h.chars().count() > 60 {
+        return false;
+    }
+    const EXACT: [&str; 13] = [
+        "література",
+        "литература",
+        "джерела",
+        "references",
+        "bibliography",
+        "literature",
+        "works cited",
+        "sources",
+        "источники",
+        "библиография",
+        "бібліографія",
+        "використані джерела",
+        "використана література",
+    ];
+    const PREFIX: [&str; 6] = [
+        "список використан",
+        "список літератур",
+        "список джерел",
+        "список использованн",
+        "список литератур",
+        "перелік джерел",
+    ];
+    EXACT.contains(&h.as_str()) || PREFIX.iter().any(|p| h.starts_with(p))
+}
+
+/// A heading that ends a bibliography (`Додаток А`, `Appendix B`, `Приложение 1`).
+pub fn bib_end(line: &str) -> bool {
+    let h = heading_key(line);
+    h.chars().count() <= 60
+        && ["додаток", "додатки", "приложени", "appendix", "annex"]
+            .iter()
+            .any(|p| h.starts_with(p))
+}
+
+/// Lowercased heading text without numbering (`5.`, `IV.`) and trailing punctuation.
+fn heading_key(line: &str) -> String {
+    let t = line
+        .trim()
+        .trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | ')' | ' ' | '\t'))
+        .trim_end_matches([':', '.', ' ', '\t']);
+    t.to_lowercase()
+}
+
+/// A name that is part of an institution's name (`університет імені Тараса Шевченка`,
+/// `ім. М. Драгоманова`, `named after`): `before` is the text right before the name.
+pub fn commemorative(before: &str) -> bool {
+    let b = before.trim_end().to_lowercase();
+    ["імені", "ім.", "имени", "им.", "named after"]
+        .iter()
+        .any(|w| {
+            b.strip_suffix(w)
+                .is_some_and(|rest| rest.chars().next_back().is_none_or(|c| !c.is_alphabetic()))
+        })
+}
+
 pub fn signatory(c: &Ctx) -> bool {
     let line = c.lines[c.li];
     let slashed = c.before.trim_end().ends_with('/') && c.after.trim_start().starts_with('/');

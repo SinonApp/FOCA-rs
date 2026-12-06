@@ -34,22 +34,23 @@ fn cloud_of(holder: &str) -> &'static str {
     }
 }
 
+/// The scan's DNS resolver: the configured one, or (through a proxy or Tor) DoH via the same
+/// proxy (`settings.net.dns_mode`, `auto` by default).
+pub(super) fn scan_dns(c: &Ctx) -> Result<Arc<dyn foca_net::dns::DnsLookup>, Stop> {
+    if let Some(d) = &c.e.cfg.dns {
+        return Ok(d.clone());
+    }
+    let mode = c.e.store().settings_get().unwrap_or_default()["net"]["dns_mode"]
+        .as_str()
+        .map(foca_net::doh::DnsMode::parse)
+        .unwrap_or_default();
+    foca_net::doh::resolver(mode, &Default::default(), &c.net)
+        .map_err(|e| Stop::Error(e.to_string()))
+}
+
 pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
     let cfg = c.e.cfg.clone();
-    let dns: Arc<dyn foca_net::dns::DnsLookup> = match &cfg.dns {
-        Some(d) => d.clone(),
-        // through a proxy or Tor: DoH via the same proxy (settings.net.dns_mode, `auto` by default)
-        None => {
-            let mode = c.e.store().settings_get().unwrap_or_default()["net"]["dns_mode"]
-                .as_str()
-                .map(foca_net::doh::DnsMode::parse)
-                .unwrap_or_default();
-            match foca_net::doh::resolver(mode, &Default::default(), &c.net) {
-                Ok(d) => d,
-                Err(e) => return Err(Stop::Error(e.to_string())),
-            }
-        }
-    };
+    let dns = scan_dns(c)?;
     let now = c.e.now_iso();
     let sid = c.scan_id.clone();
     let mut f: NetFacts = facts::get(&lock(&c.db), facts::K_NET);

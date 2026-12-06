@@ -294,7 +294,7 @@
         "WHEN associating an email with a person, THE SYSTEM SHALL NEVER overwrite an existing system login field with the email address."
       ],
       "verification_cmd": "cargo nextest run -p foca-analysis identity --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S4-02",
@@ -309,7 +309,7 @@
         "WHEN rule F-12 emits evidence in people_text.rs, THE SYSTEM SHALL populate p.emails, correctly mask phone numbers, and never emit empty 'ПІБ:' lines."
       ],
       "verification_cmd": "cargo nextest run -p foca-analysis natid people_text --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S4-03",
@@ -327,7 +327,7 @@
         "WHEN oblique UA/RU surname cases appear (adjectival -ського/-ської, consonant II declension -а/-у/-ові/-ом, I declension -и/-і/-у/-ою/-єю), THE SYSTEM SHALL stem them to nominative before entity merge; weak -ов/-ев/-ин surnames SHALL require context trigger or full name; software/template junk SHALL be filtered and service logins (UserZNU, Decan, Worker, Library, Buxgalter, Admin) separated as ServiceAccount."
       ],
       "verification_cmd": "cargo nextest run -p foca-analysis textpeople --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S4-04",
@@ -347,7 +347,7 @@
         "WHEN mail perimeter analysis finishes, THE SYSTEM SHALL produce a unified 'Mail Perimeter & Spoofing Risk' summary combining MX, SPF, DKIM, and DMARC."
       ],
       "verification_cmd": "cargo nextest run -p foca-net mail rdap --status-level fail --final-status-level fail && cargo nextest run -p foca-recon -p foca-analysis emails --status-level fail --final-status-level fail",
-      "passes": false
+      "passes": true
     },
     {
       "id": "S5-01",

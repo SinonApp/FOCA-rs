@@ -1553,7 +1553,7 @@
     "la-excl-del": i => delExcl(+i, () => F.render(true)),
     // Any profile starts with a single tap, without confirmations.
     "la-start": () => {
-      if (!wiz.targets.length) return;
+      if (!wiz.targets.length || wiz.starting) return;
       if (modsOn().includes("subdomains") && subWl() === "custom" && !subWords().length) {
         F.snack(
           tx("launch.sub_empty", "Свой словарь перебора пуст. Добавьте имена или выберите другой словарь"),
@@ -1562,20 +1562,28 @@
         if (ta) ta.focus();
         return;
       }
-      startScan(needConfirm() === "active");
+      wiz.starting = true;
+      Promise.resolve(startScan(needConfirm() === "active")).finally(() => {
+        wiz.starting = false;
+      });
     },
     // Explicit "Save" of a new project without scanning.
     "la-save-only": () => {
-      if (!wiz.targets.length) return;
-      createProject().then(
-        p => {
-          wiz.leave = true;
-          clearDraft();
-          F.api.project_open(p.id).then(() => F.reset(["/projects", "/p/overview"]));
-          F.snack(tx("launch.project_saved", { name: p.name }, "Проект «{name}» сохранён"));
-        },
-        e => F.snack(tx("launch.project_err", { err: e.message || e }, "Не удалось создать проект: {err}")),
-      );
+      if (!wiz.targets.length || wiz.starting) return;
+      wiz.starting = true;
+      createProject()
+        .then(
+          p => {
+            wiz.leave = true;
+            clearDraft();
+            F.api.project_open(p.id).then(() => F.reset(["/projects", "/p/overview"]));
+            F.snack(tx("launch.project_saved", { name: p.name }, "Проект «{name}» сохранён"));
+          },
+          e => F.snack(tx("launch.project_err", { err: e.message || e }, "Не удалось создать проект: {err}")),
+        )
+        .finally(() => {
+          wiz.starting = false;
+        });
     },
     "la-leave-keep": () => {
       saveDraft();

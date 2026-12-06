@@ -309,11 +309,14 @@ pub(crate) fn merge_facts(
     }
 }
 
-/// Merges public e-mail contacts collected by site recon (`engine.recon`) into `a.emails`.
+/// Merges public e-mail contacts collected by site recon and Email Intel (`engine.recon`) into
+/// `a.emails`.
 pub(crate) fn merge_recon_contacts(a: &mut Analysis, recon_json: &serde_json::Value) {
-    let Some(sites) = recon_json.get("sites").and_then(|v| v.as_object()) else {
-        return;
-    };
+    let empty = serde_json::Map::new();
+    let sites = recon_json
+        .get("sites")
+        .and_then(|v| v.as_object())
+        .unwrap_or(&empty);
     let mut seen: std::collections::BTreeSet<String> = a
         .emails
         .iter()
@@ -363,11 +366,48 @@ pub(crate) fn merge_recon_contacts(a: &mut Analysis, recon_json: &serde_json::Va
             }
         }
     }
+    // Email Intel adds the addresses the site pages did not have (`intel:soa,dmarc`)
+    let intel = recon_json["email_intel"]["emails"].as_array();
+    for e in intel.into_iter().flatten() {
+        let Some(addr) = e["addr"].as_str() else {
+            continue;
+        };
+        let srcs: Vec<&str> = e["sources"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+            .unwrap_or_default();
+        push_email(addr, format!("intel:{}", srcs.join(",")));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn email_intel_addresses_join_with_their_sources() {
+        let mut a = Analysis::default();
+        let recon = serde_json::json!({
+            "sites": { "univ.edu.ua": { "report": { "contacts": { "emails": ["kanc@univ.edu.ua"] } } } },
+            "email_intel": { "emails": [
+                { "addr": "kanc@univ.edu.ua", "sources": ["mailto"] },
+                { "addr": "hostmaster@univ.edu.ua", "sources": ["soa", "rdap"], "pgp": true }
+            ] }
+        });
+        merge_recon_contacts(&mut a, &recon);
+        let src: Vec<(&str, &str)> = a
+            .emails
+            .iter()
+            .map(|e| (e.addr.as_str(), e.src.as_str()))
+            .collect();
+        assert_eq!(
+            src,
+            vec![
+                ("kanc@univ.edu.ua", "site:univ.edu.ua"),
+                ("hostmaster@univ.edu.ua", "intel:soa,rdap")
+            ]
+        );
+    }
 
     #[test]
     fn recon_contacts_merge_dedups_and_sets_provenance() {

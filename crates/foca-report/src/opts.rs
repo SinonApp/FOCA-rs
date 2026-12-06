@@ -291,8 +291,10 @@ impl Logo {
         } else {
             (String::new(), s)
         };
+        const MAX_LOGO_B64_LEN: usize = (2 * 1024 * 1024) * 4 / 3 + 4;
         let b64: String = b64.chars().filter(|c| !c.is_whitespace()).collect();
         if b64.is_empty()
+            || b64.len() > MAX_LOGO_B64_LEN
             || !b64
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))

@@ -215,12 +215,20 @@ impl Rules {
         }
         let lower = text.to_lowercase();
         let multiline = text.contains('\n');
+        const MAX_SECRETS: usize = 500;
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         for r in &self.0 {
+            if out.len() >= MAX_SECRETS {
+                break;
+            }
             if !r.def.keywords.is_empty() && !r.def.keywords.iter().any(|k| lower.contains(k)) {
                 continue;
             }
             let Some(re) = r.re() else { continue };
             for c in re.captures_iter(text) {
+                if out.len() >= MAX_SECRETS {
+                    break;
+                }
                 let Some(m) = c.name("s").or_else(|| c.get(0)) else {
                     continue;
                 };
@@ -258,7 +266,7 @@ impl Rules {
                     continue;
                 }
                 // One value, one hit: the first rule in file order wins.
-                if out.iter().any(|h| h.value.expose() == value) {
+                if !seen.insert(value.clone()) {
                     continue;
                 }
                 let host = c

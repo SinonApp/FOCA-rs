@@ -615,20 +615,14 @@ pub fn build_report_with_visuals(
                     f.title = format!("{} · {what}", f.title);
                 }
             }
-            // If two distinct findings still share the same title (e.g. two different phone
-            // numbers in the same `backup.zip (+1)` document pair), number them `#1`, `#2`, ...
-            let mut still_counts: std::collections::HashMap<String, usize> =
-                std::collections::HashMap::new();
-            for f in &s.findings {
-                *still_counts.entry(f.title.clone()).or_default() += 1;
-            }
-            let mut seen: std::collections::HashMap<String, usize> =
-                std::collections::HashMap::new();
-            for f in &mut s.findings {
-                if still_counts.get(&f.title).copied().unwrap_or(0) > 1 {
-                    let n = seen.entry(f.title.clone()).or_default();
-                    *n += 1;
-                    f.title = format!("{} #{n}", f.title);
+            // Findings on the same documents (two shared phone numbers of one pair of files)
+            // still collide: number the repeats.
+            let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+            for f in s.findings.iter_mut() {
+                let n = seen.entry(f.title.clone()).or_insert(0);
+                *n += 1;
+                if *n > 1 {
+                    f.title = format!("{} ({n})", f.title);
                 }
             }
             titled = s;

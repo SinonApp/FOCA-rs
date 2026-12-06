@@ -207,7 +207,13 @@
     "b_unknown": "Could not check",
     "b_unchecked": "Not checked",
     "source": "Source",
-    "of": "of"
+    "of": "of",
+    "emails": "Public e-mail addresses (Email Intel)",
+    "address": "Address",
+    "checks": "Checks",
+    "pgp": "PGP key",
+    "wkd": "WKD",
+    "gravatar": "Gravatar"
   },
   "infra": {
     "certs": "TLS certificates",
@@ -239,7 +245,27 @@
     "k_org": "Same organization (O=)",
     "k_tenant": "M365 tenant domain",
     "k_origin": "Possible origin IP",
-    "k_fed": "Federation host"
+    "k_fed": "Federation host",
+    "perimeter": "Mail perimeter and spoofing risk",
+    "mx": "MX",
+    "risk": "Spoofing risk",
+    "risk_low": "low",
+    "risk_medium": "medium",
+    "risk_high": "high",
+    "missing": "missing",
+    "broken": "broken",
+    "not_found": "not found",
+    "r_spf_pass_all": "SPF +all lets any server send mail as the domain",
+    "r_dmarc_missing": "no working DMARC record: the From address can be forged",
+    "r_dmarc_none": "DMARC p=none only collects reports and does not block forged mail",
+    "r_spf_hardfail_no_dmarc": "SPF -all stops foreign servers, but without DMARC the From address is not protected",
+    "r_spf_missing": "no SPF record",
+    "r_dmarc_pct": "DMARC applies to {}% of mail only",
+    "r_spf_weak_with_dmarc": "DMARC is enforced, but SPF is missing or broken: only DKIM is left",
+    "r_enforced": "DMARC {} for all mail: recipients reject forged mail",
+    "r_sp_none": "sp=none: subdomains are not protected by DMARC",
+    "r_dkim_not_found": "no DKIM selector from the dictionary was found (this does not prove DKIM is absent)",
+    "r_no_mx": "the domain has no MX: it needs no mail, so the policy should deny everything (-all, p=reject)"
   },
   "core_messages": {
     "canary.tcp_intercept": "Device network intercepts TCP (local VPN/AdGuard)",

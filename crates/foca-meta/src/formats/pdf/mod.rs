@@ -222,6 +222,9 @@ impl<'a> Pdf<'a> {
         // 4. trailers and xref streams
         let mut i = 0;
         while let Some(at) = find(b, b"trailer", i) {
+            if pdf.trailers.len() >= 1000 {
+                break;
+            }
             i = at + 7;
             let mut lx = Lex::new(b, at + 7, max_depth);
             if let Some(Obj::Dict(d)) = lx.parse(0) {
@@ -1307,7 +1310,10 @@ pub fn extract(b: &[u8], ctx: &Ctx) -> Result<Metadata, MetaError> {
                 .and_then(|e| dget(e, "F").or_else(|| dget(e, "UF")))
                 .cloned();
             if let Some(n) = name {
-                if dget(d, "EF").is_some() && !files.iter().any(|(x, _)| *x == n) {
+                if files.len() < 200
+                    && dget(d, "EF").is_some()
+                    && !files.iter().any(|(x, _)| *x == n)
+                {
                     files.push((n, ef));
                 }
             }

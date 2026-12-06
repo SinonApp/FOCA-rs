@@ -92,6 +92,8 @@
   "sources.desc_buckets": "Links to S3/GCS/Azure from pages and documents; listing only in “Full”",
   "sources.name_grepapp": "grep.app (public code)",
   "sources.desc_grepapp": "Where the domain appears in public repositories; no guarantees: bot protection happens",
+  "sources.name_emailintel": "Email Intel (DNS, certificates, RDAP, PGP, Gravatar)",
+  "sources.desc_emailintel": "Public addresses from pages and JS, SOA/DMARC/TLS-RPT/CAA, certificates and RDAP; checks for a PGP key and Gravatar",
   "sources.name_ports": "Port scan (TCP)",
   "sources.desc_ports": "Only in “Full”: open TCP ports, banners and versions on live scope hosts (exclusions are not touched)",
   "sources.name_tls": "TLS/X.509 inspector",

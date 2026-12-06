@@ -108,45 +108,80 @@ pub fn merge(a: &mut Value, b: &Value) {
     }
 }
 
-/// Removes fields under `keys.*` and `alerts.*` that look like secret values.
+fn is_secret_field(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    matches!(
+        low.as_str(),
+        "value"
+            | "v"
+            | "key"
+            | "secret"
+            | "token"
+            | "api_key"
+            | "apikey"
+            | "password"
+            | "pass"
+            | "bot_token"
+            | "tg_token"
+            | "webhook_url"
+            | "proxy_pass"
+            | "proxy_password"
+            | "auth"
+    )
+}
+
+fn strip_secrets_recursive(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            map.retain(|k, _| !is_secret_field(k));
+            for val in map.values_mut() {
+                strip_secrets_recursive(val);
+            }
+        }
+        Value::Array(arr) => {
+            for val in arr.iter_mut() {
+                strip_secrets_recursive(val);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Removes secret fields under `keys.*`, `alerts.*`, and `net.*`.
+/// Under `keys.*`, only non-secret status/quota metadata fields are retained.
 pub fn strip_secrets(v: &mut Value) {
     if let Some(keys) = v.get_mut("keys").and_then(Value::as_object_mut) {
         for (_, k) in keys.iter_mut() {
             if let Some(o) = k.as_object_mut() {
-                for f in [
-                    "value", "v", "key", "secret", "token", "api_key", "password",
-                ] {
-                    o.remove(f);
+                o.retain(|f, _| {
+                    matches!(
+                        f.as_str(),
+                        "status"
+                            | "mask"
+                            | "limit"
+                            | "used"
+                            | "reset"
+                            | "checked_at"
+                            | "plan"
+                            | "error"
+                    )
+                });
+            }
+        }
+    }
+    if let Some(alerts) = v.get_mut("alerts") {
+        strip_secrets_recursive(alerts);
+        if let Some(o) = alerts.as_object_mut() {
+            o.remove("url");
+            for sub in ["telegram", "webhook"] {
+                if let Some(so) = o.get_mut(sub).and_then(Value::as_object_mut) {
+                    so.remove("url");
                 }
             }
         }
     }
-    if let Some(alerts) = v.get_mut("alerts").and_then(Value::as_object_mut) {
-        for f in [
-            "token",
-            "bot_token",
-            "tg_token",
-            "url",
-            "webhook_url",
-            "secret",
-        ] {
-            alerts.remove(f);
-        }
-        for sub in ["telegram", "webhook"] {
-            if let Some(o) = alerts.get_mut(sub).and_then(Value::as_object_mut) {
-                for f in [
-                    "token",
-                    "bot_token",
-                    "url",
-                    "webhook_url",
-                    "value",
-                    "secret",
-                    "key",
-                ] {
-                    o.remove(f);
-                }
-            }
-        }
+    if let Some(net) = v.get_mut("net") {
+        strip_secrets_recursive(net);
     }
 }
 
@@ -154,11 +189,17 @@ pub fn strip_secrets(v: &mut Value) {
 pub fn key_status(value: &str) -> Value {
     let v = value.trim();
     let chars: Vec<char> = v.chars().collect();
-    let mask = if chars.len() > 8 {
+    let mask = if chars.len() >= 16 {
         format!(
             "{}…{}",
             chars[..4].iter().collect::<String>(),
             chars[chars.len() - 4..].iter().collect::<String>()
+        )
+    } else if chars.len() > 8 {
+        format!(
+            "{}…{}",
+            chars[..2].iter().collect::<String>(),
+            chars[chars.len() - 2..].iter().collect::<String>()
         )
     } else if v.is_empty() {
         String::new()

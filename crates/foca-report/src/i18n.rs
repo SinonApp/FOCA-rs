@@ -561,6 +561,12 @@ static_str_struct! {
         pub b_unchecked,
         pub source,
         pub of,
+        pub emails,
+        pub address,
+        pub checks,
+        pub pgp,
+        pub wkd,
+        pub gravatar,
     }
 }
 
@@ -598,6 +604,26 @@ static_str_struct! {
         pub k_tenant,
         pub k_origin,
         pub k_fed,
+        pub perimeter,
+        pub mx,
+        pub risk,
+        pub risk_low,
+        pub risk_medium,
+        pub risk_high,
+        pub missing,
+        pub broken,
+        pub not_found,
+        pub r_spf_pass_all,
+        pub r_dmarc_missing,
+        pub r_dmarc_none,
+        pub r_spf_hardfail_no_dmarc,
+        pub r_spf_missing,
+        pub r_dmarc_pct,
+        pub r_spf_weak_with_dmarc,
+        pub r_enforced,
+        pub r_sp_none,
+        pub r_dkim_not_found,
+        pub r_no_mx,
     }
 }
 

@@ -304,7 +304,7 @@
       ${rx ? rx.overviewRow() : ""}
       ${ui.secH(F.t("menu.scope", "Скоуп"), "", `<button class="sec-a" data-act="go:/p/scope">${esc(F.t("app.edit", "Изменить"))}</button>`)}
       <div class="list">
-        ${ui.row({ lead: ui.leadIcon("users"), title: esc(sc.client || F.project.client || F.t("app.client_not_specified", "Заказчик не указан")), sub: sc.basis ? esc(sc.basis) : F.t("app.no_authorization_note", "Заметка о разрешении не указана"), act: "go:/p/scope" })}
+        ${ui.row({ lead: ui.leadIcon("users"), title: esc(sc.client || (F.project && F.project.client) || F.t("app.client_not_specified", "Заказчик не указан")), sub: sc.basis ? esc(sc.basis) : F.t("app.no_authorization_note", "Заметка о разрешении не указана"), act: "go:/p/scope" })}
         ${ui.row({ lead: ui.leadIcon("target"), title: `${plural(sc.nTargets, F.t("projects.target", "цель"), F.t("projects.targets", "цели"), F.t("projects.target_many", "целей"))}, ${plural(sc.nExcl, F.t("app.exclusion", "исключение"), F.t("app.exclusions", "исключения"), F.t("app.exclusion_many", "исключений"))}`, sub: esc((sc.targets || []).map(t => t.v).join(", ") || "-"), act: "go:/p/scope" })}
         ${ui.row({ lead: ui.leadIcon("shield"), title: F.t("app.active_phase", "Активная фаза"), sub: esc(activeSub), act: "go:/p/scope" })}
       </div>

@@ -110,73 +110,44 @@ impl ToolSink {
 }
 
 /// Spoofing risk of a domain from the mail analysis: `low` | `medium` | `high` | `unknown`,
-/// with the reasons in plain words.
+/// with the reasons in plain words (levels and reason ids: [`foca_net::mail::spoofing_level`]).
 fn spoofing_risk(m: &foca_net::mail::MailReport, complete: bool) -> (&'static str, Vec<String>) {
-    let mut why: Vec<String> = Vec::new();
     if !complete {
-        why.push("DNS ответил не на все запросы: оценка неполная".into());
-        return ("unknown", why);
-    }
-    let multiple = |id: &str| m.issues.iter().any(|i| i.id == id);
-    let spf_all = m.spf.as_ref().and_then(|s| s.all);
-    let spf_redirect = m.spf.as_ref().is_some_and(|s| s.redirect.is_some());
-    let spf_broken = multiple("spf_multiple") || multiple("spf_too_many_lookups");
-    let dmarc_p = m
-        .dmarc
-        .as_ref()
-        .map(|d| d.p.as_str())
-        .filter(|_| !multiple("dmarc_multiple"));
-    let dmarc_pct = m.dmarc.as_ref().map(|d| d.pct).unwrap_or(100);
-    let enforced = matches!(dmarc_p, Some("reject") | Some("quarantine"));
-    let level = if spf_all == Some('+') {
-        why.push("SPF +all разрешает отправку писем от домена любому серверу".into());
-        "high"
-    } else if !enforced {
-        match dmarc_p {
-            None => why.push("нет действующей записи DMARC: поле From можно подделать".into()),
-            Some(_) => {
-                why.push("DMARC p=none только собирает отчёты и не блокирует подделку".into())
-            }
-        }
-        if spf_all == Some('-') && !spf_broken {
-            why.push(
-                "SPF -all отсекает чужие серверы, но без DMARC адрес в From не защищён".into(),
-            );
-            "medium"
-        } else {
-            if m.spf.is_none() {
-                why.push("нет SPF-записи".into());
-            }
-            "high"
-        }
-    } else if dmarc_pct < 100 {
-        why.push(format!("DMARC применяется только к {dmarc_pct}% писем"));
-        "medium"
-    } else if m.spf.is_none() || spf_broken || !(matches!(spf_all, Some('-' | '~')) || spf_redirect)
-    {
-        why.push(
-            "DMARC принудительный, но SPF отсутствует или не работает: остаётся только DKIM".into(),
+        return (
+            "unknown",
+            vec!["DNS ответил не на все запросы: оценка неполная".into()],
         );
-        "medium"
-    } else {
-        why.push(format!(
-            "DMARC p={} для всех писем и SPF {}: подделка отклоняется получателями",
-            dmarc_p.unwrap_or(""),
-            spf_all
-                .map(|c| format!("{c}all"))
-                .unwrap_or_else(|| "redirect".into())
-        ));
-        "low"
-    };
-    if m.dmarc.as_ref().and_then(|d| d.sp.as_deref()) == Some("none") && enforced {
-        why.push("sp=none: поддомены не защищены DMARC".into());
     }
-    if m.dkim_selectors.is_empty() && m.has_mx {
-        why.push("DKIM-селекторы из словаря не найдены (это не доказывает отсутствие DKIM)".into());
-    }
-    if !m.has_mx {
-        why.push("у домена нет MX: для него не нужна почта, политика должна запрещать всё (-all, p=reject)".into());
-    }
+    let (level, reasons) = foca_net::mail::spoofing_level(m);
+    let why = reasons
+        .iter()
+        .map(|r| match r.id.as_str() {
+            "spf_pass_all" => "SPF +all разрешает отправку писем от домена любому серверу".into(),
+            "dmarc_missing" => "нет действующей записи DMARC: поле From можно подделать".into(),
+            "dmarc_none" => "DMARC p=none только собирает отчёты и не блокирует подделку".into(),
+            "spf_hardfail_no_dmarc" => {
+                "SPF -all отсекает чужие серверы, но без DMARC адрес в From не защищён".into()
+            }
+            "spf_missing" => "нет SPF-записи".into(),
+            "dmarc_pct" => format!("DMARC применяется только к {}% писем", r.arg),
+            "spf_weak_with_dmarc" => {
+                "DMARC принудительный, но SPF отсутствует или не работает: остаётся только DKIM"
+                    .into()
+            }
+            "enforced" => {
+                let (p, spf) = r.arg.split_once("; ").unwrap_or((r.arg.as_str(), ""));
+                format!(
+                    "DMARC {p} для всех писем и SPF {spf}: подделка отклоняется получателями"
+                )
+            }
+            "sp_none" => "sp=none: поддомены не защищены DMARC".into(),
+            "dkim_not_found" => {
+                "DKIM-селекторы из словаря не найдены (это не доказывает отсутствие DKIM)".into()
+            }
+            "no_mx" => "у домена нет MX: для него не нужна почта, политика должна запрещать всё (-all, p=reject)".into(),
+            other => other.to_string(),
+        })
+        .collect();
     (level, why)
 }
 

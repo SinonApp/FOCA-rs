@@ -119,3 +119,31 @@ async fn bucket_check_off_by_default_and_classifies() {
     assert_eq!(nf, BucketStatus::NotFound);
     assert!(sink.records().iter().all(|r| r.module == "buckets"));
 }
+
+#[tokio::test]
+async fn emailintel_probe_keyserver_and_gravatar() {
+    use foca_recon::emailintel::{gravatar_hash, probe, EmailIntel, ProbeOptions};
+    let gh = gravatar_hash("rector@univ.edu.ua");
+    let srv = TestServer::start(move |r| {
+        let p = r.path().to_string();
+        if p == "/vks/v1/by-email/rector%40univ.edu.ua" || p == format!("/avatar/{gh}") {
+            TestResponse::ok("key")
+        } else {
+            TestResponse::status(404)
+        }
+    })
+    .await;
+    let (c, _) = client();
+    let mut intel = EmailIntel::default();
+    intel.add("rector@univ.edu.ua", "soa");
+    intel.add("kanc@univ.edu.ua", "dmarc");
+    let opt = ProbeOptions {
+        keyserver: srv.url(),
+        gravatar: srv.url(),
+        ..Default::default()
+    };
+    let sent = probe(&c, &mut intel, &opt).await;
+    assert_eq!(sent, 4);
+    assert!(intel.emails[0].pgp && intel.emails[0].gravatar);
+    assert!(!intel.emails[1].pgp && !intel.emails[1].gravatar && !intel.emails[1].wkd);
+}

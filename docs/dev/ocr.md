@@ -10,7 +10,7 @@ by Tesseract 5 inside the app library (`foss` unified APK).
 | Native build recipe | [`scripts/build-tesseract.sh`](../../scripts/build-tesseract.sh) |
 | Rust wrapper, rasteriser, deskew, text fixes, model catalog | [`crates/foca-ocr`](../../crates/foca-ocr/) |
 | Engine provider, `OcrJob`, metadata marks | [`crates/foca-engine/src/services/ocr.rs`](../../crates/foca-engine/src/services/ocr.rs) |
-| Model download and verification | [`crates/foca-engine/src/services/ocr_models.rs`](../../crates/foca-engine/src/services/ocr_models.rs), commands in `cmds/extensions.rs` |
+| Model download and verification | [`crates/foca-engine/src/services/ocr_models.rs`](../../crates/foca-engine/src/services/models/ocr.rs), commands in `cmds/extensions.rs` |
 | Settings screen | `/settings/signatures` in [`ui/screens/settings.js`](../../ui/screens/settings.js) |
 
 ## Native build

@@ -1092,9 +1092,8 @@
     tab: "data",
     sub: p => {
       const nb = neighbors(p.id);
-      return nb.i >= 0
-        ? `${F.t("docs.n_of", { n: nb.i + 1, total: nb.n }, "{n} из {total}")} · ${F.project.name}`
-        : F.project.name;
+      const pn = (F.project && F.project.name) || "";
+      return nb.i >= 0 ? `${F.t("docs.n_of", { n: nb.i + 1, total: nb.n }, "{n} из {total}")} · ${pn}` : pn;
     },
     actions: p => {
       const nb = neighbors(p.id);

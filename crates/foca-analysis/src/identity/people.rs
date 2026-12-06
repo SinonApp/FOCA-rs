@@ -202,6 +202,42 @@ const SERVICE: &[&str] = &[
     "дім",
     "компьютер",
     "комп'ютер",
+    // Departmental logins of shared office machines.
+    "decan",
+    "dekan",
+    "декан",
+    "deanery",
+    "dekanat",
+    "деканат",
+    "worker",
+    "library",
+    "biblioteka",
+    "бібліотека",
+    "библиотека",
+    "buxgalter",
+    "buhgalter",
+    "bukhgalter",
+    "buhgalteria",
+    "buxgalteriya",
+    "kadry",
+    "kadri",
+    "кадри",
+    "кадры",
+];
+
+/// Values that Office or the OS writes instead of an author and that are no person at all
+/// (`Professional`, the Windows edition; `Normal`, the template).
+const META_JUNK: &[&str] = &[
+    "professional",
+    "ultimate",
+    "enterprise",
+    "home premium",
+    "home basic",
+    "normal",
+    "template",
+    "шаблон",
+    "windows",
+    "microsoft",
 ];
 
 /// Words that mark a name as an organization, department or group rather than a person
@@ -346,6 +382,99 @@ pub fn is_service(raw: &str) -> bool {
         || !k.chars().any(char::is_alphabetic)
         || is_org_name(raw)
         || is_software_or_tech_author(raw)
+        || META_JUNK.contains(&k.as_str())
+        // A patronymic alone (`Никандрович`) is a broken name, not a person.
+        || (!k.contains(' ') && is_patronymic_word_local(raw.trim()))
+}
+
+fn is_patronymic_word_local(w: &str) -> bool {
+    let low = w.to_lowercase();
+    if low.chars().count() < 6 {
+        return false;
+    }
+    const SUFS: &[&str] = &[
+        "ович",
+        "евич",
+        "євич",
+        "йович",
+        "івна",
+        "ївна",
+        "овна",
+        "евна",
+        "євна",
+        "овича",
+        "евича",
+        "євича",
+        "івни",
+        "ївни",
+        "овны",
+        "евны",
+    ];
+    SUFS.iter().any(|s| low.ends_with(s))
+}
+
+fn is_given_name_local(w: &str) -> bool {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+    static GIVEN: OnceLock<HashSet<String>> = OnceLock::new();
+    let set = GIVEN.get_or_init(|| {
+        const FILES: &[&str] = &[
+            include_str!("../../signatures/people/uk.txt"),
+            include_str!("../../signatures/people/ru.txt"),
+            include_str!("../../signatures/people/be.txt"),
+            include_str!("../../signatures/people/en.txt"),
+            include_str!("../../signatures/people/de.txt"),
+            include_str!("../../signatures/people/fr.txt"),
+            include_str!("../../signatures/people/es.txt"),
+            include_str!("../../signatures/people/it.txt"),
+            include_str!("../../signatures/people/pl.txt"),
+        ];
+        let mut s = HashSet::new();
+        for src in FILES {
+            let mut in_given = false;
+            for raw in src.lines() {
+                let line = raw.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some(sec) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                    in_given = matches!(sec, "given_m" | "given_f" | "given" | "first");
+                    continue;
+                }
+                if in_given {
+                    for tok in line.split_whitespace() {
+                        s.insert(tok.to_lowercase());
+                    }
+                }
+            }
+        }
+        s
+    });
+    set.contains(&w.to_lowercase())
+}
+
+/// `UserZNU`, `user_kb`, `admin-2`, `adminKB`: a generic account word with a short
+/// department tag (capitals, digits or a separator). `Userova`, `Adminov` stay names.
+fn tagged_generic(raw: &str) -> bool {
+    let t = raw.trim();
+    ["user", "admin"].iter().any(|p| {
+        let Some(head) = t.get(..p.len()) else {
+            return false;
+        };
+        if !head.eq_ignore_ascii_case(p) {
+            return false;
+        }
+        let rest = &t[p.len()..];
+        let rest_t = rest.trim_start_matches(['_', '-', '.']);
+        let sep = rest_t.len() < rest.len();
+        !rest_t.is_empty()
+            && rest_t.len() <= 10
+            && rest_t.chars().all(|c| c.is_ascii_alphanumeric())
+            && (sep
+                || rest_t
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+    })
 }
 
 /// Returns `true` only for a real shared or generic account (`Administrator`, `User1`,
@@ -361,6 +490,9 @@ pub fn is_shared_account(raw: &str) -> bool {
     }
     let base = k.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_' || c == '-');
     if base.len() < k.len() && SERVICE.contains(&base) {
+        return true;
+    }
+    if tagged_generic(raw) {
         return true;
     }
     for p in ["desktop-", "laptop-", "win-", "pc-"] {
@@ -655,6 +787,11 @@ pub fn parse(raw: &str) -> Parsed {
             words.push(t.trim_end_matches('.').to_string());
         }
     }
+    // `Surname Given Patronymic`: a patronymic at the end puts the surname first.
+    let patronymic_last = words.len() >= 3
+        && words
+            .last()
+            .is_some_and(|w| is_patronymic(&translit::primary(w)));
     if words.len() >= 3 {
         let w2: Vec<String> = words
             .iter()
@@ -691,7 +828,17 @@ pub fn parse(raw: &str) -> Parsed {
             let mut order = vec![(a, b), (b, a)];
             let sa = surname_score(&translit::primary(a));
             let sb = surname_score(&translit::primary(b));
-            if !comma_last && sa > sb {
+            let (ga, gb) = (is_given_name_local(a), is_given_name_local(b));
+            let surname_first = if comma_last {
+                false
+            } else if patronymic_last || (gb && !ga) {
+                true
+            } else if ga && !gb {
+                false
+            } else {
+                sa > sb
+            };
+            if surname_first {
                 order.swap(0, 1);
             }
             for (f, l) in order {
@@ -1088,15 +1235,17 @@ pub fn resolve(input: &[Identity]) -> Resolved {
                 is_loginish(&l).then_some((m, l))
             })
             .max_by(|(a, la), (b, lb)| {
+                // A real login (metadata, path user) always beats an e-mail local part,
+                // however many documents the address is in.
                 let ka = (
-                    ids[*a].docs.len(),
                     !parsed[*a].is_email,
+                    ids[*a].docs.len(),
                     la.contains(['.', '_', '-']),
                     std::cmp::Reverse(la.clone()),
                 );
                 let kb = (
-                    ids[*b].docs.len(),
                     !parsed[*b].is_email,
+                    ids[*b].docs.len(),
                     lb.contains(['.', '_', '-']),
                     std::cmp::Reverse(lb.clone()),
                 );
@@ -1121,7 +1270,16 @@ pub fn resolve(input: &[Identity]) -> Resolved {
                 (None, Some(i)) => format!("{i}.{}", c.last),
                 _ => c.last.clone(),
             },
-            None => ident_key(&name).replace(' ', "."),
+            None => {
+                // A single Cyrillic word (`Шевчук`) gets a Latin login like every other person.
+                let k = ident_key(&name);
+                let k = if k.is_ascii() {
+                    k
+                } else {
+                    translit::primary(&k)
+                };
+                k.replace(' ', ".")
+            }
         });
         clusters.push((
             Cluster {
@@ -1400,5 +1558,66 @@ mod tests {
         assert_eq!(r.login_of("віктор ткаченко"), Some("v.tkachenko"));
         let p = parse("Author: Jeff");
         assert_eq!(p.shape, Shape::Login);
+    }
+
+    #[test]
+    fn service_logins_and_metadata_junk_are_not_people() {
+        for n in [
+            "UserZNU",
+            "Decan",
+            "Worker",
+            "Library",
+            "Buxgalter",
+            "Admin",
+            "adminKB",
+            "user_kb",
+        ] {
+            assert!(is_shared_account(n), "{n}");
+            assert!(is_service(n), "{n}");
+        }
+        for n in ["Professional", "Никандрович", "Петрівна"] {
+            assert!(is_service(n), "{n}");
+        }
+        for n in ["Userova", "Галунько Валентин Васильович", "Adminov Ivan"]
+        {
+            assert!(!is_service(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn surname_given_patronymic_login_is_not_reversed() {
+        let r = resolve(&ids(&["Галунько Валентин Васильович"]));
+        assert_eq!(r.clusters[0].login, "v.halunko");
+        let r = resolve(&ids(&["Коваль Ірина Петрівна"]));
+        assert_eq!(r.clusters[0].login, "i.koval");
+    }
+
+    #[test]
+    fn fallback_login_is_transliterated() {
+        let r = resolve(&ids(&["Шевчук"]));
+        assert!(r.clusters[0].login.is_ascii(), "{}", r.clusters[0].login);
+    }
+
+    #[test]
+    fn email_never_overwrites_a_real_login() {
+        let mut v = vec![Identity::new(
+            "vhalunko",
+            1,
+            IdentSource::Meta,
+            "last_modified_by",
+        )];
+        for d in 2..6 {
+            v.push(
+                Identity::new("valya.h@gmail.com", d, IdentSource::Text, "email")
+                    .with_link("vhalunko"),
+            );
+        }
+        let r = resolve(&v);
+        let c = r
+            .clusters
+            .iter()
+            .find(|c| c.emails.iter().any(|e| e.contains("valya")))
+            .expect("cluster with the address");
+        assert_eq!(c.login, "vhalunko");
     }
 }

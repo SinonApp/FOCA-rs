@@ -8,9 +8,10 @@ pub mod i18n;
 pub mod licenses;
 pub mod logs;
 pub(crate) mod mobile;
-pub mod ner_models;
+pub mod models;
+pub use models::ner as ner_models;
+pub use models::ocr as ocr_models;
 pub mod ocr;
-pub mod ocr_models;
 pub mod plugins;
 #[cfg(feature = "report")]
 pub(crate) mod report;

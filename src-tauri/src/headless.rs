@@ -809,7 +809,12 @@ mod tests {
         for id in foca_engine::HOST_SOURCE_IDS
             .iter()
             .chain(foca_engine::DOC_SOURCE_IDS)
-            .chain(&["internetdb", "grepapp"])
+            .chain(&[
+                "internetdb",
+                "grepapp",
+                "emailintel_keyserver",
+                "emailintel_gravatar",
+            ])
         {
             cfg.endpoints.sources.insert(id.to_string(), base.into());
         }
@@ -873,6 +878,7 @@ mod tests {
             "wellknown",
             "buckets",
             "grepapp",
+            "emailintel",
         ] {
             off_patch.insert(id.into(), json!({ "enabled": false }));
         }

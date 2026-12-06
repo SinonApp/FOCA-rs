@@ -17,6 +17,7 @@ use foca_core::Severity;
 use serde::{Deserialize, Serialize};
 
 pub mod contacts;
+pub mod emailintel;
 
 use crate::buckets::{find_buckets, merge_buckets, Bucket, BucketStatus};
 use crate::favicon::{favicon_hash, find_icon_links, FaviconHash, IconLink};
@@ -150,6 +151,11 @@ pub fn analyze_site(input: &ReconInput) -> ReconReport {
                 rep.script_candidates.push(abs);
             }
         }
+    }
+    // addresses of the target's own domain written in its public JS bundles
+    for s in &input.scripts {
+        rep.contacts
+            .merge(contacts::extract_script_emails(&s.body, &input.target));
     }
     // later rendered pages (single-page app fallback) add only their browser signals
     for b in input.browser.iter().skip(1) {

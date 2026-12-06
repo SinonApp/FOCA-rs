@@ -779,6 +779,57 @@ type DigitCheck = (
     bool,
 );
 
+/// A phone word right before the number (`тел. `, `Tel.: `, `моб.`, `phone #`), within a few
+/// punctuation characters, on the same line.
+fn phone_prefixed(text: &str, s: usize) -> bool {
+    let mut from = s.saturating_sub(40);
+    while !text.is_char_boundary(from) {
+        from += 1;
+    }
+    let before = &text[from..s];
+    let before = before.rsplit('\n').next().unwrap_or(before).to_lowercase();
+    let head = before.trim_end_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '.' | ':' | '-' | '–' | '№' | '#' | '/' | '(' | ',')
+    });
+    PHONE_WORDS.iter().any(|w| {
+        head.strip_suffix(w).is_some_and(|rest| {
+            rest.chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphabetic() || is_cjk(c))
+        })
+    })
+}
+
+/// Context score of a phone candidate (0..100), in the spirit of Presidio's context
+/// enhancement: the number shape gives the base, a phone word raises it. An unformatted run of
+/// seven or more digits (`2271288`, a table ID) scores low and passes only with a phone word
+/// right before it.
+fn phone_score(raw: &str, ctx: bool, prefixed: bool) -> u8 {
+    let longest = raw
+        .split(|c: char| !c.is_ascii_digit())
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let base: u8 = if raw.contains('(') {
+        60
+    } else if longest >= 7 {
+        20
+    } else {
+        50
+    };
+    let boost = if prefixed {
+        40
+    } else if ctx {
+        15
+    } else {
+        0
+    };
+    base + boost
+}
+
+/// Minimum [`phone_score`] for a phone without a country-specific shape.
+const PHONE_MIN_SCORE: u8 = 60;
+
 /// National phone numbers without a `+` (the international form is in [`crate::pii`]):
 /// RU `8 (9xx) ...`, US/CA `(xxx) xxx-xxxx`, FR `0x xx xx xx xx`, UK, DE, IT, ES, PL, TR.
 /// Ambiguous shapes need a phone word on the line; `lang` (document language) picks the
@@ -819,8 +870,11 @@ pub fn national_phones(text: &str, lang: &str) -> Vec<PhoneMatch> {
                 continue;
             }
         }
-        if bare {
+        if bare && !(phone_prefixed(text, s) && (7..=12).contains(&d.len())) {
             continue; // a bare digit run is a number, not a phone
+        }
+        if phone_score(raw, ctx, phone_prefixed(text, s)) < PHONE_MIN_SCORE {
+            continue;
         }
         let pairs = raw.split([' ', '.']).all(|g| g.len() == 2) && d.len() == 10;
         let (country, value): (&'static str, String) =
@@ -945,5 +999,11 @@ mod tests {
         assert_eq!(p[0].country, "DE");
         assert!(national_phones("Seite 12 von 30, Jahr 2024", "de").is_empty());
         assert!(national_phones("ISBN 978-3-16-148410-0", "en").is_empty());
+        // Table IDs: an unformatted 7+ digit run needs a phone word right before it.
+        assert!(national_phones("12 2271288 Бабенко Є.К., тел. каф.", "uk").is_empty());
+        assert!(national_phones("№ 5759084 (тел. відділу кадрів)", "uk").is_empty());
+        assert!(national_phones("ID 3 5759084 phone list", "en").is_empty());
+        assert_eq!(national_phones("тел. 2271288", "uk").len(), 1);
+        assert_eq!(national_phones("Тел.: 22-71-288", "uk").len(), 1);
     }
 }

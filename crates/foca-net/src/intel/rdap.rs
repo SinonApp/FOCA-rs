@@ -85,6 +85,38 @@ pub struct DomainInfo {
     pub expires: Option<String>,
     pub nameservers: Vec<String>,
     pub status: Vec<String>,
+    /// E-mail addresses of the registrant, admin, tech and abuse contacts (vCard `email`),
+    /// without redaction placeholders.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emails: Vec<String>,
+}
+
+/// Collects vCard `email` values of an entity and its nested entities (registrars nest the
+/// abuse contact). Only well-formed addresses: registries put `Please query the RDDS...` there.
+fn vcard_emails(e: &Value, out: &mut Vec<String>, depth: u8) {
+    if let Some(items) = e["vcardArray"][1].as_array() {
+        for it in items {
+            if it[0] != "email" {
+                continue;
+            }
+            let Some(v) = it[3].as_str() else { continue };
+            let v = v.trim().trim_start_matches("mailto:").to_ascii_lowercase();
+            let ok = v.split_once('@').is_some_and(|(l, d)| {
+                !l.is_empty()
+                    && d.contains('.')
+                    && !v.contains(char::is_whitespace)
+                    && v.len() <= 254
+            });
+            if ok && !out.contains(&v) {
+                out.push(v);
+            }
+        }
+    }
+    if depth < 3 {
+        for sub in e["entities"].as_array().into_iter().flatten() {
+            vcard_emails(sub, out, depth + 1);
+        }
+    }
 }
 
 pub fn parse_rdap_domain(json: &str) -> Result<DomainInfo, NetError> {
@@ -119,6 +151,7 @@ pub fn parse_rdap_domain(json: &str) -> Result<DomainInfo, NetError> {
     }
     if let Some(ents) = v["entities"].as_array() {
         for e in ents {
+            vcard_emails(e, &mut d.emails, 0);
             let is_reg = e["roles"]
                 .as_array()
                 .is_some_and(|r| r.iter().any(|x| x == "registrar"));
@@ -238,5 +271,18 @@ mod tests {
             Some("RESERVED-Internet Assigned Numbers Authority")
         );
         assert!(d.expires.unwrap().starts_with("2026"));
+    }
+
+    #[test]
+    fn domain_contact_emails() {
+        let j = r#"{"ldhName":"EX.UA","entities":[
+          {"roles":["registrar"],"vcardArray":["vcard",[["fn",{},"text","Reg"]]],
+           "entities":[{"roles":["abuse"],"vcardArray":["vcard",[["email",{},"text","Abuse@Reg.example"]]]}]},
+          {"roles":["registrant"],"vcardArray":["vcard",[["email",{},"text","Please query the RDDS service of the Registrar"]]]},
+          {"roles":["technical"],"vcardArray":["vcard",[["email",{},"text","mailto:hostmaster@ex.ua"]]]}
+        ]}"#;
+        let d = parse_rdap_domain(j).unwrap();
+        assert_eq!(d.registrar.as_deref(), Some("Reg"));
+        assert_eq!(d.emails, vec!["abuse@reg.example", "hostmaster@ex.ua"]);
     }
 }

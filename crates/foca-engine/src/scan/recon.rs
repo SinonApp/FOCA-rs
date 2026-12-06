@@ -11,7 +11,9 @@
 //!   target); other levels only list the buckets.
 //!
 //! Stage sources (`source` events, timeout, `scan_skip_source`): `recon` (site pages),
-//! `wellknown` (archive), `buckets`, and `grepapp` (optional; a challenge or 429 yields `blocked`).
+//! `wellknown` (archive), `buckets`, `grepapp` (optional; a challenge or 429 yields `blocked`) and
+//! `emailintel` (public addresses from the site, DNS, TLS certificates and RDAP, checked against a
+//! PGP keyserver and Gravatar; WKD on the domain's web server outside the passive profile).
 //! Results go to the project facts (`engine.recon`) and `recon.*` findings join the shared finding
 //! list; rerunning the stage (resume after a stop) overwrites the per-host data. Sites run
 //! `settings.net.hosts_parallel` at once; each is stored as soon as it is done. At the active level
@@ -33,9 +35,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use foca_net::dns::RType;
 use foca_net::Access;
 use foca_recon::buckets::{check_buckets, BucketCheckOptions, BucketStatus};
 use foca_recon::collect::{self, CollectOptions};
+use foca_recon::emailintel::{self, EmailIntel, ProbeOptions};
 use foca_recon::grepapp::{self, GrepAppError, GrepAppResult};
 use foca_recon::tech::browser::{self, BrowserSignals};
 use foca_recon::webaudit::{self, AuditLevel, WebAuditInput, WebAuditOptions, WebAuditReport};
@@ -109,6 +113,8 @@ pub struct ReconFacts {
     pub level: String,
     pub at: Option<String>,
     pub scan: Option<String>,
+    /// Public e-mail addresses of the organisation (source `emailintel`).
+    pub email_intel: EmailIntel,
 }
 
 enum End<T> {
@@ -590,6 +596,18 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
         }
         facts::put(&db, K_RECON, &cur)?;
     }
+    // 5) Email Intel over every target domain, after the sites (their addresses are merged in);
+    // a failed run keeps the earlier addresses
+    if want("emailintel") {
+        let end = step(c, "emailintel", email_intel(c, &recon_net, &hosts)).await?;
+        let db = lock(&c.db);
+        let mut cur: ReconFacts = facts::get(&db, K_RECON);
+        report_end(c, &mut cur, "emailintel", &end, |i| i.emails.len());
+        if let End::Done(Ok(i)) = end {
+            cur.email_intel = i;
+        }
+        facts::put(&db, K_RECON, &cur)?;
+    }
     if new_findings > 0 {
         let ids = reanalyze_bg(c).await?;
         c.findings_events(&ids);
@@ -799,6 +817,110 @@ pub(crate) fn snapshot(db: &ProjectDb) -> Value {
     snapshot_of(&rf)
 }
 
+/// `addr` belongs to one of the target domains (or their subdomains).
+fn in_zone(addr: &str, domains: &[String]) -> bool {
+    let dom = addr.rsplit('@').next().unwrap_or("");
+    domains.iter().any(|d| {
+        let d = d.trim_start_matches("www.");
+        dom == d || dom.ends_with(&format!(".{d}"))
+    })
+}
+
+/// Email Intel: addresses from the site pages and JS bundles (the `recon` step), DNS records
+/// (SOA, DMARC, TLS-RPT, CAA), TLS certificates (network stage) and RDAP of each domain, then
+/// keyserver / Gravatar / WKD checks. DNS, certificate and RDAP addresses outside the target
+/// domains (registrar abuse desks, DMARC vendors) are not the organisation's and are dropped.
+async fn email_intel(
+    c: &Ctx,
+    net: &foca_net::NetClient,
+    domains: &[String],
+) -> Result<EmailIntel, String> {
+    let dns = super::network::scan_dns(c).map_err(|e| match e {
+        Stop::Error(m) => m,
+        _ => "DNS".to_string(),
+    })?;
+    let mut intel = EmailIntel::default();
+    let rf: ReconFacts = facts::get(&lock(&c.db), K_RECON);
+    for site in rf.sites.values() {
+        let ct = &site.report.contacts;
+        for a in &ct.emails {
+            match ct.sources.get(a) {
+                Some(srcs) => srcs.iter().for_each(|s| intel.add(a, s)),
+                None => intel.add(a, "mailto"),
+            }
+        }
+    }
+    let add = |intel: &mut EmailIntel, a: &str, src: &str| {
+        if in_zone(a, domains) {
+            intel.add(a, src);
+        }
+    };
+    for d in domains {
+        let txt = |name: String| {
+            let dns = dns.clone();
+            async move {
+                dns.lookup(&name, RType::TXT)
+                    .await
+                    .map(|a| a.values(RType::TXT))
+                    .unwrap_or_default()
+            }
+        };
+        let soa = dns
+            .lookup(d, RType::SOA)
+            .await
+            .ok()
+            .and_then(|a| a.values(RType::SOA).first().cloned());
+        let rname = soa.as_deref().and_then(|s| s.split_whitespace().nth(1));
+        let dmarc = txt(format!("_dmarc.{d}"))
+            .await
+            .iter()
+            .find_map(|t| foca_net::mail::parse_dmarc(t));
+        let rpt = txt(format!("_smtp._tls.{d}"))
+            .await
+            .iter()
+            .find_map(|t| foca_net::mail::parse_tls_rpt(t));
+        let caa: Vec<foca_net::mail::Caa> = dns
+            .lookup(d, RType::CAA)
+            .await
+            .map(|a| a.values(RType::CAA))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|v| foca_net::mail::parse_caa(v))
+            .collect();
+        for (a, src) in emailintel::from_dns(rname, dmarc.as_ref(), rpt.as_ref(), &caa) {
+            add(&mut intel, &a, src);
+        }
+        if let Ok(info) = foca_net::rdap::domain_info(net, &c.e.cfg.endpoints.rdap, d).await {
+            for a in &info.emails {
+                add(&mut intel, a, "rdap");
+            }
+        }
+    }
+    let nf: NetFacts = facts::get(&lock(&c.db), facts::K_NET);
+    for h in nf.hosts.values() {
+        let emails = h.tls.as_ref().and_then(|t| t["emails"].as_array());
+        for a in emails.into_iter().flatten().filter_map(Value::as_str) {
+            add(&mut intel, a, "x509");
+        }
+    }
+    let src = &c.e.cfg.endpoints.sources;
+    let opt = ProbeOptions {
+        keyserver: src
+            .get("emailintel_keyserver")
+            .cloned()
+            .unwrap_or_else(|| emailintel::KEYSERVER.into()),
+        gravatar: src
+            .get("emailintel_gravatar")
+            .cloned()
+            .unwrap_or_else(|| emailintel::GRAVATAR.into()),
+        // WKD asks the domain's own web server: not in the passive profile
+        wkd: c.level != "external" && c.e.cfg.site_port.is_none(),
+        ..Default::default()
+    };
+    emailintel::probe(net, &mut intel, &opt).await;
+    Ok(intel)
+}
+
 pub fn snapshot_of(rf: &ReconFacts) -> Value {
     let mut tech = Vec::new();
     let mut sites = Vec::new();
@@ -898,11 +1020,11 @@ pub fn snapshot_of(rf: &ReconFacts) -> Value {
     };
     json!({
         "at": rf.at, "scan": rf.scan, "level": if rf.level.is_empty() { Value::Null } else { json!(rf.level) },
-        "sources": { "recon": src("recon"), "webaudit": src("webaudit"), "wellknown": src("wellknown"), "buckets": src("buckets"), "grepapp": src("grepapp") },
+        "sources": { "recon": src("recon"), "webaudit": src("webaudit"), "wellknown": src("wellknown"), "buckets": src("buckets"), "grepapp": src("grepapp"), "emailintel": src("emailintel") },
         "sites": sites, "tech": tech, "analytics": analytics, "hidden_paths": hidden,
         "sitemap": sitemap, "sitemap_total": sm_total, "security": security,
         "endpoints": endpoints, "endpoints_total": ep_total, "secrets": secrets,
-        "buckets": buckets, "code": code, "web": web_sites,
+        "buckets": buckets, "code": code, "web": web_sites, "email_intel": rf.email_intel.emails,
     })
 }
 

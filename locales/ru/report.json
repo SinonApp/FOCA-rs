@@ -207,7 +207,13 @@
     "b_unknown": "Не удалось проверить",
     "b_unchecked": "Не проверялся",
     "source": "Источник",
-    "of": "из"
+    "of": "из",
+    "emails": "Публичные адреса e-mail (Email Intel)",
+    "address": "Адрес",
+    "checks": "Проверки",
+    "pgp": "Ключ PGP",
+    "wkd": "WKD",
+    "gravatar": "Gravatar"
   },
   "infra": {
     "certs": "Сертификаты TLS",
@@ -239,7 +245,27 @@
     "k_org": "Та же организация (O=)",
     "k_tenant": "Домен арендатора M365",
     "k_origin": "Возможный исходный IP",
-    "k_fed": "Хост федерации"
+    "k_fed": "Хост федерации",
+    "perimeter": "Почтовый периметр и риск подделки",
+    "mx": "MX",
+    "risk": "Риск подделки",
+    "risk_low": "низкий",
+    "risk_medium": "средний",
+    "risk_high": "высокий",
+    "missing": "нет",
+    "broken": "не работает",
+    "not_found": "не найден",
+    "r_spf_pass_all": "SPF +all разрешает отправку писем от домена любому серверу",
+    "r_dmarc_missing": "нет действующей записи DMARC: поле From можно подделать",
+    "r_dmarc_none": "DMARC p=none только собирает отчёты и не блокирует подделку",
+    "r_spf_hardfail_no_dmarc": "SPF -all отсекает чужие серверы, но без DMARC адрес в From не защищён",
+    "r_spf_missing": "нет SPF-записи",
+    "r_dmarc_pct": "DMARC применяется только к {} % писем",
+    "r_spf_weak_with_dmarc": "DMARC принудительный, но SPF отсутствует или не работает: остаётся только DKIM",
+    "r_enforced": "DMARC {} для всех писем: получатели отклоняют подделку",
+    "r_sp_none": "sp=none: поддомены не защищены DMARC",
+    "r_dkim_not_found": "DKIM-селекторы из словаря не найдены (это не доказывает отсутствие DKIM)",
+    "r_no_mx": "у домена нет MX: почта ему не нужна, политика должна запрещать всё (-all, p=reject)"
   },
   "core_messages": {
     "canary.tcp_intercept": "Сеть устройства перехватывает TCP (локальный VPN/AdGuard)",

@@ -1,9 +1,9 @@
 # HANDOFF — FOCA-rs (`devfixes`)
 
-**Date:** 2026-12-03  
-**Branch:** `devfixes` (HEAD: `a93f2f8`, base: `9eea06b`, synced with `origin/devfixes`)  
-**Phase:** Stages 1–3 **COMPLETE & EVALUATOR APPROVED** (`14/29` tasks = `48.3%`), plus bonus corpus/NER/ONNX improvements (`6f0dfbe`, `ca31a75`, `c46cd8a`, `a93f2f8`).  
-**Next Task:** `S4-01` — Strict email↔person association and protect `login` field from email overwrite (`.agents/tasks_state.json`; followed by `S4-02`, `S4-03`, `S4-04` for Stage 4).
+**Date:** 2026-12-06  
+**Branch:** `devfixes` (base: `9eea06b`, synced with `origin/devfixes`)  
+**Phase:** Stages 1–4 **COMPLETE** (`18/29` tasks = `62.1%`), plus High + key Medium security/stability fixes from `PROVEN_BACKLOG.md` verified with full workspace suite (`1435/1435` tests, `clippy -D warnings`, `deslop-please: ok`, `6979` data invariants, `4502` i18n keys).  
+**Next Task:** `S5-01` — Persist per-source scan errors, surface failure badge, and implement Retry Failed Sources (`.agents/tasks_state.json`).
 
 ---
 

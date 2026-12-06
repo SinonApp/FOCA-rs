@@ -273,7 +273,79 @@ fn md_table<const N: usize>(c: &Ctx, o: &mut String, head: [&str; N], rows: &[[S
     o.push('\n');
 }
 
-/// HTML: certificates, mail, SaaS/clouds and out-of-scope candidates.
+/// A spoofing reason of a `mail_perimeter` record in the report language.
+fn perimeter_reason(t: &InfraT, r: &Value) -> String {
+    let arg = s(&r["arg"]);
+    match r["id"].as_str().unwrap_or("") {
+        "spf_pass_all" => t.r_spf_pass_all.into(),
+        "dmarc_missing" => t.r_dmarc_missing.into(),
+        "dmarc_none" => t.r_dmarc_none.into(),
+        "spf_hardfail_no_dmarc" => t.r_spf_hardfail_no_dmarc.into(),
+        "spf_missing" => t.r_spf_missing.into(),
+        "dmarc_pct" => t.r_dmarc_pct.replace("{}", &arg),
+        "spf_weak_with_dmarc" => t.r_spf_weak_with_dmarc.into(),
+        "enforced" => t.r_enforced.replace("{}", &arg),
+        "sp_none" => t.r_sp_none.into(),
+        "dkim_not_found" => t.r_dkim_not_found.into(),
+        "no_mx" => t.r_no_mx.into(),
+        other => other.to_string(),
+    }
+}
+
+/// Mail perimeter rows: domain, MX, SPF, DKIM, DMARC, spoofing risk with its reasons.
+fn perimeter_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
+    let state = |v: &str| match v {
+        "missing" => t.missing.to_string(),
+        "broken" => t.broken.to_string(),
+        "" => "-".to_string(),
+        x => x.to_string(),
+    };
+    list(c, "mail_perimeter")
+        .into_iter()
+        .map(|r| {
+            let join = |k: &str| {
+                r[k].as_array()
+                    .map(|a| a.iter().map(s).collect::<Vec<_>>().join(", "))
+                    .unwrap_or_default()
+            };
+            let mx = join("mx");
+            let dkim = join("dkim");
+            let mut dmarc = state(&s(&r["dmarc"]));
+            let pct = r["dmarc_pct"].as_u64().unwrap_or(100);
+            if pct < 100 && !matches!(dmarc.as_str(), "-") {
+                dmarc.push_str(&format!(" ({pct}%)"));
+            }
+            let level = match r["risk"].as_str().unwrap_or("") {
+                "low" => t.risk_low,
+                "medium" => t.risk_medium,
+                "high" => t.risk_high,
+                _ => "-",
+            };
+            let reasons: Vec<String> = r["reasons"]
+                .as_array()
+                .map(|a| a.iter().map(|x| perimeter_reason(t, x)).collect())
+                .unwrap_or_default();
+            [
+                s(&r["domain"]),
+                if mx.is_empty() { t.missing.into() } else { mx },
+                state(&s(&r["spf"])),
+                if dkim.is_empty() {
+                    t.not_found.into()
+                } else {
+                    dkim
+                },
+                dmarc,
+                if reasons.is_empty() {
+                    level.to_string()
+                } else {
+                    format!("{level}: {}", reasons.join("; "))
+                },
+            ]
+        })
+        .collect()
+}
+
+/// HTML: certificates, mail perimeter, mail policies, SaaS/clouds and out-of-scope candidates.
 pub(crate) fn html(c: &Ctx, h: &mut String) {
     if c.snap.infra.is_null() {
         return;
@@ -288,6 +360,11 @@ pub(crate) fn html(c: &Ctx, h: &mut String) {
             [t.endpoint, t.protocol, t.issuer, t.valid, t.trust, t.issues],
             &certs,
         );
+    }
+    let per = perimeter_rows(c, t);
+    if !per.is_empty() {
+        let _ = write!(h, "<h3 id=\"mailperimeter\">{}</h3>", esc(t.perimeter));
+        html_table(c, h, [t.domain, t.mx, "SPF", "DKIM", "DMARC", t.risk], &per);
     }
     let mail = mail_rows(c, t);
     if !mail.is_empty() {
@@ -331,6 +408,11 @@ pub(crate) fn md(c: &Ctx, o: &mut String) {
             [t.endpoint, t.protocol, t.issuer, t.valid, t.trust, t.issues],
             &certs,
         );
+    }
+    let per = perimeter_rows(c, t);
+    if !per.is_empty() {
+        let _ = writeln!(o, "### {}\n", mesc(t.perimeter));
+        md_table(c, o, [t.domain, t.mx, "SPF", "DKIM", "DMARC", t.risk], &per);
     }
     let mail = mail_rows(c, t);
     if !mail.is_empty() {
@@ -376,6 +458,15 @@ pub(crate) fn doc_tables(c: &Ctx) -> Vec<crate::table::DocTable> {
             red(certs.into_iter().map(Vec::from).collect()),
         ));
     }
+    let per = perimeter_rows(c, t);
+    if !per.is_empty() {
+        out.push(DocTable::new(
+            t.perimeter,
+            None,
+            &[t.domain, t.mx, "SPF", "DKIM", "DMARC", t.risk],
+            red(per.into_iter().map(Vec::from).collect()),
+        ));
+    }
     let mail = mail_rows(c, t);
     if !mail.is_empty() {
         out.push(DocTable::new(
@@ -413,6 +504,6 @@ pub(crate) fn json(c: &Ctx) -> Value {
     }
     let t = infra_strings(c.o.lang);
     json!({
-        "certs": cert_rows(c, t), "mail": mail_rows(c, t), "saas": saas_rows(c), "oos": oos_rows(c, t),
+        "certs": cert_rows(c, t), "mail_perimeter": perimeter_rows(c, t), "mail": mail_rows(c, t), "saas": saas_rows(c), "oos": oos_rows(c, t),
     })
 }

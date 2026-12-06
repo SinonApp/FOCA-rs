@@ -335,6 +335,7 @@ pub(crate) struct JobSink<'a> {
     scope: Option<&'a Scope>,
     seen: HashSet<(String, Option<String>)>,
     jobs: Vec<Job>,
+    pushed: u64,
     skipped_excluded: u64,
     /// Calibration contexts already in use (limited by `max_contexts`).
     contexts: HashSet<CtxKey>,
@@ -347,9 +348,14 @@ impl<'a> JobSink<'a> {
             scope,
             seen: HashSet::new(),
             jobs: Vec::new(),
+            pushed: 0,
             skipped_excluded: 0,
             contexts: HashSet::new(),
         }
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.cfg.max_requests > 0 && self.pushed >= self.cfg.max_requests
     }
 
     fn allowed_host(&self, h: &str) -> bool {
@@ -369,7 +375,7 @@ impl<'a> JobSink<'a> {
         expect: Expect,
         depth: u8,
     ) -> bool {
-        if !matches!(url.scheme(), "http" | "https") {
+        if self.is_full() || !matches!(url.scheme(), "http" | "https") {
             return false;
         }
         let key = (url.as_str().to_string(), host.clone());
@@ -423,6 +429,7 @@ impl<'a> JobSink<'a> {
             depth,
             ctx,
         });
+        self.pushed += 1;
         true
     }
 
@@ -731,6 +738,9 @@ pub(crate) fn content_jobs(
         None => c.template.url.clone(),
     };
     for w in &c.wordlist.words {
+        if sink.is_full() {
+            break;
+        }
         let mut variants = vec![w.clone()];
         if !w.ends_with('/') {
             for e in &c.extensions {

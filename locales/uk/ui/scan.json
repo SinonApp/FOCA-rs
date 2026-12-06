@@ -92,6 +92,8 @@
   "sources.desc_buckets": "Посилання на S3/GCS/Azure зі сторінок і документів; лістинг: лише в «Повному»",
   "sources.name_grepapp": "grep.app (публічний код)",
   "sources.desc_grepapp": "Де домен трапляється в публічних репозиторіях; без гарантій: буває захист від ботів",
+  "sources.name_emailintel": "Email Intel (DNS, сертифікати, RDAP, PGP, Gravatar)",
+  "sources.desc_emailintel": "Публічні адреси зі сторінок і JS, SOA/DMARC/TLS-RPT/CAA, сертифікатів і RDAP; перевірка ключа PGP і Gravatar",
   "sources.name_ports": "Скан портів (TCP)",
   "sources.desc_ports": "Лише в «Повному»: відкриті TCP-порти, банери й версії на живих хостах скоупу (винятки не чіпаються)",
   "sources.name_tls": "TLS/X.509-інспектор",

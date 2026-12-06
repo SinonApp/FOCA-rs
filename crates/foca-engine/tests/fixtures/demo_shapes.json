@@ -3034,6 +3034,28 @@
            ]
           }
          }
+        },
+        "emailintel": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "status": {
+           "t": [
+            "string"
+           ]
+          },
+          "n": {
+           "t": [
+            "number"
+           ]
+          },
+          "error": {
+           "t": [
+            "null"
+           ]
+          }
+         }
         }
        }
       },
@@ -3903,6 +3925,48 @@
             }
            }
           }
+         }
+        }
+       }
+      },
+      "email_intel": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "addr": {
+          "t": [
+           "string"
+          ]
+         },
+         "sources": {
+          "t": [
+           "array"
+          ],
+          "items": {
+           "t": [
+            "string"
+           ]
+          }
+         },
+         "pgp": {
+          "t": [
+           "bool"
+          ]
+         },
+         "wkd": {
+          "t": [
+           "bool"
+          ]
+         },
+         "gravatar": {
+          "t": [
+           "bool"
+          ]
          }
         }
        }
@@ -6858,6 +6922,28 @@
            ]
           }
          }
+        },
+        "emailintel": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "status": {
+           "t": [
+            "string"
+           ]
+          },
+          "n": {
+           "t": [
+            "number"
+           ]
+          },
+          "error": {
+           "t": [
+            "null"
+           ]
+          }
+         }
         }
        }
       },
@@ -7726,6 +7812,48 @@
             }
            }
           }
+         }
+        }
+       }
+      },
+      "email_intel": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "addr": {
+          "t": [
+           "string"
+          ]
+         },
+         "sources": {
+          "t": [
+           "array"
+          ],
+          "items": {
+           "t": [
+            "string"
+           ]
+          }
+         },
+         "pgp": {
+          "t": [
+           "bool"
+          ]
+         },
+         "wkd": {
+          "t": [
+           "bool"
+          ]
+         },
+         "gravatar": {
+          "t": [
+           "bool"
+          ]
          }
         }
        }
@@ -8711,6 +8839,85 @@
            ]
           },
           "detail": {
+           "t": [
+            "string"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "mail_perimeter": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "domain": {
+        "t": [
+         "string"
+        ]
+       },
+       "mx": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "string"
+         ]
+        }
+       },
+       "spf": {
+        "t": [
+         "string"
+        ]
+       },
+       "dkim": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "string"
+         ]
+        }
+       },
+       "dmarc": {
+        "t": [
+         "string"
+        ]
+       },
+       "dmarc_pct": {
+        "t": [
+         "number"
+        ]
+       },
+       "risk": {
+        "t": [
+         "string"
+        ]
+       },
+       "reasons": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "id": {
+           "t": [
+            "string"
+           ]
+          },
+          "arg": {
            "t": [
             "string"
            ]

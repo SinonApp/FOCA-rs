@@ -590,6 +590,7 @@
     { id: "wellknown", name: "robots / sitemap / security.txt (архив)", key: null },
     { id: "buckets", name: "Облачные хранилища", key: null },
     { id: "grepapp", name: "grep.app (публичный код)", key: null },
+    { id: "emailintel", name: "Email Intel (DNS, сертификаты, RDAP, PGP, Gravatar)", key: null },
     // Port scan (foca_net::ports) and site file search (foca-fuzz): active phase only.
     { id: "ports", name: "Порты (TCP)", key: null, active: true },
     // Subdomain enumeration and the TLS/X.509 inspector: standard and full profiles only.
@@ -4440,12 +4441,19 @@
   }
 
   // ---- Site recon (snapshot.recon, as crates/foca-engine/src/scan/recon.rs → snapshot_of) ----
-  const RECON_SRC = ["recon", "webaudit", "wellknown", "buckets", "grepapp"];
+  const RECON_SRC = ["recon", "webaudit", "wellknown", "buckets", "grepapp", "emailintel"];
   const emptyRecon = () => ({
     at: null,
     scan: null,
     level: null,
-    sources: { recon: null, webaudit: null, wellknown: null, buckets: null, grepapp: null },
+    sources: {
+      recon: null,
+      webaudit: null,
+      wellknown: null,
+      buckets: null,
+      grepapp: null,
+      emailintel: null,
+    },
     // Web audit per site (docs/API.md → recon.web[]); filled by the core's webaudit source.
     web: [],
     sites: [],
@@ -4460,6 +4468,8 @@
     secrets: [],
     buckets: [],
     code: null,
+    // Email Intel (docs/API.md → recon.email_intel[]): addresses with their sources and checks.
+    email_intel: [],
   });
   // Versions with an "outdated" threshold, as in the foca-recon/tech.rs rules.
   const TECH_DB = {
@@ -4815,6 +4825,7 @@
         grepapp: blocked
           ? { status: "blocked", n: null, error: "защита от ботов (челлендж grep.app)" }
           : { status: "ok", n: 2, error: null },
+        emailintel: { status: "ok", n: 3, error: null },
       },
       sites: [site],
       web: [webAuditOf(dom, lvl)],
@@ -4835,6 +4846,11 @@
       secrets,
       buckets,
       code,
+      email_intel: [
+        { addr: `info@${dom}`, sources: ["mailto", "jsonld"], pgp: false, wkd: false, gravatar: false },
+        { addr: `hostmaster@${dom}`, sources: ["soa", "rdap"], pgp: true, wkd: false, gravatar: false },
+        { addr: `dmarc@${dom}`, sources: ["dmarc"], pgp: false, wkd: false, gravatar: true },
+      ],
     };
   }
   const cmpVer = (a, b) => {
@@ -6061,6 +6077,7 @@
     saas: [],
     tenant: [],
     mail_policy: [],
+    mail_perimeter: [],
     cert: [],
     ct: [],
     cdn: [],
@@ -6263,6 +6280,20 @@
       })),
       dnssec,
       issues,
+    });
+    // MX, SPF, DKIM and DMARC in one summary (foca_net::mail::mail_perimeter).
+    out.mail_perimeter.push({
+      domain: dom,
+      mx: [`mx1.${dom}`, `mx2.${dom}`],
+      spf: "~all",
+      dkim: ["selector1"],
+      dmarc: "quarantine",
+      dmarc_pct: 50,
+      risk: "medium",
+      reasons: [
+        { id: "dmarc_pct", arg: "50" },
+        { id: "sp_none", arg: "" },
+      ],
     });
     // Certificate history (CT): first appearance and issuers of hosts with TLS; dangling names whose
     // certificates stopped being renewed; organisations from O=.

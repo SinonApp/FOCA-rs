@@ -234,6 +234,22 @@ pub(crate) fn html(c: &Ctx, h: &mut String) {
             .collect();
         table(h, &[t.name, t.category, t.state], rows);
     }
+    if !r.email_intel.is_empty() {
+        let _ = write!(h, "<h4>{}</h4>", esc(t.emails));
+        let rows = r
+            .email_intel
+            .iter()
+            .take(MAX_ROWS)
+            .map(|e| {
+                vec![
+                    format!("<span class=\"mono\">{}</span>", c.h(&e.addr)),
+                    c.h(&e.sources.join(", ")),
+                    esc(&e.checks(t.pgp, t.wkd, t.gravatar)),
+                ]
+            })
+            .collect();
+        table(h, &[t.address, t.source, t.checks], rows);
+    }
     if let Some(code) = r.code.as_ref().filter(|x| !x.hits.is_empty()) {
         list(
             h,
@@ -423,6 +439,23 @@ pub(crate) fn md(c: &Ctx, o: &mut String) {
             .collect(),
         String::new(),
     );
+    list(
+        o,
+        t.emails,
+        r.email_intel
+            .iter()
+            .take(MAX_ROWS)
+            .map(|e| {
+                format!(
+                    "{} · {} · {}",
+                    c.m(&e.addr),
+                    c.m(&e.sources.join(", ")),
+                    mesc(&e.checks(t.pgp, t.wkd, t.gravatar))
+                )
+            })
+            .collect(),
+        count(r.email_intel.len().min(MAX_ROWS), r.email_intel.len(), t),
+    );
     if let Some(code) = &r.code {
         list(
             o,
@@ -444,7 +477,7 @@ pub(crate) fn json(c: &Ctx) -> Value {
     if r.is_empty() {
         return Value::Null;
     }
-    json!({
+    let mut v = json!({
         "at": r.at, "level": r.level,
         "technologies": r.tech.iter().map(|x| json!({ "name": x.name, "version": x.version, "category": x.category, "outdated": x.outdated, "host": x.host })).collect::<Vec<_>>(),
         "favicons": r.sites.iter().filter_map(|s| s.favicon.as_ref().map(|f| json!({ "host": s.host, "url": f.url, "mmh3": f.mmh3, "md5": f.md5,
@@ -458,5 +491,14 @@ pub(crate) fn json(c: &Ctx) -> Value {
         "buckets": r.buckets.iter().map(|b| json!({ "name": b.name, "provider": b.label, "status": b.status, "keys": b.keys })).collect::<Vec<_>>(),
         "public_code": r.code.as_ref().map(|x| json!({ "query": x.query, "total": x.total,
             "hits": x.hits.iter().map(|h| json!({ "repo": h.repo, "path": h.path, "url": h.url })).collect::<Vec<_>>() })),
-    })
+    });
+    // only when Email Intel ran, so older report goldens keep their shape
+    if !r.email_intel.is_empty() {
+        v["emails"] = r
+            .email_intel
+            .iter()
+            .map(|e| json!({ "addr": e.addr, "sources": e.sources, "pgp": e.pgp, "wkd": e.wkd, "gravatar": e.gravatar }))
+            .collect();
+    }
+    v
 }

@@ -202,11 +202,28 @@ pub fn may_hold_address(line: &str) -> bool {
 pub fn find_in_line(line: &str) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = Vec::new();
     if line.contains('@') {
-        let mut from = 0;
+        let mut from = 0usize;
+        let bytes = line.as_bytes();
         for a in find_in_text(line) {
-            if let Some(i) = line[from..].to_lowercase().find(&a) {
-                out.push((from + i, a.clone()));
-                from += i + a.len();
+            let needle = a.as_bytes();
+            let found = if from <= bytes.len() && !needle.is_empty() {
+                bytes[from..]
+                    .windows(needle.len())
+                    .position(|w| w.eq_ignore_ascii_case(needle))
+            } else {
+                None
+            };
+            if let Some(i) = found {
+                let col = from + i;
+                if line.is_char_boundary(col) {
+                    out.push((col, a.clone()));
+                } else {
+                    out.push((0, a.clone()));
+                }
+                from = (col + needle.len()).min(bytes.len());
+                while from < bytes.len() && !line.is_char_boundary(from) {
+                    from += 1;
+                }
             } else {
                 out.push((0, a));
             }
@@ -654,5 +671,13 @@ mod tests {
         assert_eq!(v, vec!["o.kovalenko@contoso.example", "info@x.ua"]);
         assert!(is_role("HR@corp.ua"));
         assert!(!valid_addr("x@localhost"));
+    }
+
+    #[test]
+    fn find_in_line_handles_multibyte_case_expansion_without_panic() {
+        let hits = find_in_line("İa@b.comПc@d.com");
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        assert_eq!(hits[0].1, "a@b.com");
+        assert_eq!(hits[1].1, "c@d.com");
     }
 }

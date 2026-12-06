@@ -210,19 +210,21 @@ fn match_at(
     if let Some(g) = r.given(a.text) {
         let shape_ok = (is_cap(a.text) && capish(b.text)) || (is_upper(a.text) && is_upper(b.text));
         let strong = is_upper(b.text) && !is_upper(a.text);
+        let gender = if g.gender == Gender::Unknown {
+            Gender::Male
+        } else {
+            g.gender
+        };
+        // `Мельнику`, `Шевчукові`: the surname suffix shows in the nominative only.
+        let nom = surname_nom(b.text, gender, g.case);
         if shape_ok
             && cyr(a.text)
             && surname_tok(b, v, true)
             && r.given(b.text).is_none()
-            && (r.surname_suffix(b.text) || strong)
+            && (r.surname_suffix(b.text) || r.surname_suffix(&nom) || strong)
             && (!r.ambiguous(&g.nom) || strong)
         {
-            let gender = if g.gender == Gender::Unknown {
-                Gender::Male
-            } else {
-                g.gender
-            };
-            let name = format!("{} {}", g.nom, surname_nom(b.text, gender, g.case));
+            let name = format!("{} {}", g.nom, nom);
             return Some((found(name, NameForm::GivenSurname, a.s, b.e, lang), 2));
         }
     }

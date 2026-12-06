@@ -246,6 +246,14 @@ pub(super) async fn passive(
         let mut pv = serde_json::to_value(&pol).unwrap_or_default();
         pv["domain"] = json!(d);
         put(c, "mail_policy", d, &pv);
+        // MX, SPF, DKIM and DMARC in one summary with the spoofing risk (report card)
+        let mp = foca_net::mail::mail_perimeter(d, &mail);
+        put(
+            c,
+            "mail_perimeter",
+            d,
+            &serde_json::to_value(&mp).unwrap_or_default(),
+        );
         for i in pol.issues.iter().filter(|i| i.sev != "info") {
             let (category, recommendation) = mail_policy_advice(&i.id);
             let nf = facts::net_finding(
@@ -1218,8 +1226,24 @@ fn record_inspection(
     h.tls = Some(
         json!({ "port": ins.port, "version": ins.version, "issuer": ins.leaf().map(|l| l.issuer.text.clone()),
         "not_after": ins.leaf().map(|l| l.not_after), "days_left": audit.as_ref().map(|a| a.days_left),
-        "issues": issues.iter().map(|i| i.code.clone()).collect::<Vec<_>>() }),
+        "issues": issues.iter().map(|i| i.code.clone()).collect::<Vec<_>>(),
+        "emails": ins.leaf().map(cert_emails).unwrap_or_default() }),
     );
+}
+
+/// Addresses in a certificate: subject `emailAddress` and SAN `rfc822Name` (Email Intel).
+fn cert_emails(leaf: &foca_net::tls::x509::CertInfo) -> Vec<String> {
+    let mut v: Vec<String> = leaf
+        .subject
+        .email
+        .iter()
+        .chain(&leaf.san_email)
+        .map(|e| e.trim().to_ascii_lowercase())
+        .filter(|e| e.contains('@'))
+        .collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 fn opts() -> InspectOptions {
@@ -1647,6 +1671,7 @@ pub(crate) fn view(db: &foca_store::ProjectDb) -> Value {
         "saas",
         "tenant",
         "mail_policy",
+        "mail_perimeter",
         "cert",
         "ct",
         "cdn",

@@ -23,6 +23,112 @@ fn ukrainian_forms() {
     assert!(n.contains(&"Мельник І.В.".to_string()), "{n:?}");
 }
 
+fn emails_of(s: &TextScan, n: &str) -> Vec<String> {
+    s.people
+        .iter()
+        .filter(|m| m.name.contains(n))
+        .flat_map(|m| m.emails.clone())
+        .collect()
+}
+
+#[test]
+fn email_on_a_nearby_line_needs_a_name_match() {
+    let s = scan(
+        "Петренко Іван Васильович\n\
+         кафедра права\n\
+         pravo.dept@univ.edu.ua\n",
+    );
+    assert!(emails_of(&s, "Петренко").is_empty(), "{:?}", s.people);
+    let s = scan(
+        "Петренко Іван Васильович\n\
+         кафедра права\n\
+         i.petrenko@univ.edu.ua\n",
+    );
+    assert_eq!(emails_of(&s, "Петренко"), vec!["i.petrenko@univ.edu.ua"]);
+}
+
+#[test]
+fn email_on_a_shared_line_goes_to_the_matching_name() {
+    let s = scan("Петренко І.В. kovalenko@univ.edu.ua, Коваленко О.М. доцент\n");
+    assert!(emails_of(&s, "Петренко").is_empty(), "{:?}", s.people);
+    assert_eq!(emails_of(&s, "Коваленко"), vec!["kovalenko@univ.edu.ua"]);
+    // A shared line with an address that matches nobody links it to nobody.
+    let s = scan("Петренко І.В. office@univ.edu.ua, Коваленко О.М.\n");
+    assert!(
+        s.people.iter().all(|m| m.emails.is_empty()),
+        "{:?}",
+        s.people
+    );
+}
+
+#[test]
+fn email_in_a_single_name_row_is_kept() {
+    let s = scan("Коваленко Олена Петрівна | доцент | olena.m@univ.edu.ua\n");
+    assert_eq!(emails_of(&s, "Коваленко"), vec!["olena.m@univ.edu.ua"]);
+}
+
+#[test]
+fn bibliography_zone_marks_every_name_as_cited() {
+    let t = "Завідувач кафедри доц. Мирошник Олег Петрович\n\
+             Список використаних джерел\n\
+             Корецький Володимир Михайлович. Державне право\n\
+             Emily Carter, John Novak. Data rules\n";
+    let s = scan(t);
+    let cited = |n: &str| {
+        s.people
+            .iter()
+            .find(|m| m.name.contains(n))
+            .map(|m| m.cited)
+    };
+    assert_eq!(cited("Мирошник"), Some(false), "{:?}", s.people);
+    assert_eq!(cited("Корецький"), Some(true), "{:?}", s.people);
+    assert_eq!(cited("Carter"), Some(true), "{:?}", s.people);
+    // The zone ends at an appendix heading.
+    let t = "References\nEmily Carter. Data rules\nДодаток А\nДиректор Олена Коваленко\n";
+    let s = scan(t);
+    let cited = |n: &str| {
+        s.people
+            .iter()
+            .find(|m| m.name.contains(n))
+            .map(|m| m.cited)
+    };
+    assert_eq!(cited("Carter"), Some(true), "{:?}", s.people);
+    assert_eq!(cited("Коваленко"), Some(false), "{:?}", s.people);
+}
+
+#[test]
+fn commemorative_names_are_not_people() {
+    let n = names(
+        "Київський університет імені Тараса Шевченка\n\
+         Університет ім. Михайла Драгоманова, проректор Петренко Іван Васильович\n",
+    );
+    assert!(!n.iter().any(|x| x.contains("Шевченк")), "{n:?}");
+    assert!(!n.iter().any(|x| x.contains("Драгоманов")), "{n:?}");
+    assert!(n.contains(&"Петренко Іван Васильович".to_string()), "{n:?}");
+}
+
+#[test]
+fn oblique_surnames_reach_the_nominative() {
+    let n = names(
+        "Лист Олені Вишневській та Петру Мельнику.\n\
+         Подяка Андрію Шевчукові підписана.\n",
+    );
+    assert!(n.contains(&"Олена Вишневська".to_string()), "{n:?}");
+    assert!(n.contains(&"Петро Мельник".to_string()), "{n:?}");
+    assert!(n.contains(&"Андрій Шевчук".to_string()), "{n:?}");
+}
+
+#[test]
+fn weak_surname_needs_context_or_full_name() {
+    // `-ов`/`-ин` endings alone are weak evidence for two words without any context.
+    let n = names("Марина Бородин вийшла на берег.\n");
+    assert!(n.is_empty(), "{n:?}");
+    let n = names("Доцент Марина Бородин\n");
+    assert_eq!(n, vec!["Марина Бородин".to_string()]);
+    let n = names("Бородин Іван Петрович\n");
+    assert_eq!(n, vec!["Бородин Іван Петрович".to_string()]);
+}
+
 #[test]
 fn bibliography_authors_are_cited_staff_are_not() {
     let t = "Список джерел\n\

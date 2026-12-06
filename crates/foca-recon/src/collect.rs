@@ -24,6 +24,9 @@ pub struct CollectOptions {
     /// Maximum number of same-site stylesheets (`<link rel=stylesheet>`) fetched for CSS
     /// technology signals.
     pub max_styles: usize,
+    /// Maximum number of same-site contact pages (`/contacts`, `/kontakty`, `Контакти`) fetched
+    /// for public e-mail addresses (Email Intel).
+    pub max_contact_pages: usize,
 }
 
 impl Default for CollectOptions {
@@ -32,6 +35,7 @@ impl Default for CollectOptions {
             archive: None,
             max_scripts: 10,
             max_styles: 5,
+            max_contact_pages: 2,
         }
     }
 }
@@ -61,6 +65,81 @@ pub fn stylesheet_links(html: &str, base: &str) -> Vec<String> {
             .map(|u| u.to_string())
             .unwrap_or(href);
         if !out.contains(&abs) {
+            out.push(abs);
+        }
+    }
+    out
+}
+
+/// Words of a contact page in a link URL or text (several languages).
+const CONTACT_WORDS: &[&str] = &[
+    "contact",
+    "kontakt",
+    "контакт",
+    "impressum",
+    "about-us",
+    "pro-nas",
+    "про нас",
+    "о нас",
+    "staff",
+    "персонал",
+    "співробітник",
+    "сотрудник",
+];
+
+/// `%D0%BA%D0%BE...` back to UTF-8 (Cyrillic page paths); invalid escapes stay as they are.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = (b[i] == b'%')
+            .then(|| s.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match hex {
+            Some(x) => {
+                out.push(x);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Absolute URLs of the home page links that lead to contact pages, in document order.
+pub fn contact_links(html: &str, base: &str) -> Vec<String> {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        regex::Regex::new(r#"(?is)<a\b[^>]*?\bhref\s*=\s*["']([^"'#]+)["'][^>]*>(.{0,200}?)</a>"#)
+            .expect("re")
+    });
+    let base_url = url::Url::parse(base).ok();
+    let mut out = Vec::new();
+    for c in re.captures_iter(html) {
+        let href = c.get(1).map_or("", |m| m.as_str()).trim();
+        let text = c.get(2).map_or("", |m| m.as_str()).to_lowercase();
+        let lh = href.to_lowercase();
+        if lh.starts_with("mailto:") || lh.starts_with("tel:") || lh.starts_with("javascript:") {
+            continue;
+        }
+        let decoded = percent_decode(&lh);
+        if !CONTACT_WORDS
+            .iter()
+            .any(|w| lh.contains(w) || decoded.contains(w) || text.contains(w))
+        {
+            continue;
+        }
+        let abs = base_url
+            .as_ref()
+            .and_then(|b| b.join(href).ok())
+            .map(|u| u.to_string())
+            .unwrap_or_else(|| href.to_string());
+        if abs != base && !out.contains(&abs) {
             out.push(abs);
         }
     }
@@ -127,7 +206,8 @@ fn same_site(url: &str, host: &str) -> bool {
         .is_some_and(|h| h == host || h.ends_with(&format!(".{host}")))
 }
 
-/// Fetches the home page (`https`, then `http`), favicon and same-site scripts into `input`.
+/// Fetches the home page (`https`, then `http`), favicon, same-site scripts and contact pages
+/// into `input`.
 ///
 /// Returns the home page URL.
 ///
@@ -200,6 +280,22 @@ pub async fn fetch_site(
         .first()
         .map(|p| p.html.clone())
         .unwrap_or_default();
+    for c in contact_links(&home, &url)
+        .iter()
+        .filter(|c| same_site(c, host))
+        .take(opts.max_contact_pages)
+    {
+        if client.is_cancelled() {
+            break;
+        }
+        if let Ok(f) = fetch(client, c, archive, 2 << 20).await {
+            input.pages.push(PageInput {
+                url: c.clone(),
+                headers: f.headers,
+                html: String::from_utf8_lossy(&f.body).into_owned(),
+            });
+        }
+    }
     for s in stylesheet_links(&home, &url)
         .iter()
         .filter(|s| same_site(s, host))
@@ -264,4 +360,26 @@ pub async fn wellknown(
     let mut rep = harvest_from_archive(client, &cdx, &opts).await;
     rep.errors.extend(errors);
     Ok(rep)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_contact_page_links() {
+        let html = r#"<a href="/about">About</a><a href="/kontakty/">Зв'язок</a>
+            <a href="https://univ.edu.ua/staff">Наші люди</a><a href="mailto:a@b.ua">contact</a>
+            <a href="/news">Контакти приймальної комісії</a><a href="/kontakty/">dup</a>
+            <a href="/%D0%BA%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%B8">Зв'язок</a>"#;
+        assert_eq!(
+            contact_links(html, "https://univ.edu.ua/"),
+            vec![
+                "https://univ.edu.ua/kontakty/",
+                "https://univ.edu.ua/staff",
+                "https://univ.edu.ua/news",
+                "https://univ.edu.ua/%D0%BA%D0%BE%D0%BD%D1%82%D0%B0%D0%BA%D1%82%D0%B8"
+            ]
+        );
+    }
 }

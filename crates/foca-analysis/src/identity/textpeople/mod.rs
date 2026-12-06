@@ -32,7 +32,7 @@ mod other;
 mod slavic;
 mod titles;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub use contacts::{ContactKind, PhoneHit};
 use lang::{fold, registry, Script};
@@ -546,7 +546,24 @@ pub fn scan(text: &str) -> TextScan {
         .map(|li| find_wrapped(&lines, li, &vocab, doc_lang))
         .collect();
     let cs = contacts::scan(text, &lines, doc_lang);
+    // Lines after a bibliography heading up to an appendix heading are cited works.
+    let mut in_bib = false;
+    let bib: Vec<bool> = lines
+        .iter()
+        .map(|l| {
+            if titles::bib_heading(l) {
+                in_bib = true;
+                false
+            } else {
+                if titles::bib_end(l) {
+                    in_bib = false;
+                }
+                in_bib
+            }
+        })
+        .collect();
     let mut people = Vec::new();
+    let mut slot: HashMap<(usize, usize), usize> = HashMap::new();
     for (li, fs) in found.iter().enumerate() {
         for (k, f) in fs.iter().enumerate() {
             if people.len() >= MAX_PEOPLE {
@@ -562,16 +579,32 @@ pub fn scan(text: &str) -> TextScan {
                 after: &line[f.e..to],
                 alone: fs.len() == 1,
             };
+            if titles::commemorative(ctx.before) {
+                continue;
+            }
             let sig = titles::signatory(&ctx);
+            let title = titles::title(&ctx);
+            let unit = titles::unit(&ctx);
+            if f.form == NameForm::GivenSurname
+                && titles::weak_surname(&f.name)
+                && title.is_none()
+                && unit.is_none()
+                && !sig
+            {
+                continue;
+            }
+            // A position next to the name (`Завідувач кафедри доц. ...` after the list) marks
+            // staff even inside a bibliography zone.
+            let cited = !sig && ((bib[li] && title.is_none()) || titles::cited(&ctx));
             let mut m = Mention {
                 name: f.name.clone(),
                 form: f.form,
                 lang: f.lang,
                 line: li + 1,
-                title: titles::title(&ctx),
-                unit: titles::unit(&ctx),
+                title,
+                unit,
                 signatory: sig,
-                cited: !sig && titles::cited(&ctx),
+                cited,
                 phones: vec![],
                 emails: vec![],
                 ids: vec![],
@@ -608,15 +641,16 @@ pub fn scan(text: &str) -> TextScan {
                 }
                 match (c.kind, &c.value) {
                     ("phone", Some(v)) if !m.phones.contains(v) => m.phones.push(v.clone()),
-                    ("email", Some(v)) if !m.emails.contains(v) => m.emails.push(v.clone()),
                     ("phone" | "email" | "address" | "edrpou", _) => {}
                     (k, _) if !m.ids.contains(&k) => m.ids.push(k),
                     _ => {}
                 }
             }
+            slot.insert((li, k), people.len());
             people.push(m);
         }
     }
+    link_emails(&cs.list, &found, &slot, &mut people);
     let mut emails: Vec<String> = Vec::new();
     for c in cs.list.iter().filter(|c| c.kind == "email") {
         if let Some(v) = &c.value {
@@ -631,6 +665,50 @@ pub fn scan(text: &str) -> TextScan {
         phones: cs.phones.clone(),
         emails,
         counts: cs.counts(),
+    }
+}
+
+/// `true` when the local part of `email` fits the name (`i.petrenko`, `ipetrenko`, `petrenko`,
+/// `ivan.petrenko` for `Петренко Іван Васильович`).
+fn email_fits(name: &str, email: &str) -> bool {
+    crate::people::compatible(&crate::people::parse(name), &crate::people::parse(email))
+}
+
+/// Links e-mail addresses to people. An address belongs to a person when it is in the same
+/// line (cell) as that one name, or when its local part fits the name: on a line with several
+/// names (only the fitting one gets it) and on a nearby line without names (only the closest
+/// single-name line, no other names in between). Addresses that fit nobody stay unlinked.
+fn link_emails(
+    list: &[contacts::Contact],
+    found: &[Vec<Found>],
+    slot: &HashMap<(usize, usize), usize>,
+    people: &mut [Mention],
+) {
+    for c in list.iter().filter(|c| c.kind == "email") {
+        let Some(v) = &c.value else { continue };
+        let here = found.get(c.li).map(Vec::len).unwrap_or(0);
+        let target = match here {
+            1 => slot.get(&(c.li, 0)).copied(),
+            0 => nearest_name_line(found, c.li)
+                .filter(|&li| {
+                    !(c.li.min(li)..=c.li.max(li))
+                        .any(|x| x != li && found.get(x).is_some_and(|f| !f.is_empty()))
+                })
+                .and_then(|li| slot.get(&(li, 0)).copied())
+                .filter(|&i| email_fits(&people[i].name, v)),
+            n => {
+                let fits: Vec<usize> = (0..n)
+                    .filter_map(|k| slot.get(&(c.li, k)).copied())
+                    .filter(|&i| email_fits(&people[i].name, v))
+                    .collect();
+                (fits.len() == 1).then(|| fits[0])
+            }
+        };
+        if let Some(i) = target {
+            if !people[i].emails.contains(v) {
+                people[i].emails.push(v.clone());
+            }
+        }
     }
 }
 

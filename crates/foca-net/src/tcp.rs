@@ -214,12 +214,9 @@ pub(crate) async fn dial(
         .filter(|p| !p.trim().is_empty())
     {
         let pu = url::Url::parse(p.trim()).map_err(|e| NetError::Proxy(e.to_string()))?;
-        let addr = format!(
-            "{}:{}",
-            pu.host_str().unwrap_or(""),
-            pu.port_or_known_default().unwrap_or(1080)
-        );
-        let mut s = tokio::time::timeout(timeout, TcpStream::connect(addr))
+        let proxy_host = pu.host_str().unwrap_or("").trim_matches(['[', ']']);
+        let proxy_port = pu.port_or_known_default().unwrap_or(1080);
+        let mut s = tokio::time::timeout(timeout, TcpStream::connect((proxy_host, proxy_port)))
             .await
             .map_err(|_| NetError::Timeout)??;
         let ip = ips.first().copied();

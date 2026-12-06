@@ -1298,9 +1298,8 @@
     hideMini: true,
     sub: p => {
       const nb = neighbors(p.id);
-      return nb.i >= 0
-        ? `${F.t("findings.n_of", { i: nb.i + 1, n: nb.n }, "{i} из {n}")} · ${F.project.name}`
-        : F.project.name;
+      const pn = (F.project && F.project.name) || "";
+      return nb.i >= 0 ? `${F.t("findings.n_of", { i: nb.i + 1, n: nb.n }, "{i} из {n}")} · ${pn}` : pn;
     },
     actions: p => {
       const nb = neighbors(p.id);
@@ -1339,8 +1338,9 @@
 
   // ---------- card actions ----------
   const setStatus = (id, st, snack = true) => {
-    const f = byId(id),
-      prev = f.status;
+    const f = byId(id);
+    if (!f) return;
+    const prev = f.status;
     if (prev === st) return;
     setSt(id, st);
     F.render(true);

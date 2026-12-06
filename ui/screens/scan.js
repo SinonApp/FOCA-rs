@@ -110,6 +110,7 @@
     wellknown: "path",
     buckets: "db",
     grepapp: "hash",
+    emailintel: "mail",
   };
   // Subdomain sources (n counts names, not documents) and dork engines (may hit a captcha).
   const HOST_SRC = [
@@ -1055,7 +1056,9 @@
   };
   // Follow-up run of the restarts queued after their stage was over: starts at the earliest stage.
   const SRC_STAGE = { subdomains: "network", tls: "network", ports: "ports", fuzz: "fuzz" };
-  ["recon", "webaudit", "wellknown", "buckets", "grepapp"].forEach(x => (SRC_STAGE[x] = "recon"));
+  ["recon", "webaudit", "wellknown", "buckets", "grepapp", "emailintel"].forEach(
+    x => (SRC_STAGE[x] = "recon"),
+  );
   function followupStart(items) {
     const idx = id => STAGES.findIndex(x => x.id === id);
     let from = STAGES.length - 1;
