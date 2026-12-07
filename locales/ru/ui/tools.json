@@ -628,6 +628,8 @@
   "reextract.d_phones": "Телефоны",
   "reextract.findings_note": "Новых находок: {added}. Больше не подтверждаются: {removed} (убраны из списка, счётчиков и отчётов; статус и заметки вернутся, если находка появится снова).",
   "reextract.cancel": "Остановить",
+  "reextract.cancelling": "Останавливается…",
+  "reextract.eta": "~{t} осталось",
   "reextract.open_new": "Новые находки: {n}",
   "reextract.open_findings": "Открыть находки",
   "reextract.close": "Закрыть",

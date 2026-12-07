@@ -69,7 +69,9 @@ impl ServiceState {
             ev["done"].as_u64(),
             ev["total"].as_u64(),
         ) {
-            (Some("download"), Some(d), Some(t)) => Some((d.min(t), t)),
+            (Some("download" | "file" | "analysis"), Some(d), Some(t)) if t > 0 => {
+                Some((d.min(t), t))
+            }
             (Some(_), _, _) => None,
             _ => self.files,
         };

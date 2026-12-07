@@ -21,6 +21,36 @@
     return F.t("reextract.mb", { n: F.i18n && F.i18n.lang() === "en" ? v : v.replace(".", ",") }, "{n} МБ");
   };
   const docsN = n => F.tp("reextract.docs_n", n, { n }, "{n} документ|{n} документа|{n} документов");
+  const fmtDur = sec => {
+    const s = Math.max(1, Math.round(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    const lang = (F.i18n && F.i18n.lang()) || "ru";
+    const mU = lang === "en" ? "m" : lang === "uk" ? "хв" : "мин";
+    const sU = lang === "en" ? "s" : "с";
+    if (m >= 60) {
+      const h = Math.floor(m / 60);
+      const hU = lang === "en" ? "h" : lang === "uk" ? "год" : "ч";
+      return `${h} ${hU} ${m % 60} ${mU}`;
+    }
+    return m > 0 ? `${m} ${mU} ${r} ${sU}` : `${r} ${sU}`;
+  };
+  const fmtEta = r => {
+    if (!r || !r.total || !r.done || r.done >= r.total) return "";
+    const start = r.phaseStart || r.started_ms || r.startedAt;
+    if (!start) return "";
+    const elapsedSec = (Date.now() - start) / 1000;
+    if (elapsedSec < 1.5 || r.done < 2) return "";
+    const remSec = ((r.total - r.done) * elapsedSec) / r.done;
+    if (!Number.isFinite(remSec) || remSec < 1) return "";
+    return F.t("reextract.eta", { t: fmtDur(remSec) }, "~{t} осталось");
+  };
+  function syncOverview() {
+    if (F.cur && F.cur.path === "/p/overview") {
+      const row = document.querySelector(".rx-ov");
+      if (row) row.outerHTML = overviewRow();
+    }
+  }
 
   function refresh(id = pid(), rerender = true) {
     if (!id || ST.loading[id]) return Promise.resolve(ST.status[id]);
@@ -84,10 +114,20 @@
     const s = status();
     const r = (ST.sheet && ST.sheet.running) || (s && s.running);
     if (!r) return "";
+    const pct = r.total ? Math.round(((r.done || 0) * 100) / r.total) : 0;
+    const eta = fmtEta(r);
+    const base = F.t("reextract.progress", { done: r.done || 0, total: r.total || 0 }, "{done} из {total}");
+    const sub = [
+      `${base} (${pct}%)`,
+      r.stage === "analysis" ? F.t("reextract.st_analysis", "Пересчёт людей, контактов и находок") : "",
+      eta,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return ui.row({
       lead: ui.leadIcon("spin"),
       title: esc(F.t("reextract.running_t", "Повторный анализ документов")),
-      sub: esc(F.t("reextract.progress", { done: r.done || 0, total: r.total || 0 }, "{done} из {total}")),
+      sub: esc(sub),
       act: "rx-open",
     });
   }
@@ -215,6 +255,7 @@
   function progressHtml() {
     const r = ST.sheet.running || {};
     const pct = r.total ? Math.round(((r.done || 0) * 100) / r.total) : 0;
+    const eta = fmtEta(r);
     const what =
       r.stage === "analysis"
         ? F.t("reextract.st_analysis", "Пересчёт людей, контактов и находок")
@@ -224,7 +265,7 @@
             ? F.t("reextract.st_file", { name: r.name }, "Разбор: {name}")
             : F.t("reextract.st_start", "Подготовка");
     return `<div class="rx-prog" role="status" aria-live="polite">
-      <div class="rx-prog-n"><b>${esc(F.t("reextract.progress", { done: r.done || 0, total: r.total || 0 }, "{done} из {total}"))}</b><span>${pct}%</span></div>
+      <div class="rx-prog-n"><b>${esc(F.t("reextract.progress", { done: r.done || 0, total: r.total || 0 }, "{done} из {total}"))}</b><span>${esc(eta ? `${eta} · ${pct}%` : `${pct}%`)}</span></div>
       <div class="pbar"><i style="width:${pct}%"></i></div>
       <div class="s rx-prog-what">${esc(what)}</div>
       <p class="fhint">${ic("info")}<span>${esc(F.t("reextract.bg_note", "Можно закрыть окно: анализ продолжится, итог появится здесь и на обзоре."))}</span></p>
@@ -297,8 +338,12 @@
   }
   function footerHtml() {
     const sh = ST.sheet;
-    if (sh.running)
-      return `<button class="btn block tonal" data-act="rx-cancel">${ic("stop")}${esc(F.t("reextract.cancel", "Остановить"))}</button>`;
+    if (sh.running) {
+      const cancelling = !!sh.running.cancelling;
+      return `<button class="btn block tonal" data-act="rx-cancel" ${cancelling ? "disabled" : ""}>${ic(cancelling ? "spin" : "stop")}${esc(
+        cancelling ? F.t("reextract.cancelling", "Останавливается…") : F.t("reextract.cancel", "Остановить"),
+      )}</button>`;
+    }
     if (sh.result) {
       const nf = sh.result.new_findings || 0;
       return `<div class="btnrow rx-fbtns"><button class="btn primary" data-act="rx-findings">${ic("alert")}${esc(
@@ -350,6 +395,7 @@
       cls: "rx-sheet",
       onClose: () => {
         if (ST.sheet) ST.sheet.el = null;
+        syncOverview();
       },
     });
     ST.sheet.el = el;
@@ -363,7 +409,19 @@
   F.on("scan", ev => {
     if (!ev || ev.type !== "reextract") return;
     const sh = ST.sheet;
-    const prog = { done: ev.done || 0, total: ev.total || 0, name: ev.name || "", stage: ev.stage };
+    const prevRun =
+      (sh && sh.project === ev.project && sh.running) ||
+      (ST.status[ev.project] && ST.status[ev.project].running);
+    const samePhase = prevRun && prevRun.stage === ev.stage;
+    const prog = {
+      done: ev.done || 0,
+      total: ev.total || 0,
+      name: ev.name || "",
+      stage: ev.stage,
+      started_ms: ev.started_ms || (prevRun && prevRun.started_ms) || Date.now(),
+      phaseStart: samePhase && prevRun.phaseStart ? prevRun.phaseStart : Date.now(),
+      cancelling: !!(prevRun && prevRun.cancelling),
+    };
     const st = ST.status[ev.project];
     const end = ["done", "cancelled", "yielded", "error"].includes(ev.stage);
     if (st) st.running = end ? null : prog;
@@ -405,10 +463,8 @@
           ),
         );
       refresh(ev.project);
-    } else if (F.cur && F.cur.path === "/p/overview" && !(sh && sh.el)) {
-      const row = document.querySelector(".rx-ov");
-      if (row) row.outerHTML = overviewRow();
     }
+    syncOverview();
   });
 
   Object.assign(F.actions, {
@@ -438,23 +494,40 @@
       const args = { project: sh.project, mode: ST.mode };
       if (sh.ids && sh.ids.length) Object.assign(args, { ids: sh.ids, restart: true });
       else if (sh.scope === "outdated" && !s.pending) args.outdated = true;
-      sh.running = { done: (s.pending && s.pending.done) || 0, total: 0, name: "", stage: "start" };
+      const now = Date.now();
+      sh.running = {
+        done: (s.pending && s.pending.done) || 0,
+        total: 0,
+        name: "",
+        stage: "start",
+        started_ms: now,
+        phaseStart: now,
+      };
+      if (ST.status[sh.project]) ST.status[sh.project].running = sh.running;
       paint();
+      syncOverview();
       F.api.project_reextract(args).then(
         r => {
           if (ST.sheet === sh && sh.running && !sh.running.total) sh.running.total = r.total || 0;
           paint();
+          syncOverview();
         },
         e => {
           sh.running = null;
+          if (ST.status[sh.project]) ST.status[sh.project].running = null;
           sh.error = F.coreMsg ? F.coreMsg(e.message || String(e), e.message_msg) : e.message || String(e);
           paint();
+          syncOverview();
         },
       );
     },
     "rx-cancel": () => {
       const sh = ST.sheet;
-      if (sh) F.api.reextract_cancel({ project: sh.project });
+      if (!sh || !sh.running || sh.running.cancelling) return;
+      sh.running.cancelling = true;
+      paint();
+      syncOverview();
+      F.api.reextract_cancel({ project: sh.project }).catch(() => {});
     },
     "rx-findings": () => {
       const sh = ST.sheet;

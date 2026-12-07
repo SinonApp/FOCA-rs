@@ -272,6 +272,10 @@ impl Engine {
         let total = run["total"].as_u64().unwrap_or(0);
         let run_mode = run["mode"].clone();
         let cancel = CancellationToken::new();
+        let started_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
         {
             let mut jobs = lock(&self.inner.reextract_jobs);
             if jobs.contains_key(&id) {
@@ -282,7 +286,13 @@ impl Engine {
                 crate::engine::ReJob {
                     cancel: cancel.clone(),
                     handle: None,
-                    progress: json!({ "done": run["done"], "total": total, "name": "", "stage": "start" }),
+                    progress: json!({
+                        "done": run["done"],
+                        "total": total,
+                        "name": "",
+                        "stage": "start",
+                        "started_ms": started_ms,
+                    }),
                 },
             );
         }
@@ -323,7 +333,22 @@ impl Engine {
     }
 
     fn reextract_progress(&self, project: &str, stage: &str, done: u64, total: u64, name: &str) {
-        let p = json!({ "done": done, "total": total, "name": name, "stage": stage });
+        let started_ms = lock(&self.inner.reextract_jobs)
+            .get(project)
+            .and_then(|j| j.progress.get("started_ms").and_then(Value::as_u64))
+            .unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0)
+            });
+        let p = json!({
+            "done": done,
+            "total": total,
+            "name": name,
+            "stage": stage,
+            "started_ms": started_ms,
+        });
         if let Some(j) = lock(&self.inner.reextract_jobs).get_mut(project) {
             j.progress = p.clone();
         }
@@ -526,15 +551,36 @@ impl Engine {
             tracing::info!(target: "foca::engine", "повторный анализ {project}: {s} на {done}/{total}");
             return Ok(ev);
         }
-        self.reextract_progress(project, "analysis", done, total, "");
+        self.reextract_progress(project, "analysis", 0, total, "");
         let e = self.clone();
         let db2 = db.clone();
-        let summary = tokio::task::spawn_blocking(move || -> Result<Value, CmdError> {
+        let proj = project.to_string();
+        let cancel2 = cancel.clone();
+        let run_for_summary = run.clone();
+        let summary_opt = tokio::task::spawn_blocking(move || -> Result<Option<Value>, CmdError> {
+            let mut last_emit = std::time::Instant::now();
+            let mut on_prog = |d_a: usize, t_a: usize| {
+                if d_a == t_a
+                    || d_a.is_multiple_of(5)
+                    || last_emit.elapsed() >= std::time::Duration::from_millis(250)
+                {
+                    last_emit = std::time::Instant::now();
+                    e.reextract_progress(&proj, "analysis", d_a as u64, t_a as u64, "");
+                }
+            };
+            let Some(new) = crate::analysis::insights::reanalyze_cancellable(
+                &db2,
+                None,
+                &|| cancel2.is_cancelled(),
+                &mut on_prog,
+            )?
+            else {
+                return Ok(None);
+            };
             let g = lock(&db2);
-            let new = crate::analysis::insights::reanalyze(&g, None)?;
             let after = counts(&g)?;
             let map = facts::assign_fids(&g)?;
-            let before = &run["before"];
+            let before = &run_for_summary["before"];
             let was: BTreeSet<u64> =
                 serde_json::from_value(before["live"].clone()).unwrap_or_default();
             let now: BTreeSet<u64> =
@@ -548,10 +594,10 @@ impl Engine {
                 v
             };
             let summary = json!({
-                "mode": run["mode"], "ids": run["ids"], "started": run["started"],
+                "mode": run_for_summary["mode"], "ids": run_for_summary["ids"], "started": run_for_summary["started"],
                 "finished": e.now_iso(), "format_rev": FORMAT_REV,
                 "version": foca_core::extractor::VERSION,
-                "total": run["total"], "processed": done,
+                "total": run_for_summary["total"], "processed": done,
                 "reparsed": tally.get("reparsed").copied().unwrap_or(0),
                 "downloaded": tally.get("downloaded").copied().unwrap_or(0),
                 "no_file": tally.get("no_file").copied().unwrap_or(0),
@@ -565,10 +611,18 @@ impl Engine {
             // a null record means no unfinished run
             g.set_setting(RUN_KEY, &Value::Null)?;
             let _ = e.store().refresh_summary(&g);
-            Ok(summary)
+            Ok(Some(summary))
         })
         .await
         .map_err(CmdError::internal)??;
+        let Some(summary) = summary_opt else {
+            lock(&db).set_setting(RUN_KEY, &run)?;
+            let ev = json!({ "type": "reextract", "project": project, "stage": "cancelled",
+                "done": done, "total": total, "name": "" });
+            self.emit(ev.clone());
+            tracing::info!(target: "foca::engine", "повторный анализ {project}: отменён на этапе анализа");
+            return Ok(ev);
+        };
         tracing::info!(target: "foca::engine", "повторный анализ {project}: готово {}", summary);
         let ev = json!({ "type": "reextract", "project": project, "stage": "done",
             "done": done, "total": total, "name": "", "summary": summary });

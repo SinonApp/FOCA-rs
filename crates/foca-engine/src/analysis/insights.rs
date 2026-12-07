@@ -195,6 +195,52 @@ pub fn reanalyze(db: &ProjectDb, scan_id: Option<&str>) -> Result<Vec<u64>, CmdE
         .collect())
 }
 
+/// Like [`reanalyze`], but releases the project DB lock during the CPU-heavy document analysis
+/// phase (which may run ONNX NER) and checks `is_cancelled()` between documents, reporting
+/// `(done, total)` via `on_progress`. Returns `Ok(None)` if cancelled.
+pub fn reanalyze_cancellable(
+    db: &foca_search::store::SharedDb,
+    scan_id: Option<&str>,
+    is_cancelled: &dyn Fn() -> bool,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<Option<Vec<u64>>, CmdError> {
+    let (docs, prev, scope, known) = {
+        let g = crate::engine::lock(db);
+        let docs = g.analysis_documents()?;
+        let mut prev = g.prev_state(scan_id)?;
+        apply_bundle_rules(&g, &mut prev);
+        let known: BTreeSet<u64> = prev.findings.keys().copied().collect();
+        let scope = g.core_scope()?;
+        (docs, prev, scope, known)
+    };
+    let inputs = doc_inputs(&docs);
+    let Some(mut a) =
+        foca_analysis::analyze_with_hooks(&inputs, &scope, &prev, is_cancelled, on_progress)
+    else {
+        return Ok(None);
+    };
+    if is_cancelled() {
+        return Ok(None);
+    }
+    let g = crate::engine::lock(db);
+    let nf: NetFacts = facts::get(&g, facts::K_NET);
+    facts::merge_facts(&mut a, &nf, scan_id, &prev);
+    let rf: Value = facts::get(&g, "engine.recon");
+    facts::merge_recon_contacts(&mut a, &rf);
+    let now = prev.now.unwrap_or_else(time::OffsetDateTime::now_utc);
+    let ins = build_insights(&g, &inputs, &a, now);
+    apply(&mut a, &ins, &prev, &crate::util::iso(now));
+    g.apply_analysis(&a, scan_id)?;
+    facts::assign_fids(&g)?;
+    Ok(Some(
+        a.findings
+            .iter()
+            .map(|f| f.id)
+            .filter(|id| !known.contains(id))
+            .collect(),
+    ))
+}
+
 /// Analysis of documents outside a project (`foca analyze`): the same insight findings,
 /// CVE merge and calibration as a project re-analysis, so counts and titles agree.
 pub fn analyze_offline(
@@ -316,40 +362,6 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
         out.push(f);
     }
 
-    fn kev_subject_has_version(name: &str, ver: &str) -> bool {
-        let v = ver.trim();
-        if !v.is_empty() && v != "-" && foca_analysis::cve::norm_ver(v).is_some() {
-            return true;
-        }
-        if foca_analysis::vercmp::extract_semver(name, "").is_some() {
-            return true;
-        }
-        // Recognise explicit historical/EOL edition numbers (`Windows 7`, `Word 2010`,
-        // `Server 2019`) while rejecting coarse modern labels without a build (`Windows 10/11`,
-        // `Windows 10`, `Windows 11`) and digits embedded in product names (`Microsoft 365`,
-        // `PDF24`, `7-Zip`, `Base64`, `HTML5`).
-        let low = name.to_ascii_lowercase();
-        if low.contains("windows 10") || low.contains("windows 11") {
-            return false;
-        }
-        name.split(|c: char| c.is_whitespace() || matches!(c, '/' | '(' | ')' | ',' | ';'))
-            .any(|tok| {
-                let t = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-                if t.is_empty() || !t.chars().all(|c| c.is_ascii_digit()) {
-                    return false;
-                }
-                if t == "365" {
-                    return false;
-                }
-                if let Ok(n) = t.parse::<u32>() {
-                    // Explicit Windows/OS historical edition numbers or 4-digit release years
-                    matches!(n, 7 | 8 | 95 | 98 | 2000) || (1995..=2035).contains(&n)
-                } else {
-                    false
-                }
-            })
-    }
-
     // CISA KEV: deduplicate by (product_key, version/probe, subject_kind) so different
     // technologies on the same host never collide while identical tech across multiple hosts
     // merges into one finding with attributed hosts.
@@ -373,11 +385,13 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
     let mut kev_order: Vec<(String, String, u8)> = Vec::new();
     let mut kev_subjects: BTreeMap<(String, String, u8), BTreeSet<String>> = BTreeMap::new();
     for k in &ins.kev {
-        // A product without any version (`Windows`, `Microsoft Office Word`, `Microsoft 365`,
-        // `PDF24`, `7-Zip`) is no KEV match: every CVE of the product would count. The CVE
-        // summary of the product card keeps the context. Names that carry a parsed version or
-        // explicit edition (`Windows 7`, `Apache/2.4.49`, `Word 2010`) count as versioned.
-        if !kev_subject_has_version(&k.subject.name, &k.subject.ver) {
+        // Unified version-precision policy: KEV findings are emitted only when the subject
+        // carries a patch-level version (`major.minor.patch` / `10.2p1`) or is confirmed EOL.
+        let has_patch = foca_analysis::vercmp::has_patch_precision(&k.subject.ver)
+            || foca_analysis::vercmp::extract_semver(&k.subject.name, &k.subject.ver)
+                .as_deref()
+                .is_some_and(foca_analysis::vercmp::has_patch_precision);
+        if !k.subject.eol && !has_patch {
             continue;
         }
         let probe = if k.subject.ver.is_empty() {
@@ -1148,20 +1162,20 @@ mod kev_group_tests {
 
     #[test]
     fn product_without_any_version_gives_no_kev_finding() {
-        let subj = |name: &str| KevSubject {
+        let subj = |name: &str, ver: &str, eol: Option<&str>| KevSubject {
             kind: SubjectKind::Os,
             id: "os1".into(),
             name: name.into(),
-            ver: String::new(),
-            eol: false,
-            eol_date: None,
+            ver: ver.into(),
+            eol: eol.is_some(),
+            eol_date: eol.map(str::to_string),
             docs: 1,
             context: String::new(),
         };
-        let mk = |name: &str| foca_analysis::kev::KevMatch {
+        let mk = |name: &str, ver: &str, eol: Option<&str>| foca_analysis::kev::KevMatch {
             product_key: "windows".into(),
             product_label: "Windows".into(),
-            subject: subj(name),
+            subject: subj(name, ver, eol),
             total: 25,
             ransomware: 0,
             after_eol: 0,
@@ -1174,14 +1188,14 @@ mod kev_group_tests {
         };
         let a = Analysis::default();
         let ins = Insights {
-            kev: vec![mk("Windows")],
+            kev: vec![mk("Windows", "", None), mk("Windows 10/11", "10.0", None)],
             ..Default::default()
         };
         assert!(findings(&a, &ins, "2026-11-28T00:00:00Z", None)
             .iter()
             .all(|f| f.provenance.rule != RULE_KEV));
         let ins = Insights {
-            kev: vec![mk("Windows 7")],
+            kev: vec![mk("Windows 7", "6.1", Some("2020-01-14"))],
             ..Default::default()
         };
         let f = findings(&a, &ins, "2026-11-28T00:00:00Z", None);

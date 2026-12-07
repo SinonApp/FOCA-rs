@@ -112,6 +112,9 @@ pub struct Bridge {
     /// Last monitoring schedule handed to WorkManager (avoids calling Kotlin when nothing
     /// changed).
     monitor_sent: Mutex<String>,
+    /// Active project id of a running `project_reextract` job (for foreground notification and
+    /// Stop button in the notification shade).
+    reextract_project: Mutex<Option<String>>,
 }
 
 /// Tauri state: `State<'_, Shared>`.
@@ -339,6 +342,7 @@ pub fn init(app: AppHandle, native_slot: Arc<OnceLock<Arc<dyn Native>>>) -> Shar
         window_lost: AtomicBool::new(false),
         attached: AtomicBool::new(false),
         monitor_sent: Mutex::new(String::new()),
+        reextract_project: Mutex::new(None),
     });
     alog!(
         "мост: нативный слой {}",
@@ -657,6 +661,19 @@ impl Bridge {
                         self.service_begin(&project);
                     }
                     Err(e) => alog!("scan_start отклонён: {} {}", e.code, e.message),
+                }
+                r
+            }
+            "project_reextract" => {
+                let project = args
+                    .get("project")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let r = tauri::async_runtime::block_on(engine.invoke(cmd, args));
+                if r.is_ok() && !project.is_empty() {
+                    *lock(&self.reextract_project) = Some(project.clone());
+                    self.service_begin(&project);
                 }
                 r
             }
@@ -1034,6 +1051,36 @@ impl Bridge {
                     self.service_update();
                 }
             }
+            "reextract" => {
+                let stage = ev["stage"].as_str().unwrap_or("");
+                let project = ev["project"].as_str().unwrap_or("");
+                if matches!(stage, "done" | "cancelled" | "yielded" | "error") {
+                    *lock(&self.reextract_project) = None;
+                    if !self.engine.get().is_some_and(|e| e.is_scanning()) {
+                        self.service_stop();
+                    }
+                } else {
+                    if !project.is_empty() {
+                        *lock(&self.reextract_project) = Some(project.to_string());
+                        self.service_begin(project);
+                    }
+                    let done = ev["done"].as_u64().unwrap_or(0);
+                    let total = ev["total"].as_u64().unwrap_or(0);
+                    let pct = (done.min(total) * 100)
+                        .checked_div(total)
+                        .unwrap_or(0)
+                        .min(100);
+                    let prog_ev = json!({
+                        "progress": pct,
+                        "stage": stage,
+                        "done": done,
+                        "total": total,
+                    });
+                    if lock(&self.svc).apply_progress(&prog_ev) {
+                        self.service_update();
+                    }
+                }
+            }
             // In-app update download: progress, ready and failure in the notification shade.
             "update" => {
                 let phase = ev["phase"].as_str().unwrap_or("");
@@ -1129,12 +1176,21 @@ impl Bridge {
         if kind == "service" {
             match ev.get("action").and_then(Value::as_str) {
                 Some("stop") => {
-                    // "Stop" in the notification.
+                    // "Stop" in the notification: cancels either the active scan or re-analysis.
                     if let Some(engine) = self.engine.get() {
-                        let r = tauri::async_runtime::block_on(
-                            engine.invoke("scan_stop", json!({ "reason": "user" })),
-                        );
-                        if r.is_err() || !engine.is_scanning() {
+                        if let Some(proj) = lock(&self.reextract_project).clone() {
+                            let _ = tauri::async_runtime::block_on(
+                                engine.invoke("reextract_cancel", json!({ "project": proj })),
+                            );
+                        }
+                        if engine.is_scanning() {
+                            let r = tauri::async_runtime::block_on(
+                                engine.invoke("scan_stop", json!({ "reason": "user" })),
+                            );
+                            if r.is_err() || !engine.is_scanning() {
+                                self.service_stop();
+                            }
+                        } else {
                             self.service_stop();
                         }
                     } else {

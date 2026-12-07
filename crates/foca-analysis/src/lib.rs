@@ -473,6 +473,19 @@ struct Pre<'a> {
 
 /// Runs the analysis.
 pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis {
+    analyze_with_hooks(inputs, scope, prev, &|| false, &mut |_, _| {})
+        .expect("uncancellable analysis")
+}
+
+/// Runs the analysis with cooperative cancellation and per-document progress callbacks.
+/// Returns `None` if `is_cancelled()` becomes `true` before completion.
+pub fn analyze_with_hooks(
+    inputs: &[DocInput],
+    scope: &Scope,
+    prev: &PrevState,
+    is_cancelled: &dyn Fn() -> bool,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Option<Analysis> {
     let now = prev.now.unwrap_or_else(OffsetDateTime::now_utc);
     let now_s = now_iso(now);
     let today = now_s[..10].to_string();
@@ -480,111 +493,117 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
     let rules = secrets::Rules::builtin();
 
     // Per document: software, OS, secrets, addresses.
-    let mut pre: Vec<Pre> = inputs
-        .iter()
-        .map(|inp| {
-            let d = inp.doc;
-            let meta = d.metadata.as_ref();
-            let analyzed = !inp.deleted && d.status == DocStatus::Analyzed && meta.is_some();
-            // A storage provider (Google Drive, OneDrive, Dropbox...) is never a target host: a file
-            // whose linking site is unknown gets no host rather than the provider's.
-            let host = d
-                .host
-                .clone()
-                // local files (`file://report.pdf`) have no web host
-                .or_else(|| {
-                    d.url
-                        .as_deref()
-                        .filter(|u| !u.trim_start().to_ascii_lowercase().starts_with("file:"))
-                        .and_then(util::url_host)
-                })
-                .filter(|h| !util::is_storage_provider(h))
-                .unwrap_or_default();
-            let mut p = Pre {
-                inp,
-                meta,
-                analyzed,
-                key: doc_key(d),
-                host,
-                sw: vec![],
-                os: None,
-                hits: vec![],
-                text_emails: vec![],
-                text_scan: None,
-            };
-            if let (true, Some(m)) = (analyzed, meta) {
-                for c in software::candidates(m) {
-                    if let Some(s) = sigs.match_software(&c) {
-                        // One device, one entry (iOS 16.6, not an extra "Apple iPhone").
-                        let dup_cam = s.kind == "camera" && p.sw.iter().any(|x| x.kind == "camera");
-                        // The version is already known ("Word 2008 for Mac"), so the generic entry is redundant.
-                        let generic =
-                            p.sw.iter()
-                                .any(|x| x.kind == s.kind && x.id.starts_with(&s.id));
-                        if !dup_cam && !generic {
-                            p.sw.push(s);
-                        }
+    let total_docs = inputs.len();
+    let mut pre: Vec<Pre> = Vec::with_capacity(total_docs);
+    for (doc_idx, inp) in inputs.iter().enumerate() {
+        if is_cancelled() {
+            return None;
+        }
+        let d = inp.doc;
+        let meta = d.metadata.as_ref();
+        let analyzed = !inp.deleted && d.status == DocStatus::Analyzed && meta.is_some();
+        // A storage provider (Google Drive, OneDrive, Dropbox...) is never a target host: a file
+        // whose linking site is unknown gets no host rather than the provider's.
+        let host = d
+            .host
+            .clone()
+            // local files (`file://report.pdf`) have no web host
+            .or_else(|| {
+                d.url
+                    .as_deref()
+                    .filter(|u| !u.trim_start().to_ascii_lowercase().starts_with("file:"))
+                    .and_then(util::url_host)
+            })
+            .filter(|h| !util::is_storage_provider(h))
+            .unwrap_or_default();
+        let mut p = Pre {
+            inp,
+            meta,
+            analyzed,
+            key: doc_key(d),
+            host,
+            sw: vec![],
+            os: None,
+            hits: vec![],
+            text_emails: vec![],
+            text_scan: None,
+        };
+        if let (true, Some(m)) = (analyzed, meta) {
+            for c in software::candidates(m) {
+                if let Some(s) = sigs.match_software(&c) {
+                    // One device, one entry (iOS 16.6, not an extra "Apple iPhone").
+                    let dup_cam = s.kind == "camera" && p.sw.iter().any(|x| x.kind == "camera");
+                    // The version is already known ("Word 2008 for Mac"), so the generic entry is redundant.
+                    let generic =
+                        p.sw.iter()
+                            .any(|x| x.kind == s.kind && x.id.starts_with(&s.id));
+                    if !dup_cam && !generic {
+                        p.sw.push(s);
                     }
                 }
-                p.os = software::os_candidates(m)
-                    .iter()
-                    .find_map(|c| sigs.match_os(c));
-                let mut hits: Vec<secrets::SecretHit> = Vec::new();
-                let skip_text = matches!(m.format, DocFormat::Rdp | DocFormat::Ica);
-                if let (Some(t), false) = (inp.text, skip_text) {
-                    hits.extend(rules.scan(t, "текст"));
-                    p.text_emails = emails::find_in_text(t);
-                    let ts = textpeople::scan(t);
-                    for e in &ts.emails {
-                        if emails::valid_addr(e) && !p.text_emails.contains(e) {
-                            p.text_emails.push(e.clone());
-                        }
-                    }
-                    p.text_scan = Some(ts);
-                }
-                for (place, t) in meta_texts(m) {
-                    for h in rules.scan(&t, &place) {
-                        if !hits.iter().any(|x| x.value == h.value) {
-                            hits.push(h);
-                        }
-                    }
-                }
-                let rdp_host = fields_rdp(m)
-                    .map(|r| util::strip_port(&r.full_address).to_string())
-                    .filter(|h| !h.is_empty());
-                for s in &m.secrets {
-                    let (title, sev) = match s.kind.as_str() {
-                        "ica_clearpassword" => {
-                            ("Пароль в открытом виде в .ica-файле", Severity::Critical)
-                        }
-                        "rdp_password_51" => ("Сохранённый пароль в .rdp-файле", Severity::High),
-                        "connection_password" => {
-                            ("Пароль в строке подключения к данным", Severity::High)
-                        }
-                        _ => ("Пароль в метаданных", Severity::High),
-                    };
-                    hits.retain(|h| h.value.expose() != s.value);
-                    hits.push(secrets::SecretHit {
-                        rule: s.kind.clone(),
-                        title: title.into(),
-                        kind: "pass".into(),
-                        sev,
-                        value: SecretValue::new(s.value.clone()),
-                        context: format!(
-                            "{}: {{{{s:{}}}}}",
-                            s.source,
-                            foca_core::api::escape_secret_marker(&s.value)
-                        ),
-                        location: format!("поле {}", s.source),
-                        host: rdp_host.clone(),
-                        entropy: secrets::entropy(&s.value),
-                    });
-                }
-                p.hits = hits;
             }
-            p
-        })
-        .collect();
+            p.os = software::os_candidates(m)
+                .iter()
+                .find_map(|c| sigs.match_os(c));
+            let mut hits: Vec<secrets::SecretHit> = Vec::new();
+            let skip_text = matches!(m.format, DocFormat::Rdp | DocFormat::Ica);
+            if let (Some(t), false) = (inp.text, skip_text) {
+                hits.extend(rules.scan(t, "текст"));
+                p.text_emails = emails::find_in_text(t);
+                let ts = textpeople::scan(t);
+                for e in &ts.emails {
+                    if emails::valid_addr(e) && !p.text_emails.contains(e) {
+                        p.text_emails.push(e.clone());
+                    }
+                }
+                p.text_scan = Some(ts);
+            }
+            for (place, t) in meta_texts(m) {
+                for h in rules.scan(&t, &place) {
+                    if !hits.iter().any(|x| x.value == h.value) {
+                        hits.push(h);
+                    }
+                }
+            }
+            let rdp_host = fields_rdp(m)
+                .map(|r| util::strip_port(&r.full_address).to_string())
+                .filter(|h| !h.is_empty());
+            for s in &m.secrets {
+                let (title, sev) = match s.kind.as_str() {
+                    "ica_clearpassword" => {
+                        ("Пароль в открытом виде в .ica-файле", Severity::Critical)
+                    }
+                    "rdp_password_51" => ("Сохранённый пароль в .rdp-файле", Severity::High),
+                    "connection_password" => {
+                        ("Пароль в строке подключения к данным", Severity::High)
+                    }
+                    _ => ("Пароль в метаданных", Severity::High),
+                };
+                hits.retain(|h| h.value.expose() != s.value);
+                hits.push(secrets::SecretHit {
+                    rule: s.kind.clone(),
+                    title: title.into(),
+                    kind: "pass".into(),
+                    sev,
+                    value: SecretValue::new(s.value.clone()),
+                    context: format!(
+                        "{}: {{{{s:{}}}}}",
+                        s.source,
+                        foca_core::api::escape_secret_marker(&s.value)
+                    ),
+                    location: format!("поле {}", s.source),
+                    host: rdp_host.clone(),
+                    entropy: secrets::entropy(&s.value),
+                });
+            }
+            p.hits = hits;
+        }
+        pre.push(p);
+        on_progress(doc_idx + 1, total_docs);
+    }
+    if is_cancelled() {
+        return None;
+    }
     pre.sort_by_key(|p| p.inp.doc.id);
 
     // People.
@@ -1462,7 +1481,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         .map(|(id, _)| *id)
         .collect();
 
-    Analysis {
+    Some(Analysis {
         docs: docs_out,
         people: persons,
         emails: eres.emails,
@@ -1484,7 +1503,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         resolved: resolved_ids,
         dropped: replaced,
         facts,
-    }
+    })
 }
 
 impl Analysis {
