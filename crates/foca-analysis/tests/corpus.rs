@@ -227,12 +227,22 @@ fn corpus_key_facts() {
         host("portal.contoso.example").map(|h| h.scope.as_str()),
         Some("in_scope")
     );
-    // Findings.
+    // Findings (macros & low hidden-sheets are grouped across documents by severity_policy.toml).
     let rule = |r: &str| a.findings.iter().filter(|f| f.provenance.rule == r).count();
+    let rule_docs = |r: &str| -> usize {
+        a.findings
+            .iter()
+            .filter(|f| f.provenance.rule == r)
+            .flat_map(|f| f.provenance.docs.iter().copied())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
     assert_eq!(rule("ica-password"), 1);
     assert_eq!(rule("rdp-password"), 1);
-    assert!(rule("macros") >= 3);
-    assert!(rule("hidden-sheets") >= 2);
+    assert_eq!(rule("macros"), 1);
+    assert!(rule_docs("macros") >= 3);
+    assert!(rule("hidden-sheets") >= 1);
+    assert!(rule_docs("hidden-sheets") >= 2);
     assert!(rule("revisions") >= 2);
     assert_eq!(rule("gps"), 1);
     assert_eq!(rule("thumbnail"), 1);

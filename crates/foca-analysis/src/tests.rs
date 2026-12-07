@@ -369,14 +369,14 @@ fn eol_from_historic_docs_downgraded() {
     for v in ["Word 2013", "Word 2007", "Outlook 2007"] {
         assert!(f.evidence.contains(v), "{v}: {}", f.evidence);
     }
-    assert_eq!(f.sev, Severity::Medium);
+    assert_eq!(f.sev, Severity::Low);
     assert!(!f.evidence.contains("Исторические"));
     // only historic documents (old date, web archive): one level lower, marked with the year
     let docs = [doc(2, "old.docx", old), arch];
     let inputs: Vec<DocInput> = docs.iter().map(DocInput::new).collect();
     let a = analyze(&inputs, &scope(), &prev_now());
     let f = office_eol(&a);
-    assert_eq!(f.sev, Severity::Low);
+    assert_eq!(f.sev, Severity::Info);
     assert!(
         f.evidence.contains("Исторические данные ("),
         "{}",

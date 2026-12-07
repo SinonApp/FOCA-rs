@@ -481,6 +481,36 @@ fn host_target(raw: &str) -> Result<HostTarget, CmdError> {
     })
 }
 
+/// Scope for `tool_host`: the requested host plus its `www.` / apex counterpart for domain names
+/// (so standard `https://example.com/` -> `https://www.example.com/` redirects succeed while
+/// third-party redirects are still refused and logged).
+fn host_scope(host: &str, port: Option<u16>, raw: &str) -> Result<(Scope, String), CmdError> {
+    let host_lit = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    let with_port = |h: &str| match port {
+        Some(p) => format!("https://{h}:{p}/"),
+        None => format!("https://{h}/"),
+    };
+    let mut lines = vec![with_port(&host_lit)];
+    if host.parse::<std::net::IpAddr>().is_err() && host.contains('.') {
+        if let Some(apex) = host.strip_prefix("www.") {
+            if apex.contains('.') {
+                lines.push(with_port(apex));
+            }
+        } else {
+            lines.push(with_port(&format!("www.{host}")));
+        }
+    }
+    let (scope, errs) = Scope::from_lines(&lines.join("\n"), "");
+    if !errs.is_empty() || !scope.allows_host(host) {
+        return Err(bad_args(format!("адрес «{raw}» не поддерживается")));
+    }
+    Ok((scope, host_lit))
+}
+
 /// A GET with a capped body that keeps non-2xx responses (their headers matter too).
 async fn get_capped(
     net: &NetClient,
@@ -840,20 +870,11 @@ pub(crate) async fn tool_host(core: &Core, a: &Value) -> CmdResult {
         Some(p) => format!("{}:{p}", tg.host),
         None => tg.host.clone(),
     };
-    let host_lit = if tg.host.contains(':') {
-        format!("[{}]", tg.host)
-    } else {
-        tg.host.clone()
-    };
+    let (scope, host_lit) = host_scope(&tg.host, tg.port, raw)?;
     let authority = match tg.port {
         Some(p) => format!("{host_lit}:{p}"),
         None => host_lit.clone(),
     };
-    // the scope is exactly this host: redirects elsewhere are refused and logged
-    let (scope, errs) = Scope::from_lines(&format!("https://{authority}/"), "");
-    if !errs.is_empty() || !scope.allows_host(&tg.host) {
-        return Err(bad_args(format!("адрес «{raw}» не поддерживается")));
-    }
     let cancel = CancellationToken::new();
     let (net, sink) = tool_net(core, "host", scope, Some("target"), &cancel)?;
     let candidates: Vec<String> = match &tg.url {
@@ -952,7 +973,10 @@ pub(crate) async fn tool_host(core: &Core, a: &Value) -> CmdResult {
             out["header_issues"] = serde_json::to_value(&audit.issues)?;
             out["headers"] = serde_json::to_value(&audit)?;
             out["technologies"] = serde_json::to_value(&techs)?;
-            // favicon: the first icon link, otherwise /favicon.ico
+            // favicon: the first icon link on this host (or its www/apex redirect target), otherwise /favicon.ico
+            let final_host = url::Url::parse(&final_url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string));
             let icon = foca_recon::favicon::find_icon_links(&html, &final_url)
                 .into_iter()
                 .map(|l| l.url)
@@ -963,6 +987,9 @@ pub(crate) async fn tool_host(core: &Core, a: &Value) -> CmdResult {
                             x.host_str().map(|h| {
                                 h.eq_ignore_ascii_case(&host_lit)
                                     || h.eq_ignore_ascii_case(&tg.host)
+                                    || final_host
+                                        .as_deref()
+                                        .is_some_and(|fh| h.eq_ignore_ascii_case(fh))
                             })
                         })
                         .unwrap_or(false)
@@ -1108,5 +1135,23 @@ mod tests {
         assert_eq!(t.port, Some(8080));
         assert_eq!(t.url.unwrap().as_str(), "http://127.0.0.1:8080/x");
         assert!(host_target("ftp://example.test").is_err());
+    }
+
+    #[test]
+    fn host_scope_allows_www_and_apex_counterpart_only() {
+        let (s, _) = host_scope("google.com", None, "google.com").unwrap();
+        assert!(s.allows_host("google.com"));
+        assert!(s.allows_host("www.google.com"));
+        assert!(!s.allows_host("accounts.google.com"));
+        assert!(!s.allows_host("evil.example"));
+
+        let (s2, _) = host_scope("www.google.com", None, "www.google.com").unwrap();
+        assert!(s2.allows_host("www.google.com"));
+        assert!(s2.allows_host("google.com"));
+        assert!(!s2.allows_host("mail.google.com"));
+
+        let (s3, _) = host_scope("127.0.0.1", Some(8080), "127.0.0.1:8080").unwrap();
+        assert!(s3.allows_host("127.0.0.1"));
+        assert!(!s3.allows_host("www.127.0.0.1"));
     }
 }

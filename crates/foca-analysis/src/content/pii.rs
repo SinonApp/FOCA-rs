@@ -72,16 +72,18 @@ impl PiiKind {
         }
     }
 
-    /// Default severity (markings get theirs from the marking level).
+    /// Default severity from `signatures/severity_policy.toml` (markings get theirs from the marking level).
     pub fn sev(self) -> Severity {
+        let p = &crate::policy::SeverityPolicy::builtin().pii;
         match self {
-            PiiKind::Card | PiiKind::Passport | PiiKind::IdCard => Severity::High,
-            // High next to a person's name or with several values ([`summarize`]); an
-            // organisation's own account (requisites) is low.
-            PiiKind::Rnokpp | PiiKind::Iban => Severity::Medium,
+            PiiKind::Card => p.card_sev,
+            PiiKind::Passport => p.passport_sev,
+            PiiKind::IdCard => p.id_card_sev,
+            PiiKind::Rnokpp => p.rnokpp_single_sev,
+            PiiKind::Iban => p.iban_single_sev,
             PiiKind::Edrpou => Severity::Info,
-            PiiKind::Phone => Severity::Low,
-            PiiKind::Marking => Severity::Medium,
+            PiiKind::Phone => p.phone_sev,
+            PiiKind::Marking => p.marking_default_sev,
         }
     }
 }
@@ -172,12 +174,12 @@ lazy_re!(
 );
 lazy_re!(re_d9, r"\b\d{9}\b");
 lazy_re!(
-    re_phone_ua,
-    r"(?:\+[ \u00a0]?|\b)38[ \u00a0\-]?\(?0[ \u00a0\-]?[1-9]\d\)?[ \u00a0\-]?\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2}\b|(?:^|[^\d+])(\(?0(?:39|50|63|66|67|68|73|89|91|92|93|94|95|96|97|98|99)\)?[ \u00a0\-]\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2})\b"
+    re_phone_intl,
+    r"\+[ \u00a0]?[1-9]\d{0,2}(?:[ \u00a0.\-]?\(?\d{1,4}\)?){2,5}\b"
 );
 lazy_re!(
-    re_phone_intl,
-    r"\+[1-9]\d{0,2}(?:[ \u00a0.\-]?\(?\d{1,4}\)?){2,5}\b"
+    re_phone_local,
+    r"(?:^|[^\d+])(\(?0\d{2}\)?[ \u00a0\-]\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2}|38[ \u00a0\-]?\(?0[ \u00a0\-]?\d{2}\)?[ \u00a0\-]?\d{3}[ \u00a0\-]?\d{2}[ \u00a0\-]?\d{2})\b"
 );
 
 /// Finds PII values and access markings in `text`. `place` names the location; for
@@ -375,13 +377,6 @@ fn digits(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_digit()).collect()
 }
 
-fn dvec(s: &str) -> Vec<u32> {
-    s.bytes()
-        .filter(u8::is_ascii_digit)
-        .map(|b| (b - b'0') as u32)
-        .collect()
-}
-
 /// `true` when the match is glued to other digits or a decimal separator (part of a longer
 /// number, an amount or a version).
 fn glued(text: &str, s: usize, e: usize) -> bool {
@@ -398,93 +393,31 @@ fn glued(text: &str, s: usize, e: usize) -> bool {
 
 // ---------------- Check digits ----------------
 
-/// RNOKPP check digit (State Tax Service algorithm): weights `-1 5 7 9 4 6 10 5 7`,
-/// `(Σ mod 11) mod 10`.
+/// RNOKPP check digit (State Tax Service algorithm), via `stdnum::country::ua::RNTRC`.
 pub fn rnokpp_valid(s: &str) -> bool {
-    let d = dvec(s);
-    if d.len() != 10 || s.len() != 10 {
-        return false;
-    }
-    const W: [i64; 9] = [-1, 5, 7, 9, 4, 6, 10, 5, 7];
-    let sum: i64 = W.iter().zip(&d).map(|(w, x)| w * *x as i64).sum();
-    (sum.rem_euclid(11) % 10) as u32 == d[9]
+    use stdnum::{country, Validator};
+    s.len() == 10 && s.bytes().all(|b| b.is_ascii_digit()) && country::ua::RNTRC.validate(s).is_ok()
 }
 
-/// EDRPOU check digit: weights `1..7` (or `7 1..6` for codes in 30000000..60000000), mod 11;
-/// on remainder 10 the weights are increased by 2 and the remainder 10 becomes 0.
+/// EDRPOU check digit (State Statistics Service algorithm), via `stdnum::country::ua::EDRPOU`.
 pub fn edrpou_valid(s: &str) -> bool {
-    let d = dvec(s);
-    if d.len() != 8 || s.len() != 8 {
-        return false;
-    }
-    let code: u32 = s.parse().unwrap_or(0);
-    let base: [u32; 7] = if (30_000_000..=60_000_000).contains(&code) {
-        [7, 1, 2, 3, 4, 5, 6]
-    } else {
-        [1, 2, 3, 4, 5, 6, 7]
-    };
-    let sum = |add: u32| -> u32 { base.iter().zip(&d).map(|(w, x)| (w + add) * x).sum() };
-    let mut r = sum(0) % 11;
-    if r == 10 {
-        r = sum(2) % 11;
-        if r == 10 {
-            r = 0;
-        }
-    }
-    r == d[7]
+    use stdnum::{country, Validator};
+    s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()) && country::ua::EDRPOU.validate(s).is_ok()
 }
 
-/// ISO 13616 IBAN check (mod 97 == 1) for the `UA` format (29 characters).
+/// ISO 13616 / SWIFT IBAN check for the `UA` format (29 characters), via `iban_validation_rs`.
 pub fn iban_ua_valid(s: &str) -> bool {
-    let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-    let s = s.to_ascii_uppercase();
-    if s.len() != 29 || !s.starts_with("UA") || !s[2..].bytes().all(|b| b.is_ascii_digit()) {
-        return false;
-    }
-    iban_mod97(&s) == 1
-}
-
-fn iban_mod97(s: &str) -> u32 {
-    let rearranged = format!("{}{}", &s[4..], &s[..4]);
-    let mut r: u32 = 0;
-    for c in rearranged.chars() {
-        let v = match c {
-            '0'..='9' => c as u32 - '0' as u32,
-            'A'..='Z' => c as u32 - 'A' as u32 + 10,
-            _ => return 0,
-        };
-        r = if v >= 10 {
-            (r * 100 + v) % 97
-        } else {
-            (r * 10 + v) % 97
-        };
-    }
-    r
+    let s: String = s
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_ascii_uppercase();
+    s.len() == 29 && s.starts_with("UA") && crate::content::natid::iban_valid(&s)
 }
 
 pub fn luhn_valid(s: &str) -> bool {
-    let d = dvec(s);
-    if d.len() < 12 {
-        return false;
-    }
-    let sum: u32 = d
-        .iter()
-        .rev()
-        .enumerate()
-        .map(|(i, &x)| {
-            if i % 2 == 1 {
-                let y = x * 2;
-                if y > 9 {
-                    y - 9
-                } else {
-                    y
-                }
-            } else {
-                x
-            }
-        })
-        .sum();
-    sum.is_multiple_of(10)
+    let d = digits(s);
+    d.len() >= 12 && stdnum::util::checksum::luhn_checksum_validate(&d, "0123456789")
 }
 
 /// Card brand by issuer range and length; `None` if the number fits no known brand.
@@ -701,10 +634,11 @@ fn iban(c: &Ctx, out: &mut Vec<PiiHit>) {
             if matches!(mfo.as_str(), "820172" | "899998") {
                 continue;
             }
+            let pol = &crate::policy::SeverityPolicy::builtin().pii;
             let sev = if c.near_name(m.start(), m.end()) {
-                Some(Severity::High)
+                Some(pol.iban_single_sev)
             } else if c.near(m.start(), m.end(), ORG_WORDS) {
-                Some(Severity::Low)
+                Some(pol.iban_org_sev)
             } else {
                 None
             };
@@ -846,6 +780,7 @@ fn rnokpp(c: &Ctx, out: &mut Vec<PiiHit>) {
                 continue;
             }
         }
+        let pol = &crate::policy::SeverityPolicy::builtin().pii;
         c.push(
             out,
             PiiKind::Rnokpp,
@@ -858,7 +793,7 @@ fn rnokpp(c: &Ctx, out: &mut Vec<PiiHit>) {
                 Confidence::Medium
             },
             None,
-            c.near_name(m.start(), m.end()).then_some(Severity::High),
+            Some(pol.rnokpp_single_sev),
         );
     }
 }
@@ -934,31 +869,7 @@ fn passports(c: &Ctx, out: &mut Vec<PiiHit>) {
 }
 
 fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
-    for cap in re_phone_ua().captures_iter(c.text) {
-        let m = cap.get(1).or_else(|| cap.get(0)).expect("match");
-        let (s, e) = (m.start(), m.end());
-        if glued(c.text, s, e) || c.near(s, e, PUBLIC_CONTACT_WORDS) {
-            continue;
-        }
-        // Reject numeric IDs embedded inside URL paths (`/proyecto/38003185-0001/`).
-        if c.text[..s].ends_with('/') && c.text[e..].starts_with('/') {
-            continue;
-        }
-        let mut d = digits(m.as_str());
-        if d.len() == 10 {
-            d = format!("38{d}");
-        }
-        // Ukrainian numbers are +380 followed by a non-zero area/operator digit (1..=9).
-        if d.len() != 12 || d.as_bytes()[3] == b'0' {
-            continue;
-        }
-        let conf = if c.near(s, e, PHONE_WORDS) {
-            Confidence::High
-        } else {
-            Confidence::Medium
-        };
-        c.push(out, PiiKind::Phone, s, e, format!("+{d}"), conf, None, None);
-    }
+    let mut covered: Vec<(usize, usize)> = Vec::new();
     for m in re_phone_intl().find_iter(c.text) {
         let raw = m.as_str();
         let d = digits(raw);
@@ -968,7 +879,6 @@ fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
             .next_back()
             .is_some_and(|ch| ch.is_alphanumeric());
         if prev_alnum
-            || d.starts_with("380")
             || !(8..=15).contains(&d.len())
             || glued(c.text, m.start(), m.end())
             || c.near(m.start(), m.end(), PUBLIC_CONTACT_WORDS)
@@ -979,21 +889,54 @@ fn phones(c: &Ctx, out: &mut Vec<PiiHit>) {
         if raw.contains('.') && !c.near(m.start(), m.end(), PHONE_WORDS) {
             continue;
         }
+        let Some((e164, _iso)) = super::natid::parse_phone(&format!("+{d}"), "") else {
+            continue;
+        };
         let conf = if c.near(m.start(), m.end(), PHONE_WORDS) {
             Confidence::High
         } else {
             Confidence::Medium
         };
+        covered.push((m.start(), m.end()));
         c.push(
             out,
             PiiKind::Phone,
             m.start(),
             m.end(),
-            format!("+{d}"),
+            e164,
             conf,
             None,
             None,
         );
+    }
+    for cap in re_phone_local().captures_iter(c.text) {
+        let Some(m) = cap.get(1) else { continue };
+        let (s, e) = (m.start(), m.end());
+        if covered.iter().any(|&(cs, ce)| cs < e && s < ce)
+            || glued(c.text, s, e)
+            || c.near(s, e, PUBLIC_CONTACT_WORDS)
+        {
+            continue;
+        }
+        // Reject numeric IDs embedded inside URL paths (`/proyecto/38003185-0001/`).
+        if c.text[..s].ends_with('/') && c.text[e..].starts_with('/') {
+            continue;
+        }
+        let d = digits(m.as_str());
+        let parsed = if d.starts_with("380") {
+            super::natid::parse_phone(&format!("+{d}"), "")
+        } else {
+            super::natid::parse_phone(m.as_str(), "uk")
+        };
+        let Some((e164, _iso)) = parsed else {
+            continue;
+        };
+        let conf = if c.near(s, e, PHONE_WORDS) {
+            Confidence::High
+        } else {
+            Confidence::Medium
+        };
+        c.push(out, PiiKind::Phone, s, e, e164, conf, None, None);
     }
 }
 
@@ -1201,8 +1144,9 @@ fn summarize(hits: &[(PiiHit, String)], into: &mut Vec<foca_core::PiiFound>) {
     card_values.dedup();
     let drop_cards =
         card_values.len() < 2 && cards.iter().all(|h| h.confidence == Confidence::Medium);
-    // Several personal account or tax numbers (not an organisation's requisites): high.
-    let several = |k: PiiKind| {
+    // Bulk PII escalation (SSVC Attend vs Act): driven by `signatures/severity_policy.toml`.
+    let pol = &crate::policy::SeverityPolicy::builtin().pii;
+    let bulk = |k: PiiKind, min: usize| {
         let mut v: Vec<&str> = hits
             .iter()
             .filter(|(h, _)| h.kind() == k && h.sev != Severity::Low)
@@ -1210,9 +1154,10 @@ fn summarize(hits: &[(PiiHit, String)], into: &mut Vec<foca_core::PiiFound>) {
             .collect();
         v.sort_unstable();
         v.dedup();
-        v.len() >= 2
+        v.len() >= min
     };
-    let (many_iban, many_rnokpp) = (several(PiiKind::Iban), several(PiiKind::Rnokpp));
+    let many_iban = bulk(PiiKind::Iban, pol.bulk_iban_min);
+    let many_rnokpp = bulk(PiiKind::Rnokpp, pol.bulk_rnokpp_min);
     // A state secret stamp becomes Critical only next to real personal values.
     let personal = hits.iter().any(|(h, _)| {
         !matches!(
@@ -1240,8 +1185,8 @@ fn summarize(hits: &[(PiiHit, String)], into: &mut Vec<foca_core::PiiFound>) {
         let p = &mut into[i];
         p.count += 1;
         let sev = match h.kind() {
-            PiiKind::Iban if many_iban && h.sev != Severity::Low => Severity::High,
-            PiiKind::Rnokpp if many_rnokpp => Severity::High,
+            PiiKind::Iban if many_iban && h.sev != Severity::Low => pol.iban_bulk_sev,
+            PiiKind::Rnokpp if many_rnokpp => pol.rnokpp_bulk_sev,
             PiiKind::Marking if personal && h.sev == Severity::High => Severity::Critical,
             _ => h.sev,
         };
@@ -1351,10 +1296,10 @@ mod tests {
     /// Builds a synthetic UA IBAN with valid check digits (MFO 300001 is a placeholder).
     pub(crate) fn mk_iban(bban: &str) -> String {
         assert_eq!(bban.len(), 25);
-        let probe = format!("UA00{bban}");
-        let r = iban_mod97(&probe);
-        let check = 98 - r;
-        format!("UA{check:02}{bban}")
+        (2..=98)
+            .map(|c| format!("UA{c:02}{bban}"))
+            .find(|s| iban_ua_valid(s))
+            .expect("valid UA IBAN check digits")
     }
 
     fn kinds(t: &str) -> Vec<PiiKind> {
@@ -1399,15 +1344,21 @@ mod tests {
             ),
             Some(Severity::Low)
         );
+        // SSVC / OWASP single vs bulk PII: single IBAN/RNOKPP -> Medium; bulk (>= 10) -> High.
         assert_eq!(
             sev(&format!("Отримувач: Іван Петренко, рахунок {iban}"), "iban"),
-            Some(Severity::High)
+            Some(Severity::Medium)
         );
-        let iban2 = mk_iban("3052990000026007233566002");
-        assert_eq!(
-            sev(&format!("Рахунок {iban}\nРахунок {iban2}"), "iban"),
-            Some(Severity::High)
-        );
+        let bulk_ibans: String = (1..=10)
+            .map(|i| {
+                format!(
+                    "Рахунок {}",
+                    mk_iban(&format!("3052990000026007233566{i:03}"))
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(sev(&bulk_ibans, "iban"), Some(Severity::High));
         let r = mk_rnokpp("312456789");
         assert_eq!(
             sev(&format!("РНОКПП {r}"), "rnokpp"),
@@ -1415,8 +1366,13 @@ mod tests {
         );
         assert_eq!(
             sev(&format!("Петренко І. П., РНОКПП {r}"), "rnokpp"),
-            Some(Severity::High)
+            Some(Severity::Medium)
         );
+        let bulk_rnokpp: String = (0..10)
+            .map(|i| format!("РНОКПП {}", mk_rnokpp(&format!("3124567{i:02}"))))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(sev(&bulk_rnokpp, "rnokpp"), Some(Severity::High));
     }
 
     #[test]
@@ -1690,8 +1646,7 @@ mod tests {
 
     #[test]
     fn excludes_invalid_ua_phone_and_url_path_ids() {
-        let url_text =
-            "Centro;https://www3.gobiernodecanarias.org/medusa/proyecto/38003185-0001/;;Activa";
+        let url_text = "Centro;https://portal.example.org/medusa/proyecto/38003185-0001/;;Activa";
         let url_hits = scan(url_text, "текст");
         assert!(
             !url_hits.iter().any(|h| h.kind == PiiKind::Phone),
@@ -1705,5 +1660,15 @@ mod tests {
             .map(|h| h.value.expose())
             .collect();
         assert_eq!(valid_phones, vec!["+380675123489"]);
+
+        // Truncated Lithuanian number (+370372001, 6 national digits) must be rejected while
+        // the full 8-digit national number (+37037200101) is accepted via libphonenumber.
+        let lt_hits = scan("Tel.: +370 37 2001 / +370 37 200101", "текст");
+        let lt_phones: Vec<&str> = lt_hits
+            .iter()
+            .filter(|h| h.kind == PiiKind::Phone)
+            .map(|h| h.value.expose())
+            .collect();
+        assert_eq!(lt_phones, vec!["+37037200101"]);
     }
 }

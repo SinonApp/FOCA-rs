@@ -360,6 +360,49 @@ impl Signatures {
     pub fn match_os(&self, s: &str) -> Option<SwMatch> {
         Signatures::find(&self.os, s, "os")
     }
+
+    /// Lowercase single-word software tool/generator tokens derived once from `software.toml`
+    /// (`cpe` products and entry `id`s) for O(1) lookup when filtering non-human PDF/Office authors.
+    pub fn tool_tokens(&self) -> &'static std::collections::HashSet<String> {
+        static TOKS: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+        TOKS.get_or_init(|| {
+            // Generic English/common words that could appear in real names or titles.
+            const SKIP: &[&str] = &[
+                "office", "word", "excel", "access", "pages", "numbers", "reader", "writer",
+                "server", "client", "studio", "canvas", "sketch", "paint", "photo", "image",
+                "flash", "apple", "windows", "macos", "linux", "android", "chrome", "safari",
+                "opera", "python", "crystal", "nitro", "fox",
+            ];
+            let mut out = std::collections::HashSet::new();
+            for sig in &self.software {
+                if let Some(cpe) = &sig.def.cpe {
+                    for pair in cpe.split_whitespace() {
+                        if let Some((vendor, prod)) = pair.split_once(':') {
+                            for raw in [vendor, prod] {
+                                let clean = raw.to_ascii_lowercase();
+                                if clean.len() >= 5
+                                    && !clean.contains('{')
+                                    && !clean.contains('_')
+                                    && !SKIP.contains(&clean.as_str())
+                                {
+                                    out.insert(clean);
+                                }
+                            }
+                        }
+                    }
+                }
+                let id = sig.def.id.to_ascii_lowercase();
+                if id.len() >= 5
+                    && !id.contains('{')
+                    && id.chars().all(|c| c.is_ascii_alphabetic())
+                    && !SKIP.contains(&id.as_str())
+                {
+                    out.insert(id);
+                }
+            }
+            out
+        })
+    }
 }
 
 /// Returns the document's camera as "Make Model" without repeating the manufacturer.

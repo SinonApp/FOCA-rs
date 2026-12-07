@@ -64,9 +64,9 @@ fn forensic_findings_from_fixtures() {
         "{}",
         kep.evidence
     );
-    // a КЕП wrapper published as .pdf: the signer's finding lists it too, Medium (РНОКПП)
+    // a КЕП wrapper published as .pdf: the signer's finding lists it too, Low (public QES cert)
     let cms = has("doc.signer_identity", "kep_wrapped.pdf").expect("cms signer");
-    assert_eq!(cms.sev, Severity::Medium);
+    assert_eq!(cms.sev, Severity::Low);
     assert!(
         cms.evidence.contains("РНОКПП: 1234567899"),
         "{}",

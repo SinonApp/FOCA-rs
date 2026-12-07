@@ -13,98 +13,9 @@ use foca_core::Scope;
 use crate::people::{ident_key, Cluster, NameCand, Resolved};
 use crate::translit::skeleton;
 
-/// Role local parts (`info@`, `hr@`, …).
-const ROLE_LOCALS: &[&str] = &[
-    "info",
-    "admin",
-    "administrator",
-    "support",
-    "help",
-    "helpdesk",
-    "hr",
-    "jobs",
-    "career",
-    "careers",
-    "tender",
-    "tenders",
-    "office",
-    "sales",
-    "contact",
-    "contacts",
-    "noreply",
-    "no-reply",
-    "donotreply",
-    "webmaster",
-    "postmaster",
-    "hostmaster",
-    "dmarc",
-    "abuse",
-    "security",
-    "press",
-    "media",
-    "pr",
-    "marketing",
-    "buh",
-    "accounting",
-    "finance",
-    "kadry",
-    "reception",
-    "secretary",
-    "mail",
-    "root",
-    "billing",
-    "service",
-    "feedback",
-    "hello",
-    "team",
-    "it",
-    "legal",
-    "privacy",
-    "dpo",
-    "zakupki",
-    "zakupivli",
-    "kancelaria",
-    "kanc",
-    "post",
-    "news",
-    "newsletter",
-    "orders",
-    "order",
-    "shop",
-    "manager",
-    "director",
-    "ceo",
-    "pressa",
-];
-
-/// Public webmail providers, never treated as a corporate domain.
-const WEBMAIL: &[&str] = &[
-    "gmail.com",
-    "googlemail.com",
-    "outlook.com",
-    "hotmail.com",
-    "live.com",
-    "yahoo.com",
-    "icloud.com",
-    "me.com",
-    "ukr.net",
-    "i.ua",
-    "meta.ua",
-    "mail.ru",
-    "yandex.ru",
-    "yandex.ua",
-    "bigmir.net",
-    "proton.me",
-    "protonmail.com",
-    "gmx.net",
-    "gmx.de",
-    "aol.com",
-    "rambler.ru",
-];
-
 pub fn is_role(addr: &str) -> bool {
     let local = addr.split('@').next().unwrap_or("").to_lowercase();
-    ROLE_LOCALS.contains(&local.as_str())
+    crate::identity::lists::is_role_local(&local)
 }
 
 pub fn domain_of(addr: &str) -> &str {
@@ -356,7 +267,7 @@ fn corporate_domains(addrs: &BTreeSet<String>, scope: &Scope) -> Vec<String> {
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
     for a in addrs {
         let d = domain_of(a);
-        if !d.is_empty() && !WEBMAIL.contains(&d) {
+        if !d.is_empty() && !crate::identity::lists::is_free_email_domain(d) {
             *count.entry(d.to_string()).or_default() += 1;
         }
     }

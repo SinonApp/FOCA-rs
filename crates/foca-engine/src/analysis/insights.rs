@@ -326,40 +326,108 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
     let doc_url = |id: u64| facts.get(&id).and_then(|d| d.url.clone());
     let mut out = Vec::new();
 
-    // Metadata anomalies: one finding per document and code.
+    // Metadata anomalies: grouped by anomaly code when >= 2 documents share the same code.
+    let grp = &foca_analysis::policy::SeverityPolicy::builtin().grouping;
+    let mut by_code: BTreeMap<&str, Vec<&foca_analysis::anomalies::Anomaly>> = BTreeMap::new();
     for an in ins
         .anomalies
         .iter()
         .filter(|x| x.confidence >= ANOMALY_MIN_CONFIDENCE)
     {
-        let rule = format!("{RULE_ANOMALY}.{}", an.code);
-        let mut f = finding(
-            &rule,
-            &format!("{}|{}", doc_key(an.doc), an.code),
-            format!("{}: «{}»", an.title, name(an.doc)),
-            an.sev,
-            "docs",
-            "",
-            an.detail.clone(),
-            "Проверить происхождение документа: даты и история правок противоречат друг другу. Сверить с оригиналом и журналами документооборота.",
-            format!("Поля: {}\nУверенность: {}%", an.fields.join(", "), an.confidence),
-            vec![an.doc],
-            now,
-            scan,
-        );
-        f.tags = vec!["forensics".into()];
-        f.surface = foca_core::FindingSurface::Document;
-        f.confidence = if an.confidence >= 80 {
-            foca_core::FindingConfidence::Confirmed
+        by_code.entry(an.code.as_str()).or_default().push(an);
+    }
+    for (code, list) in by_code {
+        let rule = format!("{RULE_ANOMALY}.{code}");
+        if grp.group_anomalies_by_code && list.len() >= 2 {
+            let first = list[0];
+            let mut doc_ids: Vec<u64> = list.iter().map(|x| x.doc).collect();
+            doc_ids.sort_unstable();
+            doc_ids.dedup();
+            let n = doc_ids.len();
+            let sev = list.iter().map(|x| x.sev).min().unwrap_or(first.sev);
+            let max_conf = list
+                .iter()
+                .map(|x| x.confidence)
+                .max()
+                .unwrap_or(first.confidence);
+            let mut fields: Vec<String> = Vec::new();
+            for x in &list {
+                for fld in &x.fields {
+                    if !fields.contains(fld) {
+                        fields.push(fld.clone());
+                    }
+                }
+            }
+            let mut ev_lines: Vec<String> = list
+                .iter()
+                .take(30)
+                .map(|x| format!("{}: {}", name(x.doc), x.detail))
+                .collect();
+            if list.len() > 30 {
+                ev_lines.push(format!("… и ещё {}", list.len() - 30));
+            }
+            let mut f = finding(
+                &rule,
+                &format!("project|{code}"),
+                format!(
+                    "{}: {}",
+                    first.title,
+                    ru_n(n, "документ", "документа", "документов")
+                ),
+                sev,
+                "docs",
+                "",
+                format!(
+                    "{} ({}). Проверьте происхождение документов: даты и история правок противоречат друг другу.",
+                    first.title,
+                    ru_n(n, "документ", "документа", "документов")
+                ),
+                "Проверить происхождение документа: даты и история правок противоречат друг другу. Сверить с оригиналом и журналами документооборота.",
+                ev_lines.join("\n"),
+                doc_ids,
+                now,
+                scan,
+            );
+            f.tags = vec!["forensics".into()];
+            f.surface = foca_core::FindingSurface::Document;
+            f.confidence = if max_conf >= 80 {
+                foca_core::FindingConfidence::Confirmed
+            } else {
+                foca_core::FindingConfidence::Likely
+            };
+            f.provenance.fields = fields;
+            out.push(f);
         } else {
-            foca_core::FindingConfidence::Likely
-        };
-        f.provenance.fields = an.fields.clone();
-        if let Some(h) = doc_host(an.doc) {
-            f.host = h;
+            for an in list {
+                let mut f = finding(
+                    &rule,
+                    &format!("{}|{}", doc_key(an.doc), an.code),
+                    format!("{}: «{}»", an.title, name(an.doc)),
+                    an.sev,
+                    "docs",
+                    "",
+                    an.detail.clone(),
+                    "Проверить происхождение документа: даты и история правок противоречат друг другу. Сверить с оригиналом и журналами документооборота.",
+                    format!("Поля: {}\nУверенность: {}%", an.fields.join(", "), an.confidence),
+                    vec![an.doc],
+                    now,
+                    scan,
+                );
+                f.tags = vec!["forensics".into()];
+                f.surface = foca_core::FindingSurface::Document;
+                f.confidence = if an.confidence >= 80 {
+                    foca_core::FindingConfidence::Confirmed
+                } else {
+                    foca_core::FindingConfidence::Likely
+                };
+                f.provenance.fields = an.fields.clone();
+                if let Some(h) = doc_host(an.doc) {
+                    f.host = h;
+                }
+                f.url = doc_url(an.doc);
+                out.push(f);
+            }
         }
-        f.url = doc_url(an.doc);
-        out.push(f);
     }
 
     // CISA KEV: deduplicate by (product_key, version/probe, subject_kind) so different
@@ -634,61 +702,131 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
         out.push(f);
     }
 
-    // Document lineage: copies and versions of one document.
-    for l in ins
+    // Document lineage: copies and versions of one document (grouped when >= 2 lineages).
+    let lineages: Vec<_> = ins
         .correlation
         .lineages
         .iter()
         .filter(|l| l.docs.len() >= 2)
-    {
-        let authors: BTreeSet<String> = l
-            .docs
-            .iter()
-            .filter_map(|d| facts.get(d).and_then(|x| x.author.clone()))
-            .map(|s| s.to_lowercase())
-            .collect();
-        let many = authors.len() > 1;
-        let mut desc = format!(
-            "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): {}.",
-            ru_n(l.docs.len(), "версия", "версии", "версий")
-        );
-        if many {
-            desc.push_str(&format!(
-                "\nАвторы копий различаются ({}): документ пересылали и правили разные люди или организации.",
-                authors.len()
-            ));
+        .collect();
+    if grp.group_lineages && lineages.len() >= 2 {
+        let mut any_many = false;
+        let mut all_docs: BTreeSet<u64> = BTreeSet::new();
+        let mut lines: Vec<String> = Vec::new();
+        let mut max_conf: u8 = 0;
+        for l in &lineages {
+            max_conf = max_conf.max(l.confidence);
+            all_docs.extend(l.docs.iter().copied());
+            let authors: BTreeSet<String> = l
+                .docs
+                .iter()
+                .filter_map(|d| facts.get(d).and_then(|x| x.author.clone()))
+                .map(|s| s.to_lowercase())
+                .collect();
+            if authors.len() > 1 {
+                any_many = true;
+            }
+            if lines.len() < 30 {
+                lines.push(format!(
+                    "«{}» ({}): {}",
+                    name(l.root),
+                    ru_n(l.docs.len(), "файл", "файла", "файлов"),
+                    l.docs
+                        .iter()
+                        .take(5)
+                        .map(|d| name(*d))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+        }
+        if lineages.len() > 30 {
+            lines.push(format!("… и ещё {}", lineages.len() - 30));
         }
         let mut f = finding(
             RULE_LINEAGE,
-            &l.id,
+            "project|lineages",
             format!(
-                "Копии одного документа: {} («{}»)",
-                ru_n(l.docs.len(), "файл", "файла", "файлов"),
-                name(l.root)
+                "Копии документов: {}",
+                ru_n(lineages.len(), "группа", "группы", "групп")
             ),
-            if many { Severity::Low } else { Severity::Info },
+            if any_many {
+                Severity::Low
+            } else {
+                Severity::Info
+            },
             "docs",
             "",
-            desc,
-            "Сверить версии документа: устаревшие копии могут содержать данные, удалённые из актуальной версии.",
             format!(
-                "Основание: {}\nУверенность: {}%\nДокументы: {}",
-                l.basis.join(", "),
-                l.confidence,
-                l.docs.iter().map(|d| name(*d)).collect::<Vec<_>>().join(", ")
+                "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): {} ({}).",
+                ru_n(lineages.len(), "группа", "группы", "групп"),
+                ru_n(all_docs.len(), "документ", "документа", "документов")
             ),
-            l.docs.clone(),
+            "Сверить версии документа: устаревшие копии могут содержать данные, удалённые из актуальной версии.",
+            lines.join("\n"),
+            all_docs.into_iter().take(50).collect(),
             now,
             scan,
         );
         f.tags = vec!["forensics".into()];
         f.surface = foca_core::FindingSurface::Document;
-        f.confidence = if l.confidence >= 80 {
+        f.confidence = if max_conf >= 80 {
             foca_core::FindingConfidence::Confirmed
         } else {
             foca_core::FindingConfidence::Likely
         };
         out.push(f);
+    } else {
+        for l in lineages {
+            let authors: BTreeSet<String> = l
+                .docs
+                .iter()
+                .filter_map(|d| facts.get(d).and_then(|x| x.author.clone()))
+                .map(|s| s.to_lowercase())
+                .collect();
+            let many = authors.len() > 1;
+            let mut desc = format!(
+                "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): {}.",
+                ru_n(l.docs.len(), "версия", "версии", "версий")
+            );
+            if many {
+                desc.push_str(&format!(
+                    "\nАвторы копий различаются ({}): документ пересылали и правили разные люди или организации.",
+                    authors.len()
+                ));
+            }
+            let mut f = finding(
+                RULE_LINEAGE,
+                &l.id,
+                format!(
+                    "Копии одного документа: {} («{}»)",
+                    ru_n(l.docs.len(), "файл", "файла", "файлов"),
+                    name(l.root)
+                ),
+                if many { Severity::Low } else { Severity::Info },
+                "docs",
+                "",
+                desc,
+                "Сверить версии документа: устаревшие копии могут содержать данные, удалённые из актуальной версии.",
+                format!(
+                    "Основание: {}\nУверенность: {}%\nДокументы: {}",
+                    l.basis.join(", "),
+                    l.confidence,
+                    l.docs.iter().map(|d| name(*d)).collect::<Vec<_>>().join(", ")
+                ),
+                l.docs.clone(),
+                now,
+                scan,
+            );
+            f.tags = vec!["forensics".into()];
+            f.surface = foca_core::FindingSurface::Document;
+            f.confidence = if l.confidence >= 80 {
+                foca_core::FindingConfidence::Confirmed
+            } else {
+                foca_core::FindingConfidence::Likely
+            };
+            out.push(f);
+        }
     }
 
     // Same-author and same-machine clusters.

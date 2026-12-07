@@ -11,5 +11,6 @@ pub mod guides;
 pub mod infra;
 mod people_text;
 pub mod playbooks;
+pub mod policy;
 pub mod portmerge;
 pub mod standards;

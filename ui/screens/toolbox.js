@@ -181,11 +181,20 @@
     const r = st.hostRes;
     const tlsCn =
       r && r.tls && r.tls.leaf
-        ? r.tls.leaf.cn || (Array.isArray(r.tls.leaf.san) && r.tls.leaf.san[0]) || ""
+        ? (r.tls.leaf.subject && r.tls.leaf.subject.cn) ||
+          r.tls.leaf.cn ||
+          (Array.isArray(r.tls.leaf.san_dns) && r.tls.leaf.san_dns[0]) ||
+          (Array.isArray(r.tls.leaf.san) && r.tls.leaf.san[0]) ||
+          ""
         : "";
     const tlsDays =
       r && r.tls ? F.t("toolbox.tls_days_left", { n: r.tls.days_left ?? "-" }, "осталось {n} дн.") : "";
     const tlsVal = tlsCn ? `${tlsCn} · ${tlsDays}` : tlsDays;
+    const pageErr =
+      r && r.status == null && r.steps && r.steps.page && r.steps.page.status !== "ok"
+        ? r.steps.page.error ||
+          (r.steps.page.status === "timeout" ? F.t("toolbox.net_error", "ошибка сети") : r.steps.page.status)
+        : "";
     return `
       <form class="card pad" id="tbx-host-form">
         <label class="flabel" for="tbx-host-in">${esc(F.t("toolbox.host_label", "Хост или URL"))}</label>
@@ -200,6 +209,7 @@
         r
           ? `<div class="card pad tbx-box">
           <div class="tbx-qbar"><b>${esc(r.host_port || r.host)}</b><span class="pill ${r.status && r.status < 400 ? "ok" : "warn"}">HTTP ${esc(r.status ?? "-")}</span></div>
+          ${pageErr ? `<div class="fhint tbx-box">${esc(pageErr)}</div>` : ""}
           <div class="kv tbx-kv">
             <div class="kvr"><div class="k">URL</div><div class="v mono">${esc(r.url || "-")}</div></div>
             ${r.tls && r.tls.leaf ? `<div class="kvr"><div class="k">TLS</div><div class="v">${esc(tlsVal)}</div></div>` : ""}

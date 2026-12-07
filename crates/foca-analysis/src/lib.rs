@@ -40,7 +40,7 @@ pub mod util;
 
 pub use analytics::{anomalies, chain, clusters, correlate, graphview, insights, netmap};
 pub use assess::{
-    attack_paths, findings, forensic, guides, infra, playbooks, portmerge, standards,
+    attack_paths, findings, forensic, guides, infra, playbooks, policy, portmerge, standards,
 };
 pub use content::{artifacts, links, natid, pii, rules, secrets};
 pub use identity::{emails, orgchart, people, textpeople, translit, wordlist};
@@ -712,11 +712,14 @@ pub fn analyze_with_hooks(
         .iter()
         .enumerate()
         .filter(|(_, c)| {
-            !c.email_only
-                || matches!(
-                    c.best_shape,
-                    Some(people::Shape::Full) | Some(people::Shape::Partial)
-                )
+            // Document-text NER hits flagged as service/org names (`Charles Council`,
+            // `Ursula Commission`) are false positives, never OS/app service accounts.
+            !(c.service && !c.from_meta)
+                && (!c.email_only
+                    || matches!(
+                        c.best_shape,
+                        Some(people::Shape::Full) | Some(people::Shape::Partial)
+                    ))
         })
         .map(|(i, _)| i)
         .collect();

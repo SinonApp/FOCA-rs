@@ -5,8 +5,8 @@ client: "ТОВ «Контосо Енерджі»"
 date: 2026-11-20
 template: executive
 lang: en
-risk: 86
-findings: 94
+risk: 85
+findings: 84
 ---
 
 # Executive one-pager
@@ -15,9 +15,9 @@ contoso.example · ТОВ «Контосо Енерджі» · 20 Nov 2026
 
 *A short summary of the open-source check: how serious the problems are, what was found and what to do first.*
 
-**Overall risk level: 86/100 - High**
+**Overall risk level: 85/100 - High**
 
-Findings in total: 94; 4 critical and 24 high.
+Findings in total: 84; 4 critical and 18 high.
 
 ## Key findings
 

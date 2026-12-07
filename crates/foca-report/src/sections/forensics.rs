@@ -50,7 +50,7 @@ fn pii_kind_of(f: &Finding) -> &'static str {
         ("банковской карты", "card"),
         ("паспорта", "passport"),
         ("ID-карты", "id_card"),
-        ("телефона", "phone"),
+        ("телефон", "phone"),
         ("Гриф", "marking"),
     ];
     TITLES
@@ -74,6 +74,7 @@ pub(crate) fn pii_meta(snap: &foca_core::api::Snapshot) -> BTreeMap<u64, (&'stat
 fn pii_count(f: &Finding) -> u64 {
     f.description
         .split_once("значений: ")
+        .or_else(|| f.description.split_once("уникальных: "))
         .and_then(|(_, r)| {
             r.chars()
                 .take_while(char::is_ascii_digit)

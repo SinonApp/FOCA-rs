@@ -649,6 +649,35 @@ fn repack_of(m: &Metadata) -> Option<crate::products::repack::RepackHit> {
     crate::products::repack::detect(crate::products::repack::builtin(), &fields)
 }
 
+/// Applies `signatures/severity_policy.toml` single-vs-bulk thresholds to `PiiFound` entries
+/// loaded from existing `.foca` databases written by older extractors.
+fn recalibrate_stored_pii(entries: &mut [PiiFound]) {
+    let pol = &crate::policy::SeverityPolicy::builtin().pii;
+    for p in entries {
+        let n = p.values.len().max(p.count as usize);
+        match p.kind.as_str() {
+            "rnokpp" => {
+                p.sev = if n >= pol.bulk_rnokpp_min {
+                    pol.rnokpp_bulk_sev
+                } else {
+                    pol.rnokpp_single_sev
+                };
+            }
+            "iban" => {
+                p.sev = if p.sev == Severity::Low {
+                    pol.iban_org_sev
+                } else if n >= pol.bulk_iban_min {
+                    pol.iban_bulk_sev
+                } else {
+                    pol.iban_single_sev
+                };
+            }
+            "phone" => p.sev = pol.phone_sev,
+            _ => {}
+        }
+    }
+}
+
 /// Builds the forensic facts of a document. `text` is the stored document text.
 pub fn facts(m: &Metadata, name: &str, text: Option<&str>, rules: Option<&RuleSet>) -> Fx {
     let mut fx = Fx::default();
@@ -658,11 +687,14 @@ pub fn facts(m: &Metadata, name: &str, text: Option<&str>, rules: Option<&RuleSe
         fx.scan_suspicious_name = personal_scan_name(name);
     }
     // Personal data: the summary from storage, or (documents analysed straight from bytes,
-    // e.g. the CLI) a scan of the text and metadata now.
+    // e.g. the CLI) a scan of the text and metadata now. Re-apply the active severity policy
+    // so stored documents from earlier extractor runs also honour SSVC single-vs-bulk thresholds.
     fx.pii = if m.pii.is_empty() {
         pii::annotate(m, text).pii
     } else {
-        m.pii.clone()
+        let mut stored = m.pii.clone();
+        recalibrate_stored_pii(&mut stored);
+        stored
     };
     // Links: text plus metadata links.
     let mut lk: Vec<LinkHit> = text.map(links::interesting).unwrap_or_default();
@@ -790,63 +822,28 @@ fn redaction_severity(lines: &[String]) -> Severity {
     }
 }
 
-/// Hidden-text markers that word processors and HTML pastes leave in ordinary documents.
-const HIDDEN_BOILERPLATE: &[&str] = &[
-    "top of form",
-    "bottom of form",
-    "haut du formulaire",
-    "bas du formulaire",
-    "начало формы",
-    "конец формы",
-    "початок форми",
-    "кінець форми",
-    "anfang des formulars",
-    "ende des formulars",
-];
+/// Credential markers that elevate hidden text to High.
+const HIDDEN_CRED_WORDS: &[&str] = &["парол", "password", "passwd", "логін", "логин", "login"];
 
-/// Approval headers of document templates (kept hidden in many published forms).
-const APPROVAL_HEADERS: &[&str] = &[
-    "розглянуто",
-    "схвалено",
-    "затверджено",
-    "затверджую",
-    "погоджено",
-    "утверждаю",
-    "утверждено",
-    "согласовано",
-    "рассмотрено",
-    "одобрено",
-    "approved",
-    "оригінал підписано",
-    "подлинник подписан",
-    "original signed",
-];
-
-/// Words that make hidden text worth a closer look.
-const HIDDEN_SENSITIVE: &[&str] = &[
-    "парол",
-    "password",
-    "passwd",
-    "логін",
-    "логин",
-    "login",
+/// Confidentiality markers that elevate hidden text to Medium.
+const HIDDEN_CONF_WORDS: &[&str] = &[
     "конфіденц",
     "конфиденц",
     "confidential",
-    "зарплат",
-    "salary",
     "секрет",
     "secret",
     "для службового",
     "для служебного",
 ];
 
-/// Severity of hidden content: high for sensitive hidden text (personal data, credentials,
-/// confidentiality words), low when it is only form markers or a template approval header,
-/// medium otherwise (other hidden text, hidden rows or columns).
+/// Severity of hidden content (configured by `signatures/severity_policy.toml`):
+/// High only for secrets, credentials, cards, passports or bulk tax IDs;
+/// Medium for single PII or confidentiality markers;
+/// Low for hidden rows/columns without extracted sensitive text, form markers, or ordinary hidden text.
 fn hidden_severity(lines: &[String], with_text: bool) -> Severity {
+    let pol = crate::policy::SeverityPolicy::builtin();
     if !with_text {
-        return Severity::Medium;
+        return pol.forensics.hidden_default_sev;
     }
     let texts: Vec<String> = lines
         .iter()
@@ -856,57 +853,77 @@ fn hidden_severity(lines: &[String], with_text: bool) -> Severity {
         })
         .collect();
     let rules = crate::content::secrets::Rules::builtin();
-    let sensitive = texts.iter().any(|t| {
+    let mut has_pii_or_conf = false;
+    for t in &texts {
         let low = t.to_lowercase();
-        HIDDEN_SENSITIVE.iter().any(|k| low.contains(k))
-            || !crate::content::pii::scan(t, "").is_empty()
-            || !rules.scan(t, "").is_empty()
-    });
-    if sensitive {
-        return Severity::High;
+        if !rules.scan(t, "").is_empty() || HIDDEN_CRED_WORDS.iter().any(|k| low.contains(k)) {
+            return pol.forensics.hidden_secret_sev;
+        }
+        let pii_hits = crate::content::pii::scan(t, "");
+        if pii_hits.iter().any(|h| {
+            matches!(
+                h.kind(),
+                pii::PiiKind::Card | pii::PiiKind::Passport | pii::PiiKind::IdCard
+            )
+        }) {
+            return pol.forensics.hidden_secret_sev;
+        }
+        if !pii_hits.is_empty() || HIDDEN_CONF_WORDS.iter().any(|k| low.contains(k)) {
+            has_pii_or_conf = true;
+        }
     }
-    let boiler = |t: &str| {
-        let low = t.trim().to_lowercase();
-        low.is_empty() || HIDDEN_BOILERPLATE.iter().any(|b| low == *b)
-    };
-    let template = texts.iter().any(|t| {
-        let low = t.to_lowercase();
-        APPROVAL_HEADERS.iter().any(|h| low.starts_with(h))
-    });
-    if template || texts.iter().all(|t| boiler(t)) {
-        Severity::Low
-    } else {
-        Severity::Medium
+    if has_pii_or_conf {
+        return pol.forensics.hidden_pii_sev;
     }
+    pol.forensics.hidden_default_sev
 }
 
-/// Severity of text recovered from older PDF revisions: high for connected text (a fragment
-/// of at least three words and 15 letters), low for shorter word fragments, info for page
-/// numbers and other fragments without letters.
+/// Severity of text recovered from older PDF revisions (configured by `signatures/severity_policy.toml`):
+/// High only when secrets or strong PII appear in the recovered fragment;
+/// Medium for connected prose (`>= min_words` words and `>= min_letters` letters);
+/// Low for shorter fragments; Info for numbers/punctuation.
 fn removed_text_severity(lines: &[String]) -> Severity {
+    let pol = &crate::policy::SeverityPolicy::builtin().forensics;
     let frag = |l: &str| -> String {
         l.split_once(": «")
             .map(|(_, t)| t.trim_end_matches('»').to_string())
             .unwrap_or_else(|| l.to_string())
     };
     let letters = |t: &str| t.chars().filter(|c| c.is_alphabetic()).count();
+    let rules = crate::content::secrets::Rules::builtin();
     let mut total = 0;
+    let mut has_prose = false;
     for l in lines {
         let t = frag(l);
+        if !rules.scan(&t, "").is_empty()
+            || crate::content::pii::scan(&t, "").iter().any(|h| {
+                matches!(
+                    h.kind(),
+                    pii::PiiKind::Card
+                        | pii::PiiKind::Passport
+                        | pii::PiiKind::IdCard
+                        | pii::PiiKind::Rnokpp
+                )
+            })
+        {
+            return pol.removed_text_secret_sev;
+        }
         let n = letters(&t);
         total += n;
         let words = t
             .split_whitespace()
             .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2)
             .count();
-        if words >= 3 && n >= 15 {
-            return Severity::High;
+        if words >= pol.removed_text_min_words && n >= pol.removed_text_min_letters {
+            has_prose = true;
         }
     }
-    if total >= 4 {
-        Severity::Low
+    if has_prose {
+        pol.removed_text_prose_sev
+    } else if total >= 4 {
+        pol.removed_text_short_sev
     } else {
-        Severity::Info
+        pol.removed_text_noise_sev
     }
 }
 
@@ -1057,7 +1074,7 @@ pub(crate) fn drafts<'a>(an: &[&'a DocFacts], out: &mut Vec<Draft>) -> Joinable<
                 sev,
             );
             f.mitre = "T1213 · Data from Information Repositories";
-            f.description = if sev == Severity::High {
+            f.description = if matches!(sev, Severity::High | Severity::Medium) {
                 "PDF сохранён инкрементально: в предыдущих ревизиях остался текст, удалённый из последней версии.".into()
             } else {
                 "PDF сохранён инкрементально: в предыдущих ревизиях остались удалённые фрагменты, но это короткие обрывки или номера (страницы, пункты), а не связный текст.".into()
@@ -1078,7 +1095,9 @@ pub(crate) fn drafts<'a>(an: &[&'a DocFacts], out: &mut Vec<Draft>) -> Joinable<
                 "doc.pdf_revision_authors",
                 d,
                 format!("Разные авторы или программы в ревизиях PDF ({})", d.name),
-                Severity::Medium,
+                crate::policy::SeverityPolicy::builtin()
+                    .forensics
+                    .pdf_revision_authors_sev,
             );
             f.description = "Ревизии PDF сохранены разными людьми или программами: видна цепочка согласования и использованное ПО.".into();
             f.recommendation = "Пересохранять итоговый PDF полностью перед публикацией.";
@@ -1461,8 +1480,13 @@ mod tests {
                 .map(|s| format!("ревизия 3: «{s}»"))
                 .collect::<Vec<_>>()
         };
+        // Plain prose without secrets/PII -> Medium; secrets or strong PII -> High.
         assert_eq!(
             removed_text_severity(&l(&["increase the share of exchange programmes"])),
+            Severity::Medium
+        );
+        assert_eq!(
+            removed_text_severity(&l(&["Паспорт серія КМ 123456 виданий"])),
             Severity::High
         );
         assert_eq!(removed_text_severity(&l(&["збільш", "ити"])), Severity::Low);
@@ -1497,10 +1521,14 @@ mod tests {
             Severity::High
         );
         assert_eq!(
-            hidden_severity(&l(&["draft remarks for the board"]), true),
+            hidden_severity(&l(&["Для службового користування"]), true),
             Severity::Medium
         );
-        assert_eq!(hidden_severity(&[], false), Severity::Medium);
+        assert_eq!(
+            hidden_severity(&l(&["draft remarks for the board"]), true),
+            Severity::Low
+        );
+        assert_eq!(hidden_severity(&[], false), Severity::Low);
     }
 
     #[test]

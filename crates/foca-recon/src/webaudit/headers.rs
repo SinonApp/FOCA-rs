@@ -228,11 +228,26 @@ pub fn analyze(url: &str, headers: &[(String, String)], html: &str) -> HeaderAud
     };
 
     // HSTS: only meaningful over HTTPS (browsers ignore it on plain HTTP).
+    // Without a login/password form or session cookie, missing HSTS is Low (SSVC/OWASP).
     if https {
+        let has_auth = values(headers, "set-cookie")
+            .into_iter()
+            .filter_map(parse_cookie)
+            .any(|c| c.session)
+            || {
+                let low = html.to_ascii_lowercase();
+                low.contains("type=\"password\"")
+                    || low.contains("type='password'")
+                    || low.contains("type=password")
+            };
         match first(headers, "strict-transport-security") {
             None => issue(
                 "hsts_missing",
-                Severity::Medium,
+                if has_auth {
+                    Severity::Medium
+                } else {
+                    Severity::Low
+                },
                 "Нет заголовка HSTS",
                 "ответ по HTTPS без Strict-Transport-Security, возможен SSL stripping".into(),
             ),
@@ -595,9 +610,23 @@ mod tests {
             "frame-ancestors is ignored in <meta>"
         );
         assert_eq!(a.csp_domains[0].host, "api.dev.contoso.ua");
-        assert!(analyze("https://x.ua/", &[], "")
+        let no_auth = analyze("https://x.ua/", &[], "");
+        let hsts_low = no_auth
             .issues
             .iter()
-            .any(|x| x.id == "hsts_missing"));
+            .find(|x| x.id == "hsts_missing")
+            .unwrap();
+        assert_eq!(hsts_low.sev, Severity::Low);
+        let with_login = analyze(
+            "https://x.ua/login",
+            &[],
+            "<form><input type=\"password\" name=\"p\"></form>",
+        );
+        let hsts_med = with_login
+            .issues
+            .iter()
+            .find(|x| x.id == "hsts_missing")
+            .unwrap();
+        assert_eq!(hsts_med.sev, Severity::Medium);
     }
 }

@@ -115,202 +115,19 @@ pub fn ident_key(raw: &str) -> String {
         .to_lowercase()
 }
 
-const SERVICE: &[&str] = &[
-    "administrator",
-    "administrador",
-    "administrateur",
-    "admin",
-    "адміністратор",
-    "администратор",
-    "user",
-    "users",
-    "user name",
-    "username",
-    "пользователь",
-    "користувач",
-    "юзер",
-    "owner",
-    "author",
-    "автор",
-    "guest",
-    "гость",
-    "гість",
-    "root",
-    "test",
-    "тест",
-    "default",
-    "windows user",
-    "microsoft office user",
-    "office user",
-    "authorised user",
-    "authorized user",
-    "utilisateur",
-    "utilisateur de microsoft office",
-    "пользователь windows",
-    "користувач windows",
-    "unknown",
-    "un-named",
-    "unnamed",
-    "no name",
-    "noname",
-    "неизвестный",
-    "невідомий",
-    "scan",
-    "scanner",
-    "сканер",
-    "support",
-    "helpdesk",
-    "system",
-    "sysadmin",
-    "operator",
-    "оператор",
-    "home",
-    "pc",
-    "it",
-    "office",
-    "secretary",
-    "секретарь",
-    "секретар",
-    "buh",
-    "бухгалтер",
-    "бухгалтерия",
-    "бухгалтерія",
-    "accounting",
-    "reception",
-    "manager",
-    "менеджер",
-    "anonymous",
-    "anonym",
-    "anon",
-    "аноним",
-    "анонім",
-    "payroll",
-    "planner",
-    "staff",
-    "personnel",
-    "hr",
-    "info",
-    "noreply",
-    "no-reply",
-    // Generic words used instead of an author name (seen in real reports).
-    "member",
-    "members",
-    "работа",
-    "робота",
-    "work",
-    "работник",
-    "сотрудник",
-    "працівник",
-    "співробітник",
-    "дом",
-    "дім",
-    "компьютер",
-    "комп'ютер",
-    // Departmental logins of shared office machines.
-    "decan",
-    "dekan",
-    "декан",
-    "deanery",
-    "dekanat",
-    "деканат",
-    "worker",
-    "library",
-    "biblioteka",
-    "бібліотека",
-    "библиотека",
-    "buxgalter",
-    "buhgalter",
-    "bukhgalter",
-    "buhgalteria",
-    "buxgalteriya",
-    "kadry",
-    "kadri",
-    "кадри",
-    "кадры",
-];
-
-/// Values that Office or the OS writes instead of an author and that are no person at all
-/// (`Professional`, the Windows edition; `Normal`, the template).
-const META_JUNK: &[&str] = &[
-    "professional",
-    "ultimate",
-    "enterprise",
-    "home premium",
-    "home basic",
-    "normal",
-    "template",
-    "шаблон",
-    "windows",
-    "microsoft",
-];
-
-/// Words that mark a name as an organization, department or group rather than a person
-/// ("COMMUNITY PRESERVATION COMMITTEE", "Workforce Services", "FNSB Employee").
-const ORG_WORDS: &[&str] = &[
-    "committee",
-    "commission",
-    "council",
-    "board",
-    "department",
-    "dept",
-    "division",
-    "services",
-    "service",
-    "employee",
-    "employees",
-    "staff",
-    "team",
-    "group",
-    "agency",
-    "authority",
-    "administration",
-    "office",
-    "bureau",
-    "center",
-    "centre",
-    "unit",
-    "section",
-    "program",
-    "programs",
-    "project",
-    "security",
-    "information",
-    "ministry",
-    "association",
-    "foundation",
-    "university",
-    "college",
-    "school",
-    "inc",
-    "llc",
-    "ltd",
-    "corp",
-    "corporation",
-    "company",
-    "відділ",
-    "відділення",
-    "управління",
-    "департамент",
-    "служба",
-    "комітет",
-    "міністерство",
-    "отдел",
-    "управление",
-    "комитет",
-    "министерство",
-    "тов",
-    "ооо",
-    "пао",
-    "прат",
-];
-
-/// Returns `true` if the name is an organization or department (contains a word from
-/// `ORG_WORDS`) or an all-caps abbreviation (`NIST`, `CBSC`, `WSDOT CEVP`) rather than a
-/// personal name.
+/// Returns `true` if the name is an organization or department (contains a token from the
+/// embedded `rigour_names.tsv.gz` dataset) or an all-caps abbreviation (`NIST`, `CBSC`,
+/// `WSDOT CEVP`) rather than a personal name.
 pub fn is_org_name(raw: &str) -> bool {
     let s = strip_prefixes(raw);
-    if s.contains('@') && !s.contains(' ') {
-        return false; // address or login
+    if let Some((local, _dom)) = s.split_once('@') {
+        if !s.contains(' ') {
+            // Institutional mailboxes like `north.college@example.test` or
+            // `metro.institute@example.test` are not people.
+            return local
+                .split(['.', '_', '-'])
+                .any(|w| crate::identity::lists::is_org_word(&w.to_lowercase()));
+        }
     }
     let words: Vec<&str> = s
         .split(|c: char| c.is_whitespace() || c == ',')
@@ -322,7 +139,7 @@ pub fn is_org_name(raw: &str) -> bool {
     }
     if words
         .iter()
-        .any(|w| ORG_WORDS.contains(&w.to_lowercase().as_str()))
+        .any(|w| crate::identity::lists::is_org_word(&w.to_lowercase()))
     {
         return true;
     }
@@ -352,32 +169,12 @@ fn is_software_or_tech_author(raw: &str) -> bool {
     if k.is_empty() {
         return false;
     }
-    const SW_SUBSTRS: &[&str] = &[
-        "pdf",
-        "converter",
-        "acrobat",
-        "distiller",
-        "ghostscript",
-        "libreoffice",
-        "openoffice",
-        "foxit",
-        "icecream",
-        "python-docx",
-        "python-",
-        "pandoc",
-        "reportlab",
-        "weasyprint",
-        "wkhtmltopdf",
-        "openpyxl",
-        "calibre",
-    ];
-    if SW_SUBSTRS.iter().any(|s| k.contains(s)) {
+    if crate::identity::lists::has_tech_substr(&k) || crate::identity::lists::has_tech_suffix(&k) {
         return true;
     }
-    // Windows OS-tagged technical accounts like `Speed_XP`, `Home_Win`, `Office_PC`.
-    if ["_xp", "_win", "_pc", "-xp", "-win"]
-        .iter()
-        .any(|s| k.ends_with(s))
+    let sw_toks = crate::software::Signatures::builtin().tool_tokens();
+    if k.split(|c: char| !c.is_alphanumeric())
+        .any(|w| w.len() >= 5 && sw_toks.contains(w))
     {
         return true;
     }
@@ -417,7 +214,7 @@ pub fn is_service(raw: &str) -> bool {
         || !k.chars().any(char::is_alphabetic)
         || is_org_name(raw)
         || is_software_or_tech_author(raw)
-        || META_JUNK.contains(&k.as_str())
+        || crate::identity::lists::is_meta_junk(&k)
         // A patronymic alone (`Никандрович`) is a broken name, not a person.
         || (!k.contains(' ') && is_patronymic_word_local(raw.trim()))
 }
@@ -520,11 +317,11 @@ pub fn is_shared_account(raw: &str) -> bool {
     if k.is_empty() {
         return false;
     }
-    if SERVICE.contains(&k.as_str()) {
+    if crate::identity::lists::is_service_account(&k) {
         return true;
     }
     let base = k.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_' || c == '-');
-    if base.len() < k.len() && SERVICE.contains(&base) {
+    if base.len() < k.len() && crate::identity::lists::is_service_account(base) {
         return true;
     }
     if tagged_generic(raw) {
@@ -569,6 +366,10 @@ pub struct Parsed {
     pub sk: Vec<(String, Option<String>)>,
     /// Skeletons of logins the person could have (compared with `ipetrov`-style logins).
     pub compacts: Vec<String>,
+    /// Full patronymic skeletons when a patronymic word is present.
+    pub patr_sk: Vec<String>,
+    /// Possible Latin initials of the patronymic or second initial (`В.І.` → `['i']`).
+    pub patr_inits: Vec<char>,
 }
 
 impl Parsed {
@@ -609,16 +410,22 @@ fn is_patronymic(latin: &str) -> bool {
         .any(|s| latin.ends_with(s))
 }
 
-fn is_initial_token(t: &str) -> Option<char> {
+fn initial_tokens(t: &str) -> Vec<char> {
+    if t.chars().any(char::is_numeric) {
+        return Vec::new();
+    }
     let letters: Vec<char> = t.chars().filter(|c| c.is_alphabetic()).collect();
     if letters.is_empty() {
-        return None;
+        return Vec::new();
     }
     let dotted = t.contains('.');
-    if letters.len() == 1 || (dotted && t.split('.').all(|p| p.chars().count() <= 1)) {
-        return letters.first().copied();
+    if letters.len() == 1 {
+        return letters;
     }
-    None
+    if dotted && letters.len() <= 2 && t.split('.').all(|p| p.chars().count() <= 1) {
+        return letters;
+    }
+    Vec::new()
 }
 
 fn is_loginish(s: &str) -> bool {
@@ -770,6 +577,8 @@ fn parse_login(local: &str, is_email: bool) -> Parsed {
         is_email,
         sk: vec![],
         compacts: vec![],
+        patr_sk: vec![],
+        patr_inits: vec![],
     }
     .finish()
 }
@@ -812,29 +621,63 @@ pub fn parse(raw: &str) -> Parsed {
         .filter(|t| t.chars().any(char::is_alphabetic))
         .collect();
     let mut init: Option<char> = None;
+    let mut patr_init: Option<char> = None;
     let mut words: Vec<String> = Vec::new();
     for t in &tokens {
-        if let Some(c) = is_initial_token(t) {
-            if init.is_none() {
-                init = Some(c);
+        let inits = initial_tokens(t);
+        if !inits.is_empty() {
+            for c in inits {
+                if init.is_none() {
+                    init = Some(c);
+                } else if patr_init.is_none() {
+                    patr_init = Some(c);
+                }
             }
         } else {
             words.push(t.trim_end_matches('.').to_string());
         }
     }
-    // `Surname Given Patronymic`: a patronymic at the end puts the surname first.
+    // `Surname Given Patronymic` or `Given Patronymic Surname`: only strip the single word in
+    // the patronymic slot, never a surname that happens to end in `-ovych`/`-evych` (e.g.
+    // `Богданович Олексій Іванович`, `Данилович Ірина Сергіївна`).
     let patronymic_last = words.len() >= 3
         && words
             .last()
             .is_some_and(|w| is_patronymic(&translit::primary(w)));
+    let mut patr_sk: Vec<String> = Vec::new();
+    let mut patr_inits: Vec<char> = Vec::new();
     if words.len() >= 3 {
-        let w2: Vec<String> = words
-            .iter()
-            .filter(|w| !is_patronymic(&translit::primary(w)))
-            .cloned()
-            .collect();
-        if w2.len() >= 2 {
-            words = w2;
+        let patr_idx = if patronymic_last {
+            Some(words.len() - 1)
+        } else {
+            // Look for a patronymic after position 0 (e.g. `Олексій Іванович Богданович`).
+            (1..words.len()).find(|&i| is_patronymic(&translit::primary(&words[i])))
+        };
+        if let Some(pi) = patr_idx {
+            let pw = words.remove(pi);
+            for v in translit::variants(&pw) {
+                let s = skeleton(&v);
+                if !s.is_empty() && !patr_sk.contains(&s) {
+                    patr_sk.push(s);
+                }
+                if let Some(c) = v.chars().next() {
+                    if !patr_inits.contains(&c) {
+                        patr_inits.push(c);
+                    }
+                }
+            }
+            for c in initials(&pw) {
+                if !patr_inits.contains(&c) {
+                    patr_inits.push(c);
+                }
+            }
+        }
+    }
+    if let Some(pi) = patr_init {
+        for c in initials(&pi.to_string()) {
+            if !patr_inits.contains(&c) {
+                patr_inits.push(c);
+            }
         }
     }
     let mut cands = Vec::new();
@@ -895,8 +738,14 @@ pub fn parse(raw: &str) -> Parsed {
         is_email: false,
         sk: vec![],
         compacts: vec![],
+        patr_sk,
+        patr_inits,
     }
     .finish()
+}
+
+fn consonants_of(s: &str) -> String {
+    s.chars().filter(|c| !"aeiouy".contains(*c)).collect()
 }
 
 /// Returns `true` if two surname skeletons match.
@@ -908,9 +757,7 @@ fn last_match(sa: &str, sb: &str) -> bool {
         return true;
     }
     // Feminine and masculine forms (`Petrov`/`Petrova`, `Ivanov`/`Ivanova`, `Kuzmin`/`Kuzmina`)
-    // are different people. For consonant-stem surnames (`Куліш`/`Куліша`, `Рєзнік`/`Рєзніка`,
-    // `Банах`/`Банаха`, `Люх`/`Люха`, `Кремень`/`Кременя`), trailing `-a` is the masculine
-    // genitive case rather than a feminine surname.
+    // are different people.
     let fem_pair = |long: &str, short: &str| {
         long.strip_suffix('a') == Some(short)
             && (short.ends_with("ov")
@@ -921,34 +768,87 @@ fn last_match(sa: &str, sb: &str) -> bool {
     if fem_pair(sa, sb) || fem_pair(sb, sa) {
         return false;
     }
-    if let Some(stem) = sa
-        .strip_suffix('a')
-        .filter(|&s| s == sb)
-        .or_else(|| sb.strip_suffix('a').filter(|&s| s == sa))
-    {
-        if stem.len() >= 3 && stem.chars().last().is_some_and(|c| !"aeiouy".contains(c)) {
+    // Oblique Slavic case endings on a consonant-stem surname (`Ткачук`/`Ткачука`,
+    // `Коваль`/`Коваля`, `Гончар`/`Гончарем`, `Мороз`/`Мороза`).
+    let oblique_add = |long: &str, short: &str| -> bool {
+        if short.len() < 3 || short.chars().last().is_none_or(|c| "aeiouy".contains(c)) {
+            return false;
+        }
+        matches!(
+            long.strip_prefix(short),
+            Some("a" | "u" | "o" | "e" | "i" | "em" | "om")
+        )
+    };
+    if oblique_add(sa, sb) || oblique_add(sb, sa) {
+        return true;
+    }
+    // Final-vowel oblique alternation on the same stem (`Петренко`/`Петренка`,
+    // `Коваль-Смирнова`/`Коваль-Смирнову`).
+    if sa.len() == sb.len() && sa.len() >= 5 {
+        let (pa, la) = (&sa[..sa.len() - 1], sa.as_bytes()[sa.len() - 1]);
+        let (pb, lb) = (&sb[..sb.len() - 1], sb.as_bytes()[sb.len() - 1]);
+        if pa == pb
+            && matches!(
+                (la, lb),
+                (b'o', b'a' | b'u') | (b'a' | b'u', b'o') | (b'a', b'u') | (b'u', b'a')
+            )
+        {
             return true;
         }
     }
-    sa.len() >= 6
-        && sb.len() >= 6
-        && sa.len().abs_diff(sb.len()) <= 1
+    // Conservative typo match for long surnames: never allow consonant substitution inside the
+    // stem (`Тарасенко`/`Тараненко`, `Савченко`/`Самченко`, `Сидоренко`/`Сидоленко` are distinct
+    // families). Allow only a single vowel typo (identical consonant skeleton) or a single
+    // adjacent transposition (same character multiset).
+    if sa.len() >= 8
+        && sb.len() >= 8
         && sa.chars().next() == sb.chars().next()
-        && strsim::jaro_winkler(sa, sb) >= 0.94
+        && strsim::osa_distance(sa, sb) == 1
+    {
+        if consonants_of(sa) == consonants_of(sb) {
+            return true;
+        }
+        let mut ba = sa.as_bytes().to_vec();
+        let mut bb = sb.as_bytes().to_vec();
+        ba.sort_unstable();
+        bb.sort_unstable();
+        if ba == bb {
+            return true;
+        }
+    }
+    false
 }
 
 fn first_match(sa: &str, sb: &str) -> bool {
     if sa == sb {
         return true;
     }
-    sa.len() >= 3
-        && sb.len() >= 3
+    // Avoid merging distinct masculine/feminine given names (`Олександр` / `Олександра`,
+    // `Валентин` / `Валентина`).
+    if sa.strip_suffix('a') == Some(sb) || sb.strip_suffix('a') == Some(sa) {
+        return false;
+    }
+    sa.len() >= 5
+        && sb.len() >= 5
         && sa.chars().next() == sb.chars().next()
-        && strsim::jaro_winkler(sa, sb) >= 0.88
+        && strsim::osa_distance(sa, sb) == 1
 }
 
 fn inits_meet(a: &[char], b: &[char]) -> bool {
     a.iter().any(|c| b.contains(c))
+}
+
+fn patronymics_compatible(a: &Parsed, b: &Parsed) -> bool {
+    if a.patr_inits.is_empty() || b.patr_inits.is_empty() {
+        return true;
+    }
+    if !a.patr_sk.is_empty() && !b.patr_sk.is_empty() {
+        return a
+            .patr_sk
+            .iter()
+            .any(|pa| b.patr_sk.iter().any(|pb| first_match(pa, pb)));
+    }
+    inits_meet(&a.patr_inits, &b.patr_inits)
 }
 
 /// Returns the login skeletons a person with this candidate name could have.
@@ -971,6 +871,9 @@ fn compacts_of(c: &NameCand) -> Vec<String> {
 /// Returns `true` if two parsed spellings can be the same person.
 pub fn compatible(a: &Parsed, b: &Parsed) -> bool {
     use Shape::*;
+    if !patronymics_compatible(a, b) {
+        return false;
+    }
     let pairs = || {
         a.cands
             .iter()
@@ -1113,13 +1016,42 @@ pub fn resolve(input: &[Identity]) -> Resolved {
     let service: Vec<bool> = ids.iter().map(|i| is_service(&i.raw)).collect();
     let parsed: Vec<Parsed> = ids.iter().map(|i| parse(&i.raw)).collect();
     let mut dsu = Dsu((0..n).collect());
+    let mut members_of: Vec<Vec<usize>> = (0..n).map(|i| vec![i]).collect();
+    let union_checked =
+        |dsu: &mut Dsu, members_of: &mut [Vec<usize>], a: usize, b: usize, check: bool| -> bool {
+            let (ra, rb) = (dsu.find(a), dsu.find(b));
+            if ra == rb {
+                return true;
+            }
+            if check {
+                for &x in &members_of[ra] {
+                    for &y in &members_of[rb] {
+                        if !patronymics_compatible(&parsed[x], &parsed[y]) {
+                            return false;
+                        }
+                        if parsed[x].shape != Shape::Login
+                            && parsed[y].shape != Shape::Login
+                            && !compatible(&parsed[x], &parsed[y])
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+            dsu.union(ra, rb);
+            let root = dsu.find(ra);
+            let other = if root == ra { rb } else { ra };
+            let moved = std::mem::take(&mut members_of[other]);
+            members_of[root].extend(moved);
+            true
+        };
     // 1b. Links from metadata (reviewer AD address → name), no similarity heuristics.
     for (i, id) in ids.iter().enumerate() {
         for l in &id.links {
             if let Ok(j) = keys.binary_search(&ident_key(l)) {
                 // a shared role mailbox (`info@`) or service account never joins two people
                 if !service[i] && !service[j] {
-                    dsu.union(i, j);
+                    union_checked(&mut dsu, &mut members_of, i, j, false);
                 }
             }
         }
@@ -1181,12 +1113,13 @@ pub fn resolve(input: &[Identity]) -> Resolved {
         })
         .collect();
 
-    // 2. Full names with each other.
+    // 2. Full names with each other (checked against all cluster members to prevent transitive
+    // contamination across conflicting patronymics or given names).
     let is_full = |i: usize| !service[i] && parsed[i].shape == Shape::Full;
     for a in (0..n).filter(|&i| is_full(i)) {
         for &b in nb[a].iter().filter(|&&b| b > a && is_full(b)) {
             if compatible(&parsed[a], &parsed[b]) {
-                dsu.union(a, b);
+                union_checked(&mut dsu, &mut members_of, a, b, true);
             }
         }
     }
@@ -1199,24 +1132,64 @@ pub fn resolve(input: &[Identity]) -> Resolved {
         let mut roots = BTreeSet::new();
         for &f in nb[o].iter().filter(|&&f| is_full(f)) {
             if compatible(&parsed[o], &parsed[f]) {
-                roots.insert(dsu.find(f));
+                let r = dsu.find(f);
+                let ok = members_of[r].iter().all(|&m| {
+                    patronymics_compatible(&parsed[o], &parsed[m])
+                        && (parsed[o].shape == Shape::Login
+                            || parsed[m].shape == Shape::Login
+                            || compatible(&parsed[o], &parsed[m]))
+                });
+                if ok {
+                    roots.insert(r);
+                }
             }
         }
         if roots.len() == 1 {
             let r = *roots.iter().next().unwrap_or(&o);
-            dsu.union(o, r);
-            attached[o] = true;
+            if union_checked(&mut dsu, &mut members_of, o, r, true) {
+                attached[o] = true;
+            }
         }
     }
-    // 4. Remaining partial names and logins with each other.
+    // 4a. Remaining partial names with each other, and remaining logins with each other.
     let in_rest: Vec<bool> = (0..n)
         .map(|i| !service[i] && parsed[i].shape != Shape::Full && !attached[i])
         .collect();
-    for a in (0..n).filter(|&i| in_rest[i]) {
-        for &b in nb[a].iter().filter(|&&b| b > a && in_rest[b]) {
+    for a in (0..n).filter(|&i| in_rest[i] && parsed[i].shape == Shape::Partial) {
+        for &b in nb[a]
+            .iter()
+            .filter(|&&b| b > a && in_rest[b] && parsed[b].shape == Shape::Partial)
+        {
             if compatible(&parsed[a], &parsed[b]) {
-                dsu.union(a, b);
+                union_checked(&mut dsu, &mut members_of, a, b, true);
             }
+        }
+    }
+    for a in (0..n).filter(|&i| in_rest[i] && parsed[i].shape == Shape::Login) {
+        for &b in nb[a]
+            .iter()
+            .filter(|&&b| b > a && in_rest[b] && parsed[b].shape == Shape::Login)
+        {
+            if compatible(&parsed[a], &parsed[b]) {
+                union_checked(&mut dsu, &mut members_of, a, b, true);
+            }
+        }
+    }
+    // 4b. Remaining logins join a partial-name cluster ONLY when that cluster is unique (a bare
+    // surname like `Kovalenko` must never bridge `Коваленко Р.С.`, `Коваленко Ю.О.` and `J.D. Kovalenko`).
+    for l in (0..n).filter(|&i| in_rest[i] && parsed[i].shape == Shape::Login) {
+        let mut roots = BTreeSet::new();
+        for &p in nb[l]
+            .iter()
+            .filter(|&&p| in_rest[p] && parsed[p].shape == Shape::Partial)
+        {
+            if compatible(&parsed[l], &parsed[p]) {
+                roots.insert(dsu.find(p));
+            }
+        }
+        if roots.len() == 1 {
+            let r = *roots.iter().next().unwrap_or(&l);
+            union_checked(&mut dsu, &mut members_of, l, r, true);
         }
     }
 
@@ -1632,7 +1605,7 @@ mod tests {
         for n in ["Professional", "Никандрович", "Петрівна"] {
             assert!(is_service(n), "{n}");
         }
-        for n in ["Userova", "Галунько Валентин Васильович", "Adminov Ivan"]
+        for n in ["Userova", "Петренко Валентин Васильович", "Adminov Ivan"]
         {
             assert!(!is_service(n), "{n}");
         }
@@ -1640,8 +1613,8 @@ mod tests {
 
     #[test]
     fn surname_given_patronymic_login_is_not_reversed() {
-        let r = resolve(&ids(&["Галунько Валентин Васильович"]));
-        assert_eq!(r.clusters[0].login, "v.halunko");
+        let r = resolve(&ids(&["Петренко Валентин Васильович"]));
+        assert_eq!(r.clusters[0].login, "v.petrenko");
         let r = resolve(&ids(&["Коваль Ірина Петрівна"]));
         assert_eq!(r.clusters[0].login, "i.koval");
     }
@@ -1655,15 +1628,15 @@ mod tests {
     #[test]
     fn email_never_overwrites_a_real_login() {
         let mut v = vec![Identity::new(
-            "vhalunko",
+            "vpetrenko",
             1,
             IdentSource::Meta,
             "last_modified_by",
         )];
         for d in 2..6 {
             v.push(
-                Identity::new("valya.h@gmail.com", d, IdentSource::Text, "email")
-                    .with_link("vhalunko"),
+                Identity::new("valya.p@example.com", d, IdentSource::Text, "email")
+                    .with_link("vpetrenko"),
             );
         }
         let r = resolve(&v);
@@ -1672,16 +1645,16 @@ mod tests {
             .iter()
             .find(|c| c.emails.iter().any(|e| e.contains("valya")))
             .expect("cluster with the address");
-        assert_eq!(c.login, "vhalunko");
+        assert_eq!(c.login, "vpetrenko");
     }
 
     #[test]
     fn oblique_consonant_surnames_merge_and_generator_authors_filtered() {
         for (a, b) in [
-            ("Куліш А.М.", "Куліша А.М."),
-            ("Люх В.В.", "Люха В.В."),
-            ("Банах С.В.", "Банаха С.В."),
-            ("Кремень В.Г.", "Кременя В.Г."),
+            ("Ткачук А.М.", "Ткачука А.М."),
+            ("Мороз В.В.", "Мороза В.В."),
+            ("Гончар С.В.", "Гончара С.В."),
+            ("Коваль В.Г.", "Коваля В.Г."),
         ] {
             let r = resolve(&ids(&[a, b]));
             assert_eq!(r.clusters.len(), 1, "{a} vs {b}: {:#?}", r.clusters);
@@ -1696,5 +1669,89 @@ mod tests {
         ] {
             assert!(is_service(junk), "{junk} should be filtered as service");
         }
+    }
+
+    #[test]
+    fn distinct_patronymics_surnames_and_bare_surname_never_false_merge() {
+        // Bare surname `Kovalenko` must NOT transitively glue distinct people together.
+        let r = resolve(&ids(&[
+            "J.D. Kovalenko",
+            "Kovalenko",
+            "Kovalenco",
+            "Коваленко Р.С.",
+            "Коваленко Ю.О.",
+            "Коваленко Ю.С.",
+        ]));
+        assert!(
+            !r.clusters.iter().any(|c| {
+                c.aliases.iter().any(|a| a.contains("Р.С."))
+                    && c.aliases.iter().any(|a| a.contains("Ю.О."))
+            }),
+            "distinct Kovalenkos must stay separate: {:#?}",
+            r.clusters
+        );
+
+        // Distinct surnames with 1 consonant difference must never merge.
+        assert!(!same_person(
+            "Тарасенко Олександр Вікторович",
+            "Тараненко Олександр Миколайович"
+        ));
+        assert!(!same_person(
+            "Савченко Валентин Васильович",
+            "Самченко В.О."
+        ));
+        assert!(!same_person(
+            "Сидоренко Олександр Леонідович",
+            "O.G. Sydolenko"
+        ));
+
+        // Distinct patronymics or given names must never merge (even via a patronymic-less bridge).
+        let r = resolve(&ids(&[
+            "Володимир Поліщук",
+            "Поліщук Володимир Володимирович",
+            "Поліщук Володимир Васильович",
+        ]));
+        assert!(
+            !r.clusters.iter().any(|c| {
+                c.aliases.iter().any(|a| a.contains("Володимирович"))
+                    && c.aliases.iter().any(|a| a.contains("Васильович"))
+            }),
+            "different patronymics must not merge transitively: {:#?}",
+            r.clusters
+        );
+        assert!(!same_person(
+            "Кравченко Валерій Іванович",
+            "Кравченко Валентин Сергійович"
+        ));
+        assert!(!same_person("Бойко Вадим Іванович", "Бойко В.В."));
+        assert!(!same_person("Бойко В.І.", "Бойко В.В."));
+
+        // Legitimate inflected surnames and same-patronymic spellings still merge cleanly.
+        assert!(same_person("Петренко Валентин Васильович", "Петренка В.В."));
+        assert!(same_person(
+            "Гончар Сергій Юрійович",
+            "Гончарем Сергій Юрійович"
+        ));
+        assert!(same_person(
+            "Шевчук Роман Богданович",
+            "Шевчук Роман Богланович"
+        ));
+        assert!(same_person(
+            "Коваль-Смирнова Анна Анатоліївна",
+            "Коваль-Смирнову А.А."
+        ));
+
+        // Surnames ending in `-ович` must NOT be stripped as patronymics.
+        let r = resolve(&ids(&["Богданович Олексій Іванович", "Богданович О.І."]));
+        assert_eq!(r.clusters.len(), 1, "{:#?}", r.clusters);
+        assert_eq!(r.clusters[0].login, "o.bohdanovych");
+
+        let r = resolve(&ids(&["Данилович Ірина Сергіївна", "Данилович І.С."]));
+        assert_eq!(r.clusters.len(), 1, "{:#?}", r.clusters);
+        assert_eq!(r.clusters[0].login, "i.danylovych");
+
+        // Institutional mailboxes are not human beings.
+        assert!(is_service("north.college@example.test"));
+        assert!(is_service("metro.institute@example.test"));
     }
 }

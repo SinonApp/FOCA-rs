@@ -436,6 +436,13 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             (1, Some(d)) => format!(", поддержка завершена {d}"),
             _ => ", снято с поддержки".into(),
         };
+        let pol = crate::policy::SeverityPolicy::builtin();
+        let is_server = versions.iter().any(|(s, _)| s.side == "server");
+        let eol_sev = if is_server {
+            pol.exposure.eol_server_sev
+        } else {
+            pol.exposure.eol_workstation_sev
+        };
         let mut f = Draft::new(
             "eol-software",
             fam,
@@ -444,10 +451,14 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 label,
                 ru_n(docs.len(), "документа", "документов", "документов")
             ),
-            Severity::Medium,
+            eol_sev,
         );
         f.category = "sw";
-        f.surface = FindingSurface::Workstation;
+        f.surface = if is_server {
+            FindingSurface::Server
+        } else {
+            FindingSurface::Workstation
+        };
         f.confidence = FindingConfidence::Likely;
         f.source = "ПО → EOL";
         f.module = "analysis";
@@ -508,7 +519,7 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 o.name,
                 ru_n(docs.len(), "документа", "документов", "документов")
             ),
-            Severity::Medium,
+            crate::policy::SeverityPolicy::builtin().exposure.eol_os_sev,
         );
         f.category = "sw";
         f.surface = FindingSurface::Workstation;
@@ -544,14 +555,15 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             let dels: Vec<_> = d.revisions.iter().filter(|r| r.kind == "del").collect();
             let changes = d.revisions.iter().filter(|r| r.kind != "com").count();
             let coms = d.revisions.len() - changes;
+            let pol = &crate::policy::SeverityPolicy::builtin().forensics;
             let (sev, title) = if changes > 0 {
                 (
-                    Severity::Medium,
+                    pol.revisions_changes_sev,
                     format!("Исправления и удалённый текст сохранены в {}", d.name),
                 )
             } else {
                 (
-                    Severity::Low,
+                    pol.revisions_comments_sev,
                     format!("Комментарии рецензентов сохранены в {}", d.name),
                 )
             };
@@ -661,14 +673,17 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             drafts.push(f);
         }
         if d.has_macros {
+            let sev = crate::policy::SeverityPolicy::builtin()
+                .forensics
+                .macros_sev;
             let mut f = Draft::new(
                 "macros",
                 d.key.clone(),
                 format!("Документ с макросами VBA: {}", d.name),
-                Severity::Medium,
+                sev,
             );
             f.mitre = "T1059.005 · Command and Scripting Interpreter: Visual Basic";
-            f.cvss = Some(4.3);
+            f.cvss = Some(super::draft::band_cvss(sev));
             f.description = "Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.".into();
             f.recommendation =
                 "Не публиковать документы с макросами; проверить код макросов на секреты и пути.";
@@ -683,6 +698,7 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             drafts.push(f);
         }
         if !d.hidden_sheets.is_empty() {
+            let pol = &crate::policy::SeverityPolicy::builtin().forensics;
             let sensitive = d.hidden_sheets.iter().any(|s| {
                 let l = s.to_lowercase();
                 SENSITIVE_SHEETS.iter().any(|k| l.contains(k))
@@ -692,9 +708,9 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 d.key.clone(),
                 format!("Скрытые листы в {}: {}", d.name, d.hidden_sheets.join(", ")),
                 if sensitive {
-                    Severity::Medium
+                    pol.hidden_sheets_sensitive_sev
                 } else {
-                    Severity::Low
+                    pol.hidden_sheets_default_sev
                 },
             );
             f.mitre = "T1213 · Data from Information Repositories";
@@ -761,7 +777,8 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
         .iter()
         .filter(|p| !p.service && p.src_kind != "text")
         .collect();
-    if humans.len() >= 5 {
+    let exp_pol = &crate::policy::SeverityPolicy::builtin().exposure;
+    if humans.len() >= exp_pol.mass_names_min_people {
         let mut f = Draft::new(
             "mass-names",
             "project",
@@ -769,11 +786,7 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 "Раскрыты имена {} в метаданных документов",
                 ru_n(humans.len(), "сотрудника", "сотрудников", "сотрудников")
             ),
-            if humans.len() >= 20 {
-                Severity::Medium
-            } else {
-                Severity::Low
-            },
+            exp_pol.mass_names_sev,
         );
         f.category = "people";
         f.source = "Люди и e-mail";
@@ -862,6 +875,7 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
     super::grouped::unlicensed(&an, &mut drafts);
     super::people_text::drafts(ctx.people, &mut drafts);
     super::grouped::join_revisions(&mut drafts);
+    super::grouped::group_project_noise(&mut drafts, &by_id);
 
     finalize(drafts, ctx, &by_id)
 }

@@ -4591,6 +4591,96 @@
  },
  {
   "lang": "en",
+  "rule": "pii",
+  "text": "Номера телефонов в 2 документов",
+  "out": "Phone numbers in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "В 2 документов найдены телефонные номера (уникальных: 5). Проверьте, какие номера не являются публичными контактами.",
+  "out": "Phone numbers found in 2 documents (unique: 5). Verify which numbers are not public contacts."
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Удалить личные номера телефонов из публикуемых документов (обезличить), оставив только официальные публичные контакты.",
+  "out": "Remove personal phone numbers from published documents (anonymize), leaving only official public contacts."
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "РНОКПП (ІПН) физлиц в 2 документов",
+  "out": "Individual tax numbers (RNOKPP) in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "Номера счетов IBAN в 2 документов",
+  "out": "IBAN account numbers in 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "pii",
+  "text": "В 2 документов найдено значений: 5. Значения проверены по контрольным суммам, где это возможно.",
+  "out": "Values found across 2 documents: 5. Values were validated by check digits where possible."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.hidden_content",
+  "text": "Скрытый текст и скрытые строки/столбцы: 2 документов",
+  "out": "Hidden text and hidden rows/columns: 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "hidden-sheets",
+  "text": "Скрытые листы в таблицах: 2 документов",
+  "out": "Hidden sheets in таблицах: 2 документов"
+ },
+ {
+  "lang": "en",
+  "rule": "revisions",
+  "text": "Комментарии рецензентов: 2 документов",
+  "out": "Reviewer comments: 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.pdf_revision_authors",
+  "text": "Разные авторы или программы в ревизиях PDF: 2 документов",
+  "out": "Different authors or tools across PDF revisions: 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "macros",
+  "text": "Документы с макросами VBA: 2 документов",
+  "out": "Documents with VBA macros: 2 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.anomaly.x",
+  "text": "X1: 5 документов",
+  "out": "X1: 5 documents"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.anomaly.x",
+  "text": "X1 (5 документов). Проверьте происхождение документов: даты и история правок противоречат друг другу.",
+  "out": "X1 (5 documents). Verify document provenance: dates and edit history contradict each other."
+ },
+ {
+  "lang": "en",
+  "rule": "doc.lineage",
+  "text": "Копии документов: 2 документов",
+  "out": "Duplicate document copies: 2 groups"
+ },
+ {
+  "lang": "en",
+  "rule": "doc.lineage",
+  "text": "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): 2 документов (5 документов).",
+  "out": "Documents share identifiers (XMP DocumentID/DerivedFrom, RSID): 2 groups (5 documents)."
+ },
+ {
+  "lang": "en",
   "rule": "eol-software",
   "text": "Сигнатура: Word 2010\nДокументов: 2",
   "out": "Signature: Word 2010\nDocuments: 2"
@@ -9190,6 +9280,96 @@
   "rule": "doc.links",
   "text": "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.",
   "out": "Документи посилаються на файли та простори в хмарних сервісах за публічними посиланнями без токенів доступу: це контекст, а не витік облікових даних."
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Номера телефонов в 2 документов",
+  "out": "Номери телефонів у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "В 2 документов найдены телефонные номера (уникальных: 5). Проверьте, какие номера не являются публичными контактами.",
+  "out": "У 2 документах знайдено номери телефонів (унікальних: 5). Перевірте, які номери не є публічними контактами."
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Удалить личные номера телефонов из публикуемых документов (обезличить), оставив только официальные публичные контакты.",
+  "out": "Видалити особисті номери телефонів із публікованих документів (знеособити), залишивши лише офіційні публічні контакти."
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "РНОКПП (ІПН) физлиц в 2 документов",
+  "out": "РНОКПП (ІПН) фізосіб у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "Номера счетов IBAN в 2 документов",
+  "out": "Номери рахунків IBAN у 2 документах"
+ },
+ {
+  "lang": "uk",
+  "rule": "pii",
+  "text": "В 2 документов найдено значений: 5. Значения проверены по контрольным суммам, где это возможно.",
+  "out": "У 2 документах знайдено значень: 5. Значення перевірено за контрольними сумами, де це можливо."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.hidden_content",
+  "text": "Скрытый текст и скрытые строки/столбцы: 2 документов",
+  "out": "Прихований текст і приховані рядки/стовпці: 2 документи"
+ },
+ {
+  "lang": "uk",
+  "rule": "hidden-sheets",
+  "text": "Скрытые листы в таблицах: 2 документов",
+  "out": "Приховані аркуші в таблицах: 2 документов"
+ },
+ {
+  "lang": "uk",
+  "rule": "revisions",
+  "text": "Комментарии рецензентов: 2 документов",
+  "out": "Коментарі рецензентів: 2 документи"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.pdf_revision_authors",
+  "text": "Разные авторы или программы в ревизиях PDF: 2 документов",
+  "out": "Різні автори або програми в ревізіях PDF: 2 документи"
+ },
+ {
+  "lang": "uk",
+  "rule": "macros",
+  "text": "Документы с макросами VBA: 2 документов",
+  "out": "Документи з макросами VBA: 2 документи"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.anomaly.x",
+  "text": "X1: 5 документов",
+  "out": "X1: 5 документів"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.anomaly.x",
+  "text": "X1 (5 документов). Проверьте происхождение документов: даты и история правок противоречат друг другу.",
+  "out": "X1 (5 документів). Перевірте походження документів: дати та історія правок суперечать одна одній."
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.lineage",
+  "text": "Копии документов: 2 документов",
+  "out": "Копії документів: 2 групи"
+ },
+ {
+  "lang": "uk",
+  "rule": "doc.lineage",
+  "text": "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): 2 документов (5 документов).",
+  "out": "Документи пов'язані спільними ідентифікаторами (XMP DocumentID/DerivedFrom, RSID): 2 групи (5 документів)."
  },
  {
   "lang": "uk",

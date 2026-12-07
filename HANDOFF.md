@@ -1,9 +1,47 @@
 # HANDOFF — FOCA-rs (`devfixes`)
 
-**Date:** 2026-12-06  
-**Branch:** `devfixes` (base: `9eea06b`, synced with `origin/devfixes`)  
-**Phase:** Stages 1–4 **COMPLETE** (`18/29` tasks = `62.1%`), plus High + key Medium security/stability fixes from `PROVEN_BACKLOG.md` verified with full workspace suite (`1435/1435` tests, `clippy -D warnings`, `deslop-please: ok`, `6979` data invariants, `4502` i18n keys).  
+**Date:** 2026-12-07  
+**Branch:** `devfixes` (`ahead 5` vs `origin/devfixes` after `32765b1`; clean tracked working tree)  
+**Phase:** Roadmap Stages 1–4 **COMPLETE** (`18/29` tasks = `62.1%`), High/Medium security & stability backlog, optional `tract-onnx` NER, data-driven crates/tables (`9fbc2f5`..`32765b1`), and **Zero-Hardcoding & SSVC/OWASP Recalibration** (current `HEAD`) complete & verified (`clippy -D warnings`, `fmt`, `4505` i18n keys, `1564` ftext vectors, `6979` data invariants, `689` Rust crates / `27` data assets 100% FOSS clean).  
 **Next Task:** `S5-01` — Persist per-source scan errors, surface failure badge, and implement Retry Failed Sources (`.agents/tasks_state.json`).
+
+---
+
+## 0. Quick Start for Next Agent
+
+### Remaining Roadmap (`11 / 29` tasks in `.agents/tasks_state.json`)
+- **Stage 5 — Scan Reliability & Retest (2 tasks):**
+  - `S5-01`: Persist per-source scan errors (`429`/`503`/`504`/timeout/block) in scan session state (`foca-store`, `foca-engine`), show failure badge on overview, and add **Retry Failed Sources** (re-query only failed sources).
+  - `S5-02`: Targeted **Retest ("Verify Fixes")** on selected/open network/TLS/header/file findings with auto-transition to `Fixed` and direct link to Diff report.
+- **Stage 6 — Mobile/Tablet UI & Relationship Graph (3 tasks):**
+  - `S6-01`: Unified `PointerEvent` pinch-to-zoom, smooth 1-finger pan, double-tap Fit, and fullscreen graph mode (`ui/screens/insights.js`, `insights.css`, 3 locales).
+  - `S6-02`: Graph spacing (`72–90px`, `COLW 238–256`, `>=44px` hitboxes), Semantic Zoom, 1-hop Ego-Graph + Bottom Sheet + Breadcrumbs, and vertical Link Chain stepper on mobile.
+  - `S6-03`: Material 3 breakpoints (`600/720/840/1200px`), `min-width: 0` on flex children, fluid `clamp()` typography, and expandable nav rail for Cyrillic labels.
+- **Stage 7 — Unified Proxy + VPN + WebView + Kill-Switch (4 tasks — confirm with user whether to include or defer):**
+  - `S7-01`: `ADR-0013` (Proxy + VPN + WebView routing & Kill-Switch).
+  - `S7-02`: Route all `foca-net` outbound channels through `TcpConnector` (`socks5h://`, zero local DNS leaks).
+  - `S7-03`: Local Rust HTTP->SOCKS5 loopback bridge (`127.0.0.1:0`) + Android WebView `ProxyController` (`clearProxyOverride` before `setProxyOverride`, no `.addDirect()`).
+  - `S7-04`: VPN-aware `DeviceMonitor.kt` + `policy.rs` Kill-Switch + 4-channel Exit-IP & DNS-leak diagnostics in Settings.
+- **Stage 8 — Docs Sync & Final Release Gate (2 tasks):**
+  - `S8-01`: Sync `docs/**`, `README*.md`, `CHANGELOG.md`, `HANDOFF.md`, keep `AGENTS.md <= 150` lines.
+  - `S8-02`: Full `scripts/agent_gate.sh --full`, independent Evaluator `APPROVE`, and signed `foss-arm64.apk` build/verification.
+
+### New Architectural Invariants Introduced Through Current `HEAD`
+- **Declarative severity & grouping policy:** `crates/foca-analysis/signatures/severity_policy.toml` loaded via `crates/foca-analysis/src/assess/policy.rs` (`foca_analysis::policy`). Do NOT re-introduce hardcoded severity thresholds or grouping cutoffs in Rust; update `severity_policy.toml` instead.
+- **Externalized wordlists & validators:**
+  - National IDs & Luhn/IBAN checksums use `stdnum = "0.2"` + `iban_validation_rs` (`natid.rs`, `pii.rs`).
+  - Phone validation uses `rlibphonenumber` exclusively — never add hardcoded operator prefixes or silent region fallbacks.
+  - Org/legal-form words (`rigour_names.tsv.gz`), role/free-email domains (`email_lists.tsv.gz`), and technical accounts (`service_accounts.txt`) are loaded via `crates/foca-analysis/src/identity/lists.rs` and auto-updated via `.github/workflows/signatures.yml`; generator tokens come from O(1) `Signatures::tool_tokens()` in `software.rs`.
+  - Any new data asset or crate MUST pass `python qa/gen-licenses.py --check` and stay 100% GPL-3.0 / FOSS clean.
+- **Grouped findings & triage preservation:** Project-level collapsed findings in `grouped.rs` (`project|phone`, `project|rnokpp_single`, `project|iban_single`, `project|hidden_content`, `project|hidden_sheets`, `project|comments`, `project|pdf_revision_authors`, `project|macros`, `project|meeting_announcement`) and `insights.rs` (`doc.anomaly.*`, `doc.lineage`) preserve `legacy` finding IDs so existing triage/false-positive state survives upgrades.
+- **i18n & contracts:** Whenever adding/changing finding titles or API DTOs, update `locales/{en,ru,uk}/findings.json`, regenerate `crates/foca-report/tests/fixtures/ftext_vectors.json` (currently `1564` vectors), and verify `contract_shape`, `data` (`upgrade_b4.rs`), `check-i18n.mjs` (`4505` keys), `check-ftext.mjs`, and `data-invariants.mjs` (`6979` checks).
+
+### Operational & Privacy Guardrails
+- **Never commit/push or build APK** without explicit user instruction.
+- **Do NOT stage local untracked files:** `.search-before-build/`, `AUDIT_3.0_DEEP_REVIEW.md`, `SESSION_SUMMARY_BETA5.md`, `progress/` (ignored), and generated Tauri Kotlin files under `src-tauri/gen/android/app/src/main/java/app/sinon/focars/{Ipc,Logger,PermissionHelper,Rust,RustWebChromeClient,RustWebView,RustWebViewClient,TauriActivity,WryActivity}.kt` & `proguard-wry.pro`.
+- **Synthetic fixtures only:** Keep all tests, comments, and docs strictly anonymized (no real scan names, emails, domains, phones, local machine paths, or AI commit trailers).
+- **Windows shell note:** `C:\Windows\System32\bash.exe` invokes WSL; run shell scripts via `"C:\Program Files\Git\bin\bash.exe" scripts/agent_gate.sh --fast`.
+- **Unpushed commits on `devfixes` (`ahead 5` vs `origin/devfixes`):** `9fbc2f5`, `9dee35e`, `cf864bb`, `32765b1`, plus current `HEAD` (Zero-Hardcoding & SSVC/OWASP recalibration).
 
 ---
 
@@ -37,12 +75,8 @@ All baseline checks passed before any feature edits:
 ## 3. Open Blockers / Notes
 
 - On Windows, `C:\Windows\System32\bash.exe` invokes WSL; execute shell QA scripts via Git Bash (`"C:\Program Files\Git\bin\bash.exe" scripts/agent_gate.sh --fast`).
-- Untracked legacy files (`AUDIT_3.0_DEEP_REVIEW.md`, `SESSION_SUMMARY_BETA5.md`) and `progress/` (ignored) left outside git.
-- Concrete Stage 4 targets from real-world report testing:
-  1. Reversed login generation on `Surname Given Patronymic` (e.g. `Петренко Олександр Іванович` -> `p.oleksandr` instead of `o.petrenko`; bare patronymic -> Cyrillic login).
-  2. `F-22` (`people.text_contacts`, `S4-02`): empty email evidence (`Name: `), bare 7-digit ID treated as phone, unmasked/duplicated phone numbers.
-  3. `People` table noise (`S4-03`): commemorative/bibliography names (`Тарас Шевченко`, etc.), metadata junk (`Professional`, bare patronymics), truncated role/dept strings.
-  4. Duplicate truncated Zoom `pwd=` link in meeting-passcode findings.
+- Local working notes (`AUDIT_3.0_DEEP_REVIEW.md`, `SESSION_SUMMARY_BETA5.md`) and `progress/` (ignored) remain outside git.
+- All real-world report precision targets (reversed `Surname Given Patronymic` logins, `people.text_contacts` / `rlibphonenumber` phone validation, `People` org/service filtering and Slavic surname/patronymic clustering, and Zoom `pwd=` grouping) are resolved and verified against anonymized synthetic fixtures and a 1,681-document benchmark.
 
 ## 4. Session Log
 
@@ -70,3 +104,14 @@ All baseline checks passed before any feature edits:
   - User approved adding pure-Rust `tract-onnx = "0.21"` (Apache-2.0/MIT, 0 C++ deps, `licenses.json` 100% GPL-3.0/FOSS clean).
   - Added `crates/foca-analysis/src/identity/textpeople/onnx_ner.rs` (pure-Rust WordPiece tokenizer + `concretize_dims`/`into_optimized` DistilBERT Multilingual INT8 runner; hybrid mode enhances Latin lines while Cyrillic stays on deterministic Variant 1).
   - Added `crates/foca-engine/src/services/ner_models.rs` + `ner_status`/`ner_model_download`/`ner_model_remove` commands (downloads via `TcpConnector`, verifies pinned SHA-256, atomic install), Settings UI block under `/settings/signatures`, `api.js`/`demo-backend.js`, and `locales/{en,ru,uk}/ui/settings.json` (`4502` keys, `0` missing; `39/39` `contract_shape`+`data`; `clippy -D warnings` clean).
+- **Data-Driven Refactoring, Version Precision & Cancellable Reextract (`9fbc2f5`..`32765b1`):**
+  - `9fbc2f5`: Replaced hardcoded phones/IBAN, CDN ranges, and EOL dates with data-driven crates and tables (`rlibphonenumber`, `iban_validation_rs`, auto-updated signatures).
+  - `9dee35e`: Unified patch-level version precision policy and removed hardcoded CVE/KEV tables.
+  - `cf864bb`: Improved findings grouping, people normalization, Quick Tools i18n, and refreshed goldens.
+  - `32765b1`: Implemented cancellable lock-free analysis/reextract, ETA tracking, live overview banner, and Android FGS notification.
+- **Zero-Hardcoding & SSVC/OWASP Recalibration (current `HEAD` on `devfixes`):**
+  - **Stage 1:** Fixed Quick Tools -> Host `apex <-> www.` redirect scope (`toolbox.rs`) + TLS CN/error display (`toolbox.js`); removed hardcoded UA mobile codes & silent phone fallbacks (`pii.rs`, `natid.rs`, `contacts.rs`, 100% `rlibphonenumber`); fixed Slavic patronymic/initial/surname merging & filtered text NER orgs from service accounts (`people.rs`, `lib.rs`); anonymized all unit-test/comment fixtures to synthetic examples.
+  - **Stage 2:** Added `stdnum = "0.2"` (MIT, 0 CVEs) in `crates/foca-analysis/Cargo.toml` + `licenses.json`, replacing hand-rolled national ID & Luhn/IBAN checksum validators in `natid.rs` and `pii.rs`.
+  - **Stage 3:** Externalized hardcoded org/legal-form, role/free-email, and service-account wordlists into auto-updated MIT datasets (`update_rigour.py` -> `rigour_names.tsv.gz`, `update_email_lists.py` -> `email_lists.tsv.gz`, `service_accounts.txt`, O(1) `software.toml` `tool_tokens()`, wired into `.github/workflows/signatures.yml`, `sources.lock.json`, `NOTICE`, and `licenses.json`).
+  - **Stage 4:** Added declarative `crates/foca-analysis/signatures/severity_policy.toml` + `assess/policy.rs` (SSVC single-vs-bulk PII threshold `10`, hidden content/removed PDF revision recalibration, workstation vs server EOL, auth-aware `hsts_missing`, and project-level grouping with `legacy` triage preservation across `grouped.rs` and `insights.rs`, plus stored-PII recalibration); synced `locales/{en,ru,uk}/findings.json` (`f729`–`f743`) and `ftext_vectors.json` (`1564` vectors) + refreshed corpus/report goldens.
+  - **Stage 5 Verification:** `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` 0 warnings; `226/226` `foca-analysis`, `125/125` `foca-report`, `76/76` `foca-recon`, `206/206` `foca-engine` (`lib`, `contract_shape`, `data`/`upgrade_b4`, `reports`), `13/13` Android `policy.rs`, `check-i18n` (`4505` keys), `check-ftext` (`1564` vectors), `data-invariants` (`6979`), `check-defaults`, `check-release`, `check-docs-links` (`1112`), `gen-licenses.py --check` (`689` Rust crates / `27` data assets), `prettier`, `eslint` ALL GREEN. `--release` benchmark on 1,681 real-world documents: `-19.7%` / `-54.2%` runtime (`63.3` & `109.7` docs/s), `-76.3%` / `-60.4%` findings, `0` false `High`s (`-100%`).

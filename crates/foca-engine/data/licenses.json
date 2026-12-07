@@ -3,9 +3,9 @@
   "app_license": "GPL-3.0",
   "repository": "https://github.com/SinonApp/FOCA-rs",
   "counts": {
-    "data_assets": 25,
-    "rust_total": 688,
-    "rust_direct": 50,
+    "data_assets": 27,
+    "rust_total": 689,
+    "rust_direct": 51,
     "android_total": 8,
     "android_play_only": 0,
     "license_texts": 13
@@ -124,6 +124,13 @@
       "notes": "Subdomain takeover fingerprints from can-i-take-over-xyz by EdOverflow and contributors (CC BY 4.0); fields reduced and renamed by FOCA-rs, https://github.com/EdOverflow/can-i-take-over-xyz. Signature data in `crates/foca-net/data/takeover.json`."
     },
     {
+      "name": "email_lists (pinned )",
+      "category": "Dataset",
+      "license": "MIT",
+      "url": "",
+      "notes": "Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).. Signature data in `crates/foca-analysis/signatures/email_lists.tsv.gz`."
+    },
+    {
       "name": "endoflife (pinned 32423d8113b6)",
       "category": "Dataset",
       "license": "MIT",
@@ -149,7 +156,7 @@
       "category": "Dataset",
       "license": "Public Domain (U.S. Gov, NVD)",
       "url": "https://nvd.nist.gov/vuln/data-feeds",
-      "notes": "This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov. Signature data in `crates/foca-analysis/signatures/nvd_cve.tsv.gz`."
+      "notes": "This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov. Signature data in `crates\\foca-analysis\\signatures\\nvd_cve.tsv.gz`."
     },
     {
       "name": "psl (pinned 88b076a1fb2a)",
@@ -171,6 +178,13 @@
       "license": "Apache-2.0",
       "url": "https://github.com/RetireJS/retire.js",
       "notes": "JavaScript library vulnerability data from Retire.js, Copyright 2018 Erlend Oftedal, Apache License 2.0, https://github.com/RetireJS/retire.js. Signature data in `crates/foca-recon/data/retire.json.gz`."
+    },
+    {
+      "name": "rigour (pinned )",
+      "category": "Dataset",
+      "license": "MIT",
+      "url": "",
+      "notes": "Organization types and institutional symbols from OpenSanctions rigour, Copyright OpenSanctions, MIT License, https://github.com/opensanctions/rigour.. Signature data in `crates/foca-analysis/signatures/rigour_names.tsv.gz`."
     },
     {
       "name": "vulnrichment (pinned 2872f0a7d9f8)",
@@ -404,6 +418,13 @@
       "license": "MIT OR Apache-2.0",
       "direct": true,
       "repository": "https://github.com/RustCrypto/hashes"
+    },
+    {
+      "name": "stdnum",
+      "version": "0.2.0",
+      "license": "MIT",
+      "direct": true,
+      "repository": "https://github.com/hey-jj/stdnum"
     },
     {
       "name": "strsim",

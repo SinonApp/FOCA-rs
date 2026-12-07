@@ -26,6 +26,7 @@
 use std::sync::OnceLock;
 
 use regex::Regex;
+use stdnum::{country, Validator};
 
 /// One identifier found in text.
 #[derive(Clone, PartialEq, Eq)]
@@ -157,25 +158,12 @@ fn dv(s: &str) -> Vec<u32> {
         .collect()
 }
 
-fn weighted(d: &[u32], w: &[u32]) -> u32 {
-    d.iter().zip(w).map(|(a, b)| a * b).sum()
-}
-
-/// RU INN, 10 (legal entity) or 12 digits (individual).
+/// RU INN, 10 (legal entity) or 12 digits (individual), validated via `stdnum`.
 pub fn ru_inn_valid(s: &str) -> bool {
-    let d = dv(s);
-    let c = |w: &[u32], n: usize| (weighted(&d[..n], w) % 11) % 10;
-    match d.len() {
-        10 => c(&[2, 4, 10, 3, 5, 9, 4, 6, 8], 9) == d[9],
-        12 => {
-            c(&[7, 2, 4, 10, 3, 5, 9, 4, 6, 8], 10) == d[10]
-                && c(&[3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8], 11) == d[11]
-        }
-        _ => false,
-    }
+    country::ru::INN.validate(s).is_ok()
 }
 
-/// RU SNILS (11 digits, the last two are the check number).
+/// RU SNILS (11 digits, the last two are the check number; not yet in `stdnum` 0.2).
 pub fn ru_snils_valid(s: &str) -> bool {
     let d = dv(s);
     if d.len() != 11 {
@@ -197,7 +185,7 @@ pub fn ru_snils_valid(s: &str) -> bool {
     check == d[9] * 10 + d[10]
 }
 
-/// RU OGRN (13 digits) or OGRNIP (15 digits).
+/// RU OGRN (13 digits) or OGRNIP (15 digits; not yet in `stdnum` 0.2).
 pub fn ru_ogrn_valid(s: &str) -> bool {
     let d: String = s.chars().filter(char::is_ascii_digit).collect();
     let (body, m) = match d.len() {
@@ -212,107 +200,41 @@ pub fn ru_ogrn_valid(s: &str) -> bool {
     ((n % m) % 10) as u8 == last
 }
 
-/// PL PESEL: check digit and an existing birth date.
+/// PL PESEL: check digit and valid birth date, via `stdnum`.
 pub fn pl_pesel_valid(s: &str) -> bool {
-    let d = dv(s);
-    if d.len() != 11 {
-        return false;
-    }
-    let sum = weighted(&d[..10], &[1, 3, 7, 9, 1, 3, 7, 9, 1, 3]);
-    if (10 - sum % 10) % 10 != d[10] {
-        return false;
-    }
-    let month = (d[2] * 10 + d[3]) % 20;
-    let day = d[4] * 10 + d[5];
-    (1..=12).contains(&month) && (1..=31).contains(&day)
+    country::pl::PESEL.validate(s).is_ok()
 }
 
-/// PL NIP (tax number).
+/// PL NIP (tax number), via `stdnum`.
 pub fn pl_nip_valid(s: &str) -> bool {
-    let d = dv(s);
-    d.len() == 10 && {
-        let c = weighted(&d[..9], &[6, 5, 7, 2, 3, 4, 5, 6, 7]) % 11;
-        c != 10 && c == d[9]
-    }
+    country::pl::NIP.validate(s).is_ok()
 }
 
-/// DE Steuer-ID (11 digits, ISO 7064 MOD 11,10; one digit repeated twice or thrice).
+/// DE Steuer-ID (11 digits, ISO 7064 MOD 11,10), via `stdnum`.
 pub fn de_steuer_id_valid(s: &str) -> bool {
-    let d = dv(s);
-    if d.len() != 11 || d[0] == 0 {
-        return false;
-    }
-    let mut counts = [0u8; 10];
-    for x in &d[..10] {
-        counts[*x as usize] += 1;
-    }
-    let repeated = counts.iter().filter(|c| **c >= 2).count();
-    if repeated != 1 || counts.iter().any(|c| *c > 3) {
-        return false;
-    }
-    let mut product = 10;
-    for x in &d[..10] {
-        let mut sum = (x + product) % 10;
-        if sum == 0 {
-            sum = 10;
-        }
-        product = (sum * 2) % 11;
-    }
-    let check = match 11 - product {
-        10 => 0,
-        c => c,
-    };
-    check == d[10]
+    country::de::IDNR.validate(s).is_ok()
 }
 
-/// ES DNI (8 digits + letter) or NIE (X/Y/Z + 7 digits + letter).
+/// ES DNI (8 digits + letter) or NIE (X/Y/Z + 7 digits + letter), via `stdnum`.
 pub fn es_dni_valid(prefix: &str, digits: &str, letter: char) -> bool {
-    const L: &[u8] = b"TRWAGMYFPDXBNJZSQVHLCKE";
-    let lead = match prefix {
-        "" if digits.len() == 8 => "",
-        "X" if digits.len() == 7 => "0",
-        "Y" if digits.len() == 7 => "1",
-        "Z" if digits.len() == 7 => "2",
-        _ => return false,
-    };
-    let Ok(n) = format!("{lead}{digits}").parse::<u64>() else {
-        return false;
-    };
-    L[(n % 23) as usize] as char == letter
+    let full = format!("{prefix}{digits}{letter}");
+    if prefix.is_empty() {
+        digits.len() == 8 && country::es::DNI.validate(&full).is_ok()
+    } else {
+        digits.len() == 7 && country::es::NIE.validate(&full).is_ok()
+    }
 }
 
-/// IT codice fiscale check letter.
+/// IT codice fiscale format and check letter, via `stdnum`.
 pub fn it_cf_valid(s: &str) -> bool {
-    const ODD: [u32; 26] = [
-        1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24,
-        23,
-    ];
-    let b = s.as_bytes();
-    if b.len() != 16 {
-        return false;
-    }
-    let val = |c: u8| -> Option<usize> {
-        match c {
-            b'0'..=b'9' => Some((c - b'0') as usize),
-            b'A'..=b'Z' => Some((c - b'A') as usize),
-            _ => None,
-        }
-    };
-    let mut sum = 0u32;
-    for (i, c) in b[..15].iter().enumerate() {
-        let Some(v) = val(*c) else { return false };
-        sum += if i % 2 == 0 { ODD[v] } else { v as u32 };
-    }
-    (b'A' + (sum % 26) as u8) == b[15]
+    country::it::CODICEFISCALE.validate(s).is_ok()
 }
 
-/// FR NIR key: 97 - (number mod 97); Corsica `2A`/`2B` count as 19/18.
+/// FR NIR key: 97 - (number mod 97), via `stdnum`.
 pub fn fr_nir_valid(body13: &str, key: &str) -> bool {
-    let n = body13.replace("2A", "19").replace("2B", "18");
-    let (Ok(n), Ok(k)) = (n.parse::<u64>(), key.parse::<u64>()) else {
-        return false;
-    };
-    97 - n % 97 == k
+    body13.len() == 13
+        && key.len() == 2
+        && country::fr::NIR.validate(&format!("{body13}{key}")).is_ok()
 }
 
 /// ISO 13616 / SWIFT IBAN Registry validation (country length, BBAN structure, mod-97).
@@ -461,30 +383,31 @@ pub fn scan_ids(text: &str) -> Vec<IdHit> {
     }
     for c in re_nino().captures_iter(text) {
         let Some(all) = c.get(0) else { continue };
-        let pre = c.get(1).map(|m| m.as_str()).unwrap_or("");
-        if ["BG", "GB", "NK", "KN", "TN", "NT", "ZZ"].contains(&pre) {
+        let Ok(valid) = country::gb::NINO.validate(all.as_str()) else {
             continue;
-        }
+        };
         let spaced = all.as_str().matches(' ').count() == 4;
         if spaced || near(text, all.start(), all.end(), NINO_WORDS) {
-            let v: String = all.as_str().chars().filter(|c| *c != ' ').collect();
-            push(&mut out, "uk_nino", "UK NINO", all.start(), all.end(), v);
+            push(
+                &mut out,
+                "uk_nino",
+                "UK NINO",
+                all.start(),
+                all.end(),
+                valid.compact,
+            );
         }
     }
     for c in re_ssn().captures_iter(text) {
-        let (Some(all), Some(a), Some(g), Some(n)) = (c.get(0), c.get(1), c.get(2), c.get(3))
-        else {
+        let (Some(all), Some(n)) = (c.get(0), c.get(3)) else {
             continue;
         };
-        let area = a.as_str();
-        if area == "000"
-            || area == "666"
-            || area.starts_with('9')
-            || g.as_str() == "00"
-            || n.as_str() == "0000"
-        {
+        if n.as_str() == "0000" {
             continue;
         }
+        let Ok(valid) = country::us::SSN.validate(all.as_str()) else {
+            continue;
+        };
         if near(text, all.start(), all.end(), SSN_WORDS) {
             push(
                 &mut out,
@@ -492,7 +415,7 @@ pub fn scan_ids(text: &str) -> Vec<IdHit> {
                 "US SSN",
                 all.start(),
                 all.end(),
-                format!("{}{}{}", area, g.as_str(), n.as_str()),
+                valid.compact,
             );
         }
     }
@@ -649,25 +572,6 @@ pub const PHONE_WORDS: &[&str] = &[
     "тэл",
 ];
 
-/// Ukrainian operator or area code of a national number `0XX...`.
-fn ua_code(d: &str) -> bool {
-    const MOBILE: &[&str] = &[
-        "039", "050", "063", "066", "067", "068", "073", "089", "091", "092", "093", "094", "095",
-        "096", "097", "098", "099",
-    ];
-    d.starts_with('0') && (MOBILE.contains(&&d[..3]) || matches!(d.as_bytes()[1], b'3'..=b'6'))
-}
-
-/// `044 201 08 47`, `044-201-08-47`: the usual 3-3-2-2 grouping.
-fn ua_shape(raw: &str) -> bool {
-    let g: Vec<usize> = raw
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|g| !g.is_empty())
-        .map(str::len)
-        .collect();
-    g == [3, 3, 2, 2] || g == [3, 7] || g == [4, 2, 2, 2]
-}
-
 lazy_re!(
     re_national,
     r"(?:^|[^\d+])((?:\(\d{2,5}\)|\d{1,5})(?:[ .\-\u00a0/]?\(?\d{1,5}\)?){1,5})"
@@ -812,24 +716,6 @@ pub fn national_phones(text: &str, lang: &str) -> Vec<PhoneMatch> {
         let bare = groups < 2 && !raw.starts_with('(');
         let ctx = near(text, s, e, PHONE_WORDS);
         let prefixed = phone_prefixed(text, s);
-        // Ukrainian numbers: `0XX XXX XX XX`, `(0XX)XXX-XX-XX`, or a bare `0XXXXXXXXX` next to
-        // a phone word.
-        if d.len() == 10 && matches!(lang, "uk" | "ru" | "be" | "") && ua_code(&d) {
-            let shaped = raw.starts_with('(') || ua_shape(raw);
-            if ctx || (shaped && !bare) {
-                if let Some((e164, iso)) = parse_phone(&format!("+38{d}"), "uk") {
-                    if !out.iter().any(|p| p.start < e && s < p.end) {
-                        out.push(PhoneMatch {
-                            start: s,
-                            end: e,
-                            value: e164,
-                            country: iso,
-                        });
-                    }
-                    continue;
-                }
-            }
-        }
         if bare && !(prefixed && (7..=12).contains(&d.len())) {
             continue; // a bare digit run is a number, not a phone
         }
@@ -849,37 +735,21 @@ pub fn national_phones(text: &str, lang: &str) -> Vec<PhoneMatch> {
         {
             continue;
         }
-        if phone_score(raw, ctx, prefixed) < PHONE_MIN_SCORE {
+        let strongly_shaped = !bare && (raw.contains('(') || groups >= 3);
+        if !ctx && !strongly_shaped {
             continue;
         }
-        let pairs = raw.split([' ', '.']).all(|g| g.len() == 2) && d.len() == 10;
-        let (country, value): (String, String) =
-            if d.len() == 11 && d.starts_with("89") && raw.contains('(') {
-                parse_phone(&format!("+7{}", &d[1..]), "ru")
-                    .map(|(v, c)| (c, v))
-                    .unwrap_or_else(|| ("RU".to_string(), format!("+7{}", &d[1..])))
-            } else if d.len() == 10
-                && raw.starts_with('(')
-                && !d.starts_with('0')
-                && !d.starts_with('1')
-            {
-                parse_phone(raw, "en")
-                    .map(|(v, c)| (c, v))
-                    .unwrap_or_else(|| ("US".to_string(), format!("+1{d}")))
-            } else if pairs && d.starts_with('0') && !d.starts_with("00") && ctx {
-                parse_phone(raw, "fr")
-                    .map(|(v, c)| (c, v))
-                    .unwrap_or_else(|| ("FR".to_string(), format!("+33{}", &d[1..])))
-            } else if !ctx {
-                continue;
-            } else if let Some((e164, iso)) = parse_phone(raw, lang) {
-                (iso, e164)
-            } else if prefixed && d.len() == 7 && !d.starts_with('0') {
-                // Local 7-digit city number directly prefixed by `тел.` / `Tel.`.
-                (String::new(), d.clone())
-            } else {
-                continue;
-            };
+        if phone_score(raw, ctx, prefixed) < PHONE_MIN_SCORE && !(strongly_shaped && ctx) {
+            continue;
+        }
+        let (country, value): (String, String) = if let Some((e164, iso)) = parse_phone(raw, lang) {
+            (iso, e164)
+        } else if ctx && prefixed && d.len() == 7 && !d.starts_with('0') {
+            // Local 7-digit city subscriber number directly prefixed by `тел.` / `Tel.`.
+            (String::new(), d.clone())
+        } else {
+            continue;
+        };
         if !out.iter().any(|p| p.start < e && s < p.end) {
             out.push(PhoneMatch {
                 start: s,

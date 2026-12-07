@@ -26,6 +26,28 @@
     "nuclei_takeovers": "not ingested (no CNAME suffixes in templates)"
    }
   },
+  "email_lists": {
+   "upstream": "https://github.com/fnando/email_data",
+   "pinned": "093b91c37fc3+79377bb8c3ce",
+   "license": "MIT",
+   "attribution": "Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).",
+   "inputs": {
+    "fnando/data/roles.txt": "8df37e51731769f0c869fad73c6141b3efcf87561c1d475b9675fcac76c0d8d9",
+    "fnando/data/free_email_domains.txt": "dcd8ad00a2705e5194abcd823e39bdc03cb613938c4758329e9c793b54476a8a",
+    "microlink/domains.json": "63eb0037109a5dcfdb28082c8cadfaaf21fad3736cf1c870cf1dde4e20b57d15"
+   },
+   "counts": {
+    "roles": 426,
+    "free_domains": 35315
+   },
+   "outputs": [
+    {
+     "path": "crates/foca-analysis/signatures/email_lists.tsv.gz",
+     "bytes": 238467,
+     "sha256": "cd50ee27e982c0ecd54ae7e99737d57d33b2d714639e9a48b078d6d1ce785f32"
+    }
+   ]
+  },
   "endoflife": {
    "repo": "https://github.com/endoflife-date/endoflife.date",
    "commit": "32423d8113b6b6cbef02c167ce18a0934203d0fd",
@@ -259,6 +281,27 @@
      "filecontentreplace": 8
     }
    }
+  },
+  "rigour": {
+   "upstream": "https://github.com/opensanctions/rigour",
+   "pinned": "fa59e7deda69",
+   "license": "MIT",
+   "attribution": "Organization types and institutional symbols from OpenSanctions rigour, Copyright OpenSanctions, MIT License, https://github.com/opensanctions/rigour.",
+   "inputs": {
+    "resources/names/org_types.yml": "772d6c6cf48af7a5b4832ac9aab1e293f0002111f2abb9588377a0459f087f20",
+    "resources/names/symbols.yml": "c0304ebd1a9c62c198ed0583055d423281f7d88f2eb19583344e1433741406b2"
+   },
+   "counts": {
+    "forms": 655,
+    "org_words": 1602
+   },
+   "outputs": [
+    {
+     "path": "crates/foca-analysis/signatures/rigour_names.tsv.gz",
+     "bytes": 9349,
+     "sha256": "3478fd1c575de32fefc60df646ea40b8932a5ffebac7bdaf49a7a5339a4adb62"
+    }
+   ]
   },
   "vulnrichment": {
    "repo": "https://github.com/cisagov/vulnrichment",

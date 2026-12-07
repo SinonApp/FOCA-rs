@@ -4589,6 +4589,96 @@
       "rules": "doc.links",
       "pattern": "Документы ссылаются на файлы и пространства в облачных сервисах по публичным ссылкам без токенов доступа: это контекст, а не утечка учётных данных.",
       "text": "The documents link to files and spaces in cloud services by public links without access tokens: this is context, not a credential leak."
+    },
+    {
+      "id": "f729",
+      "rules": "pii",
+      "pattern": "Номера телефонов в {n} {w}",
+      "text": "Phone numbers in {0:document|documents|documents}"
+    },
+    {
+      "id": "f730",
+      "rules": "pii",
+      "pattern": "В {n} {w} найдены телефонные номера (уникальных: {n}). Проверьте, какие номера не являются публичными контактами.",
+      "text": "Phone numbers found in {0:document|documents|documents} (unique: {1}). Verify which numbers are not public contacts."
+    },
+    {
+      "id": "f731",
+      "rules": "pii",
+      "pattern": "Удалить личные номера телефонов из публикуемых документов (обезличить), оставив только официальные публичные контакты.",
+      "text": "Remove personal phone numbers from published documents (anonymize), leaving only official public contacts."
+    },
+    {
+      "id": "f732",
+      "rules": "pii",
+      "pattern": "РНОКПП (ІПН) физлиц в {n} {w}",
+      "text": "Individual tax numbers (RNOKPP) in {0:document|documents|documents}"
+    },
+    {
+      "id": "f733",
+      "rules": "pii",
+      "pattern": "Номера счетов IBAN в {n} {w}",
+      "text": "IBAN account numbers in {0:document|documents|documents}"
+    },
+    {
+      "id": "f734",
+      "rules": "pii",
+      "pattern": "В {n} {w} найдено значений: {n}. Значения проверены по контрольным суммам, где это возможно.",
+      "text": "Values found across {0:document|documents|documents}: {1}. Values were validated by check digits where possible."
+    },
+    {
+      "id": "f735",
+      "rules": "doc.hidden_content",
+      "pattern": "Скрытый текст и скрытые строки/столбцы: {n} {w}",
+      "text": "Hidden text and hidden rows/columns: {0:document|documents|documents}"
+    },
+    {
+      "id": "f736",
+      "rules": "hidden-sheets",
+      "pattern": "Скрытые листы в таблицах: {n} {w}",
+      "text": "Hidden spreadsheet sheets: {0:document|documents|documents}"
+    },
+    {
+      "id": "f737",
+      "rules": "revisions",
+      "pattern": "Комментарии рецензентов: {n} {w}",
+      "text": "Reviewer comments: {0:document|documents|documents}"
+    },
+    {
+      "id": "f738",
+      "rules": "doc.pdf_revision_authors",
+      "pattern": "Разные авторы или программы в ревизиях PDF: {n} {w}",
+      "text": "Different authors or tools across PDF revisions: {0:document|documents|documents}"
+    },
+    {
+      "id": "f739",
+      "rules": "macros",
+      "pattern": "Документы с макросами VBA: {n} {w}",
+      "text": "Documents with VBA macros: {0:document|documents|documents}"
+    },
+    {
+      "id": "f740",
+      "rules": "doc.anomaly.*",
+      "pattern": "{}: {n} {w}",
+      "text": "{0}: {1:document|documents|documents}"
+    },
+    {
+      "id": "f741",
+      "rules": "doc.anomaly.*",
+      "pattern": "{} ({n} {w}). Проверьте происхождение документов: даты и история правок противоречат друг другу.",
+      "text": "{0} ({1:document|documents|documents}). Verify document provenance: dates and edit history contradict each other."
+    },
+    {
+      "id": "f742",
+      "rules": "doc.lineage",
+      "pattern": "Копии документов: {n} {w}",
+      "text": "Duplicate document copies: {0:group|groups|groups}"
+    },
+    {
+      "id": "f743",
+      "rules": "doc.lineage",
+      "pattern": "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): {n} {w} ({n} {w}).",
+      "text": "Documents share identifiers (XMP DocumentID/DerivedFrom, RSID): {0:group|groups|groups} ({1:document|documents|documents})."
     }
   ],
   "tech_cats": {

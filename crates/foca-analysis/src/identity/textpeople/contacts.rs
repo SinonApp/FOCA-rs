@@ -178,14 +178,11 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
         for h in pii::scan(text, "") {
             let kind: ContactKind = match h.kind() {
                 PiiKind::Phone => {
-                    let raw_v = h.value();
-                    let (v, country) = natid::parse_phone(raw_v, lang).unwrap_or_else(|| {
-                        let c = if raw_v.starts_with("+380") { "UA" } else { "" };
-                        (raw_v.to_string(), c.to_string())
-                    });
-                    phone_spans.push((h.start, h.end));
-                    phone(&mut c, h.start, v.clone(), country);
-                    push(&mut c, h.start, "phone", Some(v));
+                    if let Some((v, country)) = natid::parse_phone(h.value(), lang) {
+                        phone_spans.push((h.start, h.end));
+                        phone(&mut c, h.start, v.clone(), country);
+                        push(&mut c, h.start, "phone", Some(v));
+                    }
                     continue;
                 }
                 PiiKind::Rnokpp => "rnokpp",

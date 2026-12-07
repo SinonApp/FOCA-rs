@@ -64,7 +64,7 @@ jobs:
           python3 "$sig/update_kev.py"
           if [ -n "$PINNED" ]; then
             # Pinned sources: same commit, the hash check must pass without --repin.
-            for s in webappanalyzer endoflife gitleaks retire recog psl takeover; do
+            for s in webappanalyzer endoflife gitleaks retire recog psl takeover rigour email_lists; do
               python3 "$sig/tools/update_$s.py"
             done
           fi
