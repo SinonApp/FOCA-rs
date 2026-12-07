@@ -68,7 +68,7 @@ pub const BUILTIN: &[Builtin] = &[
     builtin!(
         "dns-top5000",
         "Discovery/DNS/subdomains-top1million-5000.txt",
-        "subdomains-top1million-5000.txt.gz"
+        "../../foca-net/wordlists/subdomains-top1million-5000.txt.gz"
     ),
     builtin!(
         "ext-most-common",

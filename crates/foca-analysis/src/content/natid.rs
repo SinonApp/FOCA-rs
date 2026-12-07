@@ -315,113 +315,9 @@ pub fn fr_nir_valid(body13: &str, key: &str) -> bool {
     97 - n % 97 == k
 }
 
-/// IBAN lengths per country (ISO 13616 registry).
-const IBAN_LEN: &[(&str, usize)] = &[
-    ("AD", 24),
-    ("AE", 23),
-    ("AL", 28),
-    ("AT", 20),
-    ("AZ", 28),
-    ("BA", 20),
-    ("BE", 16),
-    ("BG", 22),
-    ("BH", 22),
-    ("BR", 29),
-    ("BY", 28),
-    ("CH", 21),
-    ("CR", 22),
-    ("CY", 28),
-    ("CZ", 24),
-    ("DE", 22),
-    ("DK", 18),
-    ("DO", 28),
-    ("EE", 20),
-    ("EG", 29),
-    ("ES", 24),
-    ("FI", 18),
-    ("FO", 18),
-    ("FR", 27),
-    ("GB", 22),
-    ("GE", 22),
-    ("GI", 23),
-    ("GL", 18),
-    ("GR", 27),
-    ("GT", 28),
-    ("HR", 21),
-    ("HU", 28),
-    ("IE", 22),
-    ("IL", 23),
-    ("IQ", 23),
-    ("IS", 26),
-    ("IT", 27),
-    ("JO", 30),
-    ("KW", 30),
-    ("KZ", 20),
-    ("LB", 28),
-    ("LC", 32),
-    ("LI", 21),
-    ("LT", 20),
-    ("LU", 20),
-    ("LV", 21),
-    ("MC", 27),
-    ("MD", 24),
-    ("ME", 22),
-    ("MK", 19),
-    ("MR", 27),
-    ("MT", 31),
-    ("MU", 30),
-    ("NL", 18),
-    ("NO", 15),
-    ("PK", 24),
-    ("PL", 28),
-    ("PS", 29),
-    ("PT", 25),
-    ("QA", 29),
-    ("RO", 24),
-    ("RS", 22),
-    ("SA", 24),
-    ("SC", 31),
-    ("SE", 24),
-    ("SI", 19),
-    ("SK", 24),
-    ("SM", 27),
-    ("ST", 25),
-    ("SV", 28),
-    ("TL", 23),
-    ("TN", 24),
-    ("TR", 26),
-    ("UA", 29),
-    ("VA", 22),
-    ("VG", 24),
-    ("XK", 20),
-];
-
-/// ISO 13616 mod 97 over a cleaned IBAN.
+/// ISO 13616 / SWIFT IBAN Registry validation (country length, BBAN structure, mod-97).
 pub fn iban_valid(s: &str) -> bool {
-    let Some(&(_, len)) = IBAN_LEN.iter().find(|(c, _)| s.starts_with(c)) else {
-        return false;
-    };
-    if s.len() != len
-        || !s
-            .bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-    {
-        return false;
-    }
-    let mut r: u32 = 0;
-    for b in s[4..].bytes().chain(s[..4].bytes()) {
-        let v = if b.is_ascii_digit() {
-            (b - b'0') as u32
-        } else {
-            (b - b'A') as u32 + 10
-        };
-        r = if v >= 10 {
-            (r * 100 + v) % 97
-        } else {
-            (r * 10 + v) % 97
-        };
-    }
-    r == 1
+    iban_validation_rs::validate_iban_str(s).is_ok()
 }
 
 const INN_WORDS: &[&str] = &["инн", "inn", "taxpayer"];
@@ -500,20 +396,27 @@ pub fn scan_ids(text: &str) -> Vec<IdHit> {
         {
             continue;
         }
-        let Some(&(_, len)) = IBAN_LEN.iter().find(|(c, _)| *c == cc.as_str()) else {
-            continue;
-        };
-        // Take exactly the country length, so a following word is not swallowed.
+        // Take the shortest valid SWIFT IBAN prefix so a following word is not swallowed.
         let mut clean = String::new();
         let mut end = all.start();
+        let mut matched = false;
         for (i, c) in all.as_str().char_indices() {
-            if clean.len() == len {
-                break;
-            }
             if c.is_ascii_alphanumeric() {
                 clean.push(c);
                 end = all.start() + i + c.len_utf8();
+                if clean.len() >= usize::from(iban_validation_rs::IBAN_MIN_LEN)
+                    && iban_valid(&clean)
+                {
+                    matched = true;
+                    break;
+                }
+                if clean.len() >= usize::from(iban_validation_rs::IBAN_MAX_LEN) {
+                    break;
+                }
             }
+        }
+        if !matched {
+            continue;
         }
         if text[end..]
             .chars()
@@ -692,7 +595,7 @@ pub struct PhoneMatch {
     /// E.164 digits with `+` when the country is known, otherwise the national digits.
     pub value: String,
     /// ISO country code (`US`, `DE`, ...), or `` when only the number shape is known.
-    pub country: &'static str,
+    pub country: String,
 }
 
 impl std::fmt::Debug for PhoneMatch {
@@ -830,10 +733,64 @@ fn phone_score(raw: &str, ctx: bool, prefixed: bool) -> u8 {
 /// Minimum [`phone_score`] for a phone without a country-specific shape.
 const PHONE_MIN_SCORE: u8 = 60;
 
+fn regions_for_lang(lang: &str) -> &'static [rlibphonenumber::Region] {
+    use rlibphonenumber::Region;
+    match lang {
+        "uk" => &[Region::UA],
+        "ru" => &[Region::RU, Region::UA],
+        "be" => &[Region::BY, Region::UA],
+        "kk" => &[Region::KZ],
+        "de" => &[Region::DE, Region::AT, Region::CH],
+        "fr" => &[Region::FR, Region::BE, Region::CH],
+        "it" => &[Region::IT],
+        "es" => &[Region::ES],
+        "pl" => &[Region::PL],
+        "tr" => &[Region::TR],
+        "nl" => &[Region::NL, Region::BE],
+        "pt" => &[Region::PT, Region::BR],
+        "cs" => &[Region::CZ],
+        "en" | "und" => &[Region::US, Region::GB, Region::CA],
+        _ => &[Region::UA, Region::US, Region::GB, Region::DE],
+    }
+}
+
+/// Parses and validates a phone number via Google `libphonenumber` (`rlibphonenumber`), returning
+/// its canonical E.164 value and ISO 3166-1 alpha-2 country code.
+pub fn parse_phone(raw: &str, lang: &str) -> Option<(String, String)> {
+    use rlibphonenumber::{PhoneNumberFormat, PHONE_NUMBER_UTIL};
+    let trimmed = raw.trim();
+    if trimmed.starts_with('+') {
+        let num = PHONE_NUMBER_UTIL.parse(trimmed, None).ok()?;
+        if !PHONE_NUMBER_UTIL.is_valid_number(&num) {
+            return None;
+        }
+        let region = PHONE_NUMBER_UTIL.get_region_for_number(&num)?;
+        let e164 = PHONE_NUMBER_UTIL
+            .format(&num, PhoneNumberFormat::E164)
+            .into_owned();
+        let iso = format!("{region:?}");
+        return Some((e164, if iso == "World" { String::new() } else { iso }));
+    }
+    for &region in regions_for_lang(lang) {
+        if let Ok(num) = PHONE_NUMBER_UTIL.parse(trimmed, Some(region)) {
+            if PHONE_NUMBER_UTIL.is_valid_number(&num) {
+                let actual = PHONE_NUMBER_UTIL
+                    .get_region_for_number(&num)
+                    .unwrap_or(region);
+                let e164 = PHONE_NUMBER_UTIL
+                    .format(&num, PhoneNumberFormat::E164)
+                    .into_owned();
+                let iso = format!("{actual:?}");
+                return Some((e164, if iso == "World" { String::new() } else { iso }));
+            }
+        }
+    }
+    None
+}
+
 /// National phone numbers without a `+` (the international form is in [`crate::pii`]):
-/// RU `8 (9xx) ...`, US/CA `(xxx) xxx-xxxx`, FR `0x xx xx xx xx`, UK, DE, IT, ES, PL, TR.
-/// Ambiguous shapes need a phone word on the line; `lang` (document language) picks the
-/// country for shapes shared by several countries.
+/// validated and normalised to E.164 via `rlibphonenumber` using the document language as default
+/// region. Ambiguous shapes still require a phone word on the line.
 pub fn national_phones(text: &str, lang: &str) -> Vec<PhoneMatch> {
     let mut out: Vec<PhoneMatch> = Vec::new();
     for c in re_national().captures_iter(text) {
@@ -854,73 +811,72 @@ pub fn national_phones(text: &str, lang: &str) -> Vec<PhoneMatch> {
             .count();
         let bare = groups < 2 && !raw.starts_with('(');
         let ctx = near(text, s, e, PHONE_WORDS);
+        let prefixed = phone_prefixed(text, s);
         // Ukrainian numbers: `0XX XXX XX XX`, `(0XX)XXX-XX-XX`, or a bare `0XXXXXXXXX` next to
         // a phone word.
         if d.len() == 10 && matches!(lang, "uk" | "ru" | "be" | "") && ua_code(&d) {
             let shaped = raw.starts_with('(') || ua_shape(raw);
             if ctx || (shaped && !bare) {
-                if !out.iter().any(|p| p.start < e && s < p.end) {
-                    out.push(PhoneMatch {
-                        start: s,
-                        end: e,
-                        value: format!("+38{d}"),
-                        country: "UA",
-                    });
+                if let Some((e164, iso)) = parse_phone(&format!("+38{d}"), "uk") {
+                    if !out.iter().any(|p| p.start < e && s < p.end) {
+                        out.push(PhoneMatch {
+                            start: s,
+                            end: e,
+                            value: e164,
+                            country: iso,
+                        });
+                    }
+                    continue;
                 }
+            }
+        }
+        if bare && !(prefixed && (7..=12).contains(&d.len())) {
+            continue; // a bare digit run is a number, not a phone
+        }
+        // Reject bare 8-digit DDMMYYYY dates (`02052016`, `04052016`) and placeholder runs (`08001111`).
+        if bare && d.len() == 8 {
+            let dd: u32 = d[0..2].parse().unwrap_or(0);
+            let mm: u32 = d[2..4].parse().unwrap_or(0);
+            let yyyy: u32 = d[4..8].parse().unwrap_or(0);
+            if (1..=31).contains(&dd) && (1..=12).contains(&mm) && (1950..=2050).contains(&yyyy) {
                 continue;
             }
         }
-        if bare && !(phone_prefixed(text, s) && (7..=12).contains(&d.len())) {
-            continue; // a bare digit run is a number, not a phone
+        if d.as_bytes()
+            .windows(4)
+            .any(|w| w[0] == w[1] && w[1] == w[2] && w[2] == w[3])
+            && d.bytes().collect::<std::collections::HashSet<_>>().len() <= 3
+        {
+            continue;
         }
-        if phone_score(raw, ctx, phone_prefixed(text, s)) < PHONE_MIN_SCORE {
+        if phone_score(raw, ctx, prefixed) < PHONE_MIN_SCORE {
             continue;
         }
         let pairs = raw.split([' ', '.']).all(|g| g.len() == 2) && d.len() == 10;
-        let (country, value): (&'static str, String) =
+        let (country, value): (String, String) =
             if d.len() == 11 && d.starts_with("89") && raw.contains('(') {
-                ("RU", format!("+7{}", &d[1..]))
+                parse_phone(&format!("+7{}", &d[1..]), "ru")
+                    .map(|(v, c)| (c, v))
+                    .unwrap_or_else(|| ("RU".to_string(), format!("+7{}", &d[1..])))
             } else if d.len() == 10
                 && raw.starts_with('(')
                 && !d.starts_with('0')
                 && !d.starts_with('1')
             {
-                ("US", format!("+1{d}"))
+                parse_phone(raw, "en")
+                    .map(|(v, c)| (c, v))
+                    .unwrap_or_else(|| ("US".to_string(), format!("+1{d}")))
             } else if pairs && d.starts_with('0') && !d.starts_with("00") && ctx {
-                ("FR", format!("+33{}", &d[1..]))
+                parse_phone(raw, "fr")
+                    .map(|(v, c)| (c, v))
+                    .unwrap_or_else(|| ("FR".to_string(), format!("+33{}", &d[1..])))
             } else if !ctx {
                 continue;
-            } else if d.len() == 11 && d.starts_with("05") && lang == "tr" {
-                ("TR", format!("+90{}", &d[1..]))
-            } else if d.len() == 11
-                && d.starts_with('0')
-                && (lang == "en" || lang == "und")
-                && !d.starts_with("00")
-            {
-                ("GB", format!("+44{}", &d[1..]))
-            } else if d.len() == 10
-                && !d.starts_with('0')
-                && !d.starts_with('1')
-                && matches!(lang, "en" | "und")
-            {
-                ("US", format!("+1{d}"))
-            } else if d.len() == 10 && d.starts_with('3') && lang == "it" {
-                ("IT", format!("+39{d}"))
-            } else if d.len() == 9
-                && matches!(d.as_bytes()[0], b'6' | b'7' | b'8' | b'9')
-                && lang == "es"
-            {
-                ("ES", format!("+34{d}"))
-            } else if d.len() == 9 && lang == "pl" {
-                ("PL", format!("+48{d}"))
-            } else if (6..=12).contains(&(d.len() - 1))
-                && d.starts_with('0')
-                && !d.starts_with("00")
-                && lang == "de"
-            {
-                ("DE", format!("+49{}", &d[1..]))
-            } else if (7..=12).contains(&d.len()) {
-                ("", d.clone())
+            } else if let Some((e164, iso)) = parse_phone(raw, lang) {
+                (iso, e164)
+            } else if prefixed && d.len() == 7 && !d.starts_with('0') {
+                // Local 7-digit city number directly prefixed by `тел.` / `Tel.`.
+                (String::new(), d.clone())
             } else {
                 continue;
             };
@@ -992,7 +948,10 @@ mod tests {
         let p = national_phones("Тел.: 8 (912) 345-67-89", "ru");
         assert_eq!(p[0].value, "+79123456789");
         let p = national_phones("Call (415) 555-2671 today", "en");
-        assert_eq!((p[0].country, p[0].value.as_str()), ("US", "+14155552671"));
+        assert_eq!(
+            (p[0].country.as_str(), p[0].value.as_str()),
+            ("US", "+14155552671")
+        );
         let p = national_phones("Tél. 01 23 45 67 89", "fr");
         assert_eq!(p[0].country, "FR");
         let p = national_phones("Telefon: 030 1234567", "de");
@@ -1005,5 +964,12 @@ mod tests {
         assert!(national_phones("ID 3 5759084 phone list", "en").is_empty());
         assert_eq!(national_phones("тел. 2271288", "uk").len(), 1);
         assert_eq!(national_phones("Тел.: 22-71-288", "uk").len(), 1);
+        // Real-world international numbers and date false-positives from corpus.
+        assert_eq!(
+            parse_phone("+49381208620", "de"),
+            Some(("+49381208620".to_string(), "DE".to_string()))
+        );
+        assert!(national_phones("Tel.: 02052016", "de").is_empty());
+        assert!(national_phones("Tel.: 08001111", "de").is_empty());
     }
 }

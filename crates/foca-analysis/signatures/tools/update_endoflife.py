@@ -43,6 +43,20 @@ NAMES = {
     "nextjs": "Next.js", "nuxt": "Nuxt.js", "magento": "Magento", "moodle": "Moodle",
 }
 
+# Desktop / document-metadata products used by foca-analysis (`software.rs`), kept even when
+# absent from the web-only webappanalyzer table.
+DESKTOP_NAMES = {
+    "windows": "Microsoft Windows",
+    "macos": "macOS",
+    "ios": "iOS",
+    "android": "Android",
+    "office": "Microsoft Office",
+    "libreoffice": "LibreOffice",
+    "chrome": "Google Chrome",
+    "firefox": "Mozilla Firefox",
+    "msedge": "Microsoft Edge",
+}
+
 
 # CPE joins that point at a different product.
 WRONG = {("Kubernetes Dashboard", "kubernetes"), ("Java", "oracle-jdk")}
@@ -86,13 +100,13 @@ def main() -> None:
         if not fm or not fm.get("releases"):
             continue
         slug = path[len("products/"):-3]
-        tech = NAMES.get(slug)
+        tech = NAMES.get(slug) or DESKTOP_NAMES.get(slug)
         for ident in fm.get("identifiers") or []:
             k = cpe_key(str(ident.get("cpe", ""))) if isinstance(ident, dict) else None
             if not tech and k in by_cpe:
                 tech = by_cpe[k]
         tech = tech or lower.get(str(fm.get("title", "")).lower())
-        if not tech or tech not in names or (tech, slug) in WRONG:
+        if not tech or (tech not in names and slug not in DESKTOP_NAMES) or (tech, slug) in WRONG:
             continue
         for rel in fm["releases"]:
             eol = rel.get("eol")

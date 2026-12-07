@@ -115,7 +115,7 @@ pub fn phones<'a>(
     login_of: impl Fn(&str) -> Option<String>,
 ) -> Vec<Phone> {
     struct Row {
-        country: &'static str,
+        country: String,
         docs: BTreeSet<u64>,
         login: Option<String>,
     }
@@ -123,7 +123,7 @@ pub fn phones<'a>(
     for (doc, ts) in scans {
         for p in &ts.phones {
             let r = rows.entry(p.value.clone()).or_insert_with(|| Row {
-                country: p.country,
+                country: p.country.clone(),
                 docs: BTreeSet::new(),
                 login: None,
             });

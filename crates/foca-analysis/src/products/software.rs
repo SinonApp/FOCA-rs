@@ -1,14 +1,90 @@
 //! Software and OS detection from the signature table (`signatures/software.toml`,
 //! embedded in the binary).
 
+use std::collections::HashMap;
+use std::io::Read;
 use std::sync::OnceLock;
 
+use flate2::read::GzDecoder;
 use foca_core::Metadata;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 /// Built-in signature table.
 pub const BUILTIN_TOML: &str = include_str!("../../signatures/software.toml");
+
+/// Embedded `endoflife.date` release-cycle EOL table (shared with `foca-recon`).
+const ENDOFLIFE_GZ: &[u8] = include_bytes!("../../../foca-recon/data/endoflife.tsv.gz");
+
+struct EndoflifeIndex {
+    /// `(slug, cycle)` -> `YYYY-MM-DD`.
+    cycles: HashMap<(String, String), String>,
+    /// Lowercased product/technology name or slug -> `slug` (loaded from TSV, no hardcoded list).
+    aliases: Vec<(String, String)>,
+}
+
+fn endoflife_index() -> &'static EndoflifeIndex {
+    static IDX: OnceLock<EndoflifeIndex> = OnceLock::new();
+    IDX.get_or_init(|| {
+        let mut cycles = HashMap::new();
+        let mut alias_map: HashMap<String, String> = HashMap::new();
+        let mut raw = String::new();
+        if GzDecoder::new(ENDOFLIFE_GZ)
+            .read_to_string(&mut raw)
+            .is_ok()
+        {
+            for line in raw.lines() {
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let mut parts = line.split('\t');
+                let (Some(tech), Some(slug), Some(cycle), Some(eol)) =
+                    (parts.next(), parts.next(), parts.next(), parts.next())
+                else {
+                    continue;
+                };
+                let slug_s = slug.to_ascii_lowercase();
+                cycles.insert((slug_s.clone(), cycle.to_string()), eol.to_string());
+                alias_map
+                    .entry(tech.to_ascii_lowercase())
+                    .or_insert_with(|| slug_s.clone());
+                if slug_s.len() >= 3 {
+                    alias_map.entry(slug_s.clone()).or_insert(slug_s);
+                }
+            }
+        }
+        // Longest alias first so `windows server` matches before `windows`.
+        let mut aliases: Vec<(String, String)> = alias_map.into_iter().collect();
+        aliases.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
+        EndoflifeIndex { cycles, aliases }
+    })
+}
+
+/// Looks up an EOL date (`YYYY-MM-DD`) in `endoflife.tsv.gz` purely from the data table.
+pub fn endoflife_date_for(id: &str, name: &str, cpe: &str, version: &str) -> Option<String> {
+    let ver = version.trim().trim_start_matches(['m', 'M', 'v', 'V']);
+    if ver.is_empty() {
+        return None;
+    }
+    let hay = format!("{id} {name} {cpe}").to_ascii_lowercase();
+    let idx = endoflife_index();
+    let slug = idx
+        .aliases
+        .iter()
+        .find(|(alias, _)| hay.contains(alias.as_str()))
+        .map(|(_, s)| s.as_str())?;
+    let mut parts = ver.split('.');
+    let major = parts.next()?;
+    if let Some(minor) = parts.next() {
+        let maj_min = format!("{major}.{minor}");
+        if let Some(d) = idx.cycles.get(&(slug.to_string(), maj_min)) {
+            return Some(d.clone());
+        }
+    }
+    idx.cycles
+        .get(&(slug.to_string(), major.to_string()))
+        .cloned()
+}
 
 #[derive(Debug, Clone, Deserialize)]
 struct VerDef {
@@ -246,15 +322,21 @@ impl Signatures {
                 && legacy_threshold(d)
                     .zip(lead_num(&version))
                     .is_some_and(|(t, v)| v < t);
+            let eol_date = ver_def
+                .and_then(|v| v.eol.clone())
+                .or_else(|| ver_def.is_none().then(|| d.eol.clone()).flatten())
+                .or_else(|| {
+                    d.legacy_below.is_none().then(|| {
+                        endoflife_date_for(&id, &name, d.cpe.as_deref().unwrap_or(""), &version)
+                    })?
+                });
             return Some(SwMatch {
                 id,
                 name: name.trim().to_string(),
                 ver: version,
                 kind: d.kind.clone().unwrap_or_else(|| default_kind.to_string()),
                 released: ver_def.and_then(|v| v.released).or(d.released),
-                eol_date: ver_def
-                    .and_then(|v| v.eol.clone())
-                    .or_else(|| ver_def.is_none().then(|| d.eol.clone()).flatten()),
+                eol_date,
                 legacy: ver_def.map(|v| v.legacy).unwrap_or(false) || d.legacy || below,
                 matched: s.to_string(),
                 cpe: d

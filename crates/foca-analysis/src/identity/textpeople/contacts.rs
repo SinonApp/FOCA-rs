@@ -21,7 +21,7 @@ pub struct PhoneHit {
     /// the masked token.
     pub value: String,
     /// ISO country (`UA`, `US`, ...) or empty.
-    pub country: &'static str,
+    pub country: String,
     /// 1-based line.
     pub line: usize,
 }
@@ -163,7 +163,7 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
         });
     };
     let mut seen_phones: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut phone = |c: &mut Contacts, off: usize, value: String, country: &'static str| {
+    let mut phone = |c: &mut Contacts, off: usize, value: String, country: String| {
         let (li, _) = at(off);
         if seen_phones.insert(value.clone()) {
             c.phones.push(PhoneHit {
@@ -178,8 +178,11 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
         for h in pii::scan(text, "") {
             let kind: ContactKind = match h.kind() {
                 PiiKind::Phone => {
-                    let v = h.value().to_string();
-                    let country = if v.starts_with("+380") { "UA" } else { "" };
+                    let raw_v = h.value();
+                    let (v, country) = natid::parse_phone(raw_v, lang).unwrap_or_else(|| {
+                        let c = if raw_v.starts_with("+380") { "UA" } else { "" };
+                        (raw_v.to_string(), c.to_string())
+                    });
                     phone_spans.push((h.start, h.end));
                     phone(&mut c, h.start, v.clone(), country);
                     push(&mut c, h.start, "phone", Some(v));
@@ -215,7 +218,7 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
             }
             let before = line[from..col].to_lowercase();
             if natid::PHONE_WORDS.iter().any(|w| before.contains(w)) {
-                phone(&mut c, m.start(), m.as_str().to_string(), "");
+                phone(&mut c, m.start(), m.as_str().to_string(), String::new());
                 push(&mut c, m.start(), "phone", Some(m.as_str().to_string()));
             }
         }

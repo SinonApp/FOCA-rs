@@ -43,13 +43,13 @@ name = "Microsoft Office {app}"
 kind = "office"
 re = '(?i)^Microsoft(?:®)?\s+(?:Office\s+)?(?P<app>Word|Excel|PowerPoint|Outlook|Visio|Publisher|OneNote|Access)(?:®)?\s+(?P<v>20\d\d)\b'
 versions = [
-  { v = "2003", id = "{app_id}2003", name = "Microsoft Office {app} 2003", released = 2003, eol = "2014-04-08" },
-  { v = "2007", id = "{app_id}2007", name = "Microsoft Office {app} 2007", released = 2007, eol = "2017-10-10" },
-  { v = "2010", id = "{app_id}2010", name = "Microsoft {app} 2010", released = 2010, eol = "2020-10-13" },
-  { v = "2013", id = "{app_id}2013", name = "Microsoft Office {app} 2013", released = 2013, eol = "2023-04-11" },
-  { v = "2016", id = "{app_id}2016", name = "Microsoft Office {app} 2016", released = 2016, eol = "2025-10-14" },
-  { v = "2019", id = "{app_id}2019", name = "Microsoft Office {app} 2019", released = 2019, eol = "2025-10-14" },
-  { v = "2021", id = "{app_id}2021", name = "Microsoft Office {app} LTSC 2021", released = 2021, eol = "2026-10-13" },
+  { v = "2003", id = "{app_id}2003", name = "Microsoft Office {app} 2003", released = 2003 },
+  { v = "2007", id = "{app_id}2007", name = "Microsoft Office {app} 2007", released = 2007 },
+  { v = "2010", id = "{app_id}2010", name = "Microsoft {app} 2010", released = 2010 },
+  { v = "2013", id = "{app_id}2013", name = "Microsoft Office {app} 2013", released = 2013 },
+  { v = "2016", id = "{app_id}2016", name = "Microsoft Office {app} 2016", released = 2016 },
+  { v = "2019", id = "{app_id}2019", name = "Microsoft Office {app} 2019", released = 2019 },
+  { v = "2021", id = "{app_id}2021", name = "Microsoft Office {app} LTSC 2021", released = 2021 },
   { v = "2024", id = "{app_id}2024", name = "Microsoft Office {app} LTSC 2024", released = 2024, eol = "2029-10-09" },
 ]
 
@@ -124,22 +124,22 @@ versions = [
   { v = "3", released = 2011, legacy = true },
   { v = "4", released = 2013, legacy = true },
   { v = "5", released = 2015, legacy = true },
-  { v = "6.0", released = 2018, eol = "2018-11-26" },
-  { v = "6.1", released = 2018, eol = "2019-05-29" },
-  { v = "6.2", released = 2019, eol = "2019-11-29" },
-  { v = "6.3", released = 2019, eol = "2020-05-29" },
-  { v = "6.4", released = 2020, eol = "2020-11-30" },
-  { v = "7.0", released = 2020, eol = "2021-06-01" },
-  { v = "7.1", released = 2021, eol = "2021-11-30" },
-  { v = "7.2", released = 2021, eol = "2022-06-12" },
-  { v = "7.3", released = 2022, eol = "2022-11-30" },
-  { v = "7.4", released = 2022, eol = "2023-06-12" },
-  { v = "7.5", released = 2023, eol = "2023-11-30" },
-  { v = "7.6", released = 2023, eol = "2024-06-12" },
-  { v = "24.2", released = 2024, eol = "2024-11-30" },
-  { v = "24.8", released = 2024, eol = "2025-06-12" },
-  { v = "25.2", released = 2025, eol = "2025-11-30" },
-  { v = "25.8", released = 2025, eol = "2026-06-12" },
+  { v = "6.0", released = 2018 },
+  { v = "6.1", released = 2018 },
+  { v = "6.2", released = 2019 },
+  { v = "6.3", released = 2019 },
+  { v = "6.4", released = 2020 },
+  { v = "7.0", released = 2020 },
+  { v = "7.1", released = 2021 },
+  { v = "7.2", released = 2021 },
+  { v = "7.3", released = 2022 },
+  { v = "7.4", released = 2022 },
+  { v = "7.5", released = 2023 },
+  { v = "7.6", released = 2023 },
+  { v = "24.2", released = 2024 },
+  { v = "24.8", released = 2024 },
+  { v = "25.2", released = 2025 },
+  { v = "25.8", released = 2025 },
   { v = "26.2", released = 2026 },
 ]
 
@@ -411,7 +411,7 @@ re = '(?i)^Canon\s+(?:Canon\s+)?(?P<model>iR[- ]?\S+|imageRUNNER\S*|MF\d+\S*)(?:
 
 [[software]]
 id = "mfp"
-name = "МФУ / сканер"
+name = "MFP / Scanner"
 kind = "scanner"
 re = '(?i)^(?:KONICA\s+MINOLTA|bizhub|Xerox|RICOH|KYOCERA|SHARP\s+MX|Brother\s+(?:MFC|DCP)|HP\s+(?:Digital\s+Sending|Scan|LaserJet\s+MFP)|EPSON\s+Scan|Lexmark|TASKalfa|ECOSYS)'
 
@@ -424,17 +424,17 @@ name = "iOS {version}"
 kind = "camera"
 re = '^Apple\s+(?:iPhone|iPad|iPod)[^|]*\|\s*(?P<v>\d+(?:\.\d+)*)\s*$'
 versions = [
-  { v = "7", released = 2013, eol = "2015-09-16" },
-  { v = "8", released = 2014, eol = "2016-09-13" },
-  { v = "9", released = 2015, eol = "2017-09-19" },
-  { v = "10", released = 2016, eol = "2018-09-17" },
-  { v = "11", released = 2017, eol = "2019-09-19" },
-  { v = "12", released = 2018, eol = "2020-09-16" },
-  { v = "13", released = 2019, eol = "2021-09-20" },
-  { v = "14", released = 2020, eol = "2022-09-12" },
+  { v = "7", released = 2013 },
+  { v = "8", released = 2014 },
+  { v = "9", released = 2015 },
+  { v = "10", released = 2016 },
+  { v = "11", released = 2017 },
+  { v = "12", released = 2018 },
+  { v = "13", released = 2019 },
+  { v = "14", released = 2020 },
   { v = "15", released = 2021, eol = "2023-09-18" },
   { v = "16", released = 2022, eol = "2024-09-16" },
-  { v = "17", released = 2023, eol = "2025-09-15" },
+  { v = "17", released = 2023 },
   { v = "18", released = 2024 },
   { v = "26", released = 2025 },
 ]
@@ -758,15 +758,15 @@ cpe = "apple:iphone_os apple:ipados"
 name = "iOS {version}"
 re = '^Apple\s+(?:iPhone|iPad|iPod)[^|]*\|\s*(?P<v>\d+(?:\.\d+)*)\s*$'
 versions = [
-  { v = "9", released = 2015, eol = "2017-09-19" },
-  { v = "10", released = 2016, eol = "2018-09-17" },
-  { v = "11", released = 2017, eol = "2019-09-19" },
-  { v = "12", released = 2018, eol = "2020-09-16" },
-  { v = "13", released = 2019, eol = "2021-09-20" },
-  { v = "14", released = 2020, eol = "2022-09-12" },
+  { v = "9", released = 2015 },
+  { v = "10", released = 2016 },
+  { v = "11", released = 2017 },
+  { v = "12", released = 2018 },
+  { v = "13", released = 2019 },
+  { v = "14", released = 2020 },
   { v = "15", released = 2021, eol = "2023-09-18" },
   { v = "16", released = 2022, eol = "2024-09-16" },
-  { v = "17", released = 2023, eol = "2025-09-15" },
+  { v = "17", released = 2023 },
 ]
 
 [[os]]
@@ -775,12 +775,12 @@ cpe = "apple:iphone_os apple:ipados"
 name = "iOS {version}"
 re = '(?i)\b(?:iOS|iPadOS)\s+(?P<v>\d+(?:\.\d+)*)'
 versions = [
-  { v = "12", released = 2018, eol = "2020-09-16" },
-  { v = "13", released = 2019, eol = "2021-09-20" },
-  { v = "14", released = 2020, eol = "2022-09-12" },
+  { v = "12", released = 2018 },
+  { v = "13", released = 2019 },
+  { v = "14", released = 2020 },
   { v = "15", released = 2021, eol = "2023-09-18" },
   { v = "16", released = 2022, eol = "2024-09-16" },
-  { v = "17", released = 2023, eol = "2025-09-15" },
+  { v = "17", released = 2023 },
   { v = "18", released = 2024 },
 ]
 
@@ -797,10 +797,10 @@ name = "Android {version}"
 re = '(?i)\bAndroid\s+(?P<v>\d+(?:\.\d+)?)'
 versions = [
   { v = "8", released = 2017, eol = "2021-10-01" },
-  { v = "9", released = 2018, eol = "2022-01-01" },
-  { v = "10", released = 2019, eol = "2023-02-01" },
-  { v = "11", released = 2020, eol = "2024-02-01" },
-  { v = "12", released = 2021, eol = "2025-03-31" },
+  { v = "9", released = 2018 },
+  { v = "10", released = 2019 },
+  { v = "11", released = 2020 },
+  { v = "12", released = 2021 },
   { v = "13", released = 2022 },
   { v = "14", released = 2023 },
   { v = "15", released = 2024 },
@@ -817,7 +817,7 @@ re = '(?i)^(?:samsung\s+(?:SM-|GT-|Galaxy)|Google\s+Pixel|Xiaomi|Redmi|POCO|HUAW
 id = "macos{key}"
 cpe = "apple:macos apple:mac_os_x"
 name = "macOS {version}"
-re = '(?i)(?:Mac\s+OS\s+X|macOS)\s*(?:Version\s*)?(?P<v>\d+(?:\.\d+)?)'
+re = '(?i)(?:Mac\s+OS\s+X|macOS)\s*(?:Version\s*)?(?P<v>\d+(?:\.\d+)*)'
 versions = [
   { v = "10", name = "Mac OS X {version}", legacy = true },
   { v = "11", name = "macOS 11 Big Sur", released = 2020, legacy = true },
@@ -839,9 +839,9 @@ cpe = "canonical:ubuntu_linux"
 name = "Ubuntu {version}"
 re = '(?i)\bUbuntu(?:/|\s+)(?P<v>\d{2}\.\d{2}(?:\.\d+)?)'
 versions = [
-  { v = "16.04", released = 2016, eol = "2021-04-30" },
-  { v = "18.04", released = 2018, eol = "2023-05-31" },
-  { v = "20.04", released = 2020, eol = "2025-05-31" },
+  { v = "16.04", released = 2016 },
+  { v = "18.04", released = 2018 },
+  { v = "20.04", released = 2020 },
   { v = "22.04", released = 2022 },
   { v = "24.04", released = 2024 },
 ]
@@ -852,8 +852,8 @@ cpe = "debian:debian_linux"
 name = "Debian {version}"
 re = '(?i)\bDebian(?:/|\s+(?:GNU/Linux\s+)?)(?P<v>\d+(?:\.\d+)?)'
 versions = [
-  { v = "9", released = 2017, eol = "2022-06-30" },
-  { v = "10", released = 2019, eol = "2024-06-30" },
+  { v = "9", released = 2017 },
+  { v = "10", released = 2019 },
   { v = "11", released = 2021 },
   { v = "12", released = 2023 },
   { v = "13", released = 2025 },
@@ -877,9 +877,9 @@ cpe = "centos:centos"
 name = "CentOS {version}"
 re = '(?i)\bCentOS(?:\s+Linux)?(?:/|\s+)(?P<v>\d+(?:\.\d+)?)'
 versions = [
-  { v = "6", released = 2011, eol = "2020-11-30" },
-  { v = "7", released = 2014, eol = "2024-06-30" },
-  { v = "8", released = 2019, eol = "2021-12-31" },
+  { v = "6", released = 2011 },
+  { v = "7", released = 2014 },
+  { v = "8", released = 2019 },
 ]
 
 [[os]]

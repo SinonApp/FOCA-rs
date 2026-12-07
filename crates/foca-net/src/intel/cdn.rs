@@ -93,28 +93,14 @@ pub fn provider_name(id: &str) -> &str {
 }
 
 struct Group {
-    provider: &'static str,
+    provider: String,
     kind: RangeKind,
     v4: Vec<(u32, u32, u8)>,
     v6: Vec<(u128, u128, u8)>,
 }
 
-fn intern(p: &str) -> &'static str {
-    const KNOWN: &[&str] = &[
-        "cloudflare",
-        "aws",
-        "azure",
-        "gcp",
-        "fastly",
-        "akamai",
-        "hetzner",
-        "digitalocean",
-    ];
-    KNOWN.iter().find(|k| **k == p).copied().unwrap_or("other")
-}
-
 fn parse_table(text: &str) -> Vec<Group> {
-    let mut groups: BTreeMap<(RangeKind, &'static str), Group> = BTreeMap::new();
+    let mut groups: BTreeMap<(RangeKind, String), Group> = BTreeMap::new();
     for line in text.lines() {
         let mut it = line.split('\t');
         let (Some(p), Some(k), Some(c)) = (it.next(), it.next(), it.next()) else {
@@ -129,13 +115,15 @@ fn parse_table(text: &str) -> Vec<Group> {
         let (Ok(addr), Ok(len)) = (addr.parse::<IpAddr>(), len.parse::<u8>()) else {
             continue;
         };
-        let provider = intern(p);
-        let g = groups.entry((kind, provider)).or_insert_with(|| Group {
-            provider,
-            kind,
-            v4: Vec::new(),
-            v6: Vec::new(),
-        });
+        let provider = p.trim().to_ascii_lowercase();
+        let g = groups
+            .entry((kind, provider.clone()))
+            .or_insert_with(|| Group {
+                provider,
+                kind,
+                v4: Vec::new(),
+                v6: Vec::new(),
+            });
         match addr {
             IpAddr::V4(a) if len <= 32 => {
                 let s = u32::from(a);

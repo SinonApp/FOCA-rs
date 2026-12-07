@@ -69,6 +69,7 @@ jobs:
             done
           fi
           # Live feeds: new upstream hashes are expected.
+          python3 "$sig/tools/update_cdncheck.py"
           python3 "$sig/tools/update_kev_enrich.py" --repin
           python3 "$sig/tools/update_nvd.py" --repin
           python3 qa/gen-licenses.py
