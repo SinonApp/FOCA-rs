@@ -405,8 +405,16 @@ pub fn spoofing_level(m: &MailReport) -> (&'static str, Vec<SpoofReason>) {
             },
             "",
         ));
+        let dmarc_monitored = m.dmarc.as_ref().is_some_and(|d| {
+            !d.rua.is_empty() || matches!(d.sp.as_deref(), Some("quarantine" | "reject"))
+        });
         if spf_all == Some('-') && !spf_broken {
             why.push(reason("spf_hardfail_no_dmarc", ""));
+            "medium"
+        } else if dmarc_p == Some("none")
+            && !spf_broken
+            && (spf_redirect || (spf_all == Some('~') && dmarc_monitored))
+        {
             "medium"
         } else {
             if m.spf.is_none() {
@@ -1381,5 +1389,16 @@ mod tests {
             false,
         );
         assert!(pct.spoofable);
+
+        // gmail.com-like: DMARC p=none with working SPF redirect= -> medium, not high.
+        let gmail = analyze_mail(
+            "gmail.com",
+            &s(&["v=spf1 redirect=_spf.google.com"]),
+            &s(&["v=DMARC1; p=none; sp=quarantine; rua=mailto:mailauth-reports@google.com"]),
+            &[],
+            true,
+        );
+        let (lvl, _) = spoofing_level(&gmail);
+        assert_eq!(lvl, "medium");
     }
 }

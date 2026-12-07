@@ -493,13 +493,17 @@ pub fn classify(url: &str) -> Option<LinkHit> {
     } else if ends(&host, "atlassian.net")
         || host.starts_with("jira.")
         || host.starts_with("confluence.")
-        || host.starts_with("wiki.")
+        || (host.starts_with("wiki.")
+            && (path_l.starts_with("/wiki")
+                || path_l.contains("/display/")
+                || path_l.contains("/pages/")
+                || path_l.contains("/spaces/")))
     {
         let conf = path_l.starts_with("/wiki")
             || host.starts_with("confluence.")
-            || host.starts_with("wiki.")
             || path_l.contains("/display/")
-            || path_l.contains("/pages/");
+            || path_l.contains("/pages/")
+            || path_l.contains("/spaces/");
         service = Some(if conf {
             Service::Confluence
         } else {

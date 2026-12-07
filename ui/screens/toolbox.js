@@ -95,6 +95,46 @@
       }`;
   }
 
+  const MAIL_REASON_MAP = [
+    ["DNS ответил не на все запросы: оценка неполная", "toolbox.r_incomplete"],
+    ["SPF +all разрешает отправку писем от домена любому серверу", "toolbox.r_spf_pass_all"],
+    ["нет действующей записи DMARC: поле From можно подделать", "toolbox.r_dmarc_missing"],
+    ["DMARC p=none только собирает отчёты и не блокирует подделку", "toolbox.r_dmarc_none"],
+    [
+      "SPF -all отсекает чужие серверы, но без DMARC адрес в From не защищён",
+      "toolbox.r_spf_hardfail_no_dmarc",
+    ],
+    ["нет SPF-записи", "toolbox.r_spf_missing"],
+    [
+      "DMARC принудительный, но SPF отсутствует или не работает: остаётся только DKIM",
+      "toolbox.r_spf_weak_with_dmarc",
+    ],
+    ["sp=none: поддомены не защищены DMARC", "toolbox.r_sp_none"],
+    ["DKIM-селекторы из словаря не найдены (это не доказывает отсутствие DKIM)", "toolbox.r_dkim_not_found"],
+    [
+      "у домена нет MX: для него не нужна почта, политика должна запрещать всё (-all, p=reject)",
+      "toolbox.r_no_mx",
+    ],
+  ];
+
+  const tMailReason = s => {
+    for (const [src, key] of MAIL_REASON_MAP) {
+      if (s === src) return F.t(key, src);
+    }
+    let m = /^DMARC применяется только к (\d+)% писем$/.exec(s);
+    if (m) return F.t("toolbox.r_dmarc_pct", { pct: m[1] }, s);
+    m = /^DMARC (.+) для всех писем и SPF (.+): подделка отклоняется получателями$/.exec(s);
+    if (m) return F.t("toolbox.r_enforced", { p: m[1], spf: m[2] }, s);
+    return F.ftext ? F.ftext.field(s, "mail") : s;
+  };
+
+  const tDnssec = v => {
+    if (v === true || v === "signed") return F.t("toolbox.present", "есть");
+    if (v === "unanchored") return F.t("toolbox.dnssec_unanchored", "без DS");
+    if (v === "unknown") return F.t("toolbox.risk_unknown", "Неизвестно");
+    return F.t("toolbox.absent", "нет");
+  };
+
   function renderMail() {
     const r = st.mailRes;
     return `
@@ -111,19 +151,24 @@
         r
           ? `<div class="card pad tbx-box">
           <div class="tbx-qbar"><b>${esc(r.domain)}</b>${riskPill(r.risk && r.risk.level)}</div>
-          ${(r.risk && r.risk.reasons ? r.risk.reasons : []).map(x => `<div class="fhint">• ${esc(x)}</div>`).join("")}
+          ${(r.risk && r.risk.reasons ? r.risk.reasons : []).map(x => `<div class="fhint">• ${esc(tMailReason(x))}</div>`).join("")}
           <div class="kv tbx-kv">
             <div class="kvr"><div class="k">SPF</div><div class="v mono">${esc((r.spf && r.spf.record) || "-")}</div></div>
             <div class="kvr"><div class="k">DMARC</div><div class="v mono">${esc((r.dmarc && r.dmarc.record) || "-")}</div></div>
             <div class="kvr"><div class="k">MTA-STS</div><div class="v">${esc(r.mta_sts && r.mta_sts.record ? F.t("toolbox.present", "есть") : F.t("toolbox.absent", "нет"))}</div></div>
-            <div class="kvr"><div class="k">DNSSEC</div><div class="v">${esc(r.dnssec ? F.t("toolbox.yes_lc", "да") : F.t("toolbox.absent", "нет"))}</div></div>
+            <div class="kvr"><div class="k">DNSSEC</div><div class="v">${esc(tDnssec(r.dnssec))}</div></div>
           </div>
           ${
             r.issues && r.issues.length
               ? `<div class="list tbx-box">${r.issues
-                  .map(i =>
-                    ui.row({ title: esc(i.title), sub: esc(i.detail || ""), tail: ui.sev(i.sev || "info") }),
-                  )
+                  .map(i => {
+                    const rule = i.id ? `mail-${i.id}` : "mail";
+                    return ui.row({
+                      title: esc(F.ftext ? F.ftext.field(i.title, rule) : i.title),
+                      sub: esc(F.ftext && i.detail ? F.ftext.field(i.detail, rule) : i.detail || ""),
+                      tail: ui.sev(i.sev || "info"),
+                    });
+                  })
                   .join("")}</div>`
               : ""
           }
@@ -134,6 +179,13 @@
 
   function renderHost() {
     const r = st.hostRes;
+    const tlsCn =
+      r && r.tls && r.tls.leaf
+        ? r.tls.leaf.cn || (Array.isArray(r.tls.leaf.san) && r.tls.leaf.san[0]) || ""
+        : "";
+    const tlsDays =
+      r && r.tls ? F.t("toolbox.tls_days_left", { n: r.tls.days_left ?? "-" }, "осталось {n} дн.") : "";
+    const tlsVal = tlsCn ? `${tlsCn} · ${tlsDays}` : tlsDays;
     return `
       <form class="card pad" id="tbx-host-form">
         <label class="flabel" for="tbx-host-in">${esc(F.t("toolbox.host_label", "Хост или URL"))}</label>
@@ -150,7 +202,7 @@
           <div class="tbx-qbar"><b>${esc(r.host_port || r.host)}</b><span class="pill ${r.status && r.status < 400 ? "ok" : "warn"}">HTTP ${esc(r.status ?? "-")}</span></div>
           <div class="kv tbx-kv">
             <div class="kvr"><div class="k">URL</div><div class="v mono">${esc(r.url || "-")}</div></div>
-            ${r.tls && r.tls.leaf ? `<div class="kvr"><div class="k">TLS</div><div class="v">${esc(r.tls.leaf.cn || "")} · ${esc(F.t("toolbox.tls_days_left", { n: r.tls.days_left ?? "-" }, "осталось {n} дн."))}</div></div>` : ""}
+            ${r.tls && r.tls.leaf ? `<div class="kvr"><div class="k">TLS</div><div class="v">${esc(tlsVal)}</div></div>` : ""}
             ${r.favicon ? `<div class="kvr"><div class="k">Favicon mmh3</div><div class="v mono">${esc(r.favicon.mmh3)}</div></div>` : ""}
           </div>
           ${
@@ -165,9 +217,14 @@
           ${
             r.header_issues && r.header_issues.length
               ? `<div class="list tbx-box">${r.header_issues
-                  .map(i =>
-                    ui.row({ title: esc(i.title), sub: esc(i.detail || ""), tail: ui.sev(i.sev || "warn") }),
-                  )
+                  .map(i => {
+                    const rule = i.rule || (i.id ? `recon.web.${i.id}` : "recon.web");
+                    return ui.row({
+                      title: esc(F.ftext ? F.ftext.field(i.title, rule) : i.title),
+                      sub: esc(F.ftext && i.detail ? F.ftext.field(i.detail, rule) : i.detail || ""),
+                      tail: ui.sev(i.sev || "warn"),
+                    });
+                  })
                   .join("")}</div>`
               : ""
           }

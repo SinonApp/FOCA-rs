@@ -149,6 +149,10 @@ const SERVICE: &[&str] = &[
     "пользователь windows",
     "користувач windows",
     "unknown",
+    "un-named",
+    "unnamed",
+    "no name",
+    "noname",
     "неизвестный",
     "невідомий",
     "scan",
@@ -358,6 +362,14 @@ fn is_software_or_tech_author(raw: &str) -> bool {
         "openoffice",
         "foxit",
         "icecream",
+        "python-docx",
+        "python-",
+        "pandoc",
+        "reportlab",
+        "weasyprint",
+        "wkhtmltopdf",
+        "openpyxl",
+        "calibre",
     ];
     if SW_SUBSTRS.iter().any(|s| k.contains(s)) {
         return true;
@@ -368,6 +380,29 @@ fn is_software_or_tech_author(raw: &str) -> bool {
         .any(|s| k.ends_with(s))
     {
         return true;
+    }
+    // Structural tech/machine identifiers without spaces (no hardcoded brand lists):
+    // - versioned/framework strings (`FastReport.NET`, `Agent2020.32`, `Tool.exe`)
+    // - room/host/asset codes with separator + digits (`cab-103`, `ws_04`, `pc-2024`)
+    if !k.contains(' ') && !k.contains('@') {
+        if let Some((head, tail)) = k.rsplit_once('.') {
+            if !head.is_empty()
+                && (matches!(tail, "net" | "exe" | "dll" | "com" | "org" | "io" | "app")
+                    || (tail.chars().all(|c| c.is_ascii_digit())
+                        && head.chars().any(|c| c.is_ascii_digit())))
+            {
+                return true;
+            }
+        }
+        if let Some((head, tail)) = k.rsplit_once(['-', '_']) {
+            if !head.is_empty()
+                && !tail.is_empty()
+                && tail.chars().all(|c| c.is_ascii_digit())
+                && tail.len() >= 2
+            {
+                return true;
+            }
+        }
     }
     false
 }
@@ -872,9 +907,28 @@ fn last_match(sa: &str, sb: &str) -> bool {
     if sa == sb {
         return true;
     }
-    // Feminine and masculine forms are different people.
-    if sa.strip_suffix('a') == Some(sb) || sb.strip_suffix('a') == Some(sa) {
+    // Feminine and masculine forms (`Petrov`/`Petrova`, `Ivanov`/`Ivanova`, `Kuzmin`/`Kuzmina`)
+    // are different people. For consonant-stem surnames (`Куліш`/`Куліша`, `Рєзнік`/`Рєзніка`,
+    // `Банах`/`Банаха`, `Люх`/`Люха`, `Кремень`/`Кременя`), trailing `-a` is the masculine
+    // genitive case rather than a feminine surname.
+    let fem_pair = |long: &str, short: &str| {
+        long.strip_suffix('a') == Some(short)
+            && (short.ends_with("ov")
+                || short.ends_with("ev")
+                || short.ends_with("in")
+                || short.ends_with("yn"))
+    };
+    if fem_pair(sa, sb) || fem_pair(sb, sa) {
         return false;
+    }
+    if let Some(stem) = sa
+        .strip_suffix('a')
+        .filter(|&s| s == sb)
+        .or_else(|| sb.strip_suffix('a').filter(|&s| s == sa))
+    {
+        if stem.len() >= 3 && stem.chars().last().is_some_and(|c| !"aeiouy".contains(c)) {
+            return true;
+        }
     }
     sa.len() >= 6
         && sb.len() >= 6
@@ -1619,5 +1673,28 @@ mod tests {
             .find(|c| c.emails.iter().any(|e| e.contains("valya")))
             .expect("cluster with the address");
         assert_eq!(c.login, "vhalunko");
+    }
+
+    #[test]
+    fn oblique_consonant_surnames_merge_and_generator_authors_filtered() {
+        for (a, b) in [
+            ("Куліш А.М.", "Куліша А.М."),
+            ("Люх В.В.", "Люха В.В."),
+            ("Банах С.В.", "Банаха С.В."),
+            ("Кремень В.Г.", "Кременя В.Г."),
+        ] {
+            let r = resolve(&ids(&[a, b]));
+            assert_eq!(r.clusters.len(), 1, "{a} vs {b}: {:#?}", r.clusters);
+        }
+        for junk in [
+            "python-docx",
+            "Un-named",
+            "unnamed",
+            "FastReport.NET",
+            "Agent2020.32",
+            "cab-103",
+        ] {
+            assert!(is_service(junk), "{junk} should be filtered as service");
+        }
     }
 }

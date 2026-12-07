@@ -238,10 +238,45 @@ fn unit_tail(s: &str) -> Option<String> {
         }
         kept.push(w);
     }
+    // Drop trailing dangling conjunctions / prepositions left by a cut (`... процесу та`).
+    while kept.last().is_some_and(|w| {
+        matches!(
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+                .as_str(),
+            "та" | "і"
+                | "й"
+                | "и"
+                | "з"
+                | "із"
+                | "зі"
+                | "в"
+                | "у"
+                | "на"
+                | "до"
+                | "по"
+                | "за"
+                | "ім"
+                | "of"
+                | "and"
+                | "for"
+                | "in"
+                | "the"
+        )
+    }) {
+        kept.pop();
+    }
     let out = kept
         .join(" ")
         .trim_end_matches(|c: char| !c.is_alphanumeric() && c != '»' && c != ')')
         .to_string();
+    // Reject truncated title abbreviations mistaken for a department name (`кафедра проф`).
+    if matches!(
+        out.to_lowercase().as_str(),
+        "проф" | "доц" | "ст" | "асист" | "зав" | "акад" | "викл" | "чл-кор"
+    ) {
+        return None;
+    }
     (out.chars().filter(|c| c.is_alphabetic()).count() >= 4).then_some(out)
 }
 

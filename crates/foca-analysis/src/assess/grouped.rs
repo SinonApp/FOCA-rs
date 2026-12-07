@@ -186,6 +186,31 @@ pub(crate) fn signers(an: &[&DocFacts], out: &mut Vec<Draft>) {
     }
 }
 
+/// Drop prefix-truncated URLs from the same document (e.g. a line-wrapped PDF text URL when
+/// the full `/URI` annotation URL is also present).
+fn dedup_url_prefixes(lines: &mut Vec<String>, min_pwd_prefix: usize) {
+    let snapshot = lines.clone();
+    lines.retain(|line| {
+        let Some((doc, url)) = line.split_once(": ") else {
+            return true;
+        };
+        let trimmed = url.trim_end_matches('/');
+        if min_pwd_prefix > 0 {
+            if let Some((_, pwd)) = trimmed.rsplit_once("pwd=") {
+                if pwd.len() < min_pwd_prefix {
+                    return true;
+                }
+            }
+        }
+        !snapshot.iter().any(|other| {
+            other != line
+                && other.split_once(": ").is_some_and(|(od, ou)| {
+                    od == doc && ou.len() > trimmed.len() && ou.starts_with(trimmed)
+                })
+        })
+    });
+}
+
 /// Cloud links and URLs with tokens: one finding per destination (a URL with a credential) or
 /// per service (public links without tokens), listing the documents.
 pub(crate) fn links(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Draft>) {
@@ -248,7 +273,12 @@ pub(crate) fn links(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Draft>
         } else {
             "Проверить, что по публичным ссылкам доступны только материалы, предназначенные для публикации."
         };
-        f.evidence = per_doc_lines(&g.lines);
+        let mut lines = g.lines.clone();
+        dedup_url_prefixes(&mut lines, 0);
+        if lines.is_empty() {
+            continue;
+        }
+        f.evidence = per_doc_lines(&lines);
         f.docs = docs_of(&g.docs);
         f.people = people_of(&g.docs);
         f.fields = vec!["links".into()];
@@ -325,7 +355,9 @@ pub(crate) fn meetings(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Dra
             "Документ содержит ссылки подключения к Zoom/Teams/Meet с паролем прямо в ссылке (pwd=): посторонний может войти на встречу.".into()
         };
         f.recommendation = "Для открытых мероприятий включить регистрацию или зал ожидания; для закрытых встреч не публиковать ссылку с паролем.";
-        f.evidence = per_doc_lines(lines);
+        let mut lines = lines.clone();
+        dedup_url_prefixes(&mut lines, 10);
+        f.evidence = per_doc_lines(&lines);
         f.docs = docs_of(docs);
         f.people = people_of(docs);
         f.fields = vec!["links".into()];
@@ -427,12 +459,17 @@ fn digits(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// The sample line that holds `value` (formatting such as spaces ignored), else the first.
+/// The sample line that holds `value` (formatting such as spaces ignored).
+/// Never falls back to an unrelated sample (which would attribute a different value's context
+/// to a shared-value finding).
 fn sample_for<'a>(p: &'a PiiFound, value: &str) -> Option<&'a str> {
+    let needle = digits(value);
+    if needle.is_empty() {
+        return None;
+    }
     p.samples
         .iter()
-        .find(|s| digits(s).contains(value))
-        .or(p.samples.first())
+        .find(|s| digits(s).contains(&needle))
         .map(String::as_str)
 }
 

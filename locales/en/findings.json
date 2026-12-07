@@ -403,6 +403,12 @@
       "text": "The document keeps tracked changes ({0:change|changes|changes}, {1:deletion|deletions|deletions} among them) and {2:comment|comments|comments}: earlier wording and internal discussion are visible."
     },
     {
+      "id": "f067b",
+      "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
+      "pattern": "В документе сохранены комментарии рецензентов ({n} {w}): видна внутренняя переписка.",
+      "text": "The document keeps reviewer comments ({0:comment|comments|comments}): internal discussion is visible."
+    },
+    {
       "id": "f068",
       "rules": "revisions,doc.pdf_removed_text,doc.pdf_revision_authors,pdf-revisions",
       "pattern": "Принимать все исправления и удалять комментарии перед публикацией; для внешних документов использовать PDF.",
