@@ -39,15 +39,15 @@
    },
    "outputs": [
     {
-     "path": "crates/foca-recon/data/endoflife.tsv.gz",
-     "bytes": 13499,
-     "sha256": "b9a771de5ade7346e881a90098b5322ea707a3c21070937a31f76d803bd45246"
+     "path": "crates\\foca-recon\\data\\endoflife.tsv.gz",
+     "bytes": 15645,
+     "sha256": "d2cba283177b2a5d32d968ec5af3dedf39a5f52d2b29802da661cb6f2d6732e9"
     }
    ],
    "stats": {
     "products_upstream": 490,
-    "products_kept": 117,
-    "cycles": 2179
+    "products_kept": 127,
+    "cycles": 2542
    }
   },
   "epss": {
@@ -118,45 +118,47 @@
     "nvdcve-2.0-2005.json.gz": "380190361c509d26704ce988756bf64281abf055920e11a98158d31b18516331",
     "nvdcve-2.0-2006.json.gz": "bfb7f255160fc3532a380fa8821a9c64914f4e088977366a9359521298c34bd4",
     "nvdcve-2.0-2007.json.gz": "7eea8dc7f0a12ec0570f671fbdeb3acb727bee489abcd8522c4120c415da072e",
-    "nvdcve-2.0-2008.json.gz": "ae226cd881378a652f929d48de546b1e369623faf874dee9b71ec05b54f2333e",
-    "nvdcve-2.0-2009.json.gz": "14fa2f01392bc72ba38ea191523957f953a13a5894b0169bad56093a0579e2db",
+    "nvdcve-2.0-2008.json.gz": "6058e351b6b86ab2e0d1b3bf2b582580c52c4036a439ce1ae1334e33bbdfe164",
+    "nvdcve-2.0-2009.json.gz": "c63f0684a72e5799a36f3d74f96fb80897f42cddf0a5e4403bdff735e961d5de",
     "nvdcve-2.0-2010.json.gz": "78462f43ed5f4a92881050c3913e015fc388c8f2e319315d5659b2a0d3fb0d57",
     "nvdcve-2.0-2011.json.gz": "7ee63e5a74eb60d1e8c70ab8da7022dd9051b953f65497fb8c0cb468d812fb9e",
-    "nvdcve-2.0-2012.json.gz": "464eb9bcf8b61a6c0e1a08c999c99de524f90eb27b8287094e8056e33a592b15",
+    "nvdcve-2.0-2012.json.gz": "ed8ce61abd26bb7ce027b303f4eab74fd7b050921f0c8c3e4c5716b17502f05b",
     "nvdcve-2.0-2013.json.gz": "a505d04db4e6c24a93ba372e69b5abc9f6186c453015c7e3a957975229448138",
-    "nvdcve-2.0-2014.json.gz": "0ac663f2d98cea9e213b0ad5b2e2dca0cc6db62adc93d976e3fcad02e6ab22b3",
-    "nvdcve-2.0-2015.json.gz": "a5c632306b9e5dfffc38690af0397f291c1b8a4ce74a16232a5db5cca7c881cb",
-    "nvdcve-2.0-2016.json.gz": "93b25534a5a64797692c8971fbc10e800c74a67652000e4bf57213342d2ece90",
-    "nvdcve-2.0-2017.json.gz": "1f2e8516b5add6835e098bf8e0290a09d4b5f34e314bb5755d2afb3991f677b8",
-    "nvdcve-2.0-2018.json.gz": "e0a324f262433b1b5ca5939ed21054f19162b9bd2dcb26339ad1da0caf373e30",
-    "nvdcve-2.0-2019.json.gz": "c8aa7208a3378f0cfdc2359f3a293c9f8e2ae393ac0f619176fa8efa41afe212",
-    "nvdcve-2.0-2020.json.gz": "d16745191a3d371f99b055b2ee21b8d97735e3a80821d96e793865a69b58e085",
-    "nvdcve-2.0-2021.json.gz": "ba92e3b1001d2804f16d44e32796ade4349521e9594bc25cfe8c6c86500d1364",
-    "nvdcve-2.0-2022.json.gz": "314ad182a8a017176f14f6d6b7d9e31f7ba74b08caeeb68fdf8cb69316be5611",
-    "nvdcve-2.0-2023.json.gz": "02ba1354589842796a81cd2a7d77ca128973ef3427b461357fc38dcb48afd099",
-    "nvdcve-2.0-2024.json.gz": "5d522b181f5ea0f91379d38c8a682bf357eaeeae8be208f1cd009210f7e0ac51",
-    "nvdcve-2.0-2025.json.gz": "51fcf1cf27f60241905a9693de07da83ab6bb061f433c2f3c3c42860d5cf4231",
-    "nvdcve-2.0-2026.json.gz": "c14ab33d81e309eab977027ea0022b9c87831cd52e0ec0dc43287c052f14de1d",
+    "nvdcve-2.0-2014.json.gz": "4a6345ba35a5f13fa57c864397e52a181d22fcbd9a690bcd5e4423b7e5bcd116",
+    "nvdcve-2.0-2015.json.gz": "d05d86fa821d6d40d4134a65579616ac6e8c12cfa673a83defff84cee28c503d",
+    "nvdcve-2.0-2016.json.gz": "60dc23b1e3c3dcd395cb4e0f3b45f459c81d1f354530eb00aacdbd45e7592cd7",
+    "nvdcve-2.0-2017.json.gz": "ffc349292d8461ebcfb73e3283f3a439639115a7e16114ab5508615090eb772e",
+    "nvdcve-2.0-2018.json.gz": "33484e805a24eb581673acb24277e7d3df1c48733c9da94d96f63455f4e478af",
+    "nvdcve-2.0-2019.json.gz": "1cc15475679fd199f8db2a988ea634d658de07cefbeba8f4c6ce97a4a2df449a",
+    "nvdcve-2.0-2020.json.gz": "597fa6a6326255eb99b374f3d22bc5cfaec8844211a21e5bcc189099a9ef5797",
+    "nvdcve-2.0-2021.json.gz": "491a863e617ec946e183a1b6f6849d6e8216ca7a90e0df003a2352931ac11a59",
+    "nvdcve-2.0-2022.json.gz": "029f6a8bd9eecf0665404680a7284e3a3b6d83d078c3057a8b37be9c5a7ad04a",
+    "nvdcve-2.0-2023.json.gz": "c67abfe4a2ab136d52a3b46787215a3568563d20ca6f154756f5c87ee52b9619",
+    "nvdcve-2.0-2024.json.gz": "d88591c22f8e3386bbc647b7669dd0f0700cf87e5665ea3e41d0394c596f4e3d",
+    "nvdcve-2.0-2025.json.gz": "b205cd4e39c3237f1e5147754bcf9ce05944b55c52b8002e13abe12a87884832",
+    "nvdcve-2.0-2026.json.gz": "43e1e2aa83fc1427186102508e0893a329a4843886583c9c7bca772fd939f1f0",
     "epss_scores-2026-11-26.csv.gz": "7d002768523501d6f1d6ee076a777f2eaa6aabf3e2546773eeeda795653a8c0e"
    },
    "outputs": [
     {
-     "path": "crates/foca-analysis/signatures/nvd_cve.tsv.gz",
-     "bytes": 1282654,
-     "sha256": "79ad0143ab3b83280f1e372c9af107328ffff7a4114a2650bda8e459187ecfd4"
+     "path": "crates\\foca-analysis\\signatures\\nvd_cve.tsv.gz",
+     "bytes": 1379852,
+     "sha256": "e35c7ab28e14c03d85d4a892b3d0df9599eeb3cb2bab3a12c6878ddf1411a8d5"
     }
    ],
    "stats": {
-    "cves": 108019,
-    "products": 9248,
-    "ranges": 547884,
-    "site": 71087,
+    "cves": 116918,
+    "products": 9265,
+    "ranges": 647585,
+    "site": 96997,
     "plugin": 17245,
-    "doc": 30418,
-    "os": 24315,
-    "kev": 609,
-    "with_epss": 108019,
-    "software_cpes_without_cves": []
+    "doc": 30508,
+    "os": 39443,
+    "kev": 729,
+    "with_epss": 116834,
+    "software_cpes_without_cves": [
+     "microsoft:windows_server_{key}"
+    ]
    }
   },
   "psl": {

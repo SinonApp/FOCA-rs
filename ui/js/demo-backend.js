@@ -13285,7 +13285,7 @@
   // Ingested upstream tables: [id, records, version, license] as `signatures_status.tables` reports.
   const DEMO_SIG_TABLES = [
     ["webappanalyzer", 7604, "7dba7bf3e8b4", "GPL-3.0-only"],
-    ["endoflife", 2179, "32423d8113b6", "MIT"],
+    ["endoflife", 2542, "32423d8113b6", "MIT"],
     ["saas_dns", 147, "7dba7bf3e8b4", "GPL-3.0-only"],
     ["gitleaks", 197, "v8.30.1", "MIT"],
     ["kev_enrich", 924, "2026-11-26", "FIRST-EPSS-terms"],
@@ -13294,19 +13294,19 @@
     ["favicons_md5", 645, "f1191e24332c", "BSD-2-Clause"],
     ["psl", 10502, "88b076a1fb2a", "MPL-2.0"],
     ["takeover", 26, "5bd4e1283791", "CC-BY-4.0"],
-    ["nvd_cve", 108019, "2026-11-27", "NVD-public-domain"],
+    ["nvd_cve", 116918, "2026-11-27", "NVD-public-domain"],
   ];
   // Offline NVD CVE table of the build (`signatures_status.nvd`).
   const DEMO_SIG_NVD = {
     snapshot: "2026-11-27",
     epss: "2026-11-26",
-    cves: 108019,
-    products: 9248,
-    ranges: 547884,
-    site: 71087,
+    cves: 116918,
+    products: 9265,
+    ranges: 647585,
+    site: 96997,
     plugin: 17245,
-    doc: 30418,
-    os: 24315,
+    doc: 30508,
+    os: 39443,
   };
   const DEMO_SIG_FRAMEWORKS = [
     ["owasp", "OWASP Top 10:2025"],

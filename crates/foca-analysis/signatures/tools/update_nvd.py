@@ -56,8 +56,19 @@ EOL_REPO = "endoflife-date/endoflife.date"
 EOL_COMMIT = "32423d8113b6b6cbef02c167ce18a0934203d0fd"
 WA = sigsrc.REPO / "crates/foca-recon/data/webappanalyzer.json.gz"
 SOFTWARE = sigsrc.SIG / "software.toml"
+KEV_PRODUCTS = sigsrc.SIG / "kev_products.toml"
 KEV = sigsrc.SIG / "kev.tsv.gz"
 OUT = sigsrc.SIG / "nvd_cve.tsv.gz"
+# Network service CPEs reported by Shodan InternetDB / banner recon that are absent from web-only
+# webappanalyzer and document-only software.toml.
+SERVICE_CPES = (
+    "openbsd:openssh",
+    "exim:exim",
+    "postfix:postfix",
+    "dovecot:dovecot",
+    "proftpd:proftpd",
+    "vsftpd_project:vsftpd",
+)
 CACHE = pathlib.Path(os.environ.get("FOCA_NVD_CACHE", sigsrc.CACHE / "nvd"))
 CMS = ("wordpress", "drupal", "joomla")
 OFFICE_APPS = ("word", "excel", "powerpoint", "outlook", "visio", "publisher", "onenote", "access")
@@ -302,9 +313,19 @@ def load_kev() -> set:
     return {l.split("\t", 1)[0] for l in text.splitlines() if l and not l.startswith("#")}
 
 
-def wanted_products(techs: list, toml_text: str, eol: set) -> dict:
+def kev_cpes(toml_text: str) -> set:
+    data = tomllib.loads(toml_text)
+    out = set()
+    for prod in data.get("product", []):
+        for c in prod.get("cpes", []):
+            if k := cpe_key(c) or (c.lower() if ":" in c else None):
+                out.add(k)
+    return out
+
+
+def wanted_products(techs: list, toml_text: str, eol: set, extra: set = frozenset()) -> dict:
     wanted = {}
-    for k in webapp_cpes(techs) | eol:
+    for k in webapp_cpes(techs) | eol | extra | set(SERVICE_CPES):
         wanted.setdefault(k, set()).add("s")
     for k, g in software_cpes(toml_text).items():
         wanted.setdefault(k, set()).update(g)
@@ -348,7 +369,12 @@ def main() -> None:
         sys.exit(f"{NAME}: input hash mismatch for {bad[:5]} (new NVD snapshot? use --repin)")
     techs = json.loads(gzip.decompress(WA.read_bytes()))["technologies"]
     tree = sigsrc.tarball(EOL_REPO, EOL_COMMIT)
-    wanted = wanted_products(techs, SOFTWARE.read_text("utf-8"), eol_cpes(tree))
+    wanted = wanted_products(
+        techs,
+        SOFTWARE.read_text("utf-8"),
+        eol_cpes(tree),
+        kev_cpes(KEV_PRODUCTS.read_text("utf-8")),
+    )
     epss = load_epss(epss_raw)
     kev = load_kev()
 

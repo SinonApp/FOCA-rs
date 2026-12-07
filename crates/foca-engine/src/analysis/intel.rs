@@ -242,21 +242,9 @@ pub fn apply(
                     any_not_affected = true;
                     continue;
                 }
-                if let Some(pk) = foca_analysis::vercmp::product_key_for_cpe(k) {
-                    match foca_analysis::vercmp::check_known_cve(pk, cve_id, v) {
-                        Some(false) => {
-                            any_not_affected = true;
-                            continue;
-                        }
-                        Some(true) => {
-                            any_vulnerable_or_unknown = true;
-                            continue;
-                        }
-                        None => {}
-                    }
-                }
                 match cve_db.check_cve_version(cve_id, std::slice::from_ref(k), v) {
-                    foca_analysis::cve::CveRangeVerdict::NotAffected { .. } => {
+                    foca_analysis::cve::CveRangeVerdict::NotAffected { .. }
+                    | foca_analysis::cve::CveRangeVerdict::Unbounded => {
                         any_not_affected = true;
                     }
                     _ => any_vulnerable_or_unknown = true,

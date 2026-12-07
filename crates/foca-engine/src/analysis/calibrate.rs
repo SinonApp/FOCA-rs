@@ -224,10 +224,13 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
             }
         }
     }
-    // CVEs per edition with every app key of the edition at once: a CVE of Office itself
-    // counts once, not once per Word, Excel, ...
+    // NVD CVEs only for Office entries with patch-level build precision (unified policy);
+    // coarse marketing editions (2007/2010/2013/2016/2019/2021) carry EOL + KEV-after-EOL only.
     let mut editions: Vec<(String, Vec<String>, Option<u16>)> = Vec::new();
     for s in &versions {
+        if !foca_analysis::vercmp::has_patch_precision(&s.ver) {
+            continue;
+        }
         let Some(ed) = cve::office_editions(&s.ver).into_iter().next() else {
             continue;
         };
@@ -338,7 +341,7 @@ fn major_branch(a: &Analysis, kind: SubjectKind, id: &str) -> String {
     let Some(s) = a.software.iter().find(|s| s.id == id) else {
         return String::new();
     };
-    let ver = s.ver.trim();
+    let ver = s.ver.trim().trim_start_matches(['m', 'M', 'v', 'V']);
     if let Some(maj) = ver
         .split('.')
         .next()
@@ -443,6 +446,41 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
                 f.surface = foca_core::FindingSurface::Workstation;
             } else {
                 f.surface = foca_core::FindingSurface::Server;
+            }
+        }
+    }
+    // Deduplicate OS KEV findings already covered by a Software KEV finding for the same
+    // product_key and version (e.g. `macOS 26.0` vs `macOS Quartz PDFContext 26.0`).
+    let sw_kevs: Vec<(String, String, u64)> = ins
+        .kev
+        .iter()
+        .filter(|k| k.subject.kind == SubjectKind::Software && !k.subject.ver.is_empty())
+        .map(|k| {
+            (
+                k.product_key.clone(),
+                k.subject.ver.trim().to_ascii_lowercase(),
+                kev_id(k),
+            )
+        })
+        .filter(|(_, _, id)| a.findings.iter().any(|f| f.id == *id))
+        .collect();
+    for k in ins
+        .kev
+        .iter()
+        .filter(|k| k.subject.kind == SubjectKind::Os && !k.subject.ver.is_empty())
+    {
+        let ver_l = k.subject.ver.trim().to_ascii_lowercase();
+        let os_fid = kev_id(k);
+        if let Some((_, _, sw_fid)) = sw_kevs
+            .iter()
+            .find(|(pk, v, _)| pk == &k.product_key && v == &ver_l)
+        {
+            if os_fid != *sw_fid && a.findings.iter().any(|f| f.id == os_fid) {
+                if let Some(os_f) = take(a, prev, os_fid) {
+                    if let Some(sw_f) = a.findings.iter_mut().find(|f| f.id == *sw_fid) {
+                        absorb(sw_f, &os_f);
+                    }
+                }
             }
         }
     }
@@ -692,9 +730,12 @@ mod tests {
         assert!(f.description.contains(
             "Microsoft Office Word 2010: документов 3, последний 2024-05-01, поддержка завершена 2020-10-13."
         ));
-        assert!(f
-            .description
-            .contains("Microsoft Office 2010: известных CVE"));
+        assert!(
+            !f.description
+                .contains("Microsoft Office 2010: известных CVE"),
+            "coarse marketing editions must not run NVD CVE matching: {}",
+            f.description
+        );
         assert!(f.cvss.is_none_or(|c| cvss_band(c) == Severity::Medium));
         assert_eq!(f.rel.docs, vec![7, 8]);
     }

@@ -160,15 +160,18 @@ fn lines(m: &CveMatch, s: &CveSummary) -> Vec<String> {
         s.version,
         source_label(&s.source)
     ));
-    d.push(format!(
-        "Известных CVE для этой версии в базе NVD: {}. Критических: {}, высоких: {}, средних: {}, низких: {}; CVSS до {}.",
-        s.matched,
-        s.critical,
-        s.high,
-        s.medium,
-        s.low,
-        num(s.max_cvss)
-    ));
+    let bounded = s.matched.saturating_sub(s.unbounded);
+    if bounded > 0 {
+        d.push(format!(
+            "Известных CVE для этой версии в базе NVD: {}. Критических: {}, высоких: {}, средних: {}, низких: {}; CVSS до {}.",
+            bounded,
+            s.critical,
+            s.high,
+            s.medium,
+            s.low,
+            num(s.max_cvss)
+        ));
+    }
     if s.kev > 0 {
         d.push(format!("Из них эксплуатируются (CISA KEV): {}.", s.kev));
     }

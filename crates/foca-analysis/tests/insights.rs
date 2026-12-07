@@ -199,13 +199,9 @@ fn synthetic_organization() {
         .iter()
         .any(|x| x.doc == 2 && x.code == "created_after_modified"));
 
-    // KEV: Word is in the snapshot, the claim stays "possible".
-    let k = ins
-        .kev
-        .iter()
-        .find(|k| k.product_key == "ms_office")
-        .expect("kev office");
-    assert!(k.total > 0 && k.confidence == "possible");
+    // KEV: versionless non-EOL "Microsoft Office Word" produces no KEV noise under the unified
+    // version-precision policy (requires patch-level version or confirmed EOL).
+    assert!(ins.kev.iter().all(|k| k.product_key != "ms_office"));
 
     // Network map.
     let nm = &ins.netmap;

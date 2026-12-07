@@ -97,6 +97,12 @@ pub fn annotate(a: &mut Analysis, db: &CveDb) {
     let dates = doc_dates(a);
     for s in &mut a.software {
         s.last_doc = dates.get(&s.id).and_then(|d| d.0.clone());
+        if !crate::vercmp::has_patch_precision(&s.ver) {
+            s.cve_sum = None;
+            s.cve = 0;
+            s.cves.clear();
+            continue;
+        }
         s.cve_sum = db.lookup(&CveQuery {
             keys: s.cpe.clone(),
             version: Some(s.ver.clone()),
@@ -122,6 +128,10 @@ pub fn annotate(a: &mut Analysis, db: &CveDb) {
     }
     for o in &mut a.os {
         o.last_doc = dates.get(&o.id).and_then(|d| d.0.clone());
+        if !crate::vercmp::has_patch_precision(&o.ver) {
+            o.cve_sum = None;
+            continue;
+        }
         o.cve_sum = db.lookup(&CveQuery {
             keys: o.cpe.clone(),
             version: Some(o.ver.clone()),
@@ -133,13 +143,18 @@ pub fn annotate(a: &mut Analysis, db: &CveDb) {
 }
 
 /// Document software and OS subjects: one per product, at the version of the newest document.
+/// Unified version-precision policy: NVD CVE matching only runs when the version carries
+/// patch/build precision (`major.minor.patch` or `10.2p1`).
 pub fn doc_matches(a: &Analysis, db: &CveDb) -> Vec<CveMatch> {
     let dates = doc_dates(a);
     let mut groups: BTreeMap<String, Vec<CveMatch>> = BTreeMap::new();
     let items = a
         .software
         .iter()
-        .filter(|s| !matches!(s.kind.as_str(), "camera" | "scanner"))
+        .filter(|s| {
+            !matches!(s.kind.as_str(), "camera" | "scanner")
+                && crate::vercmp::has_patch_precision(&s.ver)
+        })
         .map(|s| {
             (
                 SubjectKind::Software,
@@ -150,16 +165,20 @@ pub fn doc_matches(a: &Analysis, db: &CveDb) -> Vec<CveMatch> {
                 s.side.clone(),
             )
         })
-        .chain(a.os.iter().map(|o| {
-            (
-                SubjectKind::Os,
-                &o.id,
-                &o.name,
-                &o.ver,
-                &o.cpe,
-                "workstation".to_string(),
-            )
-        }));
+        .chain(
+            a.os.iter()
+                .filter(|o| crate::vercmp::has_patch_precision(&o.ver))
+                .map(|o| {
+                    (
+                        SubjectKind::Os,
+                        &o.id,
+                        &o.name,
+                        &o.ver,
+                        &o.cpe,
+                        "workstation".to_string(),
+                    )
+                }),
+        );
     for (kind, id, name, ver, cpe, side) in items {
         if cpe.is_empty() {
             continue;
@@ -227,10 +246,14 @@ impl TechInput {
     /// The table query of this technology.
     pub fn query(&self) -> CveQuery {
         let plugin = self.plugin_of.is_some() && self.slug.is_some();
+        let version = self
+            .version
+            .clone()
+            .filter(|v| crate::vercmp::has_patch_precision(v) || (plugin && v.contains('.')));
         CveQuery {
             keys: self.cpe.iter().cloned().collect(),
             slug: self.slug.clone().zip(self.plugin_of.clone()),
-            version: self.version.clone(),
+            version,
             source: version_source(&self.evidence, plugin),
             until_year: None,
         }
@@ -394,5 +417,27 @@ P\texample_vendor:form_x@wordpress\tp
         assert_eq!(m[0].summary.matched, 1);
         assert!(!m[1].summary.version_known);
         assert_eq!(m[1].summary.known, 1);
+    }
+
+    #[test]
+    fn coarse_versions_skip_nvd_matching_and_annotation() {
+        let db = CveDb::parse_text(TABLE).unwrap();
+        let mut coarse_sw = sw("lo7", "7.0");
+        coarse_sw.eol = true;
+        let mut a = Analysis {
+            software: vec![coarse_sw, sw("lo75", "7.5.1")],
+            facts: vec![
+                doc(1, "lo7", "2099-06-01T10:00:00Z"),
+                doc(2, "lo75", "2099-05-01T10:00:00Z"),
+            ],
+            ..Default::default()
+        };
+        let m = doc_matches(&a, &db);
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].id, "lo75");
+        annotate(&mut a, &db);
+        assert!(a.software[0].cve_sum.is_none());
+        assert_eq!(a.software[0].cve, 0);
+        assert!(a.software[1].cve_sum.is_some());
     }
 }

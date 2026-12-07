@@ -20,7 +20,7 @@
 //!   tells plugins (`wordpress`, `drupal`, `joomla`) from the products themselves.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -100,6 +100,9 @@ pub struct CveDb {
     products: HashMap<String, Vec<(u32, u32, u32)>>,
     /// `product@cms` (slug spelling) -> product keys.
     slugs: HashMap<String, Vec<String>>,
+    /// Products whose NVD entries use open-lower-bound ranges (`[,hi)`) across 3+ distinct major
+    /// branches, detected automatically from the table itself (no hardcoded product list).
+    major_branched: HashSet<String>,
 }
 
 /// What to look up: CPE `vendor:product` keys and/or a plugin slug, plus the version.
@@ -116,28 +119,6 @@ pub struct CveQuery {
     pub until_year: Option<u16>,
 }
 
-/// Products whose NVD CPE ranges routinely omit `versionStartIncluding` when describing a
-/// fix on a specific major release line (`< 11.0.23` for Acrobat XI, `< 143.0.7499.192` for
-/// Chrome 143, `< 15.2` for macOS 15, `< 2024.2` for Foxit 2024).
-fn is_major_branched_key(k: &str) -> bool {
-    matches!(
-        k,
-        "google:chrome"
-            | "mozilla:firefox"
-            | "microsoft:edge"
-            | "google:android"
-            | "apple:macos"
-            | "apple:mac_os_x"
-            | "apple:iphone_os"
-            | "apple:ipados"
-            | "apple:tvos"
-            | "apple:visionos"
-            | "pdf-xchange:pdf-xchange_editor"
-            | "abbyy:finereader"
-    ) || k.starts_with("adobe:")
-        || k.starts_with("foxit:")
-}
-
 /// Leading numeric major version of a normalized version string (`"143.0.7499.192"` -> `Some(143)`).
 fn major_num(v: &str) -> Option<u64> {
     let n = norm_ver(v);
@@ -145,24 +126,6 @@ fn major_num(v: &str) -> Option<u64> {
         Some(Tok::Num(x)) => Some(*x),
         _ => None,
     }
-}
-
-/// Matches a version candidate against an NVD range for product `k`.
-///
-/// For major-branched products (browsers, Adobe, Foxit, Apple OS, Android, etc.), NVD
-/// overwhelmingly omits `versionStartIncluding`, producing open-lower-bound ranges `< hi`
-/// for every future branch. Restrict such open-lo ranges to the same major branch so an
-/// older release line (e.g. Acrobat 10.0.0, Chromium `m143`, Foxit 9.7, InDesign 17.1) does
-/// not absorb hundreds of CVEs from later branches.
-fn range_matches_product(k: &str, r: &VerRange, c: &str) -> bool {
-    if is_major_branched_key(k) {
-        if let VerRange::Between(None, Some((hi, _))) = r {
-            if major_num(c) != major_num(hi) {
-                return false;
-            }
-        }
-    }
-    r.contains(c)
 }
 
 /// Normalized slug spelling (`Contact-Form 7` -> `contact_form_7`).
@@ -238,6 +201,7 @@ impl CveDb {
         let text: String = text.into();
         let mut db = CveDb::default();
         let mut cur: Option<(String, u32)> = None;
+        let mut open_lo_majors: HashMap<String, HashSet<u64>> = HashMap::new();
         let mut off = 0usize;
         for (n, raw) in text.split_inclusive('\n').enumerate() {
             let start = off;
@@ -300,12 +264,27 @@ impl CveDb {
                     return Err(bad());
                 }
                 db.meta.ranges += rs.split(' ').count();
+                for tok in rs.split(' ') {
+                    if let Some(hi) = tok
+                        .strip_prefix("[,")
+                        .and_then(|s| s.strip_suffix([')', ']']))
+                    {
+                        if let Some(m) = major_num(hi) {
+                            open_lo_majors.entry(key.clone()).or_default().insert(m);
+                        }
+                    }
+                }
                 let rs_start = (start + d.len() + 1) as u32;
                 if let Some(v) = db.products.get_mut(key.as_str()) {
                     v.push((*prev, rs_start, rs_start + rs.len() as u32));
                 }
             }
         }
+        db.major_branched = open_lo_majors
+            .into_iter()
+            .filter(|(_, ms)| ms.len() >= 3)
+            .map(|(k, _)| k)
+            .collect();
         db.meta.cves = db.cves.len();
         db.meta.products = db.products.len();
         if db.cves.is_empty() {
@@ -358,6 +337,20 @@ impl CveDb {
         }
     }
 
+    /// Matches a version candidate against an NVD range for product `k`, restricting open-lo
+    /// ranges (`[,hi)`) to the same major branch for products detected as major-branched from the
+    /// NVD table data itself.
+    fn range_matches_product(&self, k: &str, r: &VerRange, c: &str) -> bool {
+        if self.major_branched.contains(k) {
+            if let VerRange::Between(None, Some((hi, _))) = r {
+                if major_num(c) != major_num(hi) {
+                    return false;
+                }
+            }
+        }
+        r.contains(c)
+    }
+
     fn ranges_of(&self, a: u32, b: u32) -> impl Iterator<Item = (&str, VerRange)> {
         self.text[a as usize..b as usize]
             .split(' ')
@@ -399,7 +392,7 @@ impl CveDb {
                             }
                             e.1 = true;
                             if e.0.is_none()
-                                && cands.iter().any(|c| range_matches_product(k, &r, c))
+                                && cands.iter().any(|c| self.range_matches_product(k, &r, c))
                             {
                                 e.0 = Some(raw.to_string());
                             }
@@ -468,7 +461,7 @@ impl CveDb {
             for k in keys {
                 for (_, a, b) in self.products.get(k).into_iter().flatten() {
                     for (_, r) in self.ranges_of(*a, *b) {
-                        if r == VerRange::All || !range_matches_product(k, &r, &t) {
+                        if r == VerRange::All || !self.range_matches_product(k, &r, &t) {
                             continue;
                         }
                         match r {
@@ -514,6 +507,7 @@ impl CveDb {
             .filter(|k| self.products.contains_key(k))
             .collect();
         let mut saw_bounded = false;
+        let mut saw_unbounded = false;
         let mut max_fix: Option<String> = None;
         for k in &resolved {
             let cands = Self::candidates(k, Some(ver));
@@ -526,6 +520,7 @@ impl CveDb {
                 }
                 for (raw, r) in self.ranges_of(*a, *b) {
                     if r == VerRange::All {
+                        saw_unbounded = true;
                         continue;
                     }
                     saw_bounded = true;
@@ -537,7 +532,7 @@ impl CveDb {
                             max_fix = Some(v.clone());
                         }
                     }
-                    if cands.iter().any(|c| range_matches_product(k, &r, c)) {
+                    if cands.iter().any(|c| self.range_matches_product(k, &r, c)) {
                         let fixed = Hit {
                             idx: *idx,
                             range: Some(raw.to_string()),
@@ -554,6 +549,8 @@ impl CveDb {
         }
         if saw_bounded {
             CveRangeVerdict::NotAffected { fixed: max_fix }
+        } else if saw_unbounded {
+            CveRangeVerdict::Unbounded
         } else {
             CveRangeVerdict::Unknown
         }
@@ -814,6 +811,8 @@ pub enum CveRangeVerdict {
     NotAffected {
         fixed: Option<String>,
     },
+    /// Present in NVD for this product only as an unbounded `*` entry (no affected range).
+    Unbounded,
     Unknown,
 }
 
