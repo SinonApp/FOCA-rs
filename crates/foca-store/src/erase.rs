@@ -210,7 +210,16 @@ impl ProjectDb {
             "UPDATE tasks SET scan_id = NULL WHERE scan_id = ?1",
             [scan_id],
         )?;
-        let mut files: Vec<String> = Vec::new();
+        let pending_key = format!("pending_wipe:{scan_id}");
+        let mut files: Vec<String> = conn
+            .query_row(
+                "SELECT value_json FROM settings WHERE key = ?1",
+                [&pending_key],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+            .and_then(|j| serde_json::from_str::<Vec<String>>(&j).ok())
+            .unwrap_or_default();
         for p in docs.iter().filter_map(|d| d.1.as_deref()) {
             let shared: bool = conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM documents WHERE local_path = ?1)",
@@ -220,6 +229,13 @@ impl ProjectDb {
             if !shared && !files.iter().any(|f| f == p) {
                 files.push(p.to_string());
             }
+        }
+        if !files.is_empty() {
+            conn.execute(
+                "INSERT INTO settings (key, value_json) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+                params![&pending_key, serde_json::to_string(&files)?],
+            )?;
         }
         let only_scan = RequestLogFilter {
             scan_id: Some(scan_id),
@@ -279,10 +295,12 @@ impl ProjectDb {
             }
         }
         let keys: Vec<String> = column(conn, "SELECT key FROM settings", &[])?;
-        for k in keys.iter().filter(|k| scan_setting_key(k, scan_id)) {
+        for k in keys
+            .iter()
+            .filter(|k| scan_setting_key(k, scan_id) && k.as_str() != pending_key)
+        {
             conn.execute("DELETE FROM settings WHERE key = ?1", [k])?;
         }
-        conn.execute("DELETE FROM scans WHERE id = ?1", [scan_id])?;
         tx.commit()?;
         Ok(ScanErase {
             docs: ids,
@@ -345,6 +363,11 @@ impl ProjectDb {
                 params![id, first],
             )?;
         }
+        conn.execute("DELETE FROM scans WHERE id = ?1", [scan_id])?;
+        conn.execute(
+            "DELETE FROM settings WHERE key = ?1",
+            [format!("pending_wipe:{scan_id}")],
+        )?;
         tx.commit()?;
         Ok(gone)
     }

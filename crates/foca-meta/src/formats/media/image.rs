@@ -466,6 +466,7 @@ pub fn extract(b: &[u8], format: DocFormat, ctx: &Ctx) -> Result<Metadata, MetaE
         DocFormat::Png => png_chunks(&mut meta, b, ctx)?,
         DocFormat::Tiff => {
             // TIFF-based RAW (NEF, ARW, DNG, PEF, ...) and multi-page TIFF: JPEG previews
+            let _preview_guard = super::previews::PreviewGuard::new();
             super::previews::tiff_previews(&mut meta, b);
             super::previews::finish_previews(&mut meta);
             if ex.as_ref().is_some_and(|e| {

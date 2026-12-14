@@ -14,6 +14,7 @@ mod reports {
     // Uses foca_report directly (custody hashes), which is linked only with the `report` feature.
     #[cfg(feature = "report")]
     mod report_after_scan;
+    #[cfg(feature = "report")]
     mod report_company;
     #[cfg(feature = "report")]
     mod report_logo;

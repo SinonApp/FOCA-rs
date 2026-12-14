@@ -1035,5 +1035,7 @@
   "scan.retry_failed_btn": "Повторить упавшие",
   "scan.retry_failed_started": "Повтор {n} упавших источников запущен",
   "scan.retry_failed_busy": "Идёт другой скан: дождитесь завершения",
-  "scan.retry_failed_none": "Нет упавших источников для повтора"
+  "scan.retry_failed_none": "Нет упавших источников для повтора",
+  "launch.mods_empty": "Выберите хотя бы один модуль для пользовательского профиля",
+  "wordlists.del_title": "Удалить словарь «{name}»?"
 }

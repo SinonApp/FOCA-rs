@@ -166,8 +166,10 @@ pub fn record(st: &mut AutoState, set: &AutoSettings, now: i64, outcome: Outcome
     let every = set.mode.interval().unwrap_or(DAY);
     st.retry_at = match outcome {
         Outcome::Done => 0,
-        Outcome::Failed => now + FAIL_RETRY_SECS.min(every),
-        Outcome::RateLimited(wait) => now + wait.unwrap_or(0).max(RATE_LIMIT_SECS),
+        Outcome::Failed => now.saturating_add(FAIL_RETRY_SECS.min(every)),
+        Outcome::RateLimited(wait) => {
+            now.saturating_add(wait.unwrap_or(0).clamp(RATE_LIMIT_SECS, 7 * DAY))
+        }
     };
 }
 

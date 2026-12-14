@@ -609,20 +609,31 @@
       if (p.src_kind === "meta") p.docs = au.get(p.login) || 0;
     });
   }
+  let snapSeq = 0;
   const refreshList = () => run("project_list", {}, setProjects);
-  const reload = (kind = "data") =>
-    cur() ? run("project_snapshot", { id: cur() }, s => applySnapshot(s, kind)) : Promise.resolve();
+  const reload = (kind = "data") => {
+    const pid = cur();
+    if (!pid) return Promise.resolve();
+    const seq = snapSeq;
+    return run("project_snapshot", { id: pid }, s => {
+      if (seq !== snapSeq || (s && s.project && s.project.id !== cur())) return;
+      applySnapshot(s, kind);
+    });
+  };
 
   F.api = {
     // --- projects ---
     project_list: () => refreshList(),
-    project_open: id =>
-      run("project_open", { id }, s => {
+    project_open: id => {
+      const seq = ++snapSeq;
+      return run("project_open", { id }, s => {
+        if (seq !== snapSeq) return;
         applySnapshot(s, "project");
       }).then(r => {
         refreshList();
         return r;
-      }),
+      });
+    },
     project_snapshot: id => run("project_snapshot", { id: id || cur() }),
     project_create: args =>
       run("project_create", args).then(r => {
@@ -640,11 +651,7 @@
         refreshList();
         return r;
       }),
-    project_delete: id =>
-      run("project_delete", { id }).then(r => {
-        refreshList();
-        return r;
-      }),
+    project_delete: id => run("project_delete", { id }).then(r => refreshList().then(() => r)),
     project_export_encrypted: (id, password, include_files = false) =>
       run("project_export_encrypted", { project: id || cur(), password, include_files: !!include_files }),
     project_import_encrypted: (path, password, new_name) =>
@@ -661,9 +668,17 @@
     scope_set: (scope, id) => {
       if (id && id !== cur())
         return run("scope_get", { id }).then(sc => run("scope_set", { id, scope: { ...sc, ...scope } }));
+      const prev = { ...SCOPE };
       Object.assign(SCOPE, scope);
       F.emit("db", { kind: "scope" });
-      return run("scope_set", { id: cur(), scope: { ...SCOPE } }).then(r => reload("scope").then(() => r));
+      return run("scope_set", { id: cur(), scope: { ...SCOPE } }).then(
+        r => reload("scope").then(() => r),
+        e => {
+          Object.assign(SCOPE, prev);
+          F.emit("db", { kind: "scope" });
+          throw e;
+        },
+      );
     },
     // Bulk add of out-of-scope names; dry_run returns the plan (skipped names, CDN/cloud addresses held out of
     // the port scan) without storing anything.
@@ -724,14 +739,22 @@
     // Mutations: optimistic update of F.db → command → fresh project_list (project cards).
     finding_set_status: (id, status) => {
       const f = F.db.findings.find(x => x.id === +id);
+      const prev = f ? f.status : undefined;
       if (f) f.status = status;
       F.emit("db", { kind: "findings", id: +id });
       return run("finding_set_status", { project: cur(), id: +id, status }, r => {
         if (f && r) f.status = r.status;
-      }).then(r => {
-        refreshList();
-        return r;
-      });
+      }).then(
+        r => {
+          refreshList();
+          return r;
+        },
+        e => {
+          if (f && prev !== undefined) f.status = prev;
+          F.emit("db", { kind: "findings", id: +id });
+          throw e;
+        },
+      );
     },
     finding_bulk_triage: (rule, status, ids = null) => {
       const idSet = Array.isArray(ids) ? new Set(ids.map(Number)) : null;
@@ -767,16 +790,29 @@
     // ---
     doc_delete: ids => {
       ids = [].concat(ids).map(Number);
+      const prev = new Map();
       F.db.docs.forEach(d => {
-        if (ids.includes(d.id)) d.deleted = true;
+        if (ids.includes(d.id)) {
+          prev.set(d.id, d.deleted);
+          d.deleted = true;
+        }
       });
       recount();
       F.emit("db", { kind: "docs" });
-      return run("doc_delete", { project: cur(), ids }).then(r =>
-        reload("docs").then(() => {
-          refreshList();
-          return r;
-        }),
+      return run("doc_delete", { project: cur(), ids }).then(
+        r =>
+          reload("docs").then(() => {
+            refreshList();
+            return r;
+          }),
+        e => {
+          F.db.docs.forEach(d => {
+            if (prev.has(d.id)) d.deleted = prev.get(d.id);
+          });
+          recount();
+          F.emit("db", { kind: "docs" });
+          throw e;
+        },
       );
     },
     doc_restore: ids => {
@@ -840,7 +876,7 @@
     ai_summary_use: summary => run("ai_summary_use", { project: cur(), summary }),
     ai_summary_delete: summary => run("ai_summary_delete", { project: cur(), summary }),
     pin_set: (pin, panic) => run("pin_set", { pin, panic }),
-    pin_check: pin => run("pin_check", { pin }),
+    pin_check: (pin, opts) => run("pin_check", opts ? { pin, ...opts } : { pin }),
     wipe_all: () =>
       run("wipe_all", { confirm: "WIPE" }).then(r =>
         refreshList()
@@ -905,13 +941,16 @@
       }),
     report_preview: (opts, template) =>
       run("report_preview", template ? { project: cur(), opts, template } : { project: cur(), opts }),
-    report_delete: id => {
+    report_delete: (id, project) => {
       const rid = +id;
-      F.db.reports = F.db.reports.filter(r => r.id !== rid);
-      const idx = REPORTS_VIEW.history.findIndex(r => r.id === rid);
-      if (idx >= 0) REPORTS_VIEW.history.splice(idx, 1);
-      F.emit("db", { kind: "reports" });
-      return run("report_delete", { project: cur(), id: rid });
+      const pid = project || cur();
+      if (!project || project === cur()) {
+        F.db.reports = F.db.reports.filter(r => r.id !== rid);
+        const idx = REPORTS_VIEW.history.findIndex(r => r.id === rid);
+        if (idx >= 0) REPORTS_VIEW.history.splice(idx, 1);
+        F.emit("db", { kind: "reports" });
+      }
+      return run("report_delete", { project: pid, id: rid });
     },
     // --- Android platform (docs/API.md, "Platform commands"; stubs in demo mode) ---
     platform_share: o => run("platform_share", { project: cur(), ...o }),

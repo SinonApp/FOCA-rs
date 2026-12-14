@@ -35,6 +35,13 @@ impl ServiceState {
         first
     }
 
+    /// Re-claims a foreground service start after an Android timeout without resetting title/stage/progress.
+    pub fn reclaim_start(&mut self) -> bool {
+        let was_stopped = !self.running;
+        self.running = true;
+        was_stopped
+    }
+
     /// Whether the foreground service is (being) started.
     pub fn is_running(&self) -> bool {
         self.running

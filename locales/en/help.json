@@ -1100,7 +1100,7 @@
       "sub": "how isolated findings combine into an attack chain",
       "go": [
         "Open analytics",
-        "/p/insights"
+        "/p/attack-paths"
       ],
       "rel": [
         "graph-chain",

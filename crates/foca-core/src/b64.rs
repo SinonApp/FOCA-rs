@@ -26,16 +26,33 @@ pub fn decode(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() / 4 * 3);
     let mut acc = 0u32;
     let mut bits = 0u32;
+    let mut data_chars = 0usize;
+    let mut pad_chars = 0usize;
     for c in s.bytes() {
+        match c {
+            b'\n' | b'\r' | b' ' | b'\t' => continue,
+            b'=' => {
+                pad_chars += 1;
+                if pad_chars > 2 {
+                    return None;
+                }
+                continue;
+            }
+            _ => {
+                if pad_chars > 0 {
+                    return None;
+                }
+            }
+        }
         let v = match c {
             b'A'..=b'Z' => c - b'A',
             b'a'..=b'z' => c - b'a' + 26,
             b'0'..=b'9' => c - b'0' + 52,
             b'+' => 62,
             b'/' => 63,
-            b'=' | b'\n' | b'\r' | b' ' => continue,
             _ => return None,
         };
+        data_chars += 1;
         acc = (acc << 6) | u32::from(v);
         bits += 6;
         if bits >= 8 {
@@ -43,6 +60,15 @@ pub fn decode(s: &str) -> Option<Vec<u8>> {
             out.push((acc >> bits) as u8);
             acc &= (1 << bits) - 1;
         }
+    }
+    if data_chars % 4 == 1 {
+        return None;
+    }
+    if pad_chars > 0 && (data_chars + pad_chars) % 4 != 0 {
+        return None;
+    }
+    if bits > 0 && acc != 0 {
+        return None;
     }
     Some(out)
 }

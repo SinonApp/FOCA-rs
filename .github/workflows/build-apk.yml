@@ -33,6 +33,10 @@ jobs:
     name: Build FOSS arm64 APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.pkg.outputs.version }}
+      branch: ${{ steps.pkg.outputs.branch }}
+      unsigned_artifact: ${{ steps.pkg.outputs.artifact_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -78,13 +82,8 @@ jobs:
         if: ${{ inputs.run_checks }}
         run: bash qa/check-kotlin.sh
 
-      - name: Align, optionally sign, and prepare release artifact
+      - name: Align and prepare unsigned APK artifact
         id: pkg
-        env:
-          SIGN_APK: ${{ inputs.sign }}
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           VER=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
@@ -94,45 +93,81 @@ jobs:
 
           RAW_APK=$(ls src-tauri/gen/android/app/build/outputs/apk/universalFoss/release/*.apk | head -n 1)
           BT="${ANDROID_SDK_ROOT}/build-tools/36.0.0"
-          ALIGNED="$RUNNER_TEMP/aligned.apk"
-          "$BT/zipalign" -f -p 4 "$RAW_APK" "$ALIGNED"
-
-          if [ "$SIGN_APK" = "true" ]; then
-            if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${KEYSTORE_PASS:-}" ]; then
-              echo "::error::sign=true requested, but ANDROID_KEYSTORE_B64 or ANDROID_KEYSTORE_PASSWORD secret is missing."
-              exit 1
-            fi
-            KS="$RUNNER_TEMP/release.jks"
-            trap 'rm -f "$KS" "$ALIGNED"' EXIT
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
-            FINAL="$OUT_DIR/FOCA-rs-${VER}-${BRANCH}-foss-arm64.apk"
-            ALIAS_ARGS=()
-            if [ -n "${KEY_ALIAS:-}" ]; then
-              ALIAS_ARGS=(--ks-key-alias "$KEY_ALIAS")
-            fi
-            "$BT/apksigner" sign \
-              --ks "$KS" \
-              --ks-pass "env:KEYSTORE_PASS" \
-              --key-pass "env:KEYSTORE_PASS" \
-              "${ALIAS_ARGS[@]}" \
-              --out "$FINAL" \
-              "$ALIGNED"
-            "$BT/apksigner" verify --print-certs "$FINAL"
-            echo "artifact_name=FOCA-rs-${VER}-${BRANCH}-foss-arm64-signed" >> "$GITHUB_OUTPUT"
-          else
-            FINAL="$OUT_DIR/FOCA-rs-${VER}-${BRANCH}-foss-arm64-unsigned.apk"
-            cp "$ALIGNED" "$FINAL"
-            rm -f "$ALIGNED"
-            echo "artifact_name=FOCA-rs-${VER}-${BRANCH}-foss-arm64-unsigned" >> "$GITHUB_OUTPUT"
-          fi
+          FINAL="$OUT_DIR/FOCA-rs-${VER}-${BRANCH}-foss-arm64-unsigned.apk"
+          "$BT/zipalign" -f -p 4 "$RAW_APK" "$FINAL"
 
           (cd "$OUT_DIR" && sha256sum "$(basename "$FINAL")" > SHA256SUMS.txt)
           ls -lh "$OUT_DIR"
           cat "$OUT_DIR/SHA256SUMS.txt"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=FOCA-rs-${VER}-${BRANCH}-foss-arm64-unsigned" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.pkg.outputs.artifact_name }}
           path: ${{ runner.temp }}/apk-out/*
+          retention-days: 14
+          if-no-files-found: error
+
+  sign-apk:
+    name: Sign FOSS arm64 APK (isolated)
+    needs: build-apk
+    if: ${{ inputs.sign }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build-apk.outputs.unsigned_artifact }}
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Install apksigner
+        run: sudo apt-get update && sudo apt-get install -y apksigner
+
+      - name: Sign APK
+        id: sign
+        env:
+          VER: ${{ needs.build-apk.outputs.version }}
+          BRANCH: ${{ needs.build-apk.outputs.branch }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${KEYSTORE_PASS:-}" ]; then
+            echo "::error::sign=true requested, but ANDROID_KEYSTORE_B64 or ANDROID_KEYSTORE_PASSWORD secret is missing."
+            exit 1
+          fi
+          ALIGNED=$(ls "$RUNNER_TEMP/unsigned/"*.apk | head -n 1)
+          OUT_DIR="$RUNNER_TEMP/apk-signed"
+          mkdir -p "$OUT_DIR"
+          KS="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$KS"' EXIT
+          chmod 600 <(true) || true
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          FINAL="$OUT_DIR/FOCA-rs-${VER}-${BRANCH}-foss-arm64.apk"
+          ALIAS_ARGS=()
+          if [ -n "${KEY_ALIAS:-}" ]; then
+            ALIAS_ARGS=(--ks-key-alias "$KEY_ALIAS")
+          fi
+          apksigner sign \
+            --ks "$KS" \
+            --ks-pass "env:KEYSTORE_PASS" \
+            --key-pass "env:KEYSTORE_PASS" \
+            "${ALIAS_ARGS[@]}" \
+            --out "$FINAL" \
+            "$ALIGNED"
+          apksigner verify --print-certs "$FINAL"
+          (cd "$OUT_DIR" && sha256sum "$(basename "$FINAL")" > SHA256SUMS.txt)
+          ls -lh "$OUT_DIR"
+          cat "$OUT_DIR/SHA256SUMS.txt"
+          echo "artifact_name=FOCA-rs-${VER}-${BRANCH}-foss-arm64-signed" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.sign.outputs.artifact_name }}
+          path: ${{ runner.temp }}/apk-signed/*
           retention-days: 14
           if-no-files-found: error

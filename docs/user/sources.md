@@ -43,7 +43,7 @@ Columns: Access, whether an API key or embedded browser is needed; Contacts targ
 | `urlscan` | urlscan.io | Recon | Keyless | Passive | All | URLs from public web scans (low unauthenticated limit) |
 | `internetdb` | Shodan InternetDB | Recon | Keyless | Passive | All | Passive cache of open ports, CPEs, and CVEs by IP |
 | `hudson` | HudsonRock | Recon | Keyless | Passive | All | Domain URLs surfaced in infostealer intelligence logs |
-| `recon` | Site recon: tech, favicon, JS | Recon | Keyless | Passive (archived) / Target (live) | All | Technology versions, analytics IDs, favicon hash, JS endpoints & masked secrets; optional WebView screenshots (`pHash`) in Standard/Full |
+| `recon` | Site recon: tech, favicon, JS | Recon | Keyless | Passive (archived) / Target (live) | All | Technology versions, analytics IDs, favicon hash, JS endpoints & masked secrets |
 | `webaudit` | Web audit: headers, CSP, source maps, APIs | Recon | Keyless | Passive: cached/archived responses only; Standard: `GET`; Full: + `OPTIONS`/`TRACE`/`PROPFIND`, CORS | All | Security headers, CSP domains (in-scope → hosts, external → out-of-scope candidates), cookies, `.js.map`, Swagger/OpenAPI/Actuator/`openid-configuration` (`PUT`/`DELETE` never sent) |
 | `wellknown` | `robots.txt` / `sitemap.xml` / `security.txt` | Recon | Keyless | Passive | All | Retrieved from Wayback snapshots in Passive: hidden paths, sitemap URLs, security contacts |
 | `buckets` | Cloud storage buckets | Recon | Keyless | Passive (discovery) / Active (listing) | All | S3/GCS/Azure links extracted from pages and documents; open-listing probes run only in Full |

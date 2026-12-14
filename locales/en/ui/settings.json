@@ -6,7 +6,7 @@
   "settings.preset_normal_sub": "Wi-Fi",
   "settings.preset_fast": "Fast",
   "settings.preset_fast_sub": "own server",
-  "settings.preset_applied": "“{name}” preset: {thread} threads, {rps} req/s, {timeout} s timeout|“{name}” preset: {threads} threads, {rps} req/s, {timeout} s timeout",
+  "settings.preset_applied": "“{name}” preset: {threads} thread, {rps} req/s, {timeout} s timeout|“{name}” preset: {threads} threads, {rps} req/s, {timeout} s timeout",
   "settings.next_version": "This section is coming in a future version",
   "settings.kill_off": "Kill switch is off",
   "settings.proxy_off": "Proxy is off: requests will go from your IP",
@@ -1061,5 +1061,9 @@
   "settings.chg_2_0_0_beta_5_3": "Infra-First relationship graph by default, colour-coded layer cards, node search and cached analytics in the core",
   "settings.chg_2_0_0_beta_5_4": "Metadata vs. text filter in People and 150-item pagination across lists for 1,000+ document projects",
   "settings.chg_2_0_0_beta_5_5": "Audited on 1,088 real files: 75% fewer PII false positives, tighter CVE matching, O(N²) stalls removed and STIX masking",
-  "settings.chg_2_0_0_beta_5_6": "Redesigned HTML/PDF, DOCX and Markdown reports, per-section Select all toggle in scan setup and TLS/mta-sts scan fixes"
+  "settings.chg_2_0_0_beta_5_6": "Redesigned HTML/PDF, DOCX and Markdown reports, per-section Select all toggle in scan setup and TLS/mta-sts scan fixes",
+  "settings.chg_2_0_0_beta_5_1_0": "Security & OPSEC: fixed panic-PIN verification in Settings, scope filtering in httpx/nuclei/STIX exports and FCrDNS, WebView/proxy SSRF guards, PRAGMA secure_delete=ON, and KeyVault collision protection",
+  "settings.chg_2_0_0_beta_5_1_1": "Parser OOM/DoS hardening: depth and memory budgets for RTF, OLE, AXML, PDF, OOXML, Visio, BIFF, and source maps, plus RAII cleanup for RAW preview buffers",
+  "settings.chg_2_0_0_beta_5_1_2": "Core & analysis reliability: SHA-256 and lock-free ONNX NER loading with fallback, reloadable endoflife index, Windows Server CPE matching, accurate diff reports, and export column/option wiring",
+  "settings.chg_2_0_0_beta_5_1_3": "Android & UI fixes: off-UI-thread file copy with size caps, resilient foreground service restart, scan screen sync reconciliation, launch drafts, wordlist delete confirmation, and offline queue stability"
 }

@@ -1039,9 +1039,13 @@
           ? ui.secH(F.t("docs.fi_revisions", "Исправления и комментарии"), revs.length) +
             `<div class="list">${revs
               .map(r => {
-                const who = people.find(x => x.login === r.who) || { name: r.who, color: "#64748b" };
-                return `<div class="row dt-rev tap" data-act="dt-nav:${entityPath("person", r.who)}"
-                  role="link">${util().avatar(who)}<div class="body"><div class="dt-rev-h"><span class="pill ${REVL[r.k][1]}">${esc(REVL[r.k][0])}</span><span class="dt-rev-w">${esc(r.who)} · ${esc(r.when)}</span></div><div class="dt-rev-t ${r.k}">${esc(r.text)}</div></div></div>`;
+                const whoName = r.who || F.t("docs.unknown_author", "Неизвестно");
+                const who = (r.who && people.find(x => x.login === r.who)) || {
+                  name: whoName,
+                  color: "#64748b",
+                };
+                const nav = r.who ? ` data-act="dt-nav:${entityPath("person", r.who)}" role="link"` : "";
+                return `<div class="row dt-rev${r.who ? " tap" : ""}"${nav}>${util().avatar(who)}<div class="body"><div class="dt-rev-h"><span class="pill ${REVL[r.k][1]}">${esc(REVL[r.k][0])}</span><span class="dt-rev-w">${esc(whoName)} · ${esc(r.when)}</span></div><div class="dt-rev-t ${r.k}">${esc(r.text)}</div></div></div>`;
               })
               .join("")}</div>`
           : ""
@@ -1301,7 +1305,7 @@
           .catch(fail);
       if (kind === "card")
         return F.api
-          .export_build("docs", "md", { items: [+id], secrets: false })
+          .export_build("docs", "md", { ids: [+id], secrets: false })
           .then(r => F.api.platform_share({ path: r.path, name: r.name, mime: "text/markdown" }))
           .catch(fail);
     },

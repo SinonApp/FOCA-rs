@@ -7,7 +7,10 @@ pub(crate) mod biff;
 pub(crate) mod objects;
 pub(crate) mod ppt;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+
+/// Total heap budget across all strings, blobs, clips and dictionary entries in one property set.
+const MAX_PROPSET_BYTES: usize = 16 << 20;
 use std::io::{Cursor, Read, Seek};
 
 use foca_core::{DocFormat, Metadata, OldVersion, PersonRole};
@@ -77,7 +80,7 @@ fn os_name(os_ver: u32) -> Option<String> {
     }
 }
 
-fn read_value(b: &[u8], off: usize, codepage: u16, depth: u8) -> PropValue {
+fn read_value(b: &[u8], off: usize, codepage: u16, depth: u8, budget: &mut usize) -> PropValue {
     let Some(vt) = rd_u32le(b, off) else {
         return PropValue::Other;
     };
@@ -93,10 +96,10 @@ fn read_value(b: &[u8], off: usize, codepage: u16, depth: u8) -> PropValue {
         let mut q = p + 4;
         for _ in 0..n.min(1024) {
             let (v, size) = match base {
-                0x1E | 0x1F => read_string(b, q, base, codepage),
+                0x1E | 0x1F => read_string(b, q, base, codepage, budget),
                 0x0C => {
-                    let v = read_value(b, q, codepage, depth + 1);
-                    let size = value_size(b, q, codepage);
+                    let v = read_value(b, q, codepage, depth + 1, budget);
+                    let size = value_size(b, q);
                     (v, size)
                 }
                 0x03 => (
@@ -111,7 +114,7 @@ fn read_value(b: &[u8], off: usize, codepage: u16, depth: u8) -> PropValue {
                 break;
             }
             items.push(v);
-            q += size;
+            q = q.saturating_add(size);
         }
         return PropValue::List(items);
     }
@@ -131,20 +134,26 @@ fn read_value(b: &[u8], off: usize, codepage: u16, depth: u8) -> PropValue {
         0x40 => rd_u64le(b, p)
             .map(PropValue::Time)
             .unwrap_or(PropValue::Other),
-        0x1E | 0x1F => read_string(b, p, ty, codepage).0,
+        0x1E | 0x1F => read_string(b, p, ty, codepage, budget).0,
         0x47 => {
             // ClipboardData: u32 size (format + data), i32 format, data
             let size = rd_u32le(b, p).unwrap_or(0) as usize;
             let fmt = rd_u32le(b, p + 4).unwrap_or(0) as i32;
             match b.get(p + 8..(p + 4).saturating_add(size).min(p + 8 + (8 << 20))) {
-                Some(d) if size > 4 => PropValue::Clip(fmt, d.to_vec()),
+                Some(d) if size > 4 && d.len() <= *budget => {
+                    *budget -= d.len();
+                    PropValue::Clip(fmt, d.to_vec())
+                }
                 _ => PropValue::Other,
             }
         }
         0x41 => {
             let size = rd_u32le(b, p).unwrap_or(0) as usize;
             match b.get(p + 4..(p + 4).saturating_add(size.min(1 << 20))) {
-                Some(d) if size > 0 => PropValue::Blob(d.to_vec()),
+                Some(d) if size > 0 && d.len() <= *budget => {
+                    *budget -= d.len();
+                    PropValue::Blob(d.to_vec())
+                }
                 _ => PropValue::Other,
             }
         }
@@ -161,13 +170,14 @@ fn pid_hlinks(blob: &[u8], codepage: u16) -> Vec<String> {
     };
     let mut items = Vec::new();
     let mut q = 4usize;
+    let mut budget = 4 << 20;
     for _ in 0..n.min(6 * 4000) {
-        let size = value_size(blob, q, codepage);
+        let size = value_size(blob, q);
         if size == 0 {
             break;
         }
-        items.push(read_value(blob, q, codepage, 1));
-        q += size;
+        items.push(read_value(blob, q, codepage, 1, &mut budget));
+        q = q.saturating_add(size);
     }
     let text = |v: &PropValue| match v {
         PropValue::Str(s) => s.trim().to_string(),
@@ -195,20 +205,47 @@ fn add_link(meta: &mut Metadata, l: &str) {
     }
 }
 
+/// Returns the padded byte size of an LPSTR/LPWSTR field without allocating.
+fn string_size(b: &[u8], off: usize, ty: u32) -> usize {
+    let Some(n) = rd_u32le(b, off) else {
+        return 0;
+    };
+    let n = n as usize;
+    if n > 1 << 20 {
+        return 0;
+    }
+    let bytes_len = if ty == 0x1F { n.saturating_mul(2) } else { n };
+    if b.get(off + 4..off.saturating_add(4).saturating_add(bytes_len))
+        .is_none()
+    {
+        return 0;
+    }
+    4 + bytes_len.div_ceil(4) * 4
+}
+
 /// Returns the size of a VT_VARIANT value (for vectors of variants).
-fn value_size(b: &[u8], off: usize, codepage: u16) -> usize {
+fn value_size(b: &[u8], off: usize) -> usize {
     let Some(vt) = rd_u32le(b, off) else { return 0 };
     match vt & 0xFFFF {
         0x02 | 0x0B => 8,
         0x03 | 0x13 | 0x16 | 0x17 => 8,
         0x40 => 12,
-        t @ (0x1E | 0x1F) => 4 + read_string(b, off + 4, t, codepage).1,
+        t @ (0x1E | 0x1F) => {
+            let sz = string_size(b, off + 4, t);
+            if sz == 0 { 0 } else { 4 + sz }
+        }
         _ => 0,
     }
 }
 
 /// Reads an LPSTR/LPWSTR string; returns the value and the consumed size padded to 4 bytes.
-fn read_string(b: &[u8], off: usize, ty: u32, codepage: u16) -> (PropValue, usize) {
+fn read_string(
+    b: &[u8],
+    off: usize,
+    ty: u32,
+    codepage: u16,
+    budget: &mut usize,
+) -> (PropValue, usize) {
     let Some(n) = rd_u32le(b, off) else {
         return (PropValue::Other, 0);
     };
@@ -219,7 +256,10 @@ fn read_string(b: &[u8], off: usize, ty: u32, codepage: u16) -> (PropValue, usiz
     // VT_LPWSTR length is in characters; VT_LPSTR length is in bytes (also for code page 1200)
     let unicode = ty == 0x1F || codepage == 1200;
     let bytes_len = if ty == 0x1F { n.saturating_mul(2) } else { n };
-    let Some(raw) = b.get(off + 4..off + 4 + bytes_len) else {
+    if bytes_len > *budget {
+        return (PropValue::Other, 0);
+    }
+    let Some(raw) = b.get(off + 4..off.saturating_add(4).saturating_add(bytes_len)) else {
         return (PropValue::Other, 0);
     };
     let s = if unicode {
@@ -228,6 +268,7 @@ fn read_string(b: &[u8], off: usize, ty: u32, codepage: u16) -> (PropValue, usiz
         decode_codepage(raw, codepage)
     };
     let s = s.trim_end_matches('\0').to_string();
+    *budget = budget.saturating_sub(s.len().max(bytes_len));
     let size = 4 + bytes_len.div_ceil(4) * 4;
     (PropValue::Str(s), size)
 }
@@ -239,11 +280,16 @@ pub(crate) fn parse_property_set(b: &[u8]) -> Option<PropertySet> {
     let os = rd_u32le(b, 4).and_then(os_name);
     let nsec = rd_u32le(b, 24)?.min(8) as usize;
     let mut sections = Vec::new();
+    let mut seen_sec_offs = HashSet::new();
+    let mut budget = MAX_PROPSET_BYTES;
     for i in 0..nsec {
         let h = 28 + i * 20;
         let mut fmtid = [0u8; 16];
         fmtid.copy_from_slice(b.get(h..h + 16)?);
         let so = rd_u32le(b, h + 16)? as usize;
+        if !seen_sec_offs.insert(so) {
+            continue;
+        }
         let sec = b.get(so..)?;
         let size = (rd_u32le(sec, 0)? as usize).min(sec.len());
         let sec = &sec[..size];
@@ -263,7 +309,11 @@ pub(crate) fn parse_property_set(b: &[u8]) -> Option<PropertySet> {
         let codepage = declared.unwrap_or(1252);
         let mut props = Vec::new();
         let mut dict = BTreeMap::new();
+        let mut seen_offs = HashSet::new();
         for (pid, off) in &ids {
+            if !seen_offs.insert(*off) {
+                continue;
+            }
             if *pid == 0 {
                 // dictionary of custom property names
                 let Some(n) = rd_u32le(sec, *off) else {
@@ -304,7 +354,12 @@ pub(crate) fn parse_property_set(b: &[u8]) -> Option<PropertySet> {
                         )
                     };
                     if let Some(name) = name {
-                        dict.insert(id, name.trim_end_matches('\0').to_string());
+                        let clean = name.trim_end_matches('\0').to_string();
+                        if clean.len() > budget {
+                            break;
+                        }
+                        budget -= clean.len();
+                        dict.insert(id, clean);
                     }
                     let Some(next_q) = q_data.checked_add(len) else {
                         break;
@@ -316,7 +371,7 @@ pub(crate) fn parse_property_set(b: &[u8]) -> Option<PropertySet> {
             if *pid == 1 {
                 continue;
             }
-            props.push((*pid, read_value(sec, *off, codepage, 0)));
+            props.push((*pid, read_value(sec, *off, codepage, 0, &mut budget)));
         }
         sections.push(Section {
             fmtid,

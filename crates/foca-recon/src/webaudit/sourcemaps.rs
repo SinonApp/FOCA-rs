@@ -227,12 +227,31 @@ pub fn parse_source_map(map_url: &str, body: &[u8]) -> Result<SourceMapInfo, Str
                 .and_then(|s| s.as_str())
                 .filter(|s| !s.is_empty())
                 .map(str::to_string);
+            const MAX_SOURCES_CLONE: usize = 4096;
+            const MAX_CONTENTS_CLONE: usize = 256;
+            const MAX_CONTENT_TOTAL_BYTES: usize = 4 * 1024 * 1024;
+            let mut content_bytes = 0usize;
             for m in maps {
                 if let Some(a) = m.get("sources").and_then(|s| s.as_array()) {
-                    sources.extend(a.iter().filter_map(|s| s.as_str()).map(str::to_string));
+                    let room = MAX_SOURCES_CLONE.saturating_sub(sources.len());
+                    sources.extend(
+                        a.iter()
+                            .take(room)
+                            .filter_map(|s| s.as_str())
+                            .map(str::to_string),
+                    );
                 }
                 if let Some(a) = m.get("sourcesContent").and_then(|s| s.as_array()) {
-                    contents.extend(a.iter().filter_map(|s| s.as_str()).map(str::to_string));
+                    for s in a.iter().filter_map(|s| s.as_str()) {
+                        if contents.len() >= MAX_CONTENTS_CLONE
+                            || content_bytes.saturating_add(s.len()) > MAX_CONTENT_TOTAL_BYTES
+                        {
+                            info.truncated = true;
+                            break;
+                        }
+                        content_bytes += s.len();
+                        contents.push(s.to_string());
+                    }
                 }
             }
         }

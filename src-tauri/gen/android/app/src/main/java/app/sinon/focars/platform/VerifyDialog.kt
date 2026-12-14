@@ -52,9 +52,25 @@ object VerifyDialog {
   /** Hosts allowed for the verification page: dork search engines only (no arbitrary URLs from the UI). */
   private val ALLOWED = setOf("www.startpage.com", "startpage.com", "www.mojeek.com", "mojeek.com", "search.brave.com", "search.yahoo.com")
 
+  /** Suffixes allowed during in-dialog navigation (search engines + standard captcha challenge providers). */
+  private val ALLOWED_NAV_SUFFIXES = listOf(
+    "startpage.com", "mojeek.com", "brave.com", "yahoo.com",
+    "recaptcha.net", "gstatic.com", "google.com", "hcaptcha.com",
+    "cloudflare.com", "arkoselabs.com", "funcaptcha.com",
+  )
+
   fun allowed(url: String): Boolean {
     val u = try { android.net.Uri.parse(url) } catch (_: Throwable) { return false }
-    return u.scheme == "https" && (u.host ?: "") in ALLOWED
+    return u.scheme == "https" && (u.host ?: "").lowercase() in ALLOWED
+  }
+
+  private fun allowedNav(url: String): Boolean {
+    val u = try { android.net.Uri.parse(url) } catch (_: Throwable) { return false }
+    if (u.scheme != "https") return false
+    val host = (u.host ?: "").lowercase().trimEnd('.')
+    if (host.isEmpty()) return false
+    if (SsrfGuard.literalVerdict(host) == SsrfGuard.Verdict.BLOCKED) return false
+    return host in ALLOWED || ALLOWED_NAV_SUFFIXES.any { host == it || host.endsWith(".$it") }
   }
 
   /** Result of the dialog: [outcome] plus the matched challenge marker or the load error, if any. */
@@ -209,7 +225,7 @@ object VerifyDialog {
     wv.webViewClient = object : WebViewClient() {
       override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
         val u = request?.url?.toString() ?: return true
-        return !u.startsWith("https://")
+        return !allowedNav(u)
       }
       override fun onPageStarted(view: WebView?, u: String?, favicon: Bitmap?) {
         if (phase != VerifyLogic.Phase.ERROR && once.outcome == null) startLoading()

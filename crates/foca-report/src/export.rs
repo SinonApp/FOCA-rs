@@ -137,6 +137,11 @@ fn raw_rows(
     o: &ExportOptions,
 ) -> Vec<Vec<String>> {
     let want = |id: u64| o.ids.as_ref().is_none_or(|ids| ids.contains(&id));
+    let want_item = |key: &str| {
+        o.items
+            .as_ref()
+            .is_none_or(|items| items.iter().any(|x| x.eq_ignore_ascii_case(key)))
+    };
     match kind {
         ExportKind::Findings => {
             let mut v: Vec<_> = snap.findings.iter().filter(|f| want(f.id)).collect();
@@ -167,6 +172,7 @@ fn raw_rows(
         ExportKind::Users => snap
             .people
             .iter()
+            .filter(|p| want_item(&p.login) || want_item(&p.name))
             .map(|p| {
                 vec![
                     p.login.clone(),
@@ -184,6 +190,7 @@ fn raw_rows(
         ExportKind::Emails => snap
             .emails
             .iter()
+            .filter(|e| want_item(&e.addr))
             .map(|e| {
                 vec![
                     e.addr.clone(),
@@ -198,6 +205,7 @@ fn raw_rows(
         ExportKind::Paths => snap
             .paths
             .iter()
+            .filter(|p| want_item(&p.path))
             .map(|p| {
                 vec![
                     p.path.clone(),
@@ -210,6 +218,7 @@ fn raw_rows(
         ExportKind::Software => snap
             .software
             .iter()
+            .filter(|s| want_item(&s.name) || want_item(&format!("{} {}", s.name, s.ver)))
             .map(|s| {
                 vec![
                     s.name.clone(),
@@ -225,6 +234,7 @@ fn raw_rows(
         ExportKind::Hosts => snap
             .hosts
             .iter()
+            .filter(|h| want_item(&h.name) || want_item(&h.ip))
             .map(|h| {
                 vec![
                     h.name.clone(),
@@ -373,9 +383,22 @@ fn tables(
     if kind == ExportKind::All {
         let mut v: Vec<Table> = ALL_KINDS
             .iter()
-            .map(|k| table(snap, log, *k, o, c))
+            .filter(|k| match &o.columns {
+                Some(want) if !want.is_empty() => want.iter().any(|w| w == k.slug()),
+                _ => true,
+            })
+            .map(|k| {
+                let mut per = o.clone();
+                per.columns = None;
+                table(snap, log, *k, &per, c)
+            })
             .collect();
-        v.push(secrets_table(snap, c));
+        if o.columns
+            .as_ref()
+            .is_none_or(|w| w.is_empty() || w.iter().any(|x| x == "findings"))
+        {
+            v.push(secrets_table(snap, c));
+        }
         v
     } else {
         vec![table(snap, log, kind, o, c)]
@@ -499,7 +522,7 @@ fn dict_values(
         },
     };
     raw = raw.iter().map(|x| c.s(x)).collect();
-    let set: BTreeSet<String> = raw
+    let cleaned = raw
         .into_iter()
         // One wordlist line is one value: no line breaks or control characters.
         .map(|x| {
@@ -510,9 +533,13 @@ fn dict_values(
                 .to_string()
         })
         .map(|x| if o.lowercase { x.to_lowercase() } else { x })
-        .filter(|x| !x.is_empty())
-        .collect();
-    (dk, set.into_iter().collect())
+        .filter(|x| !x.is_empty());
+    let out: Vec<String> = if o.unique {
+        cleaned.collect::<BTreeSet<String>>().into_iter().collect()
+    } else {
+        cleaned.collect()
+    };
+    (dk, out)
 }
 
 /// Entity graph for Maltego/GraphML: nodes `(Maltego type, value)` and links.
@@ -821,12 +848,15 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     w.finish().map(|c| c.into_inner()).unwrap_or_default()
 }
 
-fn md_note(t: &Table, row: &[String], project: &str) -> String {
-    let mut s = String::from("---\n");
-    for (k, v) in t.columns.iter().zip(row) {
-        let _ = writeln!(s, "{k}: {}", safe::yaml_str(v));
+fn md_note(t: &Table, row: &[String], project: &str, yaml: bool, links: bool) -> String {
+    let mut s = String::new();
+    if yaml {
+        s.push_str("---\n");
+        for (k, v) in t.columns.iter().zip(row) {
+            let _ = writeln!(s, "{k}: {}", safe::yaml_str(v));
+        }
+        let _ = writeln!(s, "tags: [foca, {}]\n---\n", t.kind);
     }
-    let _ = writeln!(s, "tags: [foca, {}]\n---\n", t.kind);
     let _ = writeln!(
         s,
         "# {}\n",
@@ -837,7 +867,9 @@ fn md_note(t: &Table, row: &[String], project: &str) -> String {
             let _ = writeln!(s, "- **{}:** {}", safe::md(k), safe::md(v));
         }
     }
-    let _ = writeln!(s, "\n[[{}]]", safe::md(project));
+    if links {
+        let _ = writeln!(s, "\n[[{}]]", safe::md(project));
+    }
     s
 }
 
@@ -1006,14 +1038,17 @@ pub fn export_with_log(
             let project = c.s(&snap.project.name);
             match o.md_layout {
                 MdLayout::One => {
-                    let mut s = format!(
-                        "---\nproject: {}\nkind: {}\ndate: {}\ncount: {count}\ntags: [foca, export]\n---\n\n# {}: {}\n\n",
-                        safe::yaml_str(&project),
-                        kind.slug(),
-                        safe::yaml_str(&date),
-                        safe::md(&project),
-                        kind.slug()
-                    );
+                    let mut s = String::new();
+                    if o.md_yaml {
+                        let _ = write!(
+                            s,
+                            "---\nproject: {}\nkind: {}\ndate: {}\ncount: {count}\ntags: [foca, export]\n---\n\n",
+                            safe::yaml_str(&project),
+                            kind.slug(),
+                            safe::yaml_str(&date),
+                        );
+                    }
+                    let _ = write!(s, "# {}: {}\n\n", safe::md(&project), kind.slug());
                     for t in &ts {
                         if ts.len() > 1 {
                             let _ = writeln!(s, "## {}\n", t.kind);
@@ -1029,9 +1064,17 @@ pub fn export_with_log(
                         let _ = writeln!(index, "## {}\n", t.kind);
                         for r in &t.rows {
                             let title = r.first().cloned().unwrap_or_default();
-                            let name = format!("{}/{}.md", t.kind, safe::file_name(&title));
-                            let _ = writeln!(index, "- [[{}]]", safe::md(&safe::file_name(&title)));
-                            files.push((name, md_note(t, r, &project).into_bytes()));
+                            let fname = safe::file_name(&title);
+                            let name = format!("{}/{}.md", t.kind, fname);
+                            if o.md_links {
+                                let _ = writeln!(index, "- [[{}]]", safe::md(&fname));
+                            } else {
+                                let _ = writeln!(index, "- {}", safe::md(&fname));
+                            }
+                            files.push((
+                                name,
+                                md_note(t, r, &project, o.md_yaml, o.md_links).into_bytes(),
+                            ));
                         }
                         index.push('\n');
                     }
@@ -1124,31 +1167,98 @@ fn clean_target_host(raw: &str) -> Option<String> {
     Some(h)
 }
 
+fn url_host(u: &str) -> Option<&str> {
+    let rest = u.split_once("://")?.1;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host = if let Some(after) = authority.strip_prefix('[') {
+        after.split(']').next()?
+    } else {
+        authority.split(':').next()?
+    };
+    (!host.is_empty()).then_some(host)
+}
+
+fn is_oos_scope(scope: &str) -> bool {
+    matches!(scope, "excluded" | "out" | "out_of_scope")
+}
+
+struct TargetScopeFilter {
+    scope: foca_core::Scope,
+    has_targets: bool,
+    blocked_hosts: BTreeSet<String>,
+}
+
+impl TargetScopeFilter {
+    fn new(snap: &Snapshot) -> Self {
+        let scope = foca_core::Scope::from(&snap.scope);
+        let has_targets = !scope.targets.is_empty();
+        let blocked_hosts = snap
+            .hosts
+            .iter()
+            .filter(|h| h.internal || is_oos_scope(&h.scope))
+            .filter_map(|h| clean_target_host(&h.name))
+            .collect();
+        Self {
+            scope,
+            has_targets,
+            blocked_hosts,
+        }
+    }
+
+    fn allows_host(&self, host: &str) -> bool {
+        let Some(clean) = clean_target_host(host) else {
+            return false;
+        };
+        if self.blocked_hosts.contains(&clean) {
+            return false;
+        }
+        if self.has_targets {
+            self.scope.allows_host(&clean)
+        } else {
+            true
+        }
+    }
+
+    fn allows_url(&self, u: &str) -> bool {
+        url_host(u).is_some_and(|h| self.allows_host(h))
+    }
+}
+
 fn httpx_targets(snap: &Snapshot, _c: &Clean) -> Vec<String> {
     let mut set = BTreeSet::new();
     let red_hide = Redactor::new(snap, SecretMode::Hide, Lang::Ru);
+    let filter = TargetScopeFilter::new(snap);
     for h in &snap.hosts {
-        if h.internal || h.scope == "excluded" || h.scope == "out" {
+        if h.internal || is_oos_scope(&h.scope) {
             continue;
         }
         if let Some(host) = clean_target_host(&h.name) {
-            set.insert(host);
+            if filter.allows_host(&host) {
+                set.insert(host);
+            }
         }
     }
     for t in &snap.scope.targets {
         if matches!(t.kind.as_str(), "domain" | "wildcard" | "url") {
             if let Some(u) = clean_web_url(&t.v, &red_hide) {
-                set.insert(u);
+                if filter.allows_url(&u) {
+                    set.insert(u);
+                }
             } else if let Some(host) = clean_target_host(&t.v) {
-                set.insert(host);
+                if filter.allows_host(&host) {
+                    set.insert(host);
+                }
             }
         }
     }
     for f in &snap.findings {
-        if f.host.is_empty() {
+        if f.host.is_empty() || f.tags.iter().any(|t| is_oos_scope(t)) {
             continue;
         }
         if let Some(u) = f.url.as_deref().and_then(|u| clean_web_url(u, &red_hide)) {
+            if !filter.allows_url(&u) {
+                continue;
+            }
             if let Some((_, rest)) = u.split_once("://") {
                 if let Some(authority) = rest.split('/').next().filter(|a| !a.is_empty()) {
                     let scheme = if u.starts_with("http://") {
@@ -1167,22 +1277,32 @@ fn httpx_targets(snap: &Snapshot, _c: &Clean) -> Vec<String> {
 fn nuclei_targets(snap: &Snapshot, _c: &Clean) -> Vec<String> {
     let mut set = BTreeSet::new();
     let red_hide = Redactor::new(snap, SecretMode::Hide, Lang::Ru);
+    let filter = TargetScopeFilter::new(snap);
     for d in snap.docs.iter().filter(|d| !d.deleted) {
         if let Some(u) = clean_web_url(&d.url, &red_hide) {
-            set.insert(u);
+            if filter.allows_url(&u) {
+                set.insert(u);
+            }
         }
     }
     for f in &snap.findings {
+        if f.tags.iter().any(|t| is_oos_scope(t)) {
+            continue;
+        }
         if let Some(u) = f.url.as_deref().and_then(|u| clean_web_url(u, &red_hide)) {
-            set.insert(u);
+            if filter.allows_url(&u) {
+                set.insert(u);
+            }
         }
     }
     for h in &snap.hosts {
-        if h.internal || h.scope == "excluded" || h.scope == "out" {
+        if h.internal || is_oos_scope(&h.scope) {
             continue;
         }
         if let Some(host) = clean_target_host(&h.name) {
-            set.insert(format!("https://{host}"));
+            if filter.allows_host(&host) {
+                set.insert(format!("https://{host}"));
+            }
         }
     }
     set.into_iter().collect()
@@ -1289,5 +1409,173 @@ mod tests {
         assert!(ctx.file_name.contains("dict-context"));
         assert!(ctx_txt.contains("contoso2025\n"));
         assert!(!ctx_txt.to_lowercase().contains("ultrasecret"));
+    }
+
+    fn test_finding(
+        id: u64,
+        host: &str,
+        url: Option<&str>,
+        title: &str,
+        evidence: &str,
+    ) -> foca_core::api::Finding {
+        foca_core::api::Finding {
+            id,
+            title: title.into(),
+            sev: foca_core::Severity::High,
+            status: foca_core::FindingStatus::New,
+            host: host.into(),
+            category: "web".into(),
+            confidence: Default::default(),
+            surface: Default::default(),
+            source: "test".into(),
+            module: "test".into(),
+            active: false,
+            time: String::new(),
+            first_scan: None,
+            fixed_scan: None,
+            tags: Vec::new(),
+            cve: Vec::new(),
+            cvss: None,
+            mitre: String::new(),
+            description: String::new(),
+            recommendation: String::new(),
+            evidence: evidence.into(),
+            request: String::new(),
+            url: url.map(String::from),
+            doc: None,
+            notes: Vec::new(),
+            photos: Vec::new(),
+            rel: Default::default(),
+            provenance: Default::default(),
+        }
+    }
+
+    #[test]
+    fn httpx_and_nuclei_exclude_out_of_scope_hosts_findings_and_docs() {
+        let mut snap = Snapshot::default();
+        snap.scope.targets.push(foca_core::api::ScopeTarget {
+            v: "*.contoso.example".into(),
+            kind: "wildcard".into(),
+        });
+        snap.scope.excl.push("payments.contoso.example".into());
+        snap.hosts.push(foca_core::api::Host {
+            name: "app.contoso.example".into(),
+            scope: "in_scope".into(),
+            ..Default::default()
+        });
+        snap.hosts.push(foca_core::api::Host {
+            name: "thirdparty.example".into(),
+            scope: "out_of_scope".into(),
+            ..Default::default()
+        });
+        snap.hosts.push(foca_core::api::Host {
+            name: "payments.contoso.example".into(),
+            scope: "excluded".into(),
+            ..Default::default()
+        });
+        snap.docs.push(foca_core::api::Doc {
+            id: 1,
+            url: "https://app.contoso.example/report.pdf".into(),
+            ..Default::default()
+        });
+        snap.docs.push(foca_core::api::Doc {
+            id: 2,
+            url: "https://thirdparty.example/leak.pdf".into(),
+            ..Default::default()
+        });
+        snap.docs.push(foca_core::api::Doc {
+            id: 3,
+            url: "https://payments.contoso.example/invoice.pdf".into(),
+            ..Default::default()
+        });
+        snap.findings.push(test_finding(
+            1,
+            "app.contoso.example",
+            Some("https://app.contoso.example/admin"),
+            "In-scope",
+            "",
+        ));
+        snap.findings.push(test_finding(
+            2,
+            "thirdparty.example",
+            Some("https://thirdparty.example/secret"),
+            "OOS",
+            "",
+        ));
+        snap.findings.push(test_finding(
+            3,
+            "payments.contoso.example",
+            Some("https://payments.contoso.example/debug"),
+            "Excluded",
+            "",
+        ));
+
+        let httpx = String::from_utf8(
+            export(&snap, ExportKind::All, ExportFormat::Httpx, &ExportOptions::default()).bytes,
+        )
+        .unwrap();
+        assert!(httpx.contains("app.contoso.example"));
+        assert!(!httpx.contains("thirdparty.example"));
+        assert!(!httpx.contains("payments.contoso.example"));
+
+        let nuclei = String::from_utf8(
+            export(&snap, ExportKind::All, ExportFormat::Nuclei, &ExportOptions::default()).bytes,
+        )
+        .unwrap();
+        assert!(nuclei.contains("https://app.contoso.example/report.pdf"));
+        assert!(nuclei.contains("https://app.contoso.example/admin"));
+        assert!(!nuclei.contains("thirdparty.example"));
+        assert!(!nuclei.contains("payments.contoso.example"));
+    }
+
+    #[test]
+    fn export_respects_columns_md_flags_and_dict_unique() {
+        let mut snap = Snapshot::default();
+        snap.project.name = "contoso.example".into();
+        snap.findings.push(test_finding(
+            1,
+            "app.contoso.example",
+            None,
+            "Exposed key",
+            "SECRET_EVIDENCE_123",
+        ));
+
+        let opts = ExportOptions::from_ui(&serde_json::json!({
+            "columns": ["title", "host"],
+            "md": "one",
+            "md_yaml": false,
+            "md_links": false,
+            "uniq": false,
+            "lower": false,
+            "items": ["Alpha", "Alpha", "Beta"]
+        }));
+        let csv = String::from_utf8(
+            export(&snap, ExportKind::Findings, ExportFormat::Csv, &opts).bytes,
+        )
+        .unwrap();
+        assert!(!csv.contains("evidence"));
+        assert!(!csv.contains("SECRET_EVIDENCE_123"));
+        assert!(csv.contains("Exposed key"));
+
+        let md = String::from_utf8(
+            export(&snap, ExportKind::Findings, ExportFormat::Md, &opts).bytes,
+        )
+        .unwrap();
+        assert!(!md.starts_with("---\n"));
+
+        let dict_out = String::from_utf8(
+            export(
+                &snap,
+                ExportKind::All,
+                ExportFormat::Dict,
+                &ExportOptions {
+                    dict: Some(DictKind::Custom),
+                    ..opts
+                },
+            )
+            .bytes,
+        )
+        .unwrap();
+        assert_eq!(dict_out, "Alpha\nAlpha\nBeta\n");
     }
 }

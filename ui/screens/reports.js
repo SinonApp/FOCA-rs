@@ -313,6 +313,52 @@
   };
 
   // ================= EXPORT SHEET =================
+  const COL_KEY = {
+    findings: {
+      Название: "title",
+      Важность: "severity",
+      Статус: "status",
+      Хост: "host",
+      CVE: "cve",
+      CVSS: "cvss",
+      Источник: "url",
+      Описание: "description",
+      Рекомендация: "recommendation",
+      Доказательство: "evidence",
+    },
+    users: { Логин: "login", ФИО: "name", Отдел: "role", Компьютер: "pc", Документов: "docs" },
+    emails: { Адрес: "addr", Имя: "name", Источник: "source", Утечки: "found" },
+    paths: { Путь: "path", Хост: "host", Документ: "docs" },
+    software: { Название: "name", Версия: "version", Документов: "docs", EOL: "eol", CVE: "cve" },
+    hosts: { Имя: "name", IP: "ip", Роль: "role", Технологии: "tech", Облако: "cloud", Риск: "scope" },
+    docs: {
+      "Имя файла": "name",
+      URL: "url",
+      Автор: "author",
+      ПО: "software",
+      Создан: "created",
+      Размер: "size",
+      "SHA-256": "flags",
+    },
+    log: {
+      Время: "time",
+      Метод: "method",
+      URL: "url",
+      "Код ответа": "status",
+      Модуль: "module",
+      "Выходной IP": "host",
+    },
+    all: {
+      Находки: "findings",
+      Люди: "users",
+      "E-mail": "emails",
+      Хосты: "hosts",
+      Документы: "docs",
+      ПО: "software",
+      Пути: "paths",
+      "Журнал запросов": "log",
+    },
+  };
   const exp = (F.state.export = {
     o: null,
     fmt: null,
@@ -321,13 +367,31 @@
     dict: "users",
     mal: "csv",
     md: "many",
+    md_links: true,
+    md_yaml: true,
     delim: ",",
     bom: true,
     pretty: true,
     uniq: true,
     lower: true,
     variants: true,
+    cols: null,
   });
+  const initCols = kind => {
+    const k = kindOf(kind);
+    const off = new Set(k.off || []);
+    exp.cols = new Set(k.fields.filter(f => !off.has(f)));
+  };
+  const selectedColumns = () => {
+    const kind = (exp.o && exp.o.kind) || "all";
+    const k = kindOf(kind);
+    const map = COL_KEY[kind] || COL_KEY.all;
+    const cols = exp.cols || new Set(k.fields.filter(f => !(k.off || []).includes(f)));
+    return k.fields
+      .filter(f => cols.has(f))
+      .map(f => map[f])
+      .filter(Boolean);
+  };
   // Default dictionary type per export source: e-mails from E-mail, logins from People, etc.
   const DICT_OF = { emails: "emails", users: "users", paths: "paths", software: "software" };
   const setSheet = (title, html, footer) => {
@@ -476,7 +540,7 @@
                           aria-checked="${exp.md === v}" data-act="rp-ex-md:${v}">${l}</button>`,
         )
         .join("")}</div>
-          <div class="list rp-opts">${ui.check(true, F.t("reports.md_links", "Ссылки [[wikilinks]] между людьми, хостами и документами"))}${ui.check(true, F.t("reports.md_yaml", "Свойства YAML (теги, важность, источник)"))}</div>`;
+          <div class="list rp-opts">${ui.check(exp.md_links, F.t("reports.md_links", "Ссылки [[wikilinks]] между людьми, хостами и документами"), "rp-ex-opt:md_links")}${ui.check(exp.md_yaml, F.t("reports.md_yaml", "Свойства YAML (теги, важность, источник)"), "rp-ex-opt:md_yaml")}</div>`;
     return "";
   }
   function step2() {
@@ -498,10 +562,10 @@
         <div class="list rp-opts">${ui.check(exp.uniq, F.t("reports.uniq", "Только уникальные"), "rp-ex-opt:uniq")}${ui.check(exp.lower, F.t("reports.lower", "В нижнем регистре"), "rp-ex-opt:lower")}${exp.dict === "users" ? ui.check(exp.variants, F.t("reports.variants", "Варианты логинов"), "rp-ex-opt:variants", ex ? esc(`${ex} → ${loginVariants(ex).slice(1).join(", ")}`) : F.t("reports.variants_ex", "имя.фамилия → имяфамилия, фамилия.имя, фамилия")) : ""}</div>
         <h4 class="sub-h rp-h4">${esc(F.t("reports.preview", "Предпросмотр"))}</h4>${all.length ? `<pre class="rp-pre">${esc(prev.join("\n"))}</pre>` : `<p class="fhint rp-hint">${ic("info")} ${esc(F.t("reports.dict_empty", "В проекте пока нет данных для этого словаря."))}</p>`}`;
     } else {
-      const off = new Set(k.off || []);
+      if (!exp.cols) initCols(exp.o.kind);
       const extra = formatOptions();
       body = `<h4 class="sub-h rp-h4">${esc(exp.fmt === "csv" ? F.t("reports.columns", "Колонки") : F.t("reports.fields", "Поля"))}</h4>
-        <div class="list rp-cols">${k.fields.map(f => ui.check(!off.has(f), esc(fieldL(f)))).join("")}</div>${extra}`;
+        <div class="list rp-cols">${k.fields.map((f, i) => ui.check(exp.cols.has(f), esc(fieldL(f)), "rp-ex-col:" + i)).join("")}</div>${extra}`;
     }
     const privacy = `<h4 class="sub-h rp-h4">${esc(F.t("reports.privacy", "Конфиденциальность"))}</h4>
       <div class="list rp-opts">
@@ -529,6 +593,7 @@
       fmt: null,
       mask: false,
     });
+    initCols(exp.o.kind);
     exp.dict =
       opts.items && opts.kind !== "users" && opts.fmt === "dict" ? "custom" : DICT_OF[opts.kind] || exp.dict;
     const sh = F.sheet({
@@ -603,6 +668,13 @@
       pretty: exp.pretty,
       mal: exp.mal,
       md: exp.md,
+      md_links: !!exp.md_links,
+      md_yaml: !!exp.md_yaml,
+      lower: !!exp.lower,
+      uniq: !!exp.uniq,
+      variants: !!exp.variants,
+      columns: exp.fmt === "dict" ? undefined : selectedColumns(),
+      ids: exp.o.ids,
       mask: !!exp.mask,
       items:
         exp.fmt === "dict" && exp.dict !== "logins" && exp.dict !== "context"
@@ -643,6 +715,21 @@
     },
     "rp-ex-opt": k => {
       exp[k] = !exp[k];
+      const y = exp.sh.querySelector(".sh-b").scrollTop;
+      redraw2();
+      exp.sh.querySelector(".sh-b").scrollTop = y;
+    },
+    "rp-ex-col": idx => {
+      const k = kindOf(exp.o.kind);
+      const f = k.fields[+idx];
+      if (!f) return;
+      if (!exp.cols) initCols(exp.o.kind);
+      if (exp.cols.has(f)) {
+        if (exp.cols.size <= 1) return;
+        exp.cols.delete(f);
+      } else {
+        exp.cols.add(f);
+      }
       const y = exp.sh.querySelector(".sh-b").scrollTop;
       redraw2();
       exp.sh.querySelector(".sh-b").scrollTop = y;
@@ -1180,7 +1267,6 @@
       aiSummary: opts.ai_summary !== false,
     };
   }
-  let delT = null;
   Object.assign(F.actions, {
     "rp-new": () => {
       D0();
@@ -1340,15 +1426,29 @@
       const i = reps.history.findIndex(h => h.id === +id);
       if (i < 0) return;
       const hist = reps.history.splice(i, 1)[0];
+      const pid = F.project ? F.project.id : null;
+      const key = `${pid || ""}:${hist.id}`;
       F.closeSheet();
       F.render(true);
-      clearTimeout(delT);
-      delT = setTimeout(() => F.api.report_delete(hist.id), 4200); // Deletion in the core happens after the Undo window.
+      if (!F.state._rpDelTimers) F.state._rpDelTimers = new Map();
+      const prevT = F.state._rpDelTimers.get(key);
+      if (prevT) clearTimeout(prevT);
+      const t = setTimeout(() => {
+        F.state._rpDelTimers.delete(key);
+        F.api.report_delete(hist.id, pid);
+      }, 4200); // Deletion in the core happens after the Undo window.
+      F.state._rpDelTimers.set(key, t);
       F.snack(F.t("reports.deleted", { name: hist.name }, "Отчёт «{name}» удалён"), {
         action: () => {
-          clearTimeout(delT);
-          reps.history.splice(i, 0, hist);
-          F.render(true);
+          const curT = F.state._rpDelTimers.get(key);
+          if (curT) {
+            clearTimeout(curT);
+            F.state._rpDelTimers.delete(key);
+          }
+          if ((F.project ? F.project.id : null) === pid) {
+            reps.history.splice(i, 0, hist);
+            F.render(true);
+          }
         },
       });
     },

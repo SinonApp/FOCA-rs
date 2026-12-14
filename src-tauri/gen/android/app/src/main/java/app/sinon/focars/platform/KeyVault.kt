@@ -72,7 +72,9 @@ class KeyVault(ctx: Context) {
     } catch (e: KeyPermanentlyInvalidatedException) {
       delete(service); null
     } catch (e: AEADBadTagException) {
-      delete(service); null
+      // Do not delete on AAD/tag mismatch: avoids destroying another key on unexpected corruption or collision.
+      FLog.w("keyvault: AEADBadTagException for $service")
+      null
     }
   }
 

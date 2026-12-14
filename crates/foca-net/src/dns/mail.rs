@@ -301,7 +301,9 @@ pub fn dkim_has_key(txt: &str) -> bool {
     }
     txt.split(';').any(|kv| {
         let kv = kv.trim();
-        kv.len() > 2 && kv[..2].eq_ignore_ascii_case("p=") && !kv[2..].trim().is_empty()
+        kv.get(..2)
+            .is_some_and(|p| p.eq_ignore_ascii_case("p="))
+            && !kv[2..].trim().is_empty()
     })
 }
 

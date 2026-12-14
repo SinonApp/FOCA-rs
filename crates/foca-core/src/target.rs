@@ -373,19 +373,26 @@ fn parse_cidr(s: &str) -> Result<Target, TargetError> {
 }
 
 fn parse_url(s: &str) -> Result<Target, TargetError> {
-    let u = url::Url::parse(s).map_err(|e| TargetError::InvalidUrl(format!("{s}: {e}")))?;
+    let mut u = url::Url::parse(s).map_err(|e| TargetError::InvalidUrl(e.to_string()))?;
+    if u.password().is_some() {
+        let _ = u.set_password(None);
+    }
+    if !u.username().is_empty() {
+        let _ = u.set_username("");
+    }
+    let safe_url = u.to_string();
     let host = match u.host() {
         Some(url::Host::Domain(d)) => {
             normalize_domain(d)
-                .map_err(|_| TargetError::InvalidUrl(s.to_string()))?
+                .map_err(|_| TargetError::InvalidUrl(safe_url.clone()))?
                 .0
         }
         Some(url::Host::Ipv4(v4)) => v4.to_string(),
         Some(url::Host::Ipv6(v6)) => normalize_ip(IpAddr::V6(v6)).to_string(),
-        None => return Err(TargetError::InvalidUrl(s.to_string())),
+        None => return Err(TargetError::InvalidUrl(safe_url)),
     };
     Ok(Target::Url {
-        url: u.to_string(),
+        url: safe_url,
         host,
     })
 }

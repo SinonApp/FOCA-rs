@@ -188,27 +188,58 @@ pub fn plan(
 /// Reason to skip active probing of `ip` (port scan), or `None`.
 ///
 /// An address is skipped when it was recorded at add time, or when one of its names was added in
-/// bulk and the address now classifies as CDN/cloud/hosting. An address that is itself an explicit
-/// scope target is always probed.
+/// bulk and the address now classifies as CDN/cloud/hosting/shared-hosting. An address that is
+/// itself an explicit scope target is always probed.
+#[cfg(test)]
 pub fn skip_reason(np: &NoProbe, sc: &ScopeDto, ip: &str, names: &[String]) -> Option<String> {
+    skip_reason_with_context(np, sc, &[], &BTreeMap::new(), ip, names)
+}
+
+/// Same as [`skip_reason`], also using known hosts and RDAP/cloud labels for late-resolved IPs so
+/// shared-hosting and RDAP cloud providers are not probed either.
+pub fn skip_reason_with_context(
+    np: &NoProbe,
+    sc: &ScopeDto,
+    known: &[KnownHost],
+    clouds: &BTreeMap<String, String>,
+    ip: &str,
+    names: &[String],
+) -> Option<String> {
     if sc.targets.iter().any(|t| t.v.eq_ignore_ascii_case(ip)) {
         return None;
     }
     if let Some(r) = np.ips.get(ip) {
         return Some(r.clone());
     }
-    if !names
+    let bulk_names: Vec<String> = names
         .iter()
-        .any(|n| np.hosts.contains(&rules::norm_host(n)))
-    {
+        .map(|n| rules::norm_host(n))
+        .filter(|h| np.hosts.contains(h))
+        .collect();
+    if bulk_names.is_empty() {
         return None;
     }
-    let c = foca_net::cdn::classify_ip(ip.parse().ok()?)?;
-    Some(format!(
-        "{} ({})",
-        foca_net::cdn::provider_name(&c.provider),
-        kind_label(c.kind.as_str())
-    ))
+    let requested = BTreeSet::new();
+    for h in &bulk_names {
+        if let Some((provider, kind)) = classify(
+            sc,
+            known,
+            &requested,
+            h,
+            ip,
+            clouds.get(h).map(String::as_str),
+        ) {
+            return Some(if provider == "-" {
+                format!(
+                    "{}: на адресе есть сайты других владельцев",
+                    kind_label(&kind)
+                )
+            } else {
+                format!("{provider} ({})", kind_label(&kind))
+            });
+        }
+    }
+    None
 }
 
 #[cfg(test)]

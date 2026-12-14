@@ -274,6 +274,10 @@
       const cancel = () => {
         clearTimeout(pressTimer);
         page.querySelectorAll(".pressing").forEach(x => x.classList.remove("pressing"));
+        if (fired)
+          setTimeout(() => {
+            fired = false;
+          }, 400);
       };
       page.addEventListener("pointermove", e => {
         if (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10) cancel();

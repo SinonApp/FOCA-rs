@@ -12860,11 +12860,11 @@
       save();
       return { ok: true };
     },
-    pin_check: ({ pin }) => {
+    pin_check: ({ pin, verify_only }) => {
       const s = load().settings.sec;
       if (!s.pin_hash) return { ok: true, panic: false, attempts_left: 5 };
       const h = sha("pin:" + pin);
-      if (s.panic_hash && h === s.panic_hash) {
+      if (!verify_only && s.panic_hash && h === s.panic_hash) {
         COMMANDS.wipe_all({ confirm: "WIPE" });
         return { ok: true, panic: true, attempts_left: 5 };
       }

@@ -405,6 +405,9 @@
             },
             { icon: "more", act: "menu", label: F.t("app.menu", "Меню") },
           ],
+    unmount: () => {
+      if (state.sel) exitSel();
+    },
     render: () =>
       F.withStates(renderList, {
         loading: "list",
@@ -604,8 +607,12 @@
       F.render(true);
     },
     "fd-bulk": st => {
-      const items = [...state.sel].map(byId),
+      const items = [...state.sel].map(byId).filter(Boolean),
         prev = items.map(f => f.status);
+      if (!items.length) {
+        exitSel();
+        return;
+      }
       items.forEach(f => setSt(f.id, st));
       exitSel();
       F.snack(`${items.length} ${plural(items.length)} → «${ST[st].l}»`, {
@@ -1437,7 +1444,8 @@
     "fd-retest": () => runRetest(null),
     "fd-retest-sel": () => {
       const ids = state.sel ? [...state.sel] : [];
-      state.sel = null;
+      exitSel();
+      if (!ids.length) return;
       runRetest(ids);
     },
     "fd-retest-one": id => runRetest([+id]),
@@ -1630,7 +1638,7 @@
         return;
       }
       F.api
-        .export_build("findings", "md", { items: [+id], secrets: false })
+        .export_build("findings", "md", { ids: [+id], secrets: false })
         .then(r => F.api.platform_share({ path: r.path, name: r.name, mime: "text/markdown" }))
         .then(
           r => {
@@ -1639,9 +1647,14 @@
           e => F.snack(F.t("findings.share_fail", { e: e.message || e }, "Не удалось поделиться: {e}")),
         );
     },
-    "fd-rescan": () => {
+    "fd-rescan": id => {
       F.closeSheet();
-      F.snack(F.t("findings.rescan_queued", "Перепроверка поставлена в очередь скана"));
+      const ids = id != null && id !== "" ? [+id] : [...state.sel].map(Number).filter(Boolean);
+      if (!ids.length) return;
+      F.api.scan_retest({ ids }).then(
+        () => F.snack(F.t("findings.rescan_queued", "Перепроверка запущена")),
+        e => F.snack((e && e.message) || String(e)),
+      );
     },
     "fd-sev-one": id =>
       F.sheet({

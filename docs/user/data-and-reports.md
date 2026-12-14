@@ -53,7 +53,7 @@ Project overflow menu (⋮):
 |---|---|---|
 | Search | `/p/search` | Global search across all project entities + FTS5 document text |
 | Link graph | `/p/graph/:type/:id` | Layered relationship graph (people ↔ documents ↔ PCs ↔ hosts ↔ PKI) & evidence chains |
-| Analytics & Attack Paths | `/p/insights` | Ranked compromise chains (Attack Paths), Choke Points, org chart, and anomalies |
+| Analytics & Attack Paths | `/p/attack-paths` | Ranked compromise chains (Attack Paths), Choke Points, org chart, and anomalies |
 | Internal network map | `/p/netmap` | Reconstructed AD domain → server roles → workstations → users topology |
 | GPS map | `/p/map` | Offline 3D globe (Natural Earth) plotting photos with EXIF coordinates |
 | Timeline & Heatmap | `/p/timeline` | Yearly format/software/CT timeline + 7 × 24 activity heatmap |

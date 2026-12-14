@@ -677,11 +677,8 @@ pub(crate) async fn tool_mail_domain(core: &Core, a: &Value) -> CmdResult {
     let dns: Arc<dyn DnsLookup> = match &core.cfg.dns {
         Some(x) => x.clone(),
         None => {
-            let mode = core.store().settings_get().unwrap_or_default()["net"]["dns_mode"]
-                .as_str()
-                .map(foca_net::doh::DnsMode::parse)
-                .unwrap_or_default();
-            foca_net::doh::resolver(mode, &Default::default(), &net)
+            let st = core.store().settings_get().unwrap_or_default();
+            crate::settings::dns_resolver(&st, &net)
                 .map_err(|e| CmdError::new("net", e.to_string()))?
         }
     };

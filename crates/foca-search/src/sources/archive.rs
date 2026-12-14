@@ -424,6 +424,10 @@ impl Collector {
         }
     }
 
+    pub(crate) fn has_results(&self) -> bool {
+        !(self.docs.is_empty() && self.hosts.is_empty() && self.imgs.is_empty())
+    }
+
     pub(crate) fn full(&self) -> bool {
         self.docs.len() >= self.limit
     }
@@ -487,7 +491,16 @@ impl DocumentSource for Wayback {
                 }
             }
             // 2) paginated: get the page count; a non-numeric answer means a single page (old CDX servers, fixtures)
-            let total = self.num_pages(ctx, domain).await?.unwrap_or(1);
+            let total = match self.num_pages(ctx, domain).await {
+                Ok(n) => n.unwrap_or(1),
+                Err(NetError::Cancelled) => return Err(NetError::Cancelled),
+                Err(e) => {
+                    if col.has_results() {
+                        return Ok(col.finish());
+                    }
+                    return Err(e);
+                }
+            };
             let plan = page_plan(total, self.max_pages);
             tracing::info!(target: "foca::source", "wayback: {domain}, {total} стр. индекса, опросим до {}", plan.len());
             let mut last_err: Option<NetError> = None;

@@ -185,7 +185,7 @@ pub fn dns(domain: &str, json: bool, whois: bool, o: &NetOpts) -> Result<bool> {
             }
         }
         print_log(o, &mem.records());
-        Ok(!rep.nxdomain)
+        Ok(!rep.nxdomain && (rep.errors.is_empty() || !rep.records.is_empty()))
     })
 }
 

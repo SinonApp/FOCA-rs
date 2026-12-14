@@ -428,12 +428,14 @@ impl Shared {
         ctx: &CtxKey,
     ) -> (Option<Sample>, Option<Filtered>, Option<FetchErr>) {
         let key = (ctx.origin.clone(), ctx.vhost.clone());
-        let mut roots = self.roots.lock().await;
-        if let Some(r) = roots.get(&key) {
-            return (r.clone(), None, None);
+        {
+            let roots = self.roots.lock().await;
+            if let Some(r) = roots.get(&key) {
+                return (r.clone(), None, None);
+            }
         }
         let Ok(mut url) = Url::parse(&format!("{}/", ctx.origin)) else {
-            roots.insert(key, None);
+            self.roots.lock().await.insert(key, None);
             return (None, None, None);
         };
         let mut res = self.fetch(&url, ctx.vhost.as_deref()).await;
@@ -473,7 +475,7 @@ impl Shared {
             "",
             f.content_type.as_deref(),
         );
-        roots.insert(key, Some(sample.clone()));
+        self.roots.lock().await.insert(key, Some(sample.clone()));
         let probe = Filtered {
             url: url.to_string(),
             status: f.status,
@@ -1209,6 +1211,7 @@ impl Fuzzer {
             return false;
         };
         if !sample.same_catch_all(sig) {
+            *n = 0;
             return false;
         }
         *n += 1;

@@ -113,6 +113,7 @@ struct Parser<'a, 'c> {
     meta: Metadata,
     body: String,
     stack: Vec<State>,
+    overflow_depth: usize,
     caps: Vec<Capture>,
     ansi_cp: u16,
     def_font: i32,
@@ -154,6 +155,7 @@ fn parse(b: &[u8], ctx: &Ctx, want_children: bool) -> Result<(Metadata, String),
         meta: Metadata::new(DocFormat::Rtf),
         body: String::new(),
         stack: Vec::new(),
+        overflow_depth: 0,
         caps: Vec::new(),
         ansi_cp: 1252,
         def_font: 0,
@@ -189,6 +191,22 @@ fn parse(b: &[u8], ctx: &Ctx, want_children: bool) -> Result<(Metadata, String),
 
 impl Parser<'_, '_> {
     fn state(&self) -> State {
+        if self.overflow_depth > 0 {
+            return State {
+                dest: Dest::Skip,
+                uc: 1,
+                cp: self.ansi_cp,
+                hidden: false,
+                cf: 0,
+                cb: 0,
+                fs: 24,
+                intbl: false,
+                pbg: 0,
+                deleted: false,
+                revauth: None,
+                font: None,
+            };
+        }
         self.stack.last().copied().unwrap_or(State {
             dest: Dest::Body,
             uc: 1,
@@ -206,6 +224,9 @@ impl Parser<'_, '_> {
     }
 
     fn state_mut(&mut self) -> Option<&mut State> {
+        if self.overflow_depth > 0 {
+            return None;
+        }
         self.stack.last_mut()
     }
 
@@ -228,17 +249,22 @@ impl Parser<'_, '_> {
     }
 
     fn open(&mut self) {
+        if self.stack.len() >= MAX_DEPTH {
+            self.overflow_depth = self.overflow_depth.saturating_add(1);
+            return;
+        }
         self.flush_pending();
         self.skip = 0;
         self.star = false;
-        let mut s = self.state();
-        if self.stack.len() >= MAX_DEPTH {
-            s.dest = Dest::Skip;
-        }
+        let s = self.state();
         self.stack.push(s);
     }
 
     fn close(&mut self) -> Result<(), MetaError> {
+        if self.overflow_depth > 0 {
+            self.overflow_depth -= 1;
+            return Ok(());
+        }
         self.flush_pending();
         self.skip = 0;
         self.star = false;
@@ -285,6 +311,9 @@ impl Parser<'_, '_> {
     }
 
     fn byte(&mut self, c: u8) {
+        if self.overflow_depth > 0 {
+            return;
+        }
         if self.state().dest == Dest::Capture {
             if let Some(cap) = self.caps.last_mut() {
                 if cap.cap.binary() {
@@ -399,6 +428,12 @@ impl Parser<'_, '_> {
         };
         if !c.is_ascii_alphabetic() {
             self.pos += 1;
+            if self.overflow_depth > 0 {
+                if c == b'\'' && self.pos + 2 <= self.b.len() {
+                    self.pos += 2;
+                }
+                return Ok(());
+            }
             return self.symbol(c);
         }
         let start = self.pos;
@@ -431,7 +466,7 @@ impl Parser<'_, '_> {
         if word == "bin" {
             let n = param.unwrap_or(0).max(0) as usize;
             let end = self.pos.saturating_add(n).min(self.b.len());
-            if self.state().dest == Dest::Capture {
+            if self.overflow_depth == 0 && self.state().dest == Dest::Capture {
                 if let Some(cap) = self.caps.last_mut() {
                     if cap.cap.binary() && !cap.overflow {
                         if (cap.bytes.len() + (end - self.pos)) as u64 > self.ctx.remaining() {
@@ -443,6 +478,9 @@ impl Parser<'_, '_> {
                 }
             }
             self.pos = end;
+            return Ok(());
+        }
+        if self.overflow_depth > 0 {
             return Ok(());
         }
         if self.skip > 0 && word != "u" {
@@ -944,12 +982,13 @@ impl Parser<'_, '_> {
                 }
             }
             Cap::RevTbl => {
-                for a in cap.text.split(';') {
+                for a in cap.text.split(';').take(4096) {
                     let a = a.trim();
-                    if self.revtbl.len() < 4096 {
-                        self.revtbl.push(a.to_string());
+                    if self.revtbl.len() >= 4096 {
+                        break;
                     }
-                    if !a.is_empty() && a != "Unknown" {
+                    self.revtbl.push(a.to_string());
+                    if !a.is_empty() && a != "Unknown" && self.meta.people.len() < 4096 {
                         self.meta.add_person(a, PersonRole::Revision, "rtf:revtbl");
                     }
                 }

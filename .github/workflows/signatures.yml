@@ -129,7 +129,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: signatures-release
-      - name: Build and sign both bundles
+      - name: Compile sig_bundle binary (without signing secret)
+        run: cargo build -q -p foca-engine --release --example sig_bundle
+      - name: Sign both bundles
         env:
           SIG_SEED: ${{ secrets.SIG_SEED }}
         run: |
@@ -142,6 +144,7 @@ jobs:
           trap 'rm -f "$seed"' EXIT
           chmod 600 "$seed"
           printf '%s' "$SIG_SEED" > "$seed"
+          unset SIG_SEED
           mkdir -p "$RUNNER_TEMP/bundles"
           scripts/build-sig-bundle.sh "$seed" "$RUNNER_TEMP/bundles/signatures-v3.bundle" \
             --schema both --version "$(date -u +%Y.%m.%d)" --released "$(date -u +%F)"

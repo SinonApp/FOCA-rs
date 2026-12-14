@@ -326,11 +326,21 @@ pub struct ServerRef {
 }
 
 /// A secret from metadata (a password in .rdp/.ica and similar). Stored verbatim; the UI masks it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SecretRef {
     pub kind: String,
     pub value: String,
     pub source: String,
+}
+
+impl std::fmt::Debug for SecretRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecretRef")
+            .field("kind", &self.kind)
+            .field("value", &"[REDACTED]")
+            .field("source", &self.source)
+            .finish()
+    }
 }
 
 /// A comment (Word/Excel/PowerPoint comment or ODF annotation).

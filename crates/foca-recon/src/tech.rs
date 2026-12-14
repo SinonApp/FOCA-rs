@@ -815,7 +815,26 @@ pub(crate) fn banner_versions(techs: &mut [Technology], scripts: &[(&str, &str)]
                 .and_then(|c| c.get(1))
                 .map(|m| m.as_str().to_string());
             if let Some(v) = found {
-                t.version = Some(v);
+                t.version = Some(v.clone());
+                if t.outdated.is_none() {
+                    let cur_db = db();
+                    if let Some(c) = cur_db.by_name.get(&t.name).and_then(|&i| cur_db.techs.get(i)) {
+                        let branch_eol = eol_branch_note(&c.rule.eol_branches, &v);
+                        let cycle_eol = cur_db
+                            .eol
+                            .get(&t.name)
+                            .and_then(|cy| eol_cycle_note(cy, &v));
+                        t.outdated = match (&c.rule.eol, &c.rule.outdated_below) {
+                            (Some(e), _) => Some(e.clone()),
+                            _ if branch_eol.is_some() => branch_eol,
+                            _ if cycle_eol.is_some() => cycle_eol,
+                            (_, Some(min)) if version_lt(&v, min) => {
+                                Some(format!("версия {v} старее {min}"))
+                            }
+                            _ => None,
+                        };
+                    }
+                }
                 t.evidence.push(format!("script banner: {url}"));
                 if !t.signals.iter().any(|s| s == "script") {
                     t.signals.push("script".into());

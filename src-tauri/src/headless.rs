@@ -333,6 +333,9 @@ pub fn run_headless_with(
 
     loop {
         if !cancel_sent && (cancel.load(Ordering::SeqCst) || CANCEL_FLAG.load(Ordering::SeqCst)) {
+            if session.claimed_by_ui.load(Ordering::SeqCst) {
+                break;
+            }
             cancel_sent = true;
             awarn!("headless {project}: получена отмена, останавливаю скан с сохранением точки");
             let _ = rt.block_on(engine.invoke("scan_stop", json!({ "reason": "workmanager" })));
@@ -347,6 +350,9 @@ pub fn run_headless_with(
             }
             Err(RecvTimeoutError::Timeout) => {
                 if t0.elapsed() >= hard_ceiling {
+                    if session.claimed_by_ui.load(Ordering::SeqCst) {
+                        break;
+                    }
                     awarn!(
                         "headless {project}: превышен общий потолок ожидания, аварийная остановка"
                     );
@@ -792,11 +798,32 @@ mod tests {
     use foca_net::testserver::{TestResponse, TestServer};
 
     pub(super) static TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    pub(super) fn guard() -> MutexGuard<'static, ()> {
-        TEST_LOCK
+    pub(super) struct TestGuard(#[allow(dead_code)] MutexGuard<'static, ()>);
+    impl Drop for TestGuard {
+        fn drop(&mut self) {
+            if HEADLESS_RUNNING.load(Ordering::SeqCst) {
+                let live = lock(live_slot()).as_ref().map(|s| s.engine.clone());
+                if let Some(en) = live {
+                    if let Ok(rt) = runtime() {
+                        let _ = rt.block_on(en.invoke("scan_stop", json!({ "reason": "test_cleanup" })));
+                    }
+                }
+                for _ in 0..200 {
+                    if !HEADLESS_RUNNING.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+            }
+            mark_ui_open(false);
+        }
+    }
+    pub(super) fn guard() -> TestGuard {
+        let g = TEST_LOCK
             .get_or_init(|| Mutex::new(()))
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(|p| p.into_inner());
+        TestGuard(g)
     }
 
     pub(super) fn offline_cfg(dir: &Path, base: &str) -> EngineConfig {

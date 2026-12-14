@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 2.0.0-beta.4.1 (latest pre-release) | ✅ security fixes |
+| 2.0.0-beta.5.1 (latest pre-release) | ✅ security fixes |
 | 1.x | ✖, please update (uninstall first: 2.0 is signed with a new key) |
 
 Fixes land on `main` and ship in the next beta.
@@ -19,7 +19,7 @@ Report it privately through GitHub Security Advisories: open the repository's **
 
 Please include:
 
-- the app version and build (`foss` or `play`, shown in Settings → About) and the Android version;
+- the app version (shown in Settings → About) and the Android version;
 - what an attacker can do and the steps or a proof of concept to reproduce it;
 - whether it needs a crafted document, a malicious site, a plugin or physical access to the phone.
 
@@ -44,8 +44,9 @@ through scans you start yourself.
 
 - **Storage**: one SQLite file per project in private app storage; Android backup is disabled.
 - **Keys**: API keys and alert tokens live in Android Keystore (KeyVault), never in settings, logs or reports.
-- **Secrets and personal data**: personal data is masked before it is stored; secrets stay hidden until you confirm
-  with a fingerprint or the PIN; AI prompts use placeholders and you review them before sending.
+- **Secrets and personal data**: full values are stored only in private on-device project storage and masked in
+  exports/reports when the masking option is enabled (and in AI prompts via placeholders reviewed before sending);
+  secret values stay hidden in the UI until you confirm with a fingerprint or the PIN.
 - **App lock**: PIN at launch, auto-lock, a panic PIN that wipes all data, clipboard clearing; screenshot blocking is
   an opt-in switch.
 - **Encrypted export**: `.foca.enc` uses PBKDF2-HMAC-SHA256 (210,000 iterations) and ChaCha20-Poly1305; passwords are

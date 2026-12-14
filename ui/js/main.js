@@ -168,7 +168,7 @@
       opening = p.id;
       const done = path => {
         opening = null;
-        F.reset(path);
+        if (/^\/open\//.test(F.current() || "")) F.reset(path);
       };
       F.api.project_open(p.id).then(
         () => done(scan ? ["/p/overview", "/new"] : ["/p/overview"]),

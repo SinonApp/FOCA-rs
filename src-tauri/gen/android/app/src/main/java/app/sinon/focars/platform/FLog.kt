@@ -47,6 +47,7 @@ object FLog {
   const val KEEP = 3
 
   @Volatile private var file: File? = null
+  @Volatile private var logcatEnabled: Boolean = false
   private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "foca-flog").apply { isDaemon = true } }
   private val fmt = object : ThreadLocal<SimpleDateFormat>() {
     override fun initialValue() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.ROOT)
@@ -59,6 +60,11 @@ object FLog {
     else File(ctx.applicationContext.applicationInfo.dataDir)
 
   fun init(ctx: Context) {
+    try {
+      logcatEnabled = (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    } catch (_: Throwable) {
+      logcatEnabled = false
+    }
     if (file != null) return
     try { file = File(logDir(ctx), FILE) } catch (_: Throwable) {}
   }
@@ -76,7 +82,9 @@ object FLog {
   }
 
   private fun log(prio: Int, lv: String, msg: String, e: Throwable?) {
-    try { if (e != null) Log.println(prio, TAG, msg + "\n" + Log.getStackTraceString(e)) else Log.println(prio, TAG, msg) } catch (_: Throwable) {}
+    if (logcatEnabled) {
+      try { if (e != null) Log.println(prio, TAG, msg + "\n" + Log.getStackTraceString(e)) else Log.println(prio, TAG, msg) } catch (_: Throwable) {}
+    }
     val f = file ?: return
     val l = try { line(lv, msg, e) } catch (_: Throwable) { return }
     try { io.execute { write(f, l) } } catch (_: Throwable) {}
@@ -84,7 +92,9 @@ object FLog {
 
   /** Writes synchronously (crash handler: the process is about to die). */
   fun flushSync(msg: String, e: Throwable?) {
-    try { Log.e(TAG, msg, e) } catch (_: Throwable) {}
+    if (logcatEnabled) {
+      try { Log.e(TAG, msg, e) } catch (_: Throwable) {}
+    }
     val f = file ?: return
     write(f, try { line("E", msg, e) } catch (_: Throwable) { return })
   }

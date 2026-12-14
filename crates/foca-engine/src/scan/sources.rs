@@ -62,6 +62,9 @@ pub const SEARCH_SOURCES: &[&str] = &[
     "searx_pool",
     "brave",
     "searx",
+    "vt",
+    "st",
+    "github",
     "crawler",
 ];
 
@@ -172,6 +175,21 @@ pub const SOURCES: &[(&str, &str, Option<&str>, bool, bool)] = &[
         false,
     ),
     ("searx", "SearXNG", Some("searx"), false, false),
+    ("vt", "VirusTotal (с ключом)", Some("vt"), true, false),
+    (
+        "st",
+        "SecurityTrails (с ключом)",
+        Some("st"),
+        true,
+        false,
+    ),
+    (
+        "github",
+        "GitHub Code Search (с ключом)",
+        Some("github"),
+        true,
+        false,
+    ),
     ("dns", "DNS / CT", None, false, false),
     ("internetdb", "Shodan InternetDB", None, false, false),
     (

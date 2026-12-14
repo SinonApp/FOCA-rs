@@ -110,7 +110,7 @@ pub fn context_is_unix(ctx: &str) -> bool {
     let low = ctx.to_ascii_lowercase();
     [
         "ubuntu", "debian", "linux", "centos", "rhel", "red hat", "alpine", "freebsd", "openbsd",
-        "netbsd", "suse", "opensuse", "fedora", "arch", "macos", "darwin", "php-fpm",
+        "netbsd", "suse", "opensuse", "fedora", "arch linux", "archlinux", "macos", "darwin", "php-fpm",
     ]
     .iter()
     .any(|t| low.contains(t))

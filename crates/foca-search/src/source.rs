@@ -545,7 +545,12 @@ fn finish_one(one: &mut OneRun, ctx: &SearchCtx) {
     if let Some(f) = one.found.as_mut() {
         let urls: Vec<FoundUrl> = std::mem::take(&mut f.urls)
             .into_iter()
-            .filter(|u| ctx.filter.matches(u.target_url()).is_some())
+            .filter(|u| {
+                ctx.filter.matches(u.target_url()).is_some()
+                    || u.hint_ext
+                        .as_deref()
+                        .is_some_and(|e| ctx.filter.allows_ext(e))
+            })
             .filter(|u| !ctx.is_known(u))
             .collect();
         let urls = take_balanced(urls, ctx.limit, ctx.images);

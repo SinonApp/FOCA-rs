@@ -205,12 +205,16 @@ pub fn compute_manifest_sha256(m: &PluginManifest) -> String {
     hasher.update(b":");
     hasher.update(m.version.as_bytes());
     hasher.update(b":");
+    hasher.update(m.kind.as_bytes());
+    hasher.update(b":");
     hasher.update(m.runtime.as_bytes());
     if let Some(w) = &m.wasm_b64 {
         hasher.update(b":wasm:");
         hasher.update(w.as_bytes());
     }
     if let Some(d) = &m.declarative {
+        hasher.update(b":extract:");
+        hasher.update(d.extract_kind.as_bytes());
         if let Some(u) = &d.url_template {
             hasher.update(b":url:");
             hasher.update(u.as_bytes());
@@ -218,6 +222,20 @@ pub fn compute_manifest_sha256(m: &PluginManifest) -> String {
         if let Some(p) = &d.pattern {
             hasher.update(b":pat:");
             hasher.update(p.as_bytes());
+        }
+        if let Some(h) = &d.header_name {
+            hasher.update(b":hdr:");
+            hasher.update(h.as_bytes());
+        }
+        if let Some(ks) = &d.key_slot {
+            hasher.update(b":key:");
+            hasher.update(ks.as_bytes());
+        }
+        hasher.update(b":sev:");
+        hasher.update(d.severity.as_bytes());
+        if let Some(t) = &d.title {
+            hasher.update(b":title:");
+            hasher.update(t.as_bytes());
         }
         hasher.update(b":target:");
         hasher.update(if d.touches_target { b"1" } else { b"0" });

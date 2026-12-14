@@ -38,7 +38,7 @@ pub struct Endpoint {
 }
 
 /// A discovered secret.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct SecretHit {
     /// `aws_access_key`, `google_api_key`, `slack_token`, `github_token`, `stripe_secret`, `jwt`,
     /// `private_key`, `telegram_bot_token`, `yandex_cloud_api_key`, `sendgrid_key`,
@@ -67,6 +67,23 @@ pub struct SecretHit {
     /// empty (not a JWT, undecodable or neutral claims).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub key_scope: String,
+}
+
+impl std::fmt::Debug for SecretHit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SecretHit")
+            .field("kind", &self.kind)
+            .field("title", &self.title)
+            .field("value", &self.masked)
+            .field("masked", &self.masked)
+            .field("fingerprint", &self.fingerprint)
+            .field("line", &self.line)
+            .field("entropy", &self.entropy)
+            .field("sev", &self.sev)
+            .field("query_host", &self.query_host)
+            .field("key_scope", &self.key_scope)
+            .finish()
+    }
 }
 
 /// Analysis result for one JS file (or inline script).
@@ -244,21 +261,38 @@ pub fn find_secrets(text: &str) -> Vec<SecretHit> {
     }
     // Context is built after all matches are collected: neighbouring secrets may fall into the
     // window, so every value overlapping it is masked (the window grows to their boundaries).
+    // Sort spans by start offset and track max_end prefix for O(log S) window lookup.
+    let mut order: Vec<usize> = (0..spans.len()).collect();
+    order.sort_by_key(|&idx| spans[idx].0);
+    let sorted: Vec<(usize, usize, String)> = order.iter().map(|&idx| spans[idx].clone()).collect();
+    let mut inv = vec![0usize; spans.len()];
+    for (new_pos, &old_idx) in order.iter().enumerate() {
+        inv[old_idx] = new_pos;
+    }
+    let mut max_end = Vec::with_capacity(sorted.len());
+    let mut run_max = 0usize;
+    for (_, e2, _) in &sorted {
+        run_max = run_max.max(*e2);
+        max_end.push(run_max);
+    }
     for (i, h) in out.iter_mut().enumerate() {
-        let (st, en, _) = &spans[out_spans[i]];
+        let (st, en, _) = &sorted[inv[out_spans[i]]];
         let mut a = floor_char(text, st.saturating_sub(40));
         let mut b = floor_char(text, en + 40);
-        for (s2, e2, _) in &spans {
+        let mut lo = max_end.partition_point(|&me| me <= a);
+        let mut hi = sorted.partition_point(|(s2, _, _)| *s2 < b);
+        for (s2, e2, _) in &sorted[lo..hi] {
             if *s2 < b && *e2 > a {
                 a = a.min(*s2);
                 b = b.max(*e2);
             }
         }
-        let mut inside: Vec<&(usize, usize, String)> = spans
+        lo = max_end.partition_point(|&me| me <= a);
+        hi = sorted.partition_point(|(s2, _, _)| *s2 < b);
+        let inside: Vec<&(usize, usize, String)> = sorted[lo..hi]
             .iter()
             .filter(|(s2, e2, _)| *s2 >= a && *e2 <= b)
             .collect();
-        inside.sort_by_key(|s| s.0);
         let mut ctx = String::new();
         let mut pos = a;
         for (s2, e2, mk) in inside {

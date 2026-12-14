@@ -94,12 +94,28 @@ impl ProjectDb {
         Ok(ids.iter().filter_map(|id| map.get(id).cloned()).collect())
     }
 
-    /// Cheap revision stamp that changes whenever documents, entities, findings, infra or scans change.
+    /// Cheap revision stamp that changes whenever project metadata, scope, settings, documents,
+    /// entities, findings, infra or scans change (including in-place updates).
     pub fn cache_token(&self) -> Result<String> {
-        let (dc, dmax, ddel): (i64, i64, i64) = self.conn().query_row(
-            "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0) FROM documents",
+        let pupd: String = self.conn().query_row(
+            "SELECT COALESCE(updated_at, '') FROM project LIMIT 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| r.get(0),
+        )?;
+        let sc_len: i64 = self.conn().query_row(
+            "SELECT COALESCE(SUM(LENGTH(json)), 0) FROM scope",
+            [],
+            |r| r.get(0),
+        )?;
+        let (st_c, st_len): (i64, i64) = self.conn().query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(value_json)), 0) FROM settings",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let (dc, dmax, ddel, dlen): (i64, i64, i64, i64) = self.conn().query_row(
+            "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0), COALESCE(SUM(COALESCE(LENGTH(metadata_json), 0) + COALESCE(LENGTH(status), 0) + COALESCE(LENGTH(error), 0)), 0) FROM documents",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
         let eupd: String = self.conn().query_row(
             "SELECT COALESCE(MAX(updated_at), '') FROM entities",
@@ -111,13 +127,17 @@ impl ProjectDb {
             [],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        let ic: i64 = self
-            .conn()
-            .query_row("SELECT COUNT(*) FROM infra", [], |r| r.get(0))?;
+        let (ic, ilen): (i64, i64) = self.conn().query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(json)), 0) FROM infra",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
         let sc: i64 = self
             .conn()
             .query_row("SELECT COUNT(*) FROM scans", [], |r| r.get(0))?;
-        Ok(format!("{dc}:{dmax}:{ddel}|{eupd}|{fc}:{fupd}|{ic}:{sc}"))
+        Ok(format!(
+            "{pupd}:{sc_len}|{st_c}:{st_len}|{dc}:{dmax}:{ddel}:{dlen}|{eupd}|{fc}:{fupd}|{ic}:{ilen}:{sc}"
+        ))
     }
 
     /// Bulk-updates the status of all non-retired findings matching `rule` (optionally

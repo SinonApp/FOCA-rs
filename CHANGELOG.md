@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
+## 2.0.0-beta.5.1: 2026-12-14
+
+### Fixed
+
+- **Security & OPSEC hardening**: prevented panic-PIN wipe during settings verification (`verify_only`), enforced `Scope` filtering on `httpx`/`nuclei`/STIX exports and FCrDNS lookups, fixed mixed public/private SSRF check and fail-closed proxy IP exclusions, honored `local_only` in `HickoryDns`, added `SsrfGuard` + proxy synchronization to Android `RenderFetcher`/`WebScreenshotter`, restricted `VerifyDialog` navigation to allowed challenge domains, gated `FLog` logcat output behind `FLAG_DEBUGGABLE`, enabled SQLite `PRAGMA secure_delete=ON`, stripped untrusted `local_path` on DB import, redacted secrets/PII in `Debug` output and URL userinfo, and prevented `KeyVault` key collisions and accidental deletion on `AEADBadTagException`.
+- **Parser & memory safety (OOM/DoS)**: bounded RTF nesting depth, OLE property-set heap budget and offset dedup, Android AXML string pool and attribute limits, PDF `FlateDecode` layers and `/XRef` trailers with O(log n) `get_before` and binary-searched CMap/Widths, OOXML hidden columns, Visio text cap, BIFF SST reads, RAW `PreviewGuard` RAII cleanup, and sourcemap clone caps.
+- **Engine, analysis, network & CLI reliability**: unified DNS resolver settings, preserved `NetFacts` on early stage exit, fixed `FinishGuard`/cancellation races, `Core::db()` open race, `patch.ner` toggle detection, ONNX NER SHA-256 verification and lock-free load with fallback on inference errors, reloadable `endoflife` index with word-boundary matching and Windows Server `{key}` CPE substitution, `foca-fuzz` mutex/catch-all/u128 overflow fixes, `foca-report` fallback diff (`fixed`/`persisting`) and export column/Markdown/dictionary options, and `foca serve` loopback `Host`/`Origin` enforcement.
+- **UI, Android bridge & QA**: fixed `bridge.rs`/`policy.rs`/`headless` service lifecycle and `on_fgs_timeout` edge cases, moved Android `share_file`/`copyPicked` off the UI thread with size caps, merged concurrent `ShareInbox` intents, fixed `launch` custom 0-module guard and full draft persistence, `scan` sync reconciliation and warning events, `reextract` double-tap/cancel recovery, `findings` stale selection and `fd-rescan`, `infra` `no_sni` certs and multi-tenant/CT aggregation, `settings` active-scan `finished_at` crash, `sources` rollback, `wordlists` delete confirmation, `update` install retry, `core` sheet `pointercancel` and unknown route fallback, and `qa/run-all.sh`/`qa/real-e2e.sh` mode validation.
+
+---
+
 ## 2.0.0-beta.5: 2026-12-14
 
 ### Added

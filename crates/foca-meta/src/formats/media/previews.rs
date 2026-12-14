@@ -137,6 +137,31 @@ thread_local! {
     static PREVIEW: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// RAII guard that clears the per-thread preview buffer on drop, preventing up to 32 MiB from
+/// leaking across panics or early `?` returns.
+pub(crate) struct PreviewGuard;
+
+impl PreviewGuard {
+    pub(crate) fn new() -> Self {
+        PREVIEW.with(|p| {
+            let mut v = p.borrow_mut();
+            v.clear();
+            v.shrink_to_fit();
+        });
+        Self
+    }
+}
+
+impl Drop for PreviewGuard {
+    fn drop(&mut self) {
+        PREVIEW.with(|p| {
+            let mut v = p.borrow_mut();
+            v.clear();
+            v.shrink_to_fit();
+        });
+    }
+}
+
 /// Compares the smallest JPEG (thumbnail) with the largest preview; always call it after
 /// collecting previews (it clears the per-thread preview buffer).
 pub(crate) fn finish_previews(meta: &mut Metadata) {

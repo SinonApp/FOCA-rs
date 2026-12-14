@@ -176,8 +176,9 @@ pub fn parse_response(query: &str, v: &Value) -> Result<GrepAppResult, GrepAppEr
 
 /// Builds the request URL (`base` is normally [`DEFAULT_BASE`], a local server in tests).
 pub fn search_url(base: &str, query: &str, page: u32) -> String {
-    let mut u =
-        url::Url::parse(&format!("{}/api/search", base.trim_end_matches('/'))).expect("base url");
+    let raw = format!("{}/api/search", base.trim_end_matches('/'));
+    let mut u = url::Url::parse(&raw)
+        .unwrap_or_else(|_| url::Url::parse(&format!("{DEFAULT_BASE}/api/search")).expect("default base"));
     u.query_pairs_mut()
         .append_pair("q", query)
         .append_pair("page", &page.max(1).to_string());

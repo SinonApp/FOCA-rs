@@ -328,6 +328,7 @@ fn setup(conn: &Connection) -> Result<()> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "secure_delete", "ON")?;
     Ok(())
 }
 
@@ -444,11 +445,11 @@ impl ProjectDb {
         let bytes = match res {
             Ok(_) => std::fs::read(&tmp),
             Err(e) => {
-                let _ = std::fs::remove_file(&tmp);
+                crate::remove_project_files(&tmp);
                 return Err(StoreError::Sqlite(e));
             }
         };
-        let _ = std::fs::remove_file(&tmp);
+        crate::remove_project_files(&tmp);
         Ok(bytes?)
     }
 

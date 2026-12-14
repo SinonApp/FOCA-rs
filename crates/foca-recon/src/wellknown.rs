@@ -589,6 +589,8 @@ pub async fn harvest_from_archive(
 #[derive(Default)]
 struct Collector {
     rep: WellKnownReport,
+    seen_docs: BTreeSet<String>,
+    seen_hidden: BTreeSet<String>,
 }
 
 impl Collector {
@@ -657,11 +659,11 @@ impl Collector {
                 let r = parse_robots(body, source);
                 for h in &r.interesting {
                     if (h.reason == "document" || is_document_url(&h.path))
-                        && !self.rep.documents.contains(&h.path)
+                        && self.seen_docs.insert(h.path.clone())
                     {
                         self.rep.documents.push(h.path.clone());
                     }
-                    if !self.rep.hidden_paths.iter().any(|x| x.path == h.path) {
+                    if self.seen_hidden.insert(h.path.clone()) {
                         self.rep.hidden_paths.push(h.clone());
                     }
                 }

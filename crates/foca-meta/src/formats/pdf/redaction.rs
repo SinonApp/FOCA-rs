@@ -525,6 +525,7 @@ pub(crate) fn scan_page_with(
         });
     }
     let mut grouped: Vec<(usize, String)> = Vec::new(); // box index, text
+    let mut cell_cache: Vec<Option<bool>> = vec![None; all_boxes.len()];
     for t in &texts {
         let ta = area(&t.rect);
         if ta <= 0.0 {
@@ -534,11 +535,15 @@ pub(crate) fn scan_page_with(
         // highlights, form fields and backgrounds. Unapplied /Redact annotations count with any
         // fill (the author meant to redact there).
         let hit = all_boxes.iter().enumerate().find(|(i, b)| {
-            b.seq > t.seq
+            if !(b.seq > t.seq
                 && (b.fill == Fill::Black || b.seq == usize::MAX)
                 && page_area.is_none_or(|pa| area(&b.rect) < pa * 0.8)
-                && intersection(&t.rect, &b.rect) / ta >= 0.6
-                && !table_cell(&all_boxes, *i)
+                && intersection(&t.rect, &b.rect) / ta >= 0.6)
+            {
+                return false;
+            }
+            let is_cell = *cell_cache[*i].get_or_insert_with(|| table_cell(&all_boxes, *i));
+            !is_cell
         });
         if let Some((bi, _)) = hit {
             match grouped.iter_mut().find(|(i, _)| *i == bi) {

@@ -681,6 +681,10 @@ fn apply_tables(bundle: Option<&SigBundleV1>) {
         "webappanalyzer",
         foca_recon::tech::install_upstream(Some(&tech), Some(&eol)).map(|c| c.0),
     );
+    report(
+        "endoflife",
+        foca_analysis::software::install_endoflife(&eol),
+    );
     let txt = |id: &str| String::from_utf8(pick(id)).unwrap_or_default();
     report(
         "saas_dns",

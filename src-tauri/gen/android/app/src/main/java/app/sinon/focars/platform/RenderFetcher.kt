@@ -26,6 +26,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.ByteArrayInputStream
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
@@ -110,7 +111,8 @@ object RenderFetcher {
   private fun run(app: Context, req: JSONObject, t0: Long, deadline: Long): String {
     val name = req.optString("session", "default").ifEmpty { "default" }
     val ua = req.optString("ua", "")
-    applyProxy(req.optString("proxy", ""), deadline)?.let { return err(it) }
+    val proxy = req.optString("proxy", "").trim()
+    applyProxy(proxy, deadline)?.let { return err(it) }
     val s = onMain(10_000) { session(app, name, ua) } ?: return err("WebView не создан (нет WebView в системе?)")
     val out = JSONObject()
     s.hosts = if (req.optBoolean("collect_hosts", false)) java.util.Collections.synchronizedSet(LinkedHashSet()) else null
@@ -124,6 +126,11 @@ object RenderFetcher {
       main.post { s.wv.loadDataWithBaseURL(base, inline, "text/html", "utf-8", null) }
       waitUntil(deadline) { s.finished > mark || s.error != null }
     } else if (url.isNotEmpty()) {
+      val resolver: ((String) -> List<ByteArray>)? = if (proxy.isEmpty()) SsrfGuard.systemResolver else null
+      if (SsrfGuard.isBlockedUrl(url, resolver)) {
+        FLog.w("render[$name]: заблокирован небезопасный URL")
+        return err("небезопасный URL заблокирован (SSRF)")
+      }
       FLog.i("render[$name]: открыть $url")
       val mark = s.finished
       s.status = 0; s.error = null
@@ -270,17 +277,33 @@ object RenderFetcher {
     wv.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     wv.webViewClient = object : WebViewClient() {
       override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-        val u = request?.url?.scheme?.lowercase() ?: return true
-        return u != "http" && u != "https"
+        val uri = request?.url ?: return true
+        val scheme = uri.scheme?.lowercase() ?: return true
+        if (scheme != "http" && scheme != "https") return true
+        val host = SsrfGuard.hostOf(uri.toString()) ?: return true
+        return SsrfGuard.literalVerdict(host) == SsrfGuard.Verdict.BLOCKED
       }
       override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         if (s.status == 0) s.status = 200
       }
       override fun onPageFinished(view: WebView?, url: String?) { s.finished++ }
       override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-        // Observe only: the request goes on unchanged (null = default loading).
-        s.hosts?.let { RenderLogic.addHost(it, request?.url?.host) }
-        return null
+        val uri = request?.url ?: return blockedResponse()
+        return when (uri.scheme?.lowercase()) {
+          "data", "blob", "about" -> null
+          "http", "https" -> {
+            val raw = uri.toString()
+            val resolver: ((String) -> List<ByteArray>)? =
+              if (proxyApplied == null) SsrfGuard.systemResolver else null
+            if (SsrfGuard.isBlockedUrl(raw, resolver)) {
+              blockedResponse()
+            } else {
+              s.hosts?.let { RenderLogic.addHost(it, uri.host) }
+              null
+            }
+          }
+          else -> blockedResponse()
+        }
       }
       override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, resp: WebResourceResponse?) {
         if (request?.isForMainFrame == true) s.status = resp?.statusCode ?: 0
@@ -303,20 +326,25 @@ object RenderFetcher {
     CookieManager.getInstance().flush()
   }
 
+  private val proxyLock = Any()
+
+  private fun blockedResponse(): WebResourceResponse =
+    WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
   /** Public wrapper for [WebScreenshotter] so all process WebViews share ProxyController state. */
   fun ensureProxy(p: String, deadline: Long): String? = applyProxy(p, deadline)
 
   /** Applies a proxy to all WebViews of the process (ADR-0013); returns `null` on success, otherwise the refusal reason.
    *  Always calls `clearProxyOverride` before `setProxyOverride` (Android API 34+ reliability) and NEVER registers `.addDirect()`. */
-  private fun applyProxy(p: String, deadline: Long): String? {
+  private fun applyProxy(p: String, deadline: Long): String? = synchronized(proxyLock) {
     val trimmed = p.trim()
     val want = if (trimmed.isEmpty()) null else trimmed
     if (want != null && (want.startsWith("socks5://", ignoreCase = true) || want.startsWith("socks5h://", ignoreCase = true))) {
-      return "WebView requires local HTTP->SOCKS5 loopback bridge (socks5h:// via ProxyBridge)"
+      return@synchronized "WebView requires local HTTP->SOCKS5 loopback bridge (socks5h:// via ProxyBridge)"
     }
-    if (want == proxyApplied) return null
+    if (want == proxyApplied) return@synchronized null
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-      return if (want == null) null else "WebView PROXY_OVERRIDE not supported: direct request blocked"
+      return@synchronized if (want == null) null else "WebView PROXY_OVERRIDE not supported: direct request blocked"
     }
     val done = CountDownLatch(1)
     val fail = AtomicReference<String?>(null)
@@ -342,11 +370,17 @@ object RenderFetcher {
         }
       } catch (e: Throwable) { fail.set("WebView proxy: $e"); done.countDown() }
     }
-    done.await(maxOf(1000L, minOf(10_000L, deadline - System.currentTimeMillis())), TimeUnit.MILLISECONDS)
-    fail.get()?.let { FLog.w(it); return it }
+    val ok = done.await(maxOf(1000L, minOf(10_000L, deadline - System.currentTimeMillis())), TimeUnit.MILLISECONDS)
+    if (!ok) {
+      proxyApplied = null
+      val msg = "WebView proxy apply timed out: direct request blocked"
+      FLog.w(msg)
+      return@synchronized msg
+    }
+    fail.get()?.let { FLog.w(it); return@synchronized it }
     proxyApplied = want
     FLog.i("render: WebView proxy ${want ?: "cleared"}")
-    return null
+    return@synchronized null
   }
 
   private fun <T> onMain(timeoutMs: Long, f: () -> T): T? {

@@ -215,7 +215,18 @@
       : "";
 
   // ---------- certificates ----------
-  const certsOf = host => data().cert.filter(c => c.host === host);
+  const certsOf = host => {
+    const hObj = (F.db.hosts || []).find(x => x.name === host);
+    const ips =
+      hObj && hObj.ip
+        ? String(hObj.ip)
+            .split(/[\s,]+/)
+            .filter(Boolean)
+        : [];
+    return data().cert.filter(
+      c => c.host === host || (c.ip && c.ip === host) || (c.mode === "no_sni" && ips.includes(c.host)),
+    );
+  };
   const issueSev = i => i.severity || i.sev || "info";
   const SEV_RANK = { crit: 0, high: 1, warn: 2, low: 3, info: 4 };
   const worst = list =>
@@ -316,9 +327,8 @@
         });
       })
       .join("");
-    const ct = d.ct[0];
-    const ab = ct ? ct.abandoned || [] : [];
-    const tl = ct ? ct.timeline || [] : [];
+    const ab = d.ct.flatMap(ct => (ct && ct.abandoned) || []);
+    const tl = d.ct.flatMap(ct => (ct && ct.timeline) || []);
     return (
       `<div class="dt-bar"><span class="dt-bar-n">${plural(certs.length, F.t("infra.cert_one", "сертификат"), F.t("infra.cert_few", "сертификата"), F.t("infra.cert_many", "сертификатов"))}${bad ? ` · ${F.t("infra.with_issues", { n: bad }, "с замечаниями {n}")}` : ""}</span></div>` +
       (certs.length
@@ -449,10 +459,15 @@
           .join("")
       : note(F.t("infra.saas_none", "Сервисы организации по DNS-записям не определены."));
     const unknown = [].concat(...d.saas.map(s => s.unknown || []));
-    const tenant = d.tenant.find(t => t.exists);
-    const tenantHtml = tenant
-      ? ui.secH("Microsoft 365") +
-        `<div class="kv if-tenant">${kvr(F.t("infra.tenant", "Арендатор"), `<span class="mono">${esc((tenant.openid || {}).tenant_id || "-")}</span>`)}${kvr(F.t("infra.region", "Регион"), esc((tenant.openid || {}).region_scope || "-"))}${kvr(F.t("infra.signin", "Вход"), (tenant.realm || {}).namespace === "federated" ? pill("warn", F.t("infra.federated", "Федерация (свой сервер входа)"), "users") : (tenant.realm || {}).namespace === "managed" ? pill("ok", F.t("infra.managed", "Облачный (Entra ID)"), "check") : pill("mute", F.t("infra.undetermined", "не определён")))}${tenant.federation_host ? kvr("AD FS", `<span class="mono">${esc(tenant.federation_host)}</span>`) : ""}${(tenant.tenant_domains || []).length ? kvr(F.t("infra.domains", "Домены"), `<span class="mono">${esc(tenant.tenant_domains.join(", "))}</span>`) : ""}</div>` +
+    const tenants = d.tenant.filter(t => t.exists);
+    const tenantHtml = tenants.length
+      ? ui.secH("Microsoft 365", tenants.length > 1 ? tenants.length : "") +
+        tenants
+          .map(
+            tenant =>
+              `<div class="kv if-tenant">${kvr(F.t("infra.tenant", "Арендатор"), `<span class="mono">${esc((tenant.openid || {}).tenant_id || "-")}</span>`)}${kvr(F.t("infra.region", "Регион"), esc((tenant.openid || {}).region_scope || "-"))}${kvr(F.t("infra.signin", "Вход"), (tenant.realm || {}).namespace === "federated" ? pill("warn", F.t("infra.federated", "Федерация (свой сервер входа)"), "users") : (tenant.realm || {}).namespace === "managed" ? pill("ok", F.t("infra.managed", "Облачный (Entra ID)"), "check") : pill("mute", F.t("infra.undetermined", "не определён")))}${tenant.federation_host ? kvr("AD FS", `<span class="mono">${esc(tenant.federation_host)}</span>`) : ""}${(tenant.tenant_domains || []).length ? kvr(F.t("infra.domains", "Домены"), `<span class="mono">${esc(tenant.tenant_domains.join(", "))}</span>`) : ""}</div>`,
+          )
+          .join("") +
         note(
           `${esc(F.t("infra.m365_note", "Сведения из открытых эндпоинтов Microsoft (OpenID, getuserrealm). К серверам заказчика запросов не было."))}${more("m365-help")}`,
         )
@@ -513,7 +528,7 @@
         F.t("infra.svc_one", "сервис"),
         F.t("infra.svc_few", "сервиса"),
         F.t("infra.svc_many", "сервисов"),
-      )}${tenant ? " · Microsoft 365" : ""}${cdnHosts.length ? ` · ${F.t("infra.cdn_count", { n: cdnHosts.length }, "CDN/облака: {n}")}` : ""}</span></div>` +
+      )}${tenants.length ? " · Microsoft 365" : ""}${cdnHosts.length ? ` · ${F.t("infra.cdn_count", { n: cdnHosts.length }, "CDN/облака: {n}")}` : ""}</span></div>` +
       ui.secH(F.t("infra.saas_title", "Сервисы организации")) +
       saasHtml +
       (unknown.length

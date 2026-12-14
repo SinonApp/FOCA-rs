@@ -44,7 +44,8 @@ pub(crate) fn resolve_proxy_spec(n: &Value, group: Option<&str>) -> Option<Strin
         let addr = n["addr"].as_str().unwrap_or("127.0.0.1:9050").trim();
         if !addr.is_empty() {
             return Some(match n["type"].as_str().unwrap_or("socks5") {
-                "http" | "https" => format!("http://{addr}"),
+                "http" => format!("http://{addr}"),
+                "https" => format!("https://{addr}"),
                 _ => format!("socks5h://{addr}"),
             });
         }
@@ -340,6 +341,42 @@ impl Core {
         NetClient::with_clock(cfg, scope, sink, self.clock.clone())
             .map_err(|e| CmdError::new("net", e.to_string()))
     }
+}
+
+/// Builds the scan/toolbox DNS resolver from `settings.net`:
+/// honours `net.dns_mode` (or `auto`), plus custom resolver IPs from `net.dns_custom` /
+/// `net.dnsCustom` when `net.dns == "custom"` (or when `net.dns` is unset and `dns_custom` is set).
+pub(crate) fn dns_resolver(
+    settings: &Value,
+    net: &NetClient,
+) -> Result<Arc<dyn foca_net::dns::DnsLookup>, foca_net::NetError> {
+    let n = &settings["net"];
+    let mode = n["dns_mode"]
+        .as_str()
+        .map(foca_net::doh::DnsMode::parse)
+        .unwrap_or_default();
+    let mut dcfg = foca_net::dns::DnsConfig::default();
+    let dns_kind = n["dns"].as_str().unwrap_or("");
+    if dns_kind != "system" {
+        if let Some(raw) = n["dns_custom"]
+            .as_str()
+            .or_else(|| n["dnsCustom"].as_str())
+        {
+            dcfg.servers = raw
+                .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+                .filter_map(|tok| {
+                    let t = tok.trim();
+                    if t.is_empty() {
+                        return None;
+                    }
+                    t.parse::<std::net::IpAddr>().ok().or_else(|| {
+                        t.parse::<std::net::SocketAddr>().ok().map(|sa| sa.ip())
+                    })
+                })
+                .collect();
+        }
+    }
+    foca_net::doh::resolver(mode, &dcfg, net)
 }
 
 #[cfg(test)]

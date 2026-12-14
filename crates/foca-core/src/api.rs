@@ -224,20 +224,53 @@ pub struct ScopeDto {
     pub excl: Vec<String>,
 }
 
-/// The checkable scope of a UI scope: targets and exclusions that do not parse are dropped.
+fn parse_excl_entry(raw: &str) -> Option<Target> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Ok(t) = Target::parse(s) {
+        return Some(t);
+    }
+    // Fall back for `host:port` / `[ipv6]:port` exclusions so they are not silently dropped.
+    if !s.contains("://") {
+        let host = if let Some(rest) = s.strip_prefix('[') {
+            rest.split(']').next()
+        } else if s.matches(':').count() == 1 {
+            let (h, p) = s.split_once(':')?;
+            p.chars().all(|c| c.is_ascii_digit()).then_some(h)
+        } else {
+            None
+        };
+        if let Some(h) = host {
+            if let Ok(t) = Target::parse(h) {
+                return Some(t);
+            }
+        }
+    }
+    None
+}
+
+/// The checkable scope of a UI scope: preserves explicit `org` targets and strips `:port`
+/// suffixes on exclusions before parsing.
 impl From<&ScopeDto> for Scope {
     fn from(s: &ScopeDto) -> Scope {
         Scope {
             targets: s
                 .targets
                 .iter()
-                .filter_map(|t| Target::parse(&t.v).ok())
+                .filter_map(|t| {
+                    if t.kind == "org" {
+                        let name = t.v.trim();
+                        (!name.is_empty()).then(|| Target::Org {
+                            name: name.to_string(),
+                        })
+                    } else {
+                        Target::parse(&t.v).ok()
+                    }
+                })
                 .collect(),
-            excludes: s
-                .excl
-                .iter()
-                .filter_map(|t| Target::parse(t).ok())
-                .collect(),
+            excludes: s.excl.iter().filter_map(|t| parse_excl_entry(t)).collect(),
             active_phase: false,
         }
     }
@@ -673,6 +706,7 @@ pub struct FindingProvenance {
 
 /// `Finding`. Extra field: `provenance`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Finding {
     pub id: u64,
     pub title: String,
@@ -705,6 +739,41 @@ pub struct Finding {
     pub rel: FindingRel,
     #[serde(default)]
     pub provenance: FindingProvenance,
+}
+
+impl Default for Finding {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            title: String::new(),
+            sev: Severity::Info,
+            status: FindingStatus::New,
+            host: String::new(),
+            category: String::new(),
+            confidence: Default::default(),
+            surface: Default::default(),
+            source: String::new(),
+            module: String::new(),
+            active: false,
+            time: String::new(),
+            first_scan: None,
+            fixed_scan: None,
+            tags: Vec::new(),
+            cve: Vec::new(),
+            cvss: None,
+            mitre: String::new(),
+            description: String::new(),
+            recommendation: String::new(),
+            evidence: String::new(),
+            request: String::new(),
+            url: None,
+            doc: None,
+            notes: Vec::new(),
+            photos: Vec::new(),
+            rel: Default::default(),
+            provenance: Default::default(),
+        }
+    }
 }
 
 /// `Gps`.

@@ -795,7 +795,17 @@ pub(crate) async fn pipeline(mut c: Ctx) -> Result<(), Stop> {
         c.enter(i);
         if i >= 2 {
             // documents the background Common Crawl sweep found after the search stage
-            search::cc_lane::catch_up(&mut c, i, stage.0 == "report").await?;
+            match search::cc_lane::catch_up(&mut c, i, stage.0 == "report").await {
+                Ok(()) => {}
+                Err(Stop::SkipStage) => {
+                    lock(&c.skip).remove(&format!("{}{}", control::SKIP_STAGE, stage.0));
+                    c.progress(i, 1.0);
+                    i += 1;
+                    continue;
+                }
+                Err(Stop::RestartStage) => continue,
+                Err(e) => return Err(e),
+            }
         }
         let t0 = std::time::Instant::now();
         tracing::info!(target: "foca::scan", "{}: этап «{}», старт", c.scan_id, label);
@@ -855,14 +865,24 @@ pub(crate) async fn pipeline(mut c: Ctx) -> Result<(), Stop> {
 }
 
 async fn reanalyze_bg(c: &Ctx) -> Result<Vec<u64>, Stop> {
+    if c.cancel.is_cancelled() {
+        return Err(Stop::Cancelled);
+    }
     let db = c.db.clone();
     let sid = c.scan_id.clone();
-    tokio::task::spawn_blocking(move || {
+    let mut handle = tokio::task::spawn_blocking(move || {
         crate::analysis::insights::reanalyze(&lock(&db), Some(&sid))
-    })
-    .await
-    .map_err(|e| Stop::Error(e.to_string()))?
-    .map_err(Stop::from)
+    });
+    tokio::select! {
+        biased;
+        _ = c.cancel.cancelled() => {
+            handle.abort();
+            Err(Stop::Cancelled)
+        }
+        res = &mut handle => res
+            .map_err(|e| Stop::Error(e.to_string()))?
+            .map_err(Stop::from),
+    }
 }
 
 fn sev_of(s: &str) -> Severity {

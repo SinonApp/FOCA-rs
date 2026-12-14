@@ -206,7 +206,8 @@ impl Sample {
         if self.norm_hash == other.norm_hash {
             return true;
         }
-        let near = self.size.abs_diff(other.size) * 100 <= other.size.max(1) * 3;
+        let near =
+            u128::from(self.size.abs_diff(other.size)) * 100 <= u128::from(other.size.max(1)) * 3;
         let same_struct = other.tags >= 5
             && self.tags >= 5
             && (self.skeleton == other.skeleton || self.tagset == other.tagset);
@@ -250,7 +251,9 @@ impl Sample {
         if self.norm_hash == root.norm_hash {
             return true;
         }
-        let near = |pct: u64| self.size.abs_diff(root.size) * 100 <= root.size * pct;
+        let near = |pct: u64| {
+            u128::from(self.size.abs_diff(root.size)) * 100 <= u128::from(root.size) * u128::from(pct)
+        };
         let same_title = root.title.is_some() && self.title == root.title;
         let same_skel = root.tags >= 5 && self.skeleton == root.skeleton;
         let same_set = root.tags >= 5 && self.tags >= 5 && self.tagset == root.tagset;
@@ -340,7 +343,7 @@ impl Baseline {
                     && s.is_html()
                     && s.tags >= 5
                     && c.skeleton == s.skeleton
-                    && c.size.abs_diff(s.size) * 100 <= s.size.max(1) * 10)
+                    && u128::from(c.size.abs_diff(s.size)) * 100 <= u128::from(s.size.max(1)) * 10)
             {
                 return true;
             }

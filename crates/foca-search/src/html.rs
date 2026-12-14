@@ -145,6 +145,8 @@ fn first_src_of_srcset(v: &str) -> Option<&str> {
 pub fn scan_page(html: &str, page: &Url) -> PageScan {
     let mut base = page.clone();
     let mut out = PageScan::default();
+    let mut seen_links: std::collections::HashSet<(String, String)> =
+        std::collections::HashSet::new();
     let mut page_nofollow = false;
     let lower = html.to_ascii_lowercase();
     if lower.contains("flutter_bootstrap.js")
@@ -259,7 +261,7 @@ pub fn scan_page(html: &str, page: &Url) -> PageScan {
         };
         let mut push = |v: &str| {
             if let Some(u) = join(&base, v) {
-                if !out.links.iter().any(|l| l.url == u && l.tag == name) {
+                if seen_links.insert((u.to_string(), name.clone())) {
                     out.links.push(PageLink {
                         url: u,
                         tag: name.clone(),

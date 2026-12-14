@@ -37,7 +37,7 @@ Open Overview → Infrastructure picture → Link graph (`/p/graph`). Nodes are 
 
 ## Attack Paths & Choke Points
 
-The Attack Path Engine (`foca-analysis::attack_paths`, accessible via Analytics `/p/insights` and `attack_paths_get`) automatically correlates isolated findings into ranked compromise scenarios:
+The Attack Path Engine (`foca-analysis::attack_paths`, accessible via Analytics `/p/attack-paths` and `attack_paths_get`) automatically correlates isolated findings into ranked compromise scenarios:
 
 - **Directed attacker graph:** Connects leaked documents and sensitive artifacts (`.ovpn`, `.env`, configs, exposed secrets, internal paths) → extracted usernames, e-mail patterns, and Active Directory domains → externally reachable entry points (VPN gateways, OWA, RDP, open administrative ports, or web panels matching CISA KEV).
 - **Top-5 ranked paths:** Computes up to 5 highest-probability compromise chains, listing concrete `finding_id`, `doc_id`, and `host` references at each step. Secret values appear in path details in full; the report masking option masks them.
@@ -45,7 +45,7 @@ The Attack Path Engine (`foca-analysis::attack_paths`, accessible via Analytics 
 - **Node types:** `credential` only for a real secret (secret scanner hit, credential file, a URL with a token parameter such as `sig=`, `token=`, `X-Amz-Signature`, `access_token` or a SAS); personal data, internal names and recovered text without a secret are `exposure` (data exposure); public share links (`drive.google.com/file/d/…/view`, `docs.google.com`) and meeting links are not steps. Storage providers (Google Drive, OneDrive, SharePoint, Dropbox) are never nodes, targets or choke points: the site that links the file stands in for them. Types and likelihood are shown in the UI language.
 - **Severity:** a path takes the band of its score (90+ critical, 70+ high, 40+ medium, otherwise low) but never more than its strongest finding; the score is clipped into that band. Choke point advice follows the node type (document: remove from public access and clean metadata; credential: revoke and remove; host: patch or close ports only when the host has findings).
 - **Replaced findings:** finding ids are derived from the rule and its subject, so they survive a new analysis; when a later analysis merges or replaces a finding (for example one finding per product), its link shows the old title and offers the closest current finding instead of "Finding not found".
-- Attack paths and choke points are embedded automatically in HTML, PDF, DOCX, and Markdown reports.
+- Attack paths and choke points are inspected interactively on the `/p/attack-paths` screen inside the app.
 
 ## Internal Network Map
 
@@ -71,7 +71,7 @@ Link graph, internal network map, timeline, and heatmap are also exported as sta
   - **Possible / Likely vulnerable software:** Reported when only the product family or an end-of-life branch is known from metadata, with an explicit caveat to verify the patch level.
 - **Document lineage & copies** (document card): Tracks *"copy / derived from / same lineage"* relationships via XMP `DocumentID`/`DerivedFrom` and Word `RSID`, highlighting the probable original file.
 
-## Web Audit & Visual Screenshots
+## Web Audit
 
 Source `webaudit` in the Site recon stage ([source table](sources.md#source-table)):
 
@@ -80,8 +80,6 @@ Source `webaudit` in the Site recon stage ([source table](sources.md#source-tabl
 - **Full (active phase):** Adds `OPTIONS`, `TRACE`, `PROPFIND`, and reflected-Origin CORS probes. `PUT` and `DELETE` are never sent: their presence is inferred strictly from the `Allow` header.
 
 Domains found in `Content-Security-Policy` headers are promoted to hosts if in scope, or listed under Out-of-scope candidates otherwise. Results appear in the host card (Web audit) and as `recon.web.*` findings.
-
-- **Optional visual screenshots & `pHash` clustering (2.0):** When explicitly enabled (`settings.recon.screenshots = true`, off by default), Standard and Full scans capture isolated offscreen Android WebView thumbnails (`360×640`, cookies/JS/cache disabled, routed through the active proxy) of live in-scope web services. FOCA-rs computes a 64-bit perceptual hash (`dHash`/`pHash`) to cluster visually identical login portals and placeholder pages. Never runs in Passive mode ([ADR-0009](../adr/0009-passive-never-touches-target.md)).
 
 ## Document Hygiene & Sanitization
 
@@ -106,14 +104,13 @@ Open Reports → New report (`/p/report-new`) and pick a template at the top (a 
 
 | Template | Contents | Formats |
 |---|---|---|
-| **Full** | Cover page, executive summary, scope, findings with evidence, attack paths & choke points, infrastructure, SVG/PNG diagrams, appendices; sections toggleable via checkboxes | `PDF`, `HTML`, `DOCX`, `Markdown` |
+| **Full** | Cover page, executive summary, scope, findings with evidence, infrastructure, SVG/PNG diagrams, appendices; sections toggleable via checkboxes | `PDF`, `HTML`, `DOCX`, `Markdown` |
 | **Summary** | Concise overview: overall risk, critical findings, priority fixes | `Markdown`, `HTML`, `PDF`, `DOCX` |
 | **Data** | Tabular exports of findings, people, hosts, and documents | `CSV`, `JSON` |
 | **Executive** | Single-page brief: risk score, top five findings in plain language, three priority actions | `PDF`, `HTML`, `DOCX`, `Markdown` |
 | **KSZI / Compliance** | *"Finding × standards"* matrix, per-standard summaries, auditor disclaimer | `PDF`, `HTML`, `DOCX`, `Markdown` |
-| **Laboratory work** | Objective, methodology, inputs, procedure, standards-mapped findings table, conclusions, *"Performed by / Checked by"* fields | `PDF`, `HTML`, `DOCX`, `Markdown` |
 
-**Executive**, KSZI / Compliance, and Laboratory work use fixed structures (individual sections are not toggleable), while severity/status filters, report language (`EN` / `RU` / `UA`), header metadata, secrets redaction policy, and optional Chain of Custody & ECDSA P-256 signature apply to all templates.
+**Executive** and **KSZI / Compliance** use fixed structures (individual sections are not toggleable), while severity/status filters, report language (`EN` / `RU` / `UA`), header metadata, secrets redaction policy, and optional Chain of Custody & ECDSA P-256 signature apply to all templates.
 
 ## Standards Mapping
 

@@ -49,7 +49,7 @@ used wherever the remote side supports it.
 
 ## Text recognition in scans (OCR)
 
-Both builds can recognise text in scanned documents with Tesseract, an open-source OCR engine
+The app can recognise text in scanned documents with Tesseract, an open-source OCR engine
 that runs on the device. Documents and recognised text never leave the phone. OCR needs language
 models (Ukrainian, Russian, English, about 4 MB each) that are not part of the app: they are
 downloaded only when you press "Download" in *Settings → Signature databases & OCR* (or accept

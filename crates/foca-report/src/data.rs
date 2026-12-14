@@ -221,16 +221,32 @@ pub struct ScanDiff<'a> {
     pub persisting: Vec<&'a Finding>,
 }
 
-fn scan_has_finding(scan: &foca_core::api::Scan, f: &Finding, strict_snapshot: bool) -> bool {
+fn scan_has_finding(
+    scan: &foca_core::api::Scan,
+    f: &Finding,
+    strict_snapshot: bool,
+    scan_times: &std::collections::HashMap<&str, &str>,
+) -> bool {
     let key = f.id.to_string();
     let fkey = format!("F-{key}");
     if strict_snapshot {
         scan.snapshot.findings.contains_key(&key) || scan.snapshot.findings.contains_key(&fkey)
     } else {
-        let seen_first = f.first_scan.as_deref() == Some(scan.id.as_str());
-        let fixed_here =
-            f.fixed_scan.as_deref() == Some(scan.id.as_str()) || f.status == FindingStatus::Fixed;
-        seen_first && !fixed_here
+        let introduced_by = match f.first_scan.as_deref() {
+            Some(fs) if fs == scan.id => true,
+            Some(fs) => scan_times
+                .get(fs)
+                .is_some_and(|t| *t <= scan.started_at.as_str()),
+            None => true,
+        };
+        let fixed_by = match f.fixed_scan.as_deref() {
+            Some(fx) if fx == scan.id => true,
+            Some(fx) => scan_times
+                .get(fx)
+                .is_some_and(|t| *t <= scan.started_at.as_str()),
+            None => f.status == FindingStatus::Fixed,
+        };
+        introduced_by && !fixed_by
     }
 }
 
@@ -267,13 +283,18 @@ pub fn compute_diff<'a>(
     let mut persisting = Vec::new();
     let mut open_a = Vec::new();
     let mut open_b = Vec::new();
+    let scan_times: std::collections::HashMap<&str, &str> = snap
+        .scans
+        .iter()
+        .map(|s| (s.id.as_str(), s.started_at.as_str()))
+        .collect();
     for f in &snap.findings {
         if !pass(f) {
             continue;
         }
-        let in_a = scan_has_finding(scan_a, f, strict_snapshot);
+        let in_a = scan_has_finding(scan_a, f, strict_snapshot, &scan_times);
         let resolved_in_b = f.fixed_scan.as_deref() == Some(scan_b.id.as_str());
-        let in_b = !resolved_in_b && scan_has_finding(scan_b, f, strict_snapshot);
+        let in_b = !resolved_in_b && scan_has_finding(scan_b, f, strict_snapshot, &scan_times);
         if in_a {
             open_a.push(f);
         }

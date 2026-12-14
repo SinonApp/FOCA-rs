@@ -32,7 +32,7 @@
       : F.t("wordlists.size_kb", { n: Math.max(1, Math.round((n || 0) / 1024)) }, "{n} КБ");
   const selected = () => fz().wordlists || [];
   function load(force) {
-    if (state.loading || ((state.data || state.err) && !force)) return;
+    if (state.loading || (state.data && !force)) return;
     state.loading = true;
     F.api
       .wordlists_list()
@@ -138,7 +138,7 @@
       <div class="la-inline wl-inline"><div class="field">${ic("la-ban")}<input id="wl-x"
         placeholder="${esc(F.t("wordlists.exclude_ph", "/private или /admin/"))}" autocapitalize="off" spellcheck="false"
         enterkeyhint="done"></div><button class="btn tonal" data-act="wl-xadd">${esc(F.t("common.add", "Добавить"))}</button></div>
-      ${state.err ? `<div class="banner warn">${ic("alert")}<div>${esc(F.t("wordlists.list_err", { err: state.err }, "Список словарей недоступен: {err}"))}</div></div>` : ""}
+      ${state.err ? `<div class="banner warn">${ic("alert")}<div>${esc(F.t("wordlists.list_err", { err: state.err }, "Список словарей недоступен: {err}"))} <button class="btn sm tonal" data-act="wl-retry">${esc(F.t("common.retry", "Повторить"))}</button></div></div>` : ""}
       ${
         !data
           ? ui.skeletonList(3)
@@ -179,6 +179,10 @@
     return F.api.settings_set({ fuzz: patch });
   };
   Object.assign(F.actions, {
+    "wl-retry": () => {
+      state.err = "";
+      load(true);
+    },
     "wl-step": a => {
       const [k, d, mn, mx] = a.split(":");
       saveFz({ [k]: Math.max(+mn, Math.min(+mx, (fz()[k] || 0) + +d)) });
@@ -258,16 +262,37 @@
         });
     },
     "wl-del": id => {
+      if (state.busy[id]) return;
       const w = ((state.data || {}).items || []).find(x => x.id === id);
-      F.api.wordlists_delete(id).then(
-        () => {
-          const s = F.db.settings || {};
-          if (s.fuzz) s.fuzz.wordlists = (s.fuzz.wordlists || []).filter(x => x !== id);
-          F.snack(F.t("wordlists.snack_deleted", { name: w ? wlName(w) : id }, "Словарь «{name}» удалён"));
-          load(true);
+      const label = w ? wlName(w) : id;
+      F.confirm({
+        title: F.t("wordlists.del_title", { name: label }, "Удалить словарь «{name}»?"),
+        ok: F.t("common.delete", "Удалить"),
+        danger: true,
+        onOk: () => {
+          if (state.busy[id]) return;
+          state.busy[id] = true;
+          F.render(true);
+          F.api
+            .wordlists_delete(id)
+            .then(
+              () => {
+                const s = F.db.settings || {};
+                if (s.fuzz) s.fuzz.wordlists = (s.fuzz.wordlists || []).filter(x => x !== id);
+                F.snack(F.t("wordlists.snack_deleted", { name: label }, "Словарь «{name}» удалён"));
+                load(true);
+              },
+              e =>
+                F.snack(
+                  F.t("wordlists.snack_del_fail", { err: e.message || e }, "Не удалось удалить: {err}"),
+                ),
+            )
+            .finally(() => {
+              delete state.busy[id];
+              F.render(true);
+            });
         },
-        e => F.snack(F.t("wordlists.snack_del_fail", { err: e.message || e }, "Не удалось удалить: {err}")),
-      );
+      });
     },
     "wl-import": () => {
       const imp = (path, name) =>

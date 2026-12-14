@@ -93,6 +93,7 @@ impl CMap {
                 break;
             }
         }
+        cm.ranges.sort_by_key(|&(l, a, _, _)| (l, a));
         cm
     }
 
@@ -172,10 +173,18 @@ impl CMap {
         if let Some(t) = self.map.get(&(len, code)) {
             return Some(t.clone());
         }
-        self.ranges
-            .iter()
-            .find(|(l, a, b, _)| *l == len && (*a..=*b).contains(&code))
-            .and_then(|(_, a, _, d)| range_text(d, code - a))
+        let pos = self
+            .ranges
+            .partition_point(|&(l, a, _, _)| (l, a) <= (len, code));
+        for &(l, a, b, ref d) in self.ranges[..pos].iter().rev().take(16) {
+            if l != len {
+                break;
+            }
+            if code <= b {
+                return range_text(d, code - a);
+            }
+        }
+        None
     }
 
     fn in_codespace(&self, len: u8, code: u32) -> bool {
@@ -312,6 +321,7 @@ impl Font {
                     }
                 }
             }
+            w.sort_by_key(|&(a, _, _)| a);
             return Font {
                 code_len: 2,
                 encoding_cs,
@@ -412,10 +422,15 @@ impl Font {
                 .and_then(|i| w.get(i as usize).copied())
                 .filter(|v| *v > 0.0)
                 .unwrap_or(if *missing > 0.0 { *missing } else { 500.0 }),
-            Widths::Cid { dw, w } => w
-                .iter()
-                .find(|(a, b, _)| (*a..=*b).contains(&code))
-                .map_or(*dw, |x| x.2),
+            Widths::Cid { dw, w } => {
+                let pos = w.partition_point(|&(a, _, _)| a <= code);
+                w[..pos]
+                    .iter()
+                    .rev()
+                    .take(16)
+                    .find(|(_, b, _)| code <= *b)
+                    .map_or(*dw, |x| x.2)
+            }
         };
         if w.is_finite() {
             w.clamp(0.0, 1e5)

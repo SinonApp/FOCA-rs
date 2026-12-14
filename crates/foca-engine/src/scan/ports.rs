@@ -513,6 +513,27 @@ pub fn targets(
 /// extra-port recon): names on a "no probe" address (CDN / cloud / shared hosting, see
 /// [`crate::analysis::scope_bulk::skip_reason`]): the same partition the port scan uses. A name added in
 /// bulk whose address is unknown cannot be classified and is held as well.
+fn net_hosts_context(
+    f: &NetFacts,
+) -> (
+    Vec<rules::KnownHost>,
+    std::collections::BTreeMap<String, String>,
+) {
+    let mut known = Vec::with_capacity(f.hosts.len());
+    let mut clouds = std::collections::BTreeMap::new();
+    for h in f.hosts.values() {
+        let norm = rules::norm_host(&h.name);
+        if !h.cloud.is_empty() && h.cloud != "-" {
+            clouds.insert(norm, h.cloud.clone());
+        }
+        known.push(rules::KnownHost {
+            name: h.name.clone(),
+            ip: h.ip.clone(),
+        });
+    }
+    (known, clouds)
+}
+
 pub(crate) fn no_probe_names(
     np: &crate::analysis::scope_bulk::NoProbe,
     scope: &ScopeDto,
@@ -522,6 +543,7 @@ pub(crate) fn no_probe_names(
     if np.hosts.is_empty() && np.ips.is_empty() {
         return out;
     }
+    let (known, clouds) = net_hosts_context(f);
     let mut by_ip: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     for h in f.hosts.values() {
         match first_ip(&h.ip) {
@@ -533,7 +555,11 @@ pub(crate) fn no_probe_names(
         }
     }
     for (ip, names) in by_ip {
-        if crate::analysis::scope_bulk::skip_reason(np, scope, &ip, &names).is_some() {
+        if crate::analysis::scope_bulk::skip_reason_with_context(
+            np, scope, &known, &clouds, &ip, &names,
+        )
+        .is_some()
+        {
             out.extend(names);
         }
     }
@@ -937,10 +963,13 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
         // CDN / cloud / shared-hosting addresses of names added in bulk are never probed
         let np: crate::analysis::scope_bulk::NoProbe =
             facts::get(&db, crate::analysis::scope_bulk::K_NO_PROBE);
+        let (known, clouds) = net_hosts_context(&f);
         let (all, held): (Vec<_>, Vec<_>) = all
             .into_iter()
             .map(|(ip, names)| {
-                let why = crate::analysis::scope_bulk::skip_reason(&np, &c.scope, &ip, &names);
+                let why = crate::analysis::scope_bulk::skip_reason_with_context(
+                    &np, &c.scope, &known, &clouds, &ip, &names,
+                );
                 (ip, names, why)
             })
             .partition(|x| x.2.is_none());

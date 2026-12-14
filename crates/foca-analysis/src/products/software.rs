@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock, RwLock};
 
 use flate2::read::GzDecoder;
 use foca_core::Metadata;
@@ -23,41 +23,83 @@ struct EndoflifeIndex {
     aliases: Vec<(String, String)>,
 }
 
-fn endoflife_index() -> &'static EndoflifeIndex {
-    static IDX: OnceLock<EndoflifeIndex> = OnceLock::new();
-    IDX.get_or_init(|| {
-        let mut cycles = HashMap::new();
-        let mut alias_map: HashMap<String, String> = HashMap::new();
-        let mut raw = String::new();
-        if GzDecoder::new(ENDOFLIFE_GZ)
-            .read_to_string(&mut raw)
-            .is_ok()
-        {
-            for line in raw.lines() {
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                let mut parts = line.split('\t');
-                let (Some(tech), Some(slug), Some(cycle), Some(eol)) =
-                    (parts.next(), parts.next(), parts.next(), parts.next())
-                else {
-                    continue;
-                };
-                let slug_s = slug.to_ascii_lowercase();
-                cycles.insert((slug_s.clone(), cycle.to_string()), eol.to_string());
-                alias_map
-                    .entry(tech.to_ascii_lowercase())
-                    .or_insert_with(|| slug_s.clone());
-                if slug_s.len() >= 3 {
-                    alias_map.entry(slug_s.clone()).or_insert(slug_s);
-                }
-            }
+fn parse_endoflife_gz(gz: &[u8]) -> Result<EndoflifeIndex, String> {
+    let mut cycles = HashMap::new();
+    let mut alias_map: HashMap<String, String> = HashMap::new();
+    let mut raw = String::new();
+    GzDecoder::new(gz)
+        .read_to_string(&mut raw)
+        .map_err(|e| format!("endoflife gz decode: {e}"))?;
+    for line in raw.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
         }
-        // Longest alias first so `windows server` matches before `windows`.
-        let mut aliases: Vec<(String, String)> = alias_map.into_iter().collect();
-        aliases.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
-        EndoflifeIndex { cycles, aliases }
-    })
+        let mut parts = line.split('\t');
+        let (Some(tech), Some(slug), Some(cycle), Some(eol)) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let slug_s = slug.to_ascii_lowercase();
+        cycles.insert((slug_s.clone(), cycle.to_string()), eol.to_string());
+        alias_map
+            .entry(tech.to_ascii_lowercase())
+            .or_insert_with(|| slug_s.clone());
+        if slug_s.len() >= 3 {
+            alias_map.entry(slug_s.clone()).or_insert(slug_s);
+        }
+    }
+    // Longest alias first so `windows server` matches before `windows`.
+    let mut aliases: Vec<(String, String)> = alias_map.into_iter().collect();
+    aliases.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
+    Ok(EndoflifeIndex { cycles, aliases })
+}
+
+static ENDOFLIFE_IDX: OnceLock<RwLock<Arc<EndoflifeIndex>>> = OnceLock::new();
+
+fn endoflife_index() -> Arc<EndoflifeIndex> {
+    let lock = ENDOFLIFE_IDX.get_or_init(|| {
+        let idx = parse_endoflife_gz(ENDOFLIFE_GZ).unwrap_or(EndoflifeIndex {
+            cycles: HashMap::new(),
+            aliases: Vec::new(),
+        });
+        RwLock::new(Arc::new(idx))
+    });
+    lock.read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// Replaces the active `endoflife.tsv.gz` table from a signature bundle.
+pub fn install_endoflife(gz: &[u8]) -> Result<usize, String> {
+    let idx = parse_endoflife_gz(gz)?;
+    let n = idx.cycles.len();
+    let lock = ENDOFLIFE_IDX.get_or_init(|| RwLock::new(Arc::new(EndoflifeIndex {
+        cycles: HashMap::new(),
+        aliases: Vec::new(),
+    })));
+    *lock.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(idx);
+    Ok(n)
+}
+
+fn contains_word_bounded(hay: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return false;
+    }
+    let hb = hay.as_bytes();
+    let nb = needle.as_bytes();
+    let mut start = 0usize;
+    while let Some(pos) = hay[start..].find(needle) {
+        let abs = start + pos;
+        let left_ok = abs == 0 || !hb[abs - 1].is_ascii_alphanumeric();
+        let right = abs + nb.len();
+        let right_ok = right == hb.len() || !hb[right].is_ascii_alphanumeric();
+        if left_ok && right_ok {
+            return true;
+        }
+        start = abs + 1;
+    }
+    false
 }
 
 /// Looks up an EOL date (`YYYY-MM-DD`) in `endoflife.tsv.gz` purely from the data table.
@@ -71,7 +113,7 @@ pub fn endoflife_date_for(id: &str, name: &str, cpe: &str, version: &str) -> Opt
     let slug = idx
         .aliases
         .iter()
-        .find(|(alias, _)| hay.contains(alias.as_str()))
+        .find(|(alias, _)| contains_word_bounded(&hay, alias.as_str()))
         .map(|(_, s)| s.as_str())?;
     let mut parts = ver.split('.');
     let major = parts.next()?;
@@ -344,7 +386,10 @@ impl Signatures {
                     .as_deref()
                     .unwrap_or_default()
                     .split_whitespace()
-                    .map(|c| c.replace("{app_lc}", &app.to_ascii_lowercase()))
+                    .map(|c| {
+                        c.replace("{app_lc}", &app.to_ascii_lowercase())
+                            .replace("{key}", &key)
+                    })
                     .filter(|c| !c.contains('{'))
                     .collect(),
                 side: d.side.clone().unwrap_or_default(),

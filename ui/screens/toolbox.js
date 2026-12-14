@@ -364,6 +364,7 @@
               F.render(true);
             })
             .catch(err => {
+              st.mailRes = null;
               st.mailErr = err.message || String(err);
               st.busy = false;
               F.render(true);
@@ -386,6 +387,7 @@
               F.render(true);
             })
             .catch(err => {
+              st.hostRes = null;
               st.hostErr = err.message || String(err);
               st.busy = false;
               F.render(true);
@@ -414,6 +416,7 @@
               F.render(true);
             })
             .catch(err => {
+              st.secRes = null;
               st.secErr = err.message || String(err);
               st.busy = false;
               F.render(true);
@@ -429,9 +432,14 @@
       .queue_list()
       .then(q => {
         st.queue = q;
+        st.queueErr = null;
         F.render(true);
       })
-      .catch(() => {});
+      .catch(err => {
+        st.queueErr = (err && err.message) || String(err);
+        F.snack(st.queueErr);
+        F.render(true);
+      });
   }
 
   function renderQueue() {

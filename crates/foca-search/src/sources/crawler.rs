@@ -1101,7 +1101,10 @@ impl Crawler {
             let u = clean_url(&l.url);
             if let Some(ep) = &self.storage {
                 if let Some(link) = parse_storage(&u, ep) {
-                    if st.storage_set.insert(link.fetch.clone()) {
+                    let ext_ok = ext_of_url(&link.fetch)
+                        .or_else(|| ext_of_url(u.as_str()))
+                        .map_or(true, |e| st.ctx.filter.allows_ext(&e));
+                    if ext_ok && st.storage_set.insert(link.fetch.clone()) {
                         st.out.storage.push(LinkedStorage {
                             link,
                             page: page_s.clone(),
@@ -1190,13 +1193,16 @@ impl Crawler {
             };
             st.stats().sitemaps += 1;
             let (locs, is_index) = parse_sitemap(&xml);
+            let max_map_queue = self.max_sitemaps.saturating_mul(8).max(64);
             for l in locs {
                 if is_index {
-                    maps.push_back(l);
+                    if maps.len() < max_map_queue && seen.len() < max_map_queue * 4 {
+                        maps.push_back(l);
+                    }
                     continue;
                 }
                 let Ok(lu) = mu.join(l.trim()) else { continue };
-                if junk_link(&lu) {
+                if !matches!(lu.scheme(), "http" | "https") || junk_link(&lu) {
                     continue;
                 }
                 let lu = clean_url(&lu);

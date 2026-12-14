@@ -207,6 +207,7 @@ impl Store {
         index.pragma_update(None, "journal_mode", "WAL")?;
         index.pragma_update(None, "synchronous", "NORMAL")?;
         index.pragma_update(None, "foreign_keys", "ON")?;
+        index.pragma_update(None, "secure_delete", "ON")?;
         schema::migrate(&index, schema::INDEX_MIGRATIONS)?;
         Ok(Store { dir, index, clock })
     }
@@ -399,14 +400,14 @@ impl Store {
                 info
             }
             Err(e) => {
-                let _ = std::fs::remove_file(&stage_path);
+                remove_project_files(&stage_path);
                 return Err(e);
             }
         };
         let info = match staged_info {
             Ok(i) => i,
             Err(e) => {
-                let _ = std::fs::remove_file(&stage_path);
+                remove_project_files(&stage_path);
                 return Err(e);
             }
         };
@@ -419,7 +420,7 @@ impl Store {
         let file = format!("{id}.foca");
         let dest = self.dir.join(&file);
         if let Err(e) = std::fs::rename(&stage_path, &dest) {
-            let _ = std::fs::remove_file(&stage_path);
+            remove_project_files(&stage_path);
             return Err(e.into());
         }
         // Clean up any WAL/SHM generated during staging validation
@@ -430,7 +431,19 @@ impl Store {
         // cannot be summarised must not leave a `projects` row with an empty summary behind,
         // otherwise `list_projects` fails for the whole store.
         let prepared = ProjectDb::open(&dest, self.clock.clone()).and_then(|mut db| {
+            // Validate core tables and scope JSON before publishing the imported project.
+            let _ = db.scope_get()?;
+            for tbl in ["documents", "entities", "findings", "reports", "infra", "scans"] {
+                let sql = format!("SELECT COUNT(*) FROM {tbl}");
+                let _: i64 = db.conn().query_row(&sql, [], |r| r.get(0))?;
+            }
             db.rewrite_identity(&id, Some(&final_name))?;
+            // Strip untrusted local_path values from imported DBs before publishing the project
+            // so scan_delete or clean operations can never wipe arbitrary host files.
+            db.conn().execute(
+                "UPDATE documents SET local_path = NULL WHERE local_path IS NOT NULL",
+                [],
+            )?;
             db.summary()
         });
         let s = match prepared {

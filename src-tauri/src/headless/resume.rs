@@ -275,6 +275,9 @@ fn apply(actions: Vec<Action>) {
         let Some(c) = g.as_mut() else {
             return;
         };
+        if c.handed_over {
+            return;
+        }
         for a in &actions {
             match a {
                 Action::Pause(r) => {

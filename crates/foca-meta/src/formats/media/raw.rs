@@ -81,6 +81,7 @@ pub fn extract(b: &[u8], ctx: &Ctx) -> Result<Metadata, MetaError> {
         "CR3" => cr3(&mut meta, b, ctx),
         _ => {}
     }
+    let _preview_guard = previews::PreviewGuard::new();
     meta.fields.insert("raw:type".into(), ty.into());
     if matches!(ty, "CR2" | "ORF" | "RW2") {
         let mut t = b.to_vec();

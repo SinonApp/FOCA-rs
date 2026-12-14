@@ -383,6 +383,9 @@ pub async fn ptr_lookup(
             if cfg.forward_confirm && !names.is_empty() {
                 let mut ok = false;
                 for n in names.iter().take(3) {
+                    if !net.host_in_scope(n) {
+                        continue;
+                    }
                     if let Ok(Some(r)) = net.cancellable(resolve_full(dns.as_ref(), n)).await? {
                         if r.ips.iter().any(|x| x.parse::<IpAddr>().ok() == Some(t.ip)) {
                             ok = true;

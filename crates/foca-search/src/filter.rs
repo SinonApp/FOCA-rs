@@ -227,7 +227,7 @@ pub fn ext_of_url(url: &str) -> Option<String> {
     let (stem, ext) = last.rsplit_once('.')?;
     if stem.is_empty()
         || ext.is_empty()
-        || ext.len() > 5
+        || ext.len() > 8
         || !ext.chars().all(|c| c.is_ascii_alphanumeric())
     {
         return None;
@@ -251,7 +251,8 @@ pub fn file_name_of_url(url: &str) -> String {
 
 /// Decodes `%XX` escapes (invalid UTF-8 is replaced).
 pub fn percent_decode(s: &str) -> String {
-    url::form_urlencoded::parse(format!("x={}", s.replace('+', "%2B")).as_bytes())
+    let safe = s.replace('+', "%2B").replace('&', "%26");
+    url::form_urlencoded::parse(format!("x={safe}").as_bytes())
         .next()
         .map(|(_, v)| v.into_owned())
         .unwrap_or_else(|| s.to_string())

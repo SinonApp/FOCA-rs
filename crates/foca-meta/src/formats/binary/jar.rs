@@ -348,10 +348,10 @@ fn android_manifest(meta: &mut Metadata, b: &[u8]) {
     };
     let mut perms = Vec::new();
     for el in &doc {
-        match el.name.as_str() {
+        match el.name.as_ref() {
             "manifest" => {
                 for (k, v) in &el.attrs {
-                    let key = match k.as_str() {
+                    let key = match k.as_ref() {
                         "package" => "apk:package",
                         "versionName" => "apk:versionName",
                         "versionCode" => "apk:versionCode",
@@ -364,13 +364,13 @@ fn android_manifest(meta: &mut Metadata, b: &[u8]) {
             }
             "uses-sdk" => {
                 for (k, v) in &el.attrs {
-                    if k == "minSdkVersion" || k == "targetSdkVersion" {
+                    if k.as_ref() == "minSdkVersion" || k.as_ref() == "targetSdkVersion" {
                         meta.fields.insert(format!("apk:{k}"), truncate(v, 32));
                     }
                 }
             }
             "uses-permission" if perms.len() < 100 => {
-                if let Some((_, v)) = el.attrs.iter().find(|(k, _)| k == "name") {
+                if let Some((_, v)) = el.attrs.iter().find(|(k, _)| k.as_ref() == "name") {
                     perms.push(truncate(v, 128));
                 }
             }

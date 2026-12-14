@@ -439,6 +439,18 @@ fn scope_excludes(scope: &Scope, host: &str) -> bool {
     }
 }
 
+/// Returns `true` if the scope defines any IP/CIDR/IP-range exclusions.
+fn scope_has_ip_excludes(scope: &Scope) -> bool {
+    scope.excludes.iter().any(|t| {
+        matches!(
+            t,
+            foca_core::Target::Ip { .. }
+                | foca_core::Target::Cidr { .. }
+                | foca_core::Target::IpRange { .. }
+        )
+    })
+}
+
 /// Returns `true` if the IP is covered by a scope exclusion.
 pub fn ip_excluded(scope: &Scope, ip: IpAddr) -> bool {
     let ip = normalize_ip(ip);
@@ -837,7 +849,7 @@ impl NetClient {
                                     Vec::new()
                                 };
                             if !ips.is_empty()
-                                && ips.iter().all(|ip| {
+                                && ips.iter().any(|ip| {
                                     is_non_loopback_private_ip(*ip)
                                         || normalize_ip(*ip).is_loopback()
                                 })
@@ -932,6 +944,12 @@ impl NetClient {
             },
         };
         let scope = read_scope(&self.inner.scope);
+        if self.has_proxy() && ips.is_empty() && scope_has_ip_excludes(&scope) {
+            return Err(NetError::OutOfScope {
+                host: h,
+                reason: "не удалось проверить исключения IP через прокси (DoH)".into(),
+            });
+        }
         if let Some(ip) = ips.iter().find(|ip| ip_excluded(&scope, **ip)) {
             return Err(NetError::OutOfScope {
                 host: h,

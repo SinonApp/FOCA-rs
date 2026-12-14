@@ -147,7 +147,9 @@ impl DorkCache {
             serde_json::to_vec(m).ok()
         });
         if let (Some(p), Some(d)) = (&self.path, data) {
-            let tmp = p.with_extension("tmp");
+            static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let tmp = p.with_extension(format!("tmp.{}.{seq}", std::process::id()));
             if std::fs::write(&tmp, d).is_ok() {
                 let _ = std::fs::rename(&tmp, p);
             }

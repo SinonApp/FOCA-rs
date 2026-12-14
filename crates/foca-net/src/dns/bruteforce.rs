@@ -828,7 +828,10 @@ async fn resolve_many(
                     done(&queue, None);
                     return Err(e);
                 }
-                let dns = &pool[turn.fetch_add(1, Ordering::Relaxed) % pool.len()];
+                let Some(dns) = pool.get(turn.fetch_add(1, Ordering::Relaxed) % pool.len().max(1)) else {
+                    done(&queue, None);
+                    return Err(NetError::Dns("empty DNS resolver pool".into()));
+                };
                 match net.cancellable(resolve_full(dns.as_ref(), &name)).await {
                     Err(e) | Ok(Err(e @ NetError::Cancelled)) => {
                         done(&queue, None);
@@ -867,9 +870,16 @@ async fn resolve_many(
     }
     let mut err = None;
     while let Some(r) = set.join_next().await {
-        if let Ok(Err(e)) = r {
-            err.get_or_insert(e);
-            set.abort_all();
+        match r {
+            Ok(Err(e)) => {
+                err.get_or_insert(e);
+                set.abort_all();
+            }
+            Err(je) if !je.is_cancelled() => {
+                err.get_or_insert(NetError::Dns(format!("resolver worker panicked: {je}")));
+                set.abort_all();
+            }
+            _ => {}
         }
     }
     if let Some(e) = err {

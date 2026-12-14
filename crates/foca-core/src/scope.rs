@@ -47,6 +47,7 @@ pub struct Scope {
     pub excludes: Vec<Target>,
     /// Whether the current scan is in its active stage (full or custom profile with active modules).
     /// Set by the engine at start; not persisted in the project (the legacy `allow_active` field is ignored).
+    #[serde(skip)]
     pub active_phase: bool,
 }
 
@@ -303,7 +304,10 @@ mod tests {
             Err(ScopeDenied::OutOfScope(_))
         ));
         let j = serde_json::to_string(&s).unwrap();
-        assert_eq!(serde_json::from_str::<Scope>(&j).unwrap(), s);
+        let rt: Scope = serde_json::from_str(&j).unwrap();
+        assert_eq!(rt.targets, s.targets);
+        assert_eq!(rt.excludes, s.excludes);
+        assert!(!rt.active_phase);
         // legacy 0.2.x data: the old project-level switch is ignored
         let old: Scope =
             serde_json::from_str(r#"{"targets":[],"excludes":[],"allow_active":true}"#).unwrap();

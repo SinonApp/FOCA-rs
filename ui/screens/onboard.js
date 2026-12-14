@@ -532,11 +532,13 @@
       const [what, k] = a.split(":");
       F.api.platform_battery_settings(what).then(
         r => {
-          markDone(k);
-          if (!r || (!r.opened && !r.demo))
+          if (r && (r.opened || r.demo)) {
+            markDone(k);
+          } else {
             F.snack(
               F.t("onboard.oem_fail", "Экран прошивки не открылся. Найдите пункт вручную по подсказке"),
             );
+          }
           F.render(true);
         },
         () => F.snack(F.t("onboard.settings_fail", "Не удалось открыть настройки")),

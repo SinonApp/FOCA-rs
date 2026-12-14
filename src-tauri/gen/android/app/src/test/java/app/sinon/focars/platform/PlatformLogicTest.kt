@@ -29,7 +29,10 @@ class PlatformLogicTest {
 
   @Test fun prefKeySanitized() {
     assertEquals("k_brave", Codec.prefKey("Brave"))
-    assertEquals("k_etcpasswd", Codec.prefKey("../etc/passwd"))
+    val p = Codec.prefKey("../etc/passwd")
+    assertTrue(p.startsWith("k_etcpasswd_"))
+    assertFalse(p.contains('/') || p.contains('.'))
+    assertFalse(p == Codec.prefKey("etcpasswd"))
   }
 
   @Test fun oemDetect() {

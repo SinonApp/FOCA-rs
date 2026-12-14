@@ -1387,7 +1387,7 @@
     const when =
       period === "scan"
         ? last
-          ? `${F.fmt.dmy(last.started_at).slice(0, 5)}, ${last.started_at.slice(11, 16)}-${last.finished_at.slice(11, 16)}`
+          ? `${F.fmt.dmy(last.started_at).slice(0, 5)}, ${(last.started_at || "").slice(11, 16)}-${last.finished_at ? last.finished_at.slice(11, 16) : "…"}`
           : "-"
         : F.t("settings.since_date", { d: `01.${month.slice(5)}.${month.slice(0, 4)}` }, "с {d}");
     return {
@@ -1665,7 +1665,7 @@
       if (np !== rep) return msg(F.t("settings.panic_mismatch", "Паник-PIN не совпал с повтором"));
       if (np === cur) return msg(F.t("settings.panic_same", "Паник-PIN должен отличаться от PIN-кода"));
       F.api
-        .pin_check(cur)
+        .pin_check(cur, { verify_only: true })
         .then(r => {
           if (!r || !r.ok || r.panic)
             throw new Error(
@@ -2634,6 +2634,16 @@
   // the version in src-tauri/tauri.conf.json or a language lacks a line, so the note cannot go stale.
   const CHANGES = [
     [
+      "2.0.0-beta.5.1",
+      "2026-12-14",
+      [
+        "Безопасность и OPSEC: исправлена проверка паник-PIN в настройках, фильтрация скоупа в экспортах httpx/nuclei/STIX и FCrDNS, SSRF-проверки в WebView и прокси, `PRAGMA secure_delete=ON`, защита KeyVault от коллизий",
+        "Защита парсеров от OOM/DoS: лимиты глубины и памяти в RTF, OLE, AXML, PDF, OOXML, Visio, BIFF и source maps, RAII-очистка буфера RAW-превью",
+        "Надёжность ядра и анализа: SHA-256 и неблокирующая загрузка ONNX NER с фолбэком, обновляемый индекс endoflife, CPE для Windows Server, точный diff-отчёт и выбор колонок экспорта",
+        "Исправления Android и UI: фоновое копирование файлов с лимитами, устойчивый перезапуск фонового сервиса, синхронизация экрана скана, черновики запуска, подтверждение удаления словарей и стабильность оффлайн-очереди",
+      ],
+    ],
+    [
       "2.0.0-beta.5",
       "2026-12-02",
       [
@@ -2697,7 +2707,7 @@
   // Exposed for checks: the version the in-app note describes.
   F.whatsNew = { version: CHANGES[0][0], date: CHANGES[0][1], count: CHANGES[0][2].length };
   // Build version shown until platform_device_info answers (bumped with tauri.conf.json).
-  const APP_VERSION_FALLBACK = "2.0.0-beta.5";
+  const APP_VERSION_FALLBACK = "2.0.0-beta.5.1";
   const aboutMeta = (F.state.aboutMeta = F.state.aboutMeta || {
     version: APP_VERSION_FALLBACK,
     flavor: "foss",

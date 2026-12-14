@@ -102,6 +102,19 @@ pub fn truncate_chars(s: &str, n: usize) -> String {
     }
 }
 
+/// Strips embedded `user:pass@` credentials from HTTP/HTTPS/SSH URLs before storing in evidence.
+fn redact_url_userinfo(raw: &str) -> String {
+    let Some((scheme, rest)) = raw.split_once("://") else {
+        return raw.to_string();
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(authority_end);
+    let Some((_, host)) = authority.rsplit_once('@') else {
+        return raw.to_string();
+    };
+    format!("{scheme}://***@{host}{tail}")
+}
+
 /// Parses a known artifact (`.git/config`, `.git/logs/HEAD`, `.env`, `.ovpn`, `package.json`,
 /// `composer.json`) from the raw body and keeps only the masked summary.
 pub fn artifact_summary(path: &str, body: &[u8]) -> Option<ArtifactSummary> {
@@ -127,7 +140,7 @@ pub fn artifact_summary(path: &str, body: &[u8]) -> Option<ArtifactSummary> {
         }
     };
     for r in a.remotes.iter().take(5) {
-        push(format!("Git remote {}: {}", r.name, r.url));
+        push(format!("Git remote {}: {}", r.name, redact_url_userinfo(&r.url)));
     }
     for b in a.branches.iter().take(5) {
         push(format!("Ветка: {b}"));

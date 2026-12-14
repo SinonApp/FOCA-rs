@@ -48,9 +48,9 @@ object WebScreenshotter {
     // resolver, so only IP literals are judged there. Direct connections resolve and check every host.
     val hostOk = ConcurrentHashMap<String, Boolean>()
     val resolver: ((String) -> List<ByteArray>)? = if (proxy.isEmpty()) SsrfGuard.systemResolver else null
-    fun blocked(u: String): Boolean {
+    fun blocked(u: String, useCache: Boolean = false): Boolean {
       val host = SsrfGuard.hostOf(u) ?: return true
-      hostOk[host]?.let { return !it }
+      if (useCache) hostOk[host]?.let { return !it }
       val b = SsrfGuard.isBlockedUrl(u, resolver)
       hostOk[host] = !b
       return b

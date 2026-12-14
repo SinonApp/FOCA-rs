@@ -3166,20 +3166,21 @@
         ${permList(plugin)}
         ${ui.secH(F.t("plugins.plugin_settings", "Настройки плагина"))}
         <div class="list">${plugin.set
-          .map(([t, l, a, b], i) =>
-            t === "t"
-              ? `<div class="row"><div class="body"><div class="t">${esc(l)}</div></div><div class="tail">${ui.toggle(a, "toggle", `aria-label="${esc(l)}"`)}</div></div>`
+          .map(([t, l, a, b], i) => {
+            const saved = (((F.db.settings || {}).plugins || {})[plugin.id] || {}).opts || {};
+            return t === "t"
+              ? `<div class="row"><div class="body"><div class="t">${esc(l)}</div></div><div class="tail">${ui.toggle(saved[i] != null ? !!saved[i] : a, `v2p-set-t:${plugin.id}:${i}`, `aria-label="${esc(l)}"`)}</div></div>`
               : t === "s"
                 ? `<div class="row v2p-sel"><div class="body"><label class="t"
                   for="v2p-s${i}">${esc(l)}</label>${ui.select({
                     id: `v2p-s${i}`,
-                    value: String(b),
+                    value: String(saved[i] != null ? saved[i] : b),
                     title: l,
                     options: a.map((o, j) => ({ v: String(j), t: o })),
                   })}</div></div>`
                 : `<div class="row"><div class="lead-ic">${ic("key")}</div><div class="body"><div class="t">${esc(l)}</div><div class="s">${hibpKey() ? `${esc(F.t("plugins.set_api_keys", "Указан в «Ключах API» ·"))} ${esc((((F.db.settings || {}).keys || {}).hibp || {}).mask || "")}` : F.t("plugins.not_set_plugin_will_not_run", "Не указан: без ключа плагин не запустится")}</div></div><div class="tail"><button class="btn sm tonal"
-                  data-act="scan-key:hibp">${hibpKey() ? F.t("app.edit", "Изменить") : F.t("plugins.set", "Указать")}</button></div></div>`,
-          )
+                  data-act="scan-key:hibp">${hibpKey() ? F.t("app.edit", "Изменить") : F.t("plugins.set", "Указать")}</button></div></div>`;
+          })
           .join("")}</div>
         ${ui.secH(F.t("plugins.activity_log", "Журнал работы"), F.t("plugins.last_scan", "последний скан"))}
         <div class="card v2p-log">${plugLog(plugin)
@@ -3194,6 +3195,21 @@
         },
         { loading: "cards" },
       ),
+    mount: (page, p) => {
+      const plugin = plugBy(p.id);
+      if (!plugin) return;
+      page.querySelectorAll(".v2p-sel select").forEach(sel => {
+        const m = /^v2p-s(\d+)$/.exec(sel.id || "");
+        if (!m) return;
+        const idx = m[1];
+        sel.addEventListener("change", () => {
+          const prev = (((F.db.settings || {}).plugins || {})[plugin.id] || {}).opts || {};
+          plugSet(plugin.id, { opts: { ...prev, [idx]: +sel.value } }).catch(e =>
+            F.snack(F.t("plugins.could_not_save", "Не удалось сохранить: ") + ((e && e.message) || e)),
+          );
+        });
+      });
+    },
   });
   function permList(p) {
     return `<div class="list v2p-perm">
@@ -3203,6 +3219,19 @@
     </div>`;
   }
   Object.assign(F.actions, {
+    "v2p-set-t": (arg, el) => {
+      const [pid, idx] = String(arg || "").split(":");
+      if (!pid || idx == null) return;
+      const prev = (((F.db.settings || {}).plugins || {})[pid] || {}).opts || {};
+      const next = !el.classList.contains("on");
+      el.classList.toggle("on", next);
+      el.setAttribute("aria-checked", next);
+      plugSet(pid, { opts: { ...prev, [idx]: next } }).catch(e => {
+        el.classList.toggle("on", !next);
+        el.setAttribute("aria-checked", !next);
+        F.snack(F.t("plugins.could_not_save", "Не удалось сохранить: ") + ((e && e.message) || e));
+      });
+    },
     "v2p-on": (id, el, e) => {
       const plugin = plugBy(id);
       if (!isOn(plugin) && plugin.key && !hibpKey()) {
@@ -3492,10 +3521,12 @@
     const ck = aiCacheKey(a);
     const cache = aiModelsMap();
     if (cache[ck] && cache[ck].loading) return;
-    cache[ck] = { ...(cache[ck] || {}), loading: true, mask: keyMask };
+    const reqSeq = (state._aiModelSeq = (state._aiModelSeq || 0) + 1);
+    cache[ck] = { ...(cache[ck] || {}), loading: true, mask: keyMask, _seq: reqSeq };
     if (!quiet) F.render(true);
     F.api.ai_models_list(a.prov, a.prov === "custom" ? a.base_url : "", refresh, showAll).then(
       r => {
+        if (cache[ck] && cache[ck]._seq !== reqSeq) return;
         cache[ck] = {
           loading: false,
           mask: keyMask,
@@ -3503,6 +3534,7 @@
           source: r.source || "",
           error: r.error ? F.coreMsg(r.error, r.error_msg) : "",
           host: r.host || "",
+          _seq: reqSeq,
         };
         if (r.models && r.models.length && (!a.model || (refresh && !r.models.some(m => m.id === a.model)))) {
           if (!quiet) F.snack(`${esc(F.t("ai.models_loaded", "Загружено моделей:"))} ${r.models.length}`);

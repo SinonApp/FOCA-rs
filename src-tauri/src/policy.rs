@@ -260,7 +260,7 @@ impl Policy {
 
     /// Handles Android removing the foreground service (the 6 h dataSync limit on Android 15+).
     pub fn on_fgs_timeout(&mut self) -> Vec<Action> {
-        if !self.scanning {
+        if !self.scanning || self.env_reason.is_some() {
             return vec![];
         }
         self.env_reason = Some("android");

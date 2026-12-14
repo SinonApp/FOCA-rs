@@ -11,6 +11,10 @@ ROOT=$(pwd)
 export E2E_DIR=${E2E_DIR:-/tmp/foca-e2e}
 OUT=${QA_OUT:-$ROOT/qa/out/real-e2e}; mkdir -p "$OUT/logs"
 WHAT=${1:-all}
+case "$WHAT" in
+  all|steps|routes) ;;
+  *) echo "FAIL: unknown mode '$WHAT' (expected: all|steps|routes)" >&2; exit 2 ;;
+esac
 REAL=http://127.0.0.1:${E2E_PORT:-8787}
 FAILS=0
 fail() { echo "FAIL: $*"; FAILS=$((FAILS+1)); }

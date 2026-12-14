@@ -116,7 +116,7 @@ impl Selection {
 
     /// TLS inspection runs (network part, and the active checks after the port scan).
     pub(crate) fn tls(&self) -> bool {
-        self.source(SRC_TLS)
+        self.source(SRC_TLS) || self.step("tls")
     }
 }
 

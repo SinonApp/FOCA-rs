@@ -200,8 +200,11 @@ impl Core {
             return Ok(d.clone());
         }
         let db = self.store().open_project(id)?;
-        let d: SharedDb = Arc::new(Mutex::new(db));
-        lock(&self.dbs).insert(id.to_string(), d.clone());
+        let mut map = lock(&self.dbs);
+        let d = map
+            .entry(id.to_string())
+            .or_insert_with(|| Arc::new(Mutex::new(db)))
+            .clone();
         Ok(d)
     }
 
@@ -388,10 +391,22 @@ impl Engine {
                 h.abort();
                 let _ = h.await;
             }
+            self.inner
+                .finishing
+                .store(false, std::sync::atomic::Ordering::SeqCst);
+        } else {
+            // Another task is already in `finish()`: wait for its FinishGuard to release
+            // instead of clobbering `finishing = false` mid-write.
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+            while self
+                .inner
+                .finishing
+                .load(std::sync::atomic::Ordering::SeqCst)
+                && tokio::time::Instant::now() < deadline
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
         }
-        self.inner
-            .finishing
-            .store(false, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Cancels and awaits background jobs belonging to a single project before deletion.

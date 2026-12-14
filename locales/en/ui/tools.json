@@ -639,5 +639,6 @@
   "reextract.snack_done": "Re-analysis done, new findings: {n}",
   "reextract.open": "Result",
   "reextract.snack_yield": "Re-analysis paused: a scan started. Continue after it.",
-  "reextract.bulk": "Re-analyse"
+  "reextract.bulk": "Re-analyse",
+  "docs.unknown_author": "unknown"
 }

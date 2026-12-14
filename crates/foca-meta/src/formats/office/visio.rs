@@ -171,12 +171,31 @@ pub fn text_vsdx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         .cloned()
         .collect();
     names.sort();
+    const MAX_TEXT: usize = 2 << 20;
     let mut out = String::new();
     let mut sink = Metadata::default();
-    for n in names {
+    'pages: for n in names {
         if let Some(e) = read_xml(&mut z, &n, ctx, &mut sink)? {
             for t in e.descendants("Text") {
-                out.push_str(t.text().trim());
+                if out.len() >= MAX_TEXT {
+                    break 'pages;
+                }
+                // Skip outer `<Text>` wrappers that only duplicate nested `<Text>` nodes.
+                if t.elements().any(|c| c.local() == "Text") {
+                    continue;
+                }
+                let s = t.text();
+                let s = s.trim();
+                if s.is_empty() {
+                    continue;
+                }
+                let room = MAX_TEXT.saturating_sub(out.len());
+                if s.len() <= room {
+                    out.push_str(s);
+                } else {
+                    out.push_str(&crate::util::truncate(s, room));
+                    break 'pages;
+                }
                 out.push('\n');
             }
         }

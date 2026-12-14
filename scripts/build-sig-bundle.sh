@@ -14,8 +14,8 @@ if [ $# -lt 2 ]; then
   echo "usage: $0 <seed file> <output bundle> [--schema v3|v2|both] [--version V] [--released YYYY-MM-DD]" >&2
   exit 2
 fi
-key=$1
-out=$2
+key=$(realpath "$1")
+out=$(realpath -m "$2")
 shift 2
 if [ ! -f "$key" ]; then
   echo "$0: seed file $key not found" >&2
@@ -34,9 +34,13 @@ while [ $# -gt 0 ]; do
 done
 cd "$(dirname "$0")/.."
 mkdir -p "$(dirname "$out")"
+BIN="target/release/examples/sig_bundle"
+if [ ! -x "$BIN" ]; then
+  cargo build -q -p foca-engine --release --example sig_bundle
+fi
 build() {
-  cargo run -q -p foca-engine --release --example sig_bundle -- build --key "$key" --out "$2" --schema "$1" ${rest[@]+"${rest[@]}"}
-  cargo run -q -p foca-engine --release --example sig_bundle -- verify "$2"
+  "$BIN" build --key "$key" --out "$2" --schema "$1" ${rest[@]+"${rest[@]}"}
+  "$BIN" verify "$2"
 }
 case $schema in
   v3 | v2) build "$schema" "$out" ;;

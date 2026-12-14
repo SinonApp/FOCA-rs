@@ -194,10 +194,12 @@ impl Ctx {
     }
 
     /// The user skipped this resolver step (`scan_skip_source { id: "brute" | "permute" }`) or the
-    /// whole subdomain enumeration.
+    /// whole subdomain enumeration (only applies to subdomain steps, never `resolve`/`takeover`).
     pub(crate) fn step_skipped(&self, id: &str) -> bool {
         let sk = lock(&self.skip);
-        sk.contains(id) || sk.contains(super::SRC_SUBDOMAINS)
+        sk.contains(id)
+            || (matches!(id, "brute" | "permute" | "subdomains")
+                && sk.contains(super::SRC_SUBDOMAINS))
     }
 
     fn warn_slow_dns(&self, eta_s: u64) {

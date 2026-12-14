@@ -204,10 +204,41 @@ pub struct OnnxNerEngine {
     dir: PathBuf,
 }
 
+fn verify_file_sha256(path: &Path, expected: &str) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = f
+            .read(&mut buf)
+            .map_err(|e| format!("read {}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let got: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if !got.eq_ignore_ascii_case(expected) {
+        return Err(format!(
+            "sha256 mismatch for {}: expected {expected}, got {got}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 impl OnnxNerEngine {
     pub fn load(dir: &Path) -> Result<Self, String> {
         let vocab_path = dir.join(VOCAB_FILE.local_name);
         let model_path = dir.join(MODEL_FILE.local_name);
+        verify_file_sha256(&vocab_path, VOCAB_FILE.sha256)?;
+        verify_file_sha256(&model_path, MODEL_FILE.sha256)?;
         let tokenizer = WordPiece::from_file(&vocab_path)?;
         let raw = tract_onnx::onnx()
             .model_for_path(&model_path)
@@ -239,23 +270,24 @@ impl OnnxNerEngine {
 
     /// Extracts `(normalized_name, byte_start, byte_end)` for `PER` spans in one text chunk.
     pub fn extract_people(&self, text: &str) -> Vec<(String, usize, usize)> {
+        self.extract_people_checked(text).unwrap_or_default()
+    }
+
+    /// Returns `None` on inference failure so callers can fall back to rule-based extraction.
+    pub fn extract_people_checked(&self, text: &str) -> Option<Vec<(String, usize, usize)>> {
         if text.trim().is_empty() {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let (mut ids, mut mask, mut offsets) = self.tokenizer.encode(text);
         if ids.len() <= 2 {
-            return Vec::new();
+            return Some(Vec::new());
         }
         ids.resize(FIXED_SEQ_LEN, 0);
         mask.resize(FIXED_SEQ_LEN, 0);
         offsets.resize(FIXED_SEQ_LEN, (0, 0));
         let seq_len = FIXED_SEQ_LEN;
-        let Ok(ids_t) = tract_ndarray::Array2::from_shape_vec((1, seq_len), ids) else {
-            return Vec::new();
-        };
-        let Ok(mask_t) = tract_ndarray::Array2::from_shape_vec((1, seq_len), mask) else {
-            return Vec::new();
-        };
+        let ids_t = tract_ndarray::Array2::from_shape_vec((1, seq_len), ids).ok()?;
+        let mask_t = tract_ndarray::Array2::from_shape_vec((1, seq_len), mask).ok()?;
         let outputs = match self.model.run(tvec!(
             Tensor::from(ids_t).into(),
             Tensor::from(mask_t).into()
@@ -265,15 +297,14 @@ impl OnnxNerEngine {
                 #[cfg(test)]
                 eprintln!("tract-onnx run error: {e:?}");
                 let _ = e;
-                return Vec::new();
+                return None;
             }
         };
-        let Ok(logits) = outputs[0].to_array_view::<f32>() else {
-            return Vec::new();
-        };
+        let first = outputs.first()?;
+        let logits = first.to_array_view::<f32>().ok()?;
         let shape = logits.shape();
         if shape.len() != 3 || shape[1] != seq_len || shape[2] < 5 {
-            return Vec::new();
+            return None;
         }
         let num_labels = shape[2];
 
@@ -322,7 +353,7 @@ impl OnnxNerEngine {
         if let Some((cs, ce)) = cur {
             push_span(text, cs, ce, &mut out);
         }
-        out
+        Some(out)
     }
 }
 
@@ -381,26 +412,36 @@ fn slot() -> &'static RwLock<Option<Arc<OnnxNerEngine>>> {
 /// Configures (or disables) the optional global ONNX NER engine used by `textpeople::scan`.
 /// Safe to call repeatedly when the user toggles Settings or downloads/removes the model.
 pub fn configure(dir: Option<&Path>) -> Result<bool, String> {
-    let mut guard = slot()
-        .write()
-        .map_err(|_| "ner lock poisoned".to_string())?;
     match dir {
         None => {
+            let mut guard = slot()
+                .write()
+                .map_err(|_| "ner lock poisoned".to_string())?;
             *guard = None;
             Ok(false)
         }
         Some(d) => {
-            if let Some(existing) = guard.as_ref() {
-                if existing.dir() == d && is_installed(d) {
-                    return Ok(true);
+            {
+                let guard = slot().read().map_err(|_| "ner lock poisoned".to_string())?;
+                if let Some(existing) = guard.as_ref() {
+                    if existing.dir() == d && is_installed(d) {
+                        return Ok(true);
+                    }
                 }
             }
             if !is_installed(d) {
+                let mut guard = slot()
+                    .write()
+                    .map_err(|_| "ner lock poisoned".to_string())?;
                 *guard = None;
                 return Ok(false);
             }
-            let engine = OnnxNerEngine::load(d)?;
-            *guard = Some(Arc::new(engine));
+            // Load and verify the 135 MB model outside the global RwLock so readers never block.
+            let engine = Arc::new(OnnxNerEngine::load(d)?);
+            let mut guard = slot()
+                .write()
+                .map_err(|_| "ner lock poisoned".to_string())?;
+            *guard = Some(engine);
             Ok(true)
         }
     }
@@ -418,7 +459,7 @@ pub fn is_active() -> bool {
 /// Runs the active ONNX NER engine on a Latin-script line (if loaded).
 pub(crate) fn find_latin_line(line: &str) -> Option<Vec<(String, usize, usize)>> {
     let eng = slot().read().ok()?.clone()?;
-    Some(eng.extract_people(line))
+    eng.extract_people_checked(line)
 }
 
 #[cfg(test)]

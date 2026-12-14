@@ -42,9 +42,18 @@ object Codec {
     return iv to ct
   }
 
-  /** Returns the SharedPreferences key for a service (`brave`, `shodan`, …), safe characters only. */
-  fun prefKey(service: String): String =
-    "k_" + service.lowercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(64)
+  /** Returns the SharedPreferences key for a service (`brave`, `shodan`, …), safe characters only and collision-free. */
+  fun prefKey(service: String): String {
+    val lower = service.lowercase()
+    val clean = lower.filter { (it in 'a'..'z') || (it in '0'..'9') || it == '_' || it == '-' }
+    if (clean == lower && clean.length <= 64) {
+      return "k_$clean"
+    }
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(service.toByteArray(Charsets.UTF_8))
+    val hash = hex(digest).take(12)
+    val prefix = clean.take(48)
+    return "k_${prefix}_$hash"
+  }
 }
 
 object Oem {

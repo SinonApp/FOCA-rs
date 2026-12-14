@@ -651,6 +651,9 @@
     const mm = match(path);
     if (!mm) {
       console.warn("нет маршрута", path);
+      if (path !== "/projects") {
+        F.reset(["/projects"]);
+      }
       return;
     }
     if (F.cur && F.cur.path !== path) {
@@ -683,8 +686,8 @@
     $("#tb-acts").innerHTML = acts
       .map(a => {
         const lbl = typeof a.label === "function" ? a.label() : a.label || "";
-        return `<button class="ib" data-act="${a.act}" aria-label="${esc(lbl)}"
-            title="${esc(lbl)}">${ic(a.icon)}${a.badge ? `<span class="badge">${a.badge}</span>` : ""}</button>`;
+        return `<button class="ib" data-act="${esc(a.act)}" aria-label="${esc(lbl)}"
+            title="${esc(lbl)}">${ic(a.icon)}${a.badge ? `<span class="badge">${esc(a.badge)}</span>` : ""}</button>`;
       })
       .join("");
     // Navigation.
@@ -875,7 +878,7 @@
   F.liveRender = (kind, ev) => liveRefresh(kind || "db", ev, true);
   function liveRefresh(kind, ev, force) {
     const route = F.cur && F.cur.r;
-    if (!route) return;
+    if (!route || route.live === false || (F.cur && F.cur.path === "/lock")) return;
     ev = ev || {};
     if (route.onData && !force) {
       try {
@@ -1052,12 +1055,16 @@
       dy = Math.max(0, e.clientY - y0);
       sh.style.transform = `translateY(${dy}px)`;
     });
-    grab.addEventListener("pointerup", () => {
+    const endDrag = cancelled => {
+      if (y0 == null) return;
       sh.classList.remove("dragging");
       sh.style.transform = "";
-      if (dy > 90) F.closeSheet();
+      if (!cancelled && dy > 90) F.closeSheet();
       y0 = null;
-    });
+      dy = 0;
+    };
+    grab.addEventListener("pointerup", () => endDrag(false));
+    grab.addEventListener("pointercancel", () => endDrag(true));
     sheetOpen = { scrim, sh, onClose };
     syncTrap();
     setTimeout(placeSnack, 260); // A snackbar shown before the sheet is lifted above the sheet's buttons.

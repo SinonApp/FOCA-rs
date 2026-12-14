@@ -354,16 +354,26 @@ async fn conn(mut s: TcpStream, ctx: Arc<Ctx>) -> Result<()> {
     let Some(r) = read_req(&mut s).await? else {
         return Ok(());
     };
+    let host_ok = r.host.as_deref().is_some_and(is_loopback_host);
+    let origin_ok = r.origin.as_deref().is_none_or(is_loopback_origin);
+    let referer_ok = r.referer.as_deref().is_none_or(is_loopback_origin);
+    if !host_ok || !origin_ok || !referer_ok {
+        respond(
+            &mut s,
+            403,
+            "application/json; charset=utf-8",
+            br#"{"error":{"code":"forbidden","message":"cross-origin or invalid request"}}"#,
+        )
+        .await?;
+        return Ok(());
+    }
     match (r.method.as_str(), r.path.as_str()) {
         ("POST", "/invoke") => {
-            let host_ok = r.host.as_deref().is_some_and(is_loopback_host);
-            let origin_ok = r.origin.as_deref().is_none_or(is_loopback_origin);
-            let referer_ok = r.referer.as_deref().is_none_or(is_loopback_origin);
             let ct_ok = r
                 .content_type
                 .as_deref()
                 .is_some_and(|ct| ct.to_ascii_lowercase().starts_with("application/json"));
-            if !host_ok || !origin_ok || !referer_ok || !ct_ok {
+            if !ct_ok {
                 respond(
                     &mut s,
                     403,

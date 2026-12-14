@@ -319,6 +319,12 @@ impl DnsLookup for HickoryDns {
                 &norm_name(name),
                 &Access::Passive,
             );
+            if self.net.is_local_only() {
+                let err = NetError::Dns("blocked by local_only".into());
+                rec.error = Some(err.to_string());
+                self.net.record(rec);
+                return Err(err);
+            }
             if self.net.has_proxy() {
                 return match self.lookup_tcp_proxied(&qname, t).await {
                     Ok(ans) => {

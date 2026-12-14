@@ -407,29 +407,42 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
   fun share_file(invoke: Invoke) {
     val a = invoke.getArgs()
     val src = srcFile(a) ?: run { invoke.reject("файл не найден", "not_found"); return }
+    val maxShareBytes = 256L * 1024 * 1024
+    if (src.length() > maxShareBytes) {
+      invoke.reject("файл слишком большой для отправки", "too_large")
+      return
+    }
     val name = safeName(a.getString("name", null) ?: src.name)
     val mime = a.getString("mime", null) ?: "application/octet-stream"
-    try {
-      // Copy into cache/share: FileProvider exposes only this directory, not the app data.
-      val dir = File(activity.cacheDir, "share")
-      dir.mkdirs()
-      dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 10 * 60_000) it.delete() }
-      val copy = File(dir, name)
-      src.copyTo(copy, overwrite = true)
-      val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", copy)
-      val send = Intent(Intent.ACTION_SEND)
-        .setType(mime)
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .putExtra(Intent.EXTRA_TITLE, name)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      send.clipData = ClipData.newRawUri(name, uri)
-      val chooser = Intent.createChooser(send, "Поделиться: $name")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      activity.startActivity(chooser)
-      invoke.resolve(JSObject().put("ok", true).put("name", name))
-    } catch (e: Exception) {
-      invoke.reject("Не удалось поделиться: ${e.message ?: e}", "platform")
-    }
+    Thread({
+      try {
+        // Copy into cache/share: FileProvider exposes only this directory, not the app data.
+        val dir = File(activity.cacheDir, "share")
+        dir.mkdirs()
+        dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 10 * 60_000) it.delete() }
+        val copy = File(dir, name)
+        src.inputStream().use { inp -> copy.outputStream().use { PickLogic.copyCapped(inp, it, maxShareBytes) } }
+        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", copy)
+        val send = Intent(Intent.ACTION_SEND)
+          .setType(mime)
+          .putExtra(Intent.EXTRA_STREAM, uri)
+          .putExtra(Intent.EXTRA_TITLE, name)
+          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(name, uri)
+        val chooser = Intent.createChooser(send, "Поделиться: $name")
+          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        activity.runOnUiThread {
+          try {
+            activity.startActivity(chooser)
+            invoke.resolve(JSObject().put("ok", true).put("name", name))
+          } catch (e: Exception) {
+            invoke.reject("Не удалось поделиться: ${e.message ?: e}", "platform")
+          }
+        }
+      } catch (e: Exception) {
+        invoke.reject("Не удалось поделиться: ${e.message ?: e}", "platform")
+      }
+    }, "foca-share").apply { isDaemon = true }.start()
   }
 
   /**
@@ -659,21 +672,45 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
     return safeName(n ?: uri.lastPathSegment ?: "file")
   }
 
-  private fun copyPicked(uri: Uri): JSObject? = try {
+  private fun copyPicked(uri: Uri, maxBytes: Long): JSObject? = try {
     val name = displayName(uri)
     val dir = pickedDir()
     var f = File(dir, name)
     var k = 1
     while (f.exists()) { k++; val dot = name.lastIndexOf('.'); f = File(dir, if (dot > 0) name.substring(0, dot) + "_$k" + name.substring(dot) else "${name}_$k") }
-    activity.contentResolver.openInputStream(uri)?.use { inp -> f.outputStream().use { inp.copyTo(it) } } ?: throw IllegalStateException("нет потока")
-    JSObject().put("path", f.absolutePath).put("name", f.name).put("size", f.length())
-      .put("mime", activity.contentResolver.getType(uri) ?: "application/octet-stream")
+    val copied = activity.contentResolver.openInputStream(uri)?.use { inp ->
+      f.outputStream().use { PickLogic.copyCapped(inp, it, maxBytes) }
+    } ?: -1L
+    if (copied < 0) {
+      f.delete()
+      null
+    } else {
+      JSObject().put("path", f.absolutePath).put("name", f.name).put("size", copied)
+        .put("mime", activity.contentResolver.getType(uri) ?: "application/octet-stream")
+    }
   } catch (e: Exception) { null }
 
   private fun resolvePicked(invoke: Invoke, uris: List<Uri>) {
-    val arr = app.tauri.plugin.JSArray()
-    uris.forEach { u -> copyPicked(u)?.let { arr.put(it) } }
-    invoke.resolve(JSObject().put("ok", arr.length() > 0).put("cancelled", arr.length() == 0).put("files", arr))
+    if (uris.isEmpty()) {
+      invoke.resolve(JSObject().put("ok", false).put("cancelled", true).put("files", app.tauri.plugin.JSArray()))
+      return
+    }
+    Thread({
+      val budget = PickLogic.Budget(ShareLogic.MAX_FILES, ShareLogic.MAX_TOTAL)
+      val arr = app.tauri.plugin.JSArray()
+      for (u in uris) {
+        if (budget.admit(-1L) != null) break
+        val room = budget.room()
+        val obj = copyPicked(u, room)
+        if (obj != null) {
+          budget.add(obj.optLong("size", 0L))
+          arr.put(obj)
+        } else {
+          budget.drop()
+        }
+      }
+      invoke.resolve(JSObject().put("ok", arr.length() > 0).put("cancelled", arr.length() == 0).put("files", arr))
+    }, "foca-pick").apply { isDaemon = true }.start()
   }
 
   private fun urisOf(result: ActivityResult): List<Uri> {

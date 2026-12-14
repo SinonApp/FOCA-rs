@@ -13,6 +13,10 @@ ROOT=$(pwd)
 OUT=${QA_OUT:-$ROOT/qa/out/run-all}; mkdir -p "$OUT/logs"
 REAL=0; [ "$1" = "--real" ] && { REAL=1; shift; }
 WHAT=${1:-all}
+case "$WHAT" in
+  all|static|routes|steps) ;;
+  *) echo "FAIL: unknown mode '$WHAT' (expected: all|static|routes|steps)" >&2; exit 2 ;;
+esac
 FAILS=0
 fail() { echo "FAIL: $*"; FAILS=$((FAILS+1)); }
 pass() { echo "ok:   $*"; }

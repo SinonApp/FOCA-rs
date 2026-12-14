@@ -591,6 +591,12 @@
           pclient: wiz.pclient || "",
           excl: wiz.newExcl.slice(),
           profile: wiz.profile,
+          mods: wiz.mods ? { ...wiz.mods } : null,
+          docs: Array.isArray(wiz.docs) ? wiz.docs.slice() : null,
+          maxDocs: wiz.maxDocs,
+          crawlDepth: wiz.crawlDepth,
+          crawlPages: wiz.crawlPages,
+          crawlMinutes: wiz.crawlMinutes,
           at: F.sel.scope.today,
         },
       },
@@ -612,6 +618,12 @@
           newExcl: (draft.excl || []).slice(),
           profile: draft.profile || "passive",
         });
+        if (draft.mods && typeof draft.mods === "object") wiz.mods = { ...wiz.mods, ...draft.mods };
+        if (Array.isArray(draft.docs)) wiz.docs = draft.docs.slice();
+        if (typeof draft.maxDocs === "number") wiz.maxDocs = draft.maxDocs;
+        if (typeof draft.crawlDepth === "number") wiz.crawlDepth = draft.crawlDepth;
+        if (typeof draft.crawlPages === "number") wiz.crawlPages = draft.crawlPages;
+        if (typeof draft.crawlMinutes === "number") wiz.crawlMinutes = draft.crawlMinutes;
         if (draft.pname) Object.assign(wiz, { pname: draft.pname, pnameTouched: true });
       }
       return;
@@ -1266,7 +1278,7 @@
     // time.
     unmount() {
       const nx = F.current() || "";
-      if (!/^\/settings|^\/p\/scope/.test(nx)) wiz.leave = true;
+      if (!/^\/settings|^\/p\/scope|^\/help/.test(nx)) wiz.leave = true;
     },
     // A key was saved in a sheet over the wizard or the scope changed: refresh statuses.
     // Do not re-render while the user is typing a number (focus and keyboard would be lost).
@@ -1592,6 +1604,10 @@
     // Any profile starts with a single tap, without confirmations.
     "la-start": () => {
       if (!wiz.targets.length || wiz.starting) return;
+      if (wiz.profile === "custom" && !modsOn().length) {
+        F.snack(tx("launch.mods_empty", "Выберите хотя бы один модуль для пользовательского профиля"));
+        return;
+      }
       if (modsOn().includes("subdomains") && subWl() === "custom" && !subWords().length) {
         F.snack(
           tx("launch.sub_empty", "Свой словарь перебора пуст. Добавьте имена или выберите другой словарь"),
@@ -1624,12 +1640,15 @@
         });
     },
     "la-leave-keep": () => {
-      saveDraft();
-      F.closeSheet();
-      F.onBack(null);
-      wiz.leave = true;
-      F.back();
-      F.snack(tx("launch.draft_saved", "Черновик сохранён: продолжить можно на экране «Проекты»"));
+      Promise.resolve(saveDraft())
+        .catch(() => {})
+        .finally(() => {
+          F.closeSheet();
+          F.onBack(null);
+          wiz.leave = true;
+          F.back();
+          F.snack(tx("launch.draft_saved", "Черновик сохранён: продолжить можно на экране «Проекты»"));
+        });
     },
     "la-leave-drop": () => {
       F.closeSheet();
@@ -1802,7 +1821,7 @@
       ? {}
       : {
           exts: wiz.docs.slice(),
-          limit: wiz.maxDocs,
+          limit: wiz.docs.length ? wiz.maxDocs : 0,
           crawl_depth: wiz.depth,
           cc_depth: wiz.ccDepth,
           cc_years: ccYears(),

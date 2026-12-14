@@ -386,11 +386,22 @@
     mount: page => page.classList.add("st-pg"),
   });
   const setOn = (ids, v) => {
-    F.api.settings_set({ sources: Object.fromEntries(ids.map(id => [id, { enabled: v }])) });
     const s = F.db.settings || (F.db.settings = {});
     s.sources = s.sources || {};
+    const prev = Object.fromEntries(ids.map(id => [id, s.sources[id] ? { ...s.sources[id] } : undefined]));
     ids.forEach(id => {
       s.sources[id] = { ...(s.sources[id] || {}), enabled: v };
+    });
+    return Promise.resolve(
+      F.api.settings_set({ sources: Object.fromEntries(ids.map(id => [id, { enabled: v }])) }),
+    ).catch(e => {
+      ids.forEach(id => {
+        if (prev[id] === undefined) delete s.sources[id];
+        else s.sources[id] = prev[id];
+      });
+      F.render(true);
+      F.refreshBar && F.refreshBar();
+      F.snack((e && e.message) || String(e));
     });
   };
   F.actions["src-t"] = id => {

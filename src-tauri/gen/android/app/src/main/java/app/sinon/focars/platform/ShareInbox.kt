@@ -126,7 +126,24 @@ object ShareInbox {
       if (arr.length() == 0) dir.delete()
       FLog.i("share: скопировано ${arr.length()}, пропущено $skipped")
       synchronized(lock) {
-        pending = JSObject().put("files", arr).put("skipped", skipped).put("truncated", truncated)
+        val prev = pending
+        if (prev == null) {
+          pending = JSObject().put("files", arr).put("skipped", skipped).put("truncated", truncated)
+        } else {
+          val merged = prev.optJSONArray("files") ?: JSArray()
+          var extraSkipped = 0
+          for (i in 0 until arr.length()) {
+            if (merged.length() < ShareLogic.MAX_FILES) {
+              merged.put(arr.get(i))
+            } else {
+              extraSkipped++
+            }
+          }
+          pending = JSObject()
+            .put("files", merged)
+            .put("skipped", prev.optInt("skipped", 0) + skipped + extraSkipped)
+            .put("truncated", prev.optBoolean("truncated", false) || truncated || extraSkipped > 0)
+        }
       }
       FocaBus.send(JSObject().put("kind", "shared").put("n", arr.length()))
     }.start()

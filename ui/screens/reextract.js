@@ -53,9 +53,9 @@
   }
 
   function refresh(id = pid(), rerender = true) {
-    if (!id || ST.loading[id]) return Promise.resolve(ST.status[id]);
-    ST.loading[id] = true;
-    return F.api
+    if (!id) return Promise.resolve(null);
+    if (ST.loading[id]) return ST.loading[id];
+    const p = F.api
       .reextract_status({ project: id })
       .then(
         s => {
@@ -67,8 +67,10 @@
         () => null,
       )
       .finally(() => {
-        ST.loading[id] = false;
+        delete ST.loading[id];
       });
+    ST.loading[id] = p;
+    return p;
   }
   const status = () => {
     const id = pid();
@@ -489,7 +491,7 @@
     },
     "rx-start": () => {
       const sh = ST.sheet;
-      if (!sh) return;
+      if (!sh || sh.running) return;
       const s = sh.status || {};
       const args = { project: sh.project, mode: ST.mode };
       if (sh.ids && sh.ids.length) Object.assign(args, { ids: sh.ids, restart: true });
@@ -527,7 +529,12 @@
       sh.running.cancelling = true;
       paint();
       syncOverview();
-      F.api.reextract_cancel({ project: sh.project }).catch(() => {});
+      F.api.reextract_cancel({ project: sh.project }).catch(e => {
+        if (sh.running) sh.running.cancelling = false;
+        paint();
+        syncOverview();
+        F.snack((e && e.message) || String(e));
+      });
     },
     "rx-findings": () => {
       const sh = ST.sheet;

@@ -1035,5 +1035,7 @@
   "scan.retry_failed_btn": "Повторити невдалі",
   "scan.retry_failed_started": "Повтор {n} невдалих джерел запущено",
   "scan.retry_failed_busy": "Триває інший скан: дочекайтеся завершення",
-  "scan.retry_failed_none": "Немає невдалих джерел для повтору"
+  "scan.retry_failed_none": "Немає невдалих джерел для повтору",
+  "launch.mods_empty": "Виберіть принаймні один модуль для користувацького профілю",
+  "wordlists.del_title": "Видалити словник «{name}»?"
 }

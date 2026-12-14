@@ -172,6 +172,10 @@
       d.phase === "failed" || d.phase === "install_failed"
         ? `<div class="banner bad" id="upd-fail">${ic("alert")}<div><b>${esc(F.t("update.refused", "Обновление не установлено"))}</b> ${esc(errText(d.error))}</div></div>`
         : "";
+    if (d.phase === "install_failed" && d.path && (!u || d.version === u.version)) {
+      return `${failed}<button class="btn primary block" data-act="upd-install" ${U.installing ? "disabled" : ""}>${ic("download")}${esc(F.t("update.install", "Установить"))}</button>
+        <button class="btn block st-mt" data-act="upd-cancel">${esc(F.t("update.discard", "Удалить загруженный файл"))}</button>`;
+    }
     return `${failed}<button class="btn primary block" data-act="upd-download">${ic("download")}${esc(F.t("update.download", { s: mb(u.size) }, "Скачать и проверить ({s})"))}</button>`;
   }
 
@@ -237,9 +241,12 @@
   }
 
   function install() {
+    if (U.installing) return;
     const v = U.view;
     const d = (v && v.download) || {};
     if (!d.path) return;
+    U.installing = true;
+    rerender();
     F.api
       .platform_update_install({ path: d.path })
       .then(r => {
@@ -249,7 +256,11 @@
           F.snack(errText(r) || F.t("update.err_install", "Android не установил обновление."), { ms: 8000 });
         }
       })
-      .catch(e => F.snack(errText(e) || String((e && e.message) || e)));
+      .catch(e => F.snack(errText(e) || String((e && e.message) || e)))
+      .finally(() => {
+        U.installing = false;
+        rerender();
+      });
   }
 
   Object.assign(F.actions, {

@@ -232,6 +232,9 @@ impl<'a> Pdf<'a> {
             }
         }
         for o in &pdf.objs {
+            if pdf.trailers.len() >= 1000 {
+                break;
+            }
             if let Obj::Stream(d, _, _) = &o.obj {
                 if dname(d, "Type") == Some("XRef") {
                     pdf.trailers.push((o.pos, d.clone()));
@@ -450,12 +453,13 @@ impl<'a> Pdf<'a> {
 
     /// Returns the version of an object that was current before position `before`.
     fn get_before(&self, num: u32, before: usize) -> Option<&Obj> {
-        self.objs
-            .iter()
-            .filter(|o| o.num == num && o.pos < before)
-            .max_by_key(|o| o.pos)
-            .map(|o| &o.obj)
-            .or_else(|| self.get(num))
+        let vers = self.versions.get(&num)?;
+        let idx = vers.partition_point(|&i| self.objs.get(i).is_some_and(|o| o.pos < before));
+        if idx > 0 {
+            self.objs.get(vers[idx - 1]).map(|o| &o.obj)
+        } else {
+            self.get(num)
+        }
     }
 
     /// Resolves a reference; reference chains are followed with a depth limit and cycle protection.
@@ -528,10 +532,14 @@ impl<'a> Pdf<'a> {
             Some(&"JPXDecode") => "jp2",
             _ => return Ok(None),
         };
+        if filters.len() > 8 {
+            return Ok(None);
+        }
         let Some(raw) = self.b.get(s..e) else {
             return Ok(None);
         };
         let mut data = raw.to_vec();
+        let mut spent = false;
         for f in &filters[..filters.len() - 1] {
             match *f {
                 "FlateDecode" | "Fl" => {
@@ -542,12 +550,16 @@ impl<'a> Pdf<'a> {
                             "PDF: поток распаковывается больше бюджета".into(),
                         ));
                     }
+                    ctx.spend(out.len() as u64)?;
+                    spent = true;
                     data = out;
                 }
                 _ => return Ok(None),
             }
         }
-        ctx.spend(data.len() as u64)?;
+        if !spent {
+            ctx.spend(data.len() as u64)?;
+        }
         Ok(Some((data, ext)))
     }
 }

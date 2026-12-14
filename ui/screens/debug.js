@@ -81,8 +81,9 @@
         dbg.req = v || [];
         rr();
       },
-      () => {
+      e => {
         dbg.req = [];
+        dbg.err = (e && e.message) || String(e);
         rr();
       },
     );
@@ -92,8 +93,9 @@
         dbg.crashes = v || [];
         rr();
       },
-      () => {
+      e => {
         dbg.crashes = [];
+        dbg.err = (e && e.message) || String(e);
         rr();
       },
     );

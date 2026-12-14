@@ -691,6 +691,8 @@ pub struct ExportOptions {
     pub login_variants: bool,
     /// Wordlist: lowercase.
     pub lowercase: bool,
+    /// Wordlist: deduplicate entries.
+    pub unique: bool,
     /// CSV delimiter.
     pub delimiter: char,
     /// UTF-8 BOM in CSV (for Excel).
@@ -698,6 +700,10 @@ pub struct ExportOptions {
     /// Pretty-printed JSON.
     pub pretty: bool,
     pub md_layout: MdLayout,
+    /// Markdown: include `[[wikilinks]]`.
+    pub md_links: bool,
+    /// Markdown: include YAML frontmatter.
+    pub md_yaml: bool,
     /// Subset: finding/document ids (`ids`) or a ready list of values (`items`).
     pub ids: Option<Vec<u64>>,
     pub items: Option<Vec<String>>,
@@ -716,10 +722,13 @@ impl Default for ExportOptions {
             ad_domain: None,
             login_variants: true,
             lowercase: true,
+            unique: true,
             delimiter: ',',
             bom: true,
             pretty: true,
             md_layout: MdLayout::One,
+            md_links: true,
+            md_yaml: true,
             ids: None,
             items: None,
             date: String::new(),
@@ -756,6 +765,15 @@ impl ExportOptions {
         }
         if let Some(x) = b("lower") {
             o.lowercase = x;
+        }
+        if let Some(x) = b("uniq").or_else(|| b("unique")) {
+            o.unique = x;
+        }
+        if let Some(x) = b("md_links") {
+            o.md_links = x;
+        }
+        if let Some(x) = b("md_yaml") {
+            o.md_yaml = x;
         }
         o.dict = v
             .get("dict")

@@ -451,12 +451,13 @@ fn find_in_line(line: &str, v: &Vocab, doc_lang: &'static str) -> Vec<Found> {
                     lang: lat_lang,
                 })
                 .collect();
-            // Keep structured `Last, First` or initials forms that ONNX may skip.
+            // Keep non-overlapping structured (`Last, First`, initials) and GivenSurname forms that ONNX may skip.
             for f in lat_hits {
-                let is_structured = f.form == NameForm::Initials
+                let is_useful = f.form == NameForm::Initials
+                    || f.form == NameForm::GivenSurname
                     || line.get(f.s..f.e).is_some_and(|sub| sub.contains(','));
                 let overlaps = merged.iter().any(|m| f.s < m.e && m.s < f.e);
-                if is_structured && !overlaps {
+                if is_useful && !overlaps {
                     merged.push(f);
                 }
             }

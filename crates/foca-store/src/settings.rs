@@ -147,10 +147,11 @@ fn strip_secrets_recursive(v: &mut Value) {
     }
 }
 
-/// Removes secret fields under `keys.*`, `alerts.*`, and `net.*`.
-/// Under `keys.*`, only non-secret status/quota metadata fields are retained.
+/// Removes secret fields from all settings sections and restricts `keys.*` to non-secret
+/// status/quota metadata objects.
 pub fn strip_secrets(v: &mut Value) {
     if let Some(keys) = v.get_mut("keys").and_then(Value::as_object_mut) {
+        keys.retain(|_, k| k.is_object());
         for (_, k) in keys.iter_mut() {
             if let Some(o) = k.as_object_mut() {
                 o.retain(|f, _| {
@@ -170,7 +171,6 @@ pub fn strip_secrets(v: &mut Value) {
         }
     }
     if let Some(alerts) = v.get_mut("alerts") {
-        strip_secrets_recursive(alerts);
         if let Some(o) = alerts.as_object_mut() {
             o.remove("url");
             for sub in ["telegram", "webhook"] {
@@ -180,9 +180,7 @@ pub fn strip_secrets(v: &mut Value) {
             }
         }
     }
-    if let Some(net) = v.get_mut("net") {
-        strip_secrets_recursive(net);
-    }
+    strip_secrets_recursive(v);
 }
 
 /// Builds a `KeyStatus` from a key value: a mask such as `BSAq…ab12`, never the value itself.

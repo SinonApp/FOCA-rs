@@ -74,9 +74,9 @@ fn main() {
                 }
             }
             println!("cargo:rustc-link-search=native={}", out_cpp.display());
+            println!("cargo:rustc-link-lib=static=c++_static");
+            println!("cargo:rustc-link-lib=static=c++abi");
         }
-        println!("cargo:rustc-link-lib=static=c++_static");
-        println!("cargo:rustc-link-lib=static=c++abi");
     } else {
         println!("cargo:rustc-link-lib=dylib=stdc++");
     }

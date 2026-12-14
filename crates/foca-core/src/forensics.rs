@@ -234,7 +234,7 @@ pub struct HiddenContent {
 
 /// Personal data of one kind found in a document (text and metadata strings). Holds only
 /// masked samples: the full values never leave the parser/analysis boundary.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PiiFound {
     /// `rnokpp` | `edrpou` | `iban` | `card` | `passport` | `id_card` | `phone` | `marking`.
@@ -254,4 +254,18 @@ pub struct PiiFound {
     /// Empty in summaries written before 2.0.0-beta.5: the values are then read from `samples`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<String>,
+}
+
+impl std::fmt::Debug for PiiFound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PiiFound")
+            .field("kind", &self.kind)
+            .field("sev", &self.sev)
+            .field("count", &self.count)
+            .field("samples_len", &self.samples.len())
+            .field("details", &self.details)
+            .field("location", &self.location)
+            .field("values_len", &self.values.len())
+            .finish()
+    }
 }

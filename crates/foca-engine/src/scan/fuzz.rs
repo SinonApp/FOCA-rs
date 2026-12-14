@@ -1003,13 +1003,14 @@ pub(super) async fn stage_fuzz(c: &mut Ctx) -> Result<(), Stop> {
         drop(db);
         let mut seen = BTreeSet::new();
         let limit = lock(&c.st).limit;
+        let room = limit.saturating_sub(known.len());
         let fresh: Vec<foca_search::FoundUrl> = docs
             .iter()
             .filter(|u| {
                 let k = foca_search::filter::target_key(u);
                 !known.contains(&k) && seen.insert(k)
             })
-            .take(limit)
+            .take(room)
             .map(|u| foca_search::FoundUrl::new(u, "fuzz"))
             .collect();
         StoreQueue::new(c.db.clone(), Some(c.scan_id.clone()))

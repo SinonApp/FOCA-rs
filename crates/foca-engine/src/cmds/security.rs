@@ -58,10 +58,16 @@ impl Engine {
                 }));
             }
         }
-        if let Some(ph) = &st.panic_hash {
-            if util::ct_eq(pin_hash(pin, &st.panic_salt).as_bytes(), ph.as_bytes()) {
-                self.wipe_all(&json!({ "confirm": "WIPE" })).await?;
-                return Ok(json!({ "ok": true, "panic": true, "attempts_left": PIN_ATTEMPTS }));
+        let verify_only = a
+            .get("verify_only")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if !verify_only {
+            if let Some(ph) = &st.panic_hash {
+                if util::ct_eq(pin_hash(pin, &st.panic_salt).as_bytes(), ph.as_bytes()) {
+                    self.wipe_all(&json!({ "confirm": "WIPE" })).await?;
+                    return Ok(json!({ "ok": true, "panic": true, "attempts_left": PIN_ATTEMPTS }));
+                }
             }
         }
         if util::ct_eq(pin_hash(pin, &st.salt).as_bytes(), h.as_bytes()) {

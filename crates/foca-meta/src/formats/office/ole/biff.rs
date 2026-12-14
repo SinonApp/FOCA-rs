@@ -571,10 +571,11 @@ pub(crate) fn parse(wb: &[u8], meta: &mut Metadata) -> String {
                 let nums_ok = sheet_idx.is_some_and(|k| k < NUMBER_SHEETS);
                 match r.ty {
                     0x00FD => {
-                        let isst = rd_u32le(d, 6).unwrap_or(u32::MAX) as usize;
-                        if let Some(s) = sst.get(isst) {
-                            let s = s.clone();
-                            cell(&mut text, &s, &mut last_row);
+                        if text.len() < MAX_TEXT {
+                            let isst = rd_u32le(d, 6).unwrap_or(u32::MAX) as usize;
+                            if let Some(s) = sst.get(isst) {
+                                cell(&mut text, s.as_str(), &mut last_row);
+                            }
                         }
                     }
                     0x0204 | 0x00D6 => {

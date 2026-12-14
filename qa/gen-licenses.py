@@ -208,7 +208,9 @@ def collect_android_libs() -> tuple[list[dict], list[str]]:
         proprietary = group_art.startswith(PROPRIETARY_PREFIXES)
         if proprietary:
             errors.append(f"Proprietary Android dependency {coord} is not allowed in any flavor")
-        lic, purpose = ANDROID_KNOWN_META.get(group_art, ("Apache-2.0", "Android runtime dependency"))
+        if group_art not in ANDROID_KNOWN_META:
+            errors.append(f"Unknown Android dependency {coord}: add license metadata to ANDROID_KNOWN_META")
+        lic, purpose = ANDROID_KNOWN_META.get(group_art, ("UNKNOWN", "Android runtime dependency"))
         libs.append(
             {
                 "name": group_art,

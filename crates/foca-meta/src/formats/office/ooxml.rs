@@ -834,9 +834,12 @@ fn hidden_cells(z: &mut SafeZip, ctx: &Ctx, meta: &mut Metadata) -> Result<(), M
                 .and_then(|p| p.attr("filterMode"))
                 .is_some_and(|v| v == "1" || v == "true");
         let mut collapsed: Vec<u32> = Vec::new();
-        let mut hidden_cols: Vec<u32> = Vec::new();
+        let mut hidden_set: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
         if let Some(cols) = ws.child("cols") {
             for c in cols.elements().filter(|e| e.local() == "col") {
+                if hidden_set.len() >= 16_384 {
+                    break;
+                }
                 if !c.attr("hidden").is_some_and(|v| v == "1" || v == "true") {
                     continue;
                 }
@@ -847,12 +850,11 @@ fn hidden_cells(z: &mut SafeZip, ctx: &Ctx, meta: &mut Metadata) -> Result<(), M
                 }
                 // a hidden tail up to XFD is formatting, not content
                 for x in min..=max.min(min.saturating_add(256)).min(16_384) {
-                    hidden_cols.push(x);
+                    hidden_set.insert(x);
                 }
             }
         }
-        hidden_cols.sort_unstable();
-        hidden_cols.dedup();
+        let hidden_cols: Vec<u32> = hidden_set.into_iter().collect();
         let mut hidden_rows: Vec<u32> = Vec::new();
         let mut row_text: HashMap<u32, Vec<String>> = HashMap::new();
         let mut col_text: HashMap<u32, Vec<String>> = HashMap::new();

@@ -58,6 +58,9 @@ pub fn for_each_page(
     match src {
         Source::Pdf => pdf_pages(bytes, max_pages, dpi, page),
         Source::Image => {
+            if max_pages == 0 {
+                return Ok(1);
+            }
             let img = decode_image(bytes)?;
             let _ = page(0, 1, img);
             Ok(1)

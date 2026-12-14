@@ -317,6 +317,7 @@ enum Swept {
     /// Every page was read; `empty` when the snapshot holds no capture of the domain.
     Done {
         empty: bool,
+        complete: bool,
     },
     /// Stopped by the rate-limit throttle.
     Stopped,
@@ -609,7 +610,7 @@ impl CommonCrawl {
             )
             .await?
         {
-            Got::NoCaptures => return Ok(Swept::Done { empty: true }),
+            Got::NoCaptures => return Ok(Swept::Done { empty: true, complete: true }),
             Got::Stop => return Ok(Swept::Stopped),
             Got::Failed(e) => return Ok(Swept::Failed(e)),
             Got::Unreachable(e) => return Ok(Swept::Unreachable(e)),
@@ -619,9 +620,11 @@ impl CommonCrawl {
                 .unwrap_or(1) as usize,
         };
         if pages == 0 {
-            return Ok(Swept::Done { empty: true });
+            return Ok(Swept::Done { empty: true, complete: true });
         }
-        for p in 0..pages.min(self.max_pages.max(1)) {
+        let max_p = self.max_pages.max(1);
+        let mut complete = pages <= max_p;
+        for p in 0..pages.min(max_p) {
             let body = match self
                 .call(
                     ctx,
@@ -638,6 +641,7 @@ impl CommonCrawl {
             };
             let rows = parse_cc_ndjson(&body);
             if rows.is_empty() {
+                complete = true;
                 break;
             }
             for m in rows {
@@ -657,7 +661,7 @@ impl CommonCrawl {
                 st.add(url, ts, mime, len, &ext);
             }
         }
-        Ok(Swept::Done { empty: false })
+        Ok(Swept::Done { empty: false, complete })
     }
 
     /// Runs the sweep for a domain and returns the found URLs with notes.
@@ -704,14 +708,18 @@ impl CommonCrawl {
                 break;
             }
             match self.sweep_index(ctx, idx, domain, &mut st, &thr).await? {
-                Swept::Done { empty: e } => {
+                Swept::Done { empty: e, complete } => {
                     answered += 1;
                     finished += 1;
                     unreachable_run = 0;
-                    st.done.insert(idx.id.clone(), now);
+                    if complete {
+                        st.done.insert(idx.id.clone(), now);
+                    }
                     if e {
                         empty += 1;
-                        st.empty.insert(idx.id.clone());
+                        if complete {
+                            st.empty.insert(idx.id.clone());
+                        }
                     } else {
                         captured += 1;
                         st.empty.remove(&idx.id);

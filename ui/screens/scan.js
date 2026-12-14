@@ -577,17 +577,56 @@
         const st = ev.status || {};
         if (st.running) {
           const same = scan.running && scan.scanId === st.scan_id;
-          if (same && st.controls)
-            Object.assign(scan, { held: st.held || [], caps: st.controls, followup: st.followup || [] });
-          if (same && st.crawl && JSON.stringify(st.crawl) !== JSON.stringify(scan.crawl))
-            scan.crawl = st.crawl;
-          if (!same) restoreFrom(st);
-          else if (JSON.stringify(scan.substep) !== JSON.stringify(st.substep ? subOf(st.substep) : null))
-            scan.substep = st.substep ? subOf(st.substep) : null;
-          else if (!scan.sources.length && (st.sources || []).length)
-            scan.sources = st.sources.map(x => ({ id: x.id, name: x.name, status: x.status }));
-          else if (scan.progress >= (st.progress || 0) && !(st.auto && !autoNoted.has(st.scan_id))) return;
-          else scan.progress = Math.max(scan.progress, st.progress || 0);
+          let changed = false;
+          if (!same) {
+            restoreFrom(st);
+          } else {
+            if (st.controls) {
+              Object.assign(scan, { held: st.held || [], caps: st.controls, followup: st.followup || [] });
+              changed = true;
+            }
+            if (st.crawl && JSON.stringify(st.crawl) !== JSON.stringify(scan.crawl)) {
+              scan.crawl = st.crawl;
+              changed = true;
+            }
+            if (
+              typeof st.paused === "boolean" &&
+              (scan.paused !== st.paused || scan.pauseReason !== (st.pause_reason || null))
+            ) {
+              scan.paused = st.paused;
+              scan.pauseReason = st.paused ? st.pause_reason || "user" : null;
+              changed = true;
+            }
+            if (typeof st.stage_idx === "number" && st.stage_idx !== scan.stageIdx) {
+              scan.stageIdx = st.stage_idx;
+              if (st.stage_label) scan.stageLabel = st.stage_label;
+              changed = true;
+            }
+            const nextSub = st.substep ? subOf(st.substep) : null;
+            if (JSON.stringify(scan.substep) !== JSON.stringify(nextSub)) {
+              scan.substep = nextSub;
+              changed = true;
+            }
+            if ((st.sources || []).length) {
+              if (!scan.sources.length) {
+                scan.sources = st.sources.map(x => ({ id: x.id, name: x.name, status: x.status }));
+                changed = true;
+              } else {
+                st.sources.forEach(x => {
+                  const cur = scan.sources.find(s => s.id === x.id);
+                  if (cur && cur.status !== x.status) {
+                    cur.status = x.status;
+                    changed = true;
+                  }
+                });
+              }
+            }
+            if ((st.progress || 0) > scan.progress) {
+              scan.progress = st.progress || 0;
+              changed = true;
+            }
+            if (!changed && !(st.auto && !autoNoted.has(st.scan_id))) return;
+          }
           if (st.auto && !autoNoted.has(st.scan_id)) {
             autoNoted.add(st.scan_id);
             F.snack(F.t("scan.snack_auto_resume", "Скан был прерван системой. Продолжаю с места остановки"), {
@@ -744,6 +783,11 @@
             });
         }
         break;
+      case "warning": {
+        const msg = F.coreMsg ? F.coreMsg(ev.message || "", ev.message_msg) : ev.message || "";
+        if (msg) F.snack(msg, { ms: 6000 });
+        break;
+      }
       default:
         return;
     }
@@ -2331,21 +2375,30 @@
       }
       return Promise.resolve();
     }
-    return (on ? F.api.scan_pause() : F.api.scan_resume()).then(() => {
-      if (on) {
-        scan.paused = true;
-        scan.pauseReason = reason || "user";
-        scan.pausedAt = Date.now();
-      } else {
-        scan.paused = false;
-        if (scan.pausedAt) scan.pausedMs += Date.now() - scan.pausedAt;
-        scan.pausedAt = null;
-        scan.pauseReason = null;
-      }
-      derive();
-      refresh();
-      F.emit("scan", { type: on ? "paused" : "resumed", reason: scan.pauseReason, local: true });
-    });
+    return (on ? F.api.scan_pause() : F.api.scan_resume()).then(
+      r => {
+        if (r && r.ok === false) {
+          if (r.message) F.snack(r.message);
+          return;
+        }
+        if (on) {
+          scan.paused = true;
+          scan.pauseReason = reason || "user";
+          scan.pausedAt = Date.now();
+        } else {
+          scan.paused = false;
+          if (scan.pausedAt) scan.pausedMs += Date.now() - scan.pausedAt;
+          scan.pausedAt = null;
+          scan.pauseReason = null;
+        }
+        derive();
+        refresh();
+        F.emit("scan", { type: on ? "paused" : "resumed", reason: scan.pauseReason, local: true });
+      },
+      e => {
+        F.snack(F.coreMsg ? F.coreMsg(e.message || String(e), e.message_msg) : e.message || String(e));
+      },
+    );
   }
   F.actions["scan-pause"] = () =>
     setPause(true, "user").then(

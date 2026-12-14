@@ -776,10 +776,26 @@ impl Bridge {
             (a, was_android)
         };
         match actions {
-            Ok(a) => {
-                let resumed = a.contains(&Action::Resume);
-                self.apply(a);
+            Ok(mut a) => {
+                let mut resumed = a.contains(&Action::Resume);
                 if resumed && was_android {
+                    let post_env = {
+                        let mut st = lock(&self.policy);
+                        let PolicyState {
+                            policy,
+                            env,
+                            settings,
+                            ..
+                        } = &mut *st;
+                        policy.on_env(env, settings)
+                    };
+                    if !post_env.is_empty() {
+                        a = post_env;
+                        resumed = false;
+                    }
+                }
+                self.apply(a);
+                if resumed && was_android && lock(&self.svc).reclaim_start() {
                     // The system removed the service (dataSync limit); the app is on screen, so start it again.
                     self.service_start();
                 }
@@ -869,8 +885,9 @@ impl Bridge {
             ),
             "secure" => {
                 let on = a.get("on").and_then(Value::as_bool).unwrap_or(true);
+                let res = n("set_secure", json!({ "on": on }))?;
                 lock(&self.policy).secure = Some(on);
-                n("set_secure", json!({ "on": on }))
+                Ok(res)
             }
             "battery_status" => n("battery_optimization_status", json!({})),
             "battery_settings" => n(
@@ -1281,10 +1298,11 @@ impl Bridge {
             .and_then(|x| x.get("block_shots"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let (actions, secure_changed) = {
+        let (actions, secure_changed, prev_secure) = {
             let mut st = lock(&self.policy);
             st.settings = ps;
-            let secure_changed = st.secure != Some(hide);
+            let prev_secure = st.secure;
+            let secure_changed = prev_secure != Some(hide);
             if secure_changed {
                 st.secure = Some(hide);
             }
@@ -1298,11 +1316,15 @@ impl Bridge {
             if let Some(engine) = self.engine.get() {
                 crate::devstate::sync_mobile(env, &engine);
             }
-            (policy.on_env(env, settings), secure_changed)
+            (policy.on_env(env, settings), secure_changed, prev_secure)
         };
         if secure_changed {
             // "Block screenshots" (Settings → Security) maps to FLAG_SECURE.
             if let Err(e) = self.native.call("set_secure", json!({ "on": hide })) {
+                let mut st = lock(&self.policy);
+                if st.secure == Some(hide) {
+                    st.secure = prev_secure;
+                }
                 awarn!("set_secure: {e}");
             }
         }
@@ -1440,7 +1462,10 @@ impl Bridge {
                     );
                 }
             }
-            Err(e) => aerr!("scan_service_start: {e}"),
+            Err(e) => {
+                lock(&self.svc).on_service_event("failed");
+                aerr!("scan_service_start: {e}");
+            }
         }
     }
 

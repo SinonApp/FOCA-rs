@@ -219,7 +219,9 @@ impl Engine {
             "settings_get" => self.public_settings(),
             "settings_set" => {
                 let res = self.settings_set(&a);
-                if res.is_ok() && a.get("ner").is_some() {
+                let has_ner = a.get("ner").is_some()
+                    || a.get("patch").and_then(|p| p.get("ner")).is_some();
+                if res.is_ok() && has_ner {
                     self.sync_ner_runtime();
                 }
                 res

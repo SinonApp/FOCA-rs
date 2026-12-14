@@ -822,11 +822,33 @@ fn run() -> Result<bool> {
                         }
                     };
                     let db = st.open_project(&id)?;
-                    let scan_id = format!("import-{}", db.scans()?.len() + 1);
+                    let ts = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    let scan_id = format!("import-{ts}-{}", std::process::id());
                     db.scan_start(&scan_id, "custom", false)?;
                     let (mut added, mut dup, mut failed) = (0, 0, 0);
+                    const MAX_IMPORT_FILE_BYTES: u64 = 100 * 1024 * 1024;
                     for f in collect_files(std::slice::from_ref(&dir)) {
-                        let bytes = std::fs::read(&f)?;
+                        let meta_len = match std::fs::metadata(&f) {
+                            Ok(m) => m.len(),
+                            Err(_) => {
+                                failed += 1;
+                                continue;
+                            }
+                        };
+                        if meta_len > MAX_IMPORT_FILE_BYTES {
+                            failed += 1;
+                            continue;
+                        }
+                        let bytes = match std::fs::read(&f) {
+                            Ok(b) => b,
+                            Err(_) => {
+                                failed += 1;
+                                continue;
+                            }
+                        };
                         let name = f
                             .file_name()
                             .and_then(|n| n.to_str())

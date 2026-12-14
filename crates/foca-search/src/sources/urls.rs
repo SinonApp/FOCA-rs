@@ -411,8 +411,20 @@ impl DocumentSource for UrlSource {
                             "{}/textsearch?q=site:{domain}&type={ext}&maxItems=50",
                             self.base
                         );
-                        let (st, body) = get_text(ctx, &u, id, t, &[]).await?;
+                        let (st, body) = match get_text(ctx, &u, id, t, &[]).await {
+                            Ok(v) => v,
+                            Err(NetError::Cancelled) => return Err(NetError::Cancelled),
+                            Err(e) => {
+                                if col.has_results() {
+                                    break;
+                                }
+                                return Err(e);
+                            }
+                        };
                         if let Some(e) = limited(id, st, &body) {
+                            if col.has_results() {
+                                break;
+                            }
                             return Err(e);
                         }
                         let v: Value = serde_json::from_str(&body).unwrap_or_default();

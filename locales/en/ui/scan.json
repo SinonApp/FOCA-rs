@@ -1035,5 +1035,7 @@
   "scan.retry_failed_btn": "Retry failed sources",
   "scan.retry_failed_started": "Retrying {n} failed sources",
   "scan.retry_failed_busy": "Another scan is running: wait for it to finish",
-  "scan.retry_failed_none": "No failed sources to retry"
+  "scan.retry_failed_none": "No failed sources to retry",
+  "launch.mods_empty": "Select at least one module for the custom profile",
+  "wordlists.del_title": "Delete wordlist \"{name}\"?"
 }

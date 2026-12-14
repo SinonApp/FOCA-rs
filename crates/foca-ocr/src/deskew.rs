@@ -54,9 +54,17 @@ fn dark_points(img: &Gray) -> (Vec<(f32, f32)>, f32) {
     }
     let thr = otsu(&hist);
     let (cx, cy) = (img.width as f32 / 2.0, img.height as f32 / 2.0);
+    let expected = (img.width as usize).saturating_mul(img.height as usize);
+    if img.width == 0 || img.height == 0 || img.data.len() < expected {
+        return (Vec::new(), 1.0);
+    }
     let mut pts = Vec::new();
     for y in (0..img.height).step_by(2) {
-        let row = &img.data[(y * img.width) as usize..((y + 1) * img.width) as usize];
+        let start = (y as usize).saturating_mul(img.width as usize);
+        let end = start.saturating_add(img.width as usize);
+        let Some(row) = img.data.get(start..end) else {
+            break;
+        };
         for x in (0..img.width).step_by(2) {
             if row[x as usize] <= thr {
                 pts.push((x as f32 - cx, y as f32 - cy));

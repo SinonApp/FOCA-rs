@@ -882,7 +882,23 @@
   }
 
   // ================= full-text search /p/docs-search =================
-  const FTS = (F.state.fts = F.state.fts || { q: "", deleted: false, res: null, shown: 30, seq: 0 });
+  const FTS = (F.state.fts = F.state.fts || {
+    pid: null,
+    q: "",
+    deleted: false,
+    res: null,
+    shown: 30,
+    seq: 0,
+  });
+  const syncFtsProject = () => {
+    const pid = F.project ? F.project.id : null;
+    if (FTS.pid !== pid) {
+      FTS.pid = pid;
+      FTS.q = "";
+      FTS.res = null;
+      FTS.seq++;
+    }
+  };
   const PAGE = 30;
   function hitRow(h) {
     const d = (F.db.docs || []).find(x => x.id === h.doc) || {
@@ -922,6 +938,8 @@
       ${r.hits.length < r.total ? `<button class="btn block fx-more" data-act="fts-more">${ic("chev-down")}${esc(F.t("forensics.show_more", { i: r.hits.length, n: r.total }, "Показать ещё ({i} из {n})"))}</button>` : ""}`;
   }
   function ftsRun(page, append) {
+    syncFtsProject();
+    const pid = FTS.pid;
     const seq = ++FTS.seq;
     const q = FTS.q.trim();
     if (!q) {
@@ -933,13 +951,13 @@
     const offset = append && FTS.res ? FTS.res.hits.length : 0;
     F.api.docs_search(q, { limit: PAGE, offset, include_deleted: FTS.deleted }).then(
       r => {
-        if (seq !== FTS.seq) return;
+        if (seq !== FTS.seq || pid !== (F.project ? F.project.id : null)) return;
         FTS.res = append && FTS.res ? { ...r, hits: FTS.res.hits.concat(r.hits) } : r;
         const box = page.querySelector("#fts-res");
         if (box) box.innerHTML = ftsResults();
       },
       e => {
-        if (seq !== FTS.seq) return;
+        if (seq !== FTS.seq || pid !== (F.project ? F.project.id : null)) return;
         FTS.res = { error: e.message || String(e) };
         const box = page.querySelector("#fts-res");
         if (box) box.innerHTML = ftsResults();
@@ -953,8 +971,9 @@
     tab: "data",
     actions: [],
     hideMini: true,
-    render: () =>
-      F.withStates(
+    render: () => {
+      syncFtsProject();
+      return F.withStates(
         () => `<div class="field fx-field">${ic("search")}<input id="fts-q" type="search" value="${esc(FTS.q)}"
           placeholder="${esc(F.t("forensics.fts_ph", "Слова или фраза из документов"))}" autocomplete="off" enterkeyhint="search"
           aria-label="${esc(F.t("forensics.fts_aria", "Поиск по тексту документов"))}"></div>
@@ -969,7 +988,8 @@
             text: F.t("forensics.no_docs_text", "Искать можно после скачивания или офлайн-разбора."),
           },
         },
-      ),
+      );
+    },
     mount: page => {
       const inp = page.querySelector("#fts-q");
       if (!inp) return;

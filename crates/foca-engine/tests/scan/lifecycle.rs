@@ -517,6 +517,20 @@ async fn pin_keys_settings_wipe() {
     assert!(e.call("settings_get", json!({})).await["keys"]
         .get("gcse")
         .is_none());
+    // verify_only: entering panic PIN in settings verification must NOT wipe data
+    let pv = e
+        .call("pin_check", json!({ "pin": "1111", "verify_only": true }))
+        .await;
+    assert_eq!(pv["ok"], false);
+    assert_eq!(pv["panic"], false);
+    assert!(
+        !e.call("project_list", json!({}))
+            .await
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "verify_only panic PIN must not wipe projects"
+    );
     // panic PIN: everything is wiped
     let p3 = e.call("pin_check", json!({ "pin": "1111" })).await;
     assert_eq!(p3["panic"], true);

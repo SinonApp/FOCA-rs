@@ -47,8 +47,7 @@ This guarantee is enforced in the Rust core: at `Access::Passive` (`external`), 
 - Website crawler traversing pages within configured depth and limits (wizard → Advanced);
 - **Subdomain brute-force & permutations** (top-1,500 built-in wordlist by default, configurable in the wizard) plus permutations seeded from discovered hostnames and document metadata tokens, PTR lookups on in-scope IPs, and multi-level wildcard DNS filtering;
 - **TLS/X.509 certificate inspection** on open TLS ports of live in-scope hosts (expiration, chain, SANs, CAA alignment, internal PKI) and live MTA-STS policy retrieval;
-- **Web audit** (`GET` checks for `.js.map` source maps, Swagger/OpenAPI, Spring Actuator, `openid-configuration`);
-- Optional WebView screenshots & `pHash` clustering of live web services when explicitly enabled (`settings.recon.screenshots = true`, off by default; never executed in Passive).
+- **Web audit** (`GET` checks for `.js.map` source maps, Swagger/OpenAPI, Spring Actuator, `openid-configuration`).
 
 **Full** = Standard + active phase (strictly within authorized scope; exclusions are never touched):
 

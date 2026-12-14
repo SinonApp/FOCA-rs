@@ -639,5 +639,6 @@
   "reextract.snack_done": "Повторний аналіз готовий, нових знахідок: {n}",
   "reextract.open": "Підсумок",
   "reextract.snack_yield": "Повторний аналіз призупинено: почалося сканування. Продовжте після нього.",
-  "reextract.bulk": "Переаналізувати"
+  "reextract.bulk": "Переаналізувати",
+  "docs.unknown_author": "невідомо"
 }

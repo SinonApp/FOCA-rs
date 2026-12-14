@@ -40,21 +40,18 @@ pub(super) fn scan_dns(c: &Ctx) -> Result<Arc<dyn foca_net::dns::DnsLookup>, Sto
     if let Some(d) = &c.e.cfg.dns {
         return Ok(d.clone());
     }
-    let mode = c.e.store().settings_get().unwrap_or_default()["net"]["dns_mode"]
-        .as_str()
-        .map(foca_net::doh::DnsMode::parse)
-        .unwrap_or_default();
-    foca_net::doh::resolver(mode, &Default::default(), &c.net)
-        .map_err(|e| Stop::Error(e.to_string()))
+    let st = c.e.store().settings_get().unwrap_or_default();
+    crate::settings::dns_resolver(&st, &c.net).map_err(|e| Stop::Error(e.to_string()))
 }
 
 pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
-    let cfg = c.e.cfg.clone();
-    let dns = scan_dns(c)?;
-    let now = c.e.now_iso();
-    let sid = c.scan_id.clone();
     let mut f: NetFacts = facts::get(&lock(&c.db), facts::K_NET);
-    let hosts_known = known_hosts(&lock(&c.db));
+    let res: Result<(), Stop> = async {
+        let cfg = c.e.cfg.clone();
+        let dns = scan_dns(c)?;
+        let now = c.e.now_iso();
+        let sid = c.scan_id.clone();
+        let hosts_known = known_hosts(&lock(&c.db));
     let scope = c.scope.clone();
     let in_scope = move |h: &str, hosts: &[KnownHost]| rules::check(&scope, h, hosts);
     let steps = 5.0;
@@ -263,7 +260,10 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
         c.sub_end(sub, 0, "skipped", "пропущено пользователем");
         Vec::new()
     } else {
-        let alive = foca_net::dns::resolve_alive(dns.clone(), &cand, 12).await;
+        let alive = tokio::select! {
+            a = foca_net::dns::resolve_alive(dns.clone(), &cand, 12) => a,
+            _ = c.cancel.cancelled() => return Err(Stop::Cancelled),
+        };
         c.sub_end(
             sub,
             cand.len(),
@@ -567,8 +567,14 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
             }
         }
     }
-    infra::roles::roles(c, &mut f, &now, &sid).await?;
-    facts::put(&lock(&c.db), facts::K_NET, &f)?;
+        infra::roles::roles(c, &mut f, &now, &sid).await?;
+        Ok(())
+    }
+    .await;
+    // Always persist any NetFacts gathered so far, even if the stage was cancelled/skipped/errored.
+    let save = facts::put(&lock(&c.db), facts::K_NET, &f);
+    res?;
+    save?;
     let new = reanalyze_bg(c).await?;
     c.findings_events(&new);
     Ok(())

@@ -33,7 +33,8 @@ pub fn protect_evidence(ev: &str, secrets: &[String]) -> String {
         let mut p = plain.to_string();
         for s in secrets {
             if p.contains(s.as_str()) {
-                p = p.replace(s.as_str(), &format!("{{{{s:{s}}}}}"));
+                let esc = foca_core::api::escape_secret_marker(s);
+                p = p.replace(s.as_str(), &format!("{{{{s:{esc}}}}}"));
             }
         }
         out.push_str(&p);
