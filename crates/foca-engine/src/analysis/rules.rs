@@ -1,8 +1,13 @@
-//! Port of `FOCA_RULES` from `ui/js/sel.js` (the reference implementation): the scope rule over
-//! `ScopeDto`, active stage admission, risk, "has the analysis run", and report selection. Numbers
-//! and codes match the UI and the demo backend.
+//! Port of `FOCA_RULES` from `ui/js/sel.js`: the scope rule over `ScopeDto`, active stage
+//! admission, risk, "has the analysis run", and report selection. Numbers and codes match the UI
+//! and the demo backend. Scope coverage itself is the core scope (`foca_core::Target`: IPv6, CIDR
+//! and range targets, IDN names), the same rule the network layer enforces.
 
-use foca_core::api::ScopeDto;
+use std::net::{IpAddr, Ipv4Addr};
+
+use foca_core::api::{ScopeDto, ScopeTarget};
+use foca_core::target::{normalize_ip, parse_ip_literal};
+use foca_core::{normalize_domain, Scope, Target};
 use serde_json::Value;
 
 pub const NET: &[&str] = &["domain", "wild", "url", "ip", "cidr", "range", "host"];
@@ -54,6 +59,10 @@ pub fn norm_host(h: &str) -> String {
         return rest.split(']').next().unwrap_or("").to_string();
     }
     let mut s = s;
+    // a bare IPv6 address has no port (`[v6]:port` is handled above)
+    if s.matches(':').count() > 1 {
+        return s;
+    }
     if let Some(i) = s.rfind(':') {
         if !s[i + 1..].is_empty() && s[i + 1..].bytes().all(|b| b.is_ascii_digit()) {
             s.truncate(i);
@@ -79,12 +88,6 @@ impl Entry {
             Entry::Url(_) => "url",
             Entry::Ip(..) => "ip",
             Entry::None => "none",
-        }
-    }
-    fn range(&self) -> Option<(u32, u32)> {
-        match self {
-            Entry::Ip(a, b) => Some((*a, *b)),
-            _ => None,
         }
     }
 }
@@ -205,8 +208,61 @@ pub struct KnownHost {
     pub ip: String,
 }
 
-fn host_ip(h: &KnownHost) -> Option<u32> {
-    ip4(h.ip.split(' ').next().unwrap_or(""))
+fn host_ip(h: &KnownHost) -> Option<IpAddr> {
+    parse_ip_literal(h.ip.split(' ').next().unwrap_or("")).map(normalize_ip)
+}
+
+/// A host name as the core scope compares it: lowercase ASCII, IDN in punycode.
+fn core_name(h: &str) -> String {
+    normalize_domain(h).map_or_else(|_| low(h), |(n, _)| n)
+}
+
+/// One scope entry. The core parser (`foca_core::Target`, the same one the network layer uses)
+/// decides coverage, with IPv6, CIDR and ranges; entries it cannot read keep the UI rule.
+enum Rule {
+    Core(Target),
+    Legacy(Entry),
+}
+
+impl Rule {
+    fn target(t: &ScopeTarget) -> Rule {
+        let dto = ScopeDto {
+            targets: vec![t.clone()],
+            ..Default::default()
+        };
+        match Scope::from(&dto).targets.pop() {
+            Some(x) => Rule::Core(x),
+            None => Rule::Legacy(entry(&t.v, Some(&t.kind))),
+        }
+    }
+
+    fn exclusion(v: &str) -> Rule {
+        let dto = ScopeDto {
+            excl: vec![v.to_string()],
+            ..Default::default()
+        };
+        match Scope::from(&dto).excludes.pop() {
+            Some(x) => Rule::Core(x),
+            None => Rule::Legacy(entry(v, None)),
+        }
+    }
+
+    fn covers_name(&self, h: &str) -> bool {
+        match self {
+            Rule::Core(t) => t.covers_host(h),
+            Rule::Legacy(e) => covers_name(e, h),
+        }
+    }
+
+    fn covers_ip(&self, a: IpAddr) -> bool {
+        match self {
+            Rule::Core(t) => t.contains_ip(a),
+            Rule::Legacy(e) => match a {
+                IpAddr::V4(v4) => covers_ip(e, u32::from(v4)),
+                IpAddr::V6(_) => false,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -221,7 +277,9 @@ pub struct Check {
     pub reason: String,
 }
 
-/// Checks a host or IP (`FOCA_RULES.scope.check`).
+/// Checks a host or IP (`FOCA_RULES.scope.check`). Coverage follows the core scope (CIDR and
+/// range targets, IPv6, IDN names); on top of it a name exclusion also covers its known address,
+/// and an address shared with an excluded name is excluded too.
 pub fn check(sc: &ScopeDto, q: &str, hosts: &[KnownHost]) -> Check {
     if q.is_empty() || q == "-" {
         return Check {
@@ -231,40 +289,41 @@ pub fn check(sc: &ScopeDto, q: &str, hosts: &[KnownHost]) -> Check {
         };
     }
     let h = norm_host(q);
-    let a = ip4(&h);
+    let a = parse_ip_literal(&h).map(normalize_ip);
+    let name = if a.is_none() {
+        core_name(&h)
+    } else {
+        h.clone()
+    };
     let known = if a.is_none() {
-        hosts.iter().find(|x| low(&x.name) == h)
+        hosts.iter().find(|x| core_name(&x.name) == name)
     } else {
         None
     };
     let ka = known.and_then(host_ip);
-    let hit = |e: &Entry| match a {
-        Some(a) => covers_ip(e, a),
-        None => covers_name(e, &h) || ka.is_some_and(|ka| covers_ip(e, ka)),
+    let hit = |r: &Rule| match a {
+        Some(a) => r.covers_ip(a),
+        None => r.covers_name(&name) || ka.is_some_and(|ka| r.covers_ip(ka)),
     };
-    let ex: Vec<(String, Entry)> = sc
-        .excl
-        .iter()
-        .map(|v| (v.clone(), entry(v, None)))
-        .collect();
-    let mut ex_hit = ex.iter().find(|(_, e)| hit(e)).cloned();
+    let ex: Vec<(&String, Rule)> = sc.excl.iter().map(|v| (v, Rule::exclusion(v))).collect();
+    let mut ex_hit = ex.iter().find(|(_, r)| hit(r)).map(|(v, _)| (*v).clone());
     let mut via = None;
     if ex_hit.is_none() {
         if let Some(ip) = a.or(ka) {
             for x in hosts {
-                if host_ip(x) != Some(ip) || low(&x.name) == h {
+                let n = core_name(&x.name);
+                if host_ip(x) != Some(ip) || n == name {
                     continue;
                 }
-                let n = low(&x.name);
-                if let Some(m) = ex.iter().find(|(_, e)| covers_name(e, &n)) {
-                    ex_hit = Some(m.clone());
+                if let Some((v, _)) = ex.iter().find(|(_, r)| r.covers_name(&n)) {
+                    ex_hit = Some((*v).clone());
                     via = Some(x.name.clone());
                     break;
                 }
             }
         }
     }
-    if let Some((v, _)) = ex_hit {
+    if let Some(v) = ex_hit {
         return Check {
             excluded: Some(v),
             reason: match &via {
@@ -276,7 +335,7 @@ pub fn check(sc: &ScopeDto, q: &str, hosts: &[KnownHost]) -> Check {
             ..Default::default()
         };
     }
-    let Some(t) = sc.targets.iter().find(|t| hit(&entry(&t.v, Some(&t.kind)))) else {
+    let Some(t) = sc.targets.iter().find(|t| hit(&Rule::target(t))) else {
         return Check {
             code: "out_of_scope",
             reason: "нет в скоупе".into(),
@@ -291,59 +350,93 @@ pub fn check(sc: &ScopeDto, q: &str, hosts: &[KnownHost]) -> Check {
     }
 }
 
+/// First and last address of an address block target.
+fn block(t: &Target) -> Option<(IpAddr, IpAddr)> {
+    match t {
+        Target::Cidr { net } => Some((net.network(), net.broadcast())),
+        Target::IpRange { start, end } => Some((*start, *end)),
+        _ => None,
+    }
+}
+
 /// Checks a whole scope target (`FOCA_RULES.scope.checkTarget`).
 pub fn check_target(sc: &ScopeDto, v: &str, ty: &str, hosts: &[KnownHost]) -> Check {
-    let e = entry(v, Some(ty));
     let with_net = |mut c: Check| {
         c.net = true;
         c
     };
-    match &e {
-        Entry::None => Check {
-            code: "not_network",
-            reason: "не сетевая цель: только внешние источники".into(),
-            ..Default::default()
+    let not_network = || Check {
+        code: "not_network",
+        reason: "не сетевая цель: только внешние источники".into(),
+        ..Default::default()
+    };
+    let rule = Rule::target(&ScopeTarget {
+        v: v.to_string(),
+        kind: ty.to_string(),
+    });
+    let (lo, hi) = match &rule {
+        Rule::Core(t) => match t {
+            Target::Domain { name, .. } => return with_net(check(sc, name, hosts)),
+            Target::Url { host, .. } => return with_net(check(sc, host, hosts)),
+            Target::Wildcard { base, .. } => {
+                let probe = match base.strip_suffix(".*") {
+                    Some(brand) => format!("x.{brand}.com"),
+                    None => format!("x.{base}"),
+                };
+                return with_net(check(sc, &probe, hosts));
+            }
+            Target::Ip { addr } => return with_net(check(sc, &addr.to_string(), hosts)),
+            t => match block(t) {
+                Some(b) => b,
+                None => return not_network(),
+            },
         },
-        Entry::Domain(d) | Entry::Url(d) => with_net(check(sc, d, hosts)),
-        Entry::Wild(d) => {
-            let probe = match d.strip_suffix(".*") {
-                Some(brand) => format!("x.{brand}.com"),
-                None => format!("x.{d}"),
-            };
-            with_net(check(sc, &probe, hosts))
-        }
-        Entry::Ip(lo, hi) if lo == hi && ty == "ip" => with_net(check(sc, v, hosts)),
-        Entry::Ip(lo, hi) => {
-            let full = sc.excl.iter().find(|x| {
-                entry(x, None)
-                    .range()
-                    .is_some_and(|(a, b)| a <= *lo && b >= *hi)
-            });
-            if let Some(f) = full {
-                return Check {
-                    net: true,
-                    excluded: Some(f.clone()),
-                    code: "excluded",
-                    reason: "сеть в исключениях".into(),
-                    ..Default::default()
+        Rule::Legacy(e) => match e {
+            Entry::None => return not_network(),
+            Entry::Domain(d) | Entry::Url(d) => return with_net(check(sc, d, hosts)),
+            Entry::Wild(d) => {
+                let probe = match d.strip_suffix(".*") {
+                    Some(brand) => format!("x.{brand}.com"),
+                    None => format!("x.{d}"),
                 };
+                return with_net(check(sc, &probe, hosts));
             }
-            let Some(t) = sc.targets.iter().find(|x| low(&x.v) == low(v)) else {
-                return Check {
-                    net: true,
-                    code: "out_of_scope",
-                    reason: "нет в скоупе".into(),
-                    ..Default::default()
-                };
-            };
-            Check {
-                ok: true,
-                net: true,
-                target: Some(t.v.clone()),
-                code: "",
-                ..Default::default()
-            }
-        }
+            Entry::Ip(lo, hi) => (
+                IpAddr::V4(Ipv4Addr::from(*lo)),
+                IpAddr::V4(Ipv4Addr::from(*hi)),
+            ),
+        },
+    };
+    // an address block: excluded when one exclusion covers all of it, in scope when a target
+    // covers all of it (the block itself or a wider one)
+    let whole = |r: &Rule| r.covers_ip(lo) && r.covers_ip(hi);
+    if let Some(f) = sc.excl.iter().find(|x| whole(&Rule::exclusion(x))) {
+        return Check {
+            net: true,
+            excluded: Some(f.clone()),
+            code: "excluded",
+            reason: "сеть в исключениях".into(),
+            ..Default::default()
+        };
+    }
+    let Some(t) = sc
+        .targets
+        .iter()
+        .find(|x| low(&x.v) == low(v) || whole(&Rule::target(x)))
+    else {
+        return Check {
+            net: true,
+            code: "out_of_scope",
+            reason: "нет в скоупе".into(),
+            ..Default::default()
+        };
+    };
+    Check {
+        ok: true,
+        net: true,
+        target: Some(t.v.clone()),
+        code: "",
+        ..Default::default()
     }
 }
 
@@ -493,6 +586,55 @@ mod tests {
         assert!(!check(&w, "contoso.ua", &[]).ok);
         assert!(check_target(&w, "*.contoso.ua", "wild", &[]).ok);
         assert!(!check_target(&s, "ТОВ", "org", &[]).net);
+    }
+
+    #[test]
+    fn scope_check_follows_the_core_scope() {
+        let t = |v: &str, kind: &str| ScopeTarget {
+            v: v.into(),
+            kind: kind.into(),
+        };
+        let s = ScopeDto {
+            targets: vec![
+                t("2001:db8::/64", "cidr"),
+                t("198.51.100.0/24", "cidr"),
+                t("пример.укр", "domain"),
+            ],
+            excl: vec!["2001:db8::5".into(), "shop.example.test".into()],
+            ..Default::default()
+        };
+        // IPv6 hosts and literals
+        assert!(check(&s, "2001:db8::1", &[]).ok);
+        assert!(check(&s, "[2001:db8::2]:443", &[]).ok);
+        assert_eq!(check(&s, "2001:db8::5", &[]).code, "excluded");
+        assert_eq!(check(&s, "2001:db9::1", &[]).code, "out_of_scope");
+        // IDN names compare in punycode
+        assert!(check(&s, "www.xn--e1afmkfd.xn--j1amh", &[]).ok);
+        assert!(check(&s, "www.пример.укр", &[]).ok);
+        // a name in scope through its known address; a neighbour on the same address excluded
+        let hosts = vec![
+            KnownHost {
+                name: "app.example.test".into(),
+                ip: "198.51.100.7".into(),
+            },
+            KnownHost {
+                name: "shop.example.test".into(),
+                ip: "198.51.100.7".into(),
+            },
+        ];
+        let c = check(&s, "198.51.100.7", &hosts);
+        assert_eq!(c.code, "excluded");
+        assert_eq!(c.via.as_deref(), Some("shop.example.test"));
+        assert_eq!(check(&s, "app.example.test", &hosts).code, "excluded");
+        assert!(check(&s, "198.51.100.8", &hosts).ok);
+        // address blocks: inside a wider target, IPv6 target itself
+        assert!(check_target(&s, "198.51.100.128/25", "cidr", &[]).ok);
+        assert!(check_target(&s, "2001:db8::/64", "cidr", &[]).ok);
+        assert!(check_target(&s, "2001:db8::1", "ip", &[]).ok);
+        assert_eq!(
+            check_target(&s, "203.0.113.0/24", "cidr", &[]).code,
+            "out_of_scope"
+        );
     }
 
     #[test]
