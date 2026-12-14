@@ -45,6 +45,36 @@ pub fn xml(s: &str) -> String {
 /// Returns the URL if it is safe to make clickable: only `http(s)://` without spaces or
 /// control characters. `javascript:`, `data:`, `file:` and others yield `None` (rendered as
 /// text).
+/// Rewrites the `user[:password]@` part of every `scheme://` URL in `text`: `Some(r)` puts `r`
+/// in its place, `None` removes it together with the `@`.
+pub fn replace_userinfo(text: &str, repl: Option<&str>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find("://") {
+        let (head, tail) = rest.split_at(i + 3);
+        out.push_str(head);
+        let end = tail
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '/' | '?' | '#' | '"' | '\'' | '<' | '>' | '`')
+            })
+            .unwrap_or(tail.len());
+        let authority = &tail[..end];
+        match authority.rfind('@') {
+            Some(at) if at > 0 => {
+                if let Some(r) = repl {
+                    out.push_str(r);
+                    out.push('@');
+                }
+                out.push_str(&authority[at + 1..]);
+            }
+            _ => out.push_str(authority),
+        }
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn safe_href(url: &str) -> Option<&str> {
     let u = url.trim();
     let lower = u.to_ascii_lowercase();

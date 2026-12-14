@@ -101,7 +101,7 @@ pub fn build_sarif(snap: &Snapshot, opts: &ExportOptions) -> Value {
         let msg = if ev.is_empty() {
             title.clone()
         } else {
-            format!("{title} — {ev}")
+            format!("{title}: {ev}")
         };
         let uri = f
             .url
@@ -127,7 +127,7 @@ pub fn build_sarif(snap: &Snapshot, opts: &ExportOptions) -> Value {
                 }
             }],
             "partialFingerprints": {
-                "focaFindingId": f.id
+                "focaFindingId": f.id.to_string()
             }
         });
         if f.status == FindingStatus::Fixed {

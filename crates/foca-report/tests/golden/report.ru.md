@@ -14,7 +14,7 @@ findings_warn: 28
 findings_low: 25
 findings_info: 9
 secrets: hide
-generator: "FOCA-rs 2.0.0-beta.5"
+generator: "FOCA-rs 2.0.0-beta.5.1"
 tags: [foca, pentest, report]
 ---
 
@@ -2314,4 +2314,4 @@ user name · документов: 1
 - **Секреты:** скрыты
 
 ---
-*Сформировано FOCA-rs 2.0.0-beta.5 · 20.11.2026*
+*Сформировано FOCA-rs 2.0.0-beta.5.1 · 20.11.2026*

@@ -31,8 +31,20 @@ pub(crate) const CSV_COLUMNS: &[&str] = &[
     "fixed_scan",
 ];
 
+/// Evidence documents of a finding: the provenance list, else the related documents, else
+/// the single source document `doc`.
+fn finding_docs(f: &Finding) -> Vec<u64> {
+    if !f.provenance.docs.is_empty() {
+        f.provenance.docs.clone()
+    } else if !f.rel.docs.is_empty() {
+        f.rel.docs.clone()
+    } else {
+        f.doc.into_iter().collect()
+    }
+}
+
 fn finding_row(c: &Ctx, f: &Finding, section: &str) -> Vec<String> {
-    let docs: Vec<String> = f.provenance.docs.iter().map(|d| c.doc_name(*d)).collect();
+    let docs: Vec<String> = finding_docs(f).iter().map(|d| c.doc_name(*d)).collect();
     vec![
         format!("F-{}", f.id),
         section.into(),
@@ -101,7 +113,7 @@ fn finding_json(c: &Ctx, f: &Finding) -> Value {
         "evidence": f.evidence,
         "recommendation": f.recommendation,
         "url": f.url,
-        "documents": f.provenance.docs.iter().map(|d| json!({ "id": d, "name": c.doc_name(*d) })).collect::<Vec<_>>(),
+        "documents": finding_docs(f).iter().map(|d| json!({ "id": d, "name": c.doc_name(*d) })).collect::<Vec<_>>(),
         "provenance": { "rule": f.provenance.rule, "fields": f.provenance.fields },
         "notes": f.notes.iter().map(|n| json!({ "who": n.who, "time": n.time, "text": n.text })).collect::<Vec<_>>(),
     })

@@ -96,7 +96,8 @@ fn valid_stix_url(red: &Redactor, pii: Option<&Pii>, raw: &str) -> Option<String
     if pii.is_some() && sanitize_line(red, pii, raw) != raw {
         return None;
     }
-    safe::safe_href(raw).map(str::to_string)
+    // Link credentials never travel in an indicator feed.
+    safe::safe_href(raw).map(|u| safe::replace_userinfo(u, None))
 }
 
 struct BundleBuilder {

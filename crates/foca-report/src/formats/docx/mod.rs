@@ -1545,10 +1545,15 @@ fn build_core_xml(c: &Ctx) -> Vec<u8> {
     w.text(&format!("{} - {}", c.t.title, c.r(&c.snap.project.name)));
     w.end("dc:title");
     w.start("dc:creator", &[]);
-    w.text(if c.o.company.is_empty() {
+    // Package metadata travels with the file: never the raw `{{s:…}}` template, only the
+    // company as the report renders it, and no hidden placeholder.
+    let company = c.r(&c.o.company);
+    let hidden = c.o.company.contains("{{s:") && c.red.mode() != crate::opts::SecretMode::Full;
+    let company = company.trim();
+    w.text(if company.is_empty() || hidden {
         crate::GENERATOR
     } else {
-        &c.o.company
+        company
     });
     w.end("dc:creator");
     w.start("cp:lastModifiedBy", &[]);

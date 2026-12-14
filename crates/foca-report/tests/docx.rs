@@ -187,3 +187,35 @@ fn docx_severity_table_is_a_colored_chart_legend() {
         );
     }
 }
+
+#[test]
+fn docx_creator_never_carries_the_raw_secret_template() {
+    let snap = &fixture().snap;
+    let core = |o: &foca_report::ReportOptions| {
+        let a = build(snap, o);
+        let mut ar = zip::ZipArchive::new(std::io::Cursor::new(a.bytes)).unwrap();
+        let mut s = String::new();
+        ar.by_name("docProps/core.xml")
+            .unwrap()
+            .read_to_string(&mut s)
+            .unwrap();
+        s
+    };
+    let mut o = opts(ReportFormat::Docx);
+    o.company = "{{s:Contoso Audit}}".into();
+    o.mask = false;
+    o.secrets = foca_report::SecretMode::Full;
+    let xml = core(&o);
+    assert!(!xml.contains("{{s:"), "{xml}");
+    assert!(
+        xml.contains("<dc:creator>Contoso Audit</dc:creator>"),
+        "{xml}"
+    );
+    o.mask = true;
+    o.secrets = foca_report::SecretMode::Hide;
+    let xml = core(&o);
+    assert!(
+        !xml.contains("{{s:") && !xml.contains("Contoso Audit"),
+        "{xml}"
+    );
+}

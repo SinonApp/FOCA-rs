@@ -55,15 +55,17 @@ pub fn columns(kind: ExportKind) -> &'static [&'static str] {
             "rule",
             "first_scan",
             "fixed_scan",
+            "source",
         ],
         ExportKind::Users => &[
             "login", "name", "role", "pc", "emails", "aliases", "docs", "service", "source",
         ],
-        ExportKind::Emails => &["addr", "name", "login", "found", "role", "source"],
+        ExportKind::Emails => &["addr", "name", "login", "found", "role", "source", "leaks"],
         ExportKind::Paths => &["path", "user", "host", "docs"],
         ExportKind::Software => &["name", "version", "kind", "eol", "eol_date", "cve", "docs"],
         ExportKind::Hosts => &[
             "name", "ip", "role", "tech", "cloud", "internal", "scope", "source", "services",
+            "risk",
         ],
         ExportKind::Docs => &[
             "id",
@@ -79,12 +81,73 @@ pub fn columns(kind: ExportKind) -> &'static [&'static str] {
             "size",
             "status",
             "flags",
+            "sha256",
         ],
         ExportKind::Log => &[
             "time", "scan_id", "module", "method", "url", "host", "status", "bytes", "active",
             "blocked", "error",
         ],
         ExportKind::All => &[],
+    }
+}
+
+/// Columns of a kind that the export sheet ticks by default (evidence stays off): the fallback
+/// when a caller sends an empty or unrecognized column list.
+pub fn default_columns(kind: ExportKind) -> &'static [&'static str] {
+    match kind {
+        ExportKind::Findings => &[
+            "title",
+            "severity",
+            "status",
+            "host",
+            "cve",
+            "cvss",
+            "source",
+            "description",
+            "recommendation",
+        ],
+        ExportKind::Users => &["login", "name", "role", "pc", "docs"],
+        ExportKind::Emails => &["addr", "name", "source", "leaks"],
+        ExportKind::Paths => &["path", "host", "docs"],
+        ExportKind::Software => &["name", "version", "docs", "eol", "cve"],
+        ExportKind::Hosts => &["name", "ip", "role", "tech", "cloud", "risk"],
+        ExportKind::Docs => &[
+            "name", "url", "author", "software", "created", "size", "sha256",
+        ],
+        ExportKind::Log => &["time", "method", "url", "status", "module", "host"],
+        ExportKind::All => &[],
+    }
+}
+
+/// Columns that carry evidence (secrets in clear text, raw proof); dropped when the export is
+/// built without evidence.
+const EVIDENCE_COLUMNS: &[&str] = &["evidence"];
+
+/// Breaches of an address from the project leak table, as one cell.
+fn leak_cell(v: Option<&Value>) -> String {
+    let name = |x: &Value| -> Option<String> {
+        match x {
+            Value::String(s) => Some(s.clone()),
+            Value::Object(o) => ["Name", "name", "Title", "title"]
+                .iter()
+                .find_map(|k| o.get(*k).and_then(Value::as_str))
+                .map(String::from),
+            _ => None,
+        }
+    };
+    match v {
+        Some(Value::Array(a)) => a.iter().filter_map(name).collect::<Vec<_>>().join("; "),
+        Some(Value::Object(o)) => match o.get("breaches").or_else(|| o.get("items")) {
+            Some(inner @ Value::Array(_)) => leak_cell(Some(inner)),
+            _ => o
+                .get("count")
+                .or_else(|| o.get("n"))
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+        },
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
     }
 }
 
@@ -165,6 +228,7 @@ fn raw_rows(
                         f.provenance.rule.clone(),
                         opt(&f.first_scan),
                         opt(&f.fixed_scan),
+                        f.source.clone(),
                     ]
                 })
                 .collect()
@@ -199,6 +263,11 @@ fn raw_rows(
                     b(e.found),
                     b(e.role),
                     e.src.clone(),
+                    leak_cell(
+                        snap.leaks
+                            .get(&e.addr)
+                            .or_else(|| snap.leaks.get(&e.addr.to_lowercase())),
+                    ),
                 ]
             })
             .collect(),
@@ -257,6 +326,7 @@ fn raw_rows(
                         })
                         .collect::<Vec<_>>()
                         .join("; "),
+                    h.sev.clone(),
                 ]
             })
             .collect(),
@@ -279,6 +349,7 @@ fn raw_rows(
                     d.size.to_string(),
                     d.status.clone(),
                     d.flags.join("; "),
+                    o.doc_sha256.get(&d.id).cloned().unwrap_or_default(),
                 ]
             })
             .collect(),
@@ -348,20 +419,32 @@ fn table(
     c: &Clean,
 ) -> Table {
     let all = columns(kind);
-    let idx: Vec<usize> = match &o.columns {
+    let pick = |want: &mut dyn Iterator<Item = &str>| -> Vec<usize> {
+        let mut v: Vec<usize> = Vec::new();
+        for w in want {
+            if let Some(i) = all.iter().position(|c| *c == w) {
+                if !v.contains(&i) {
+                    v.push(i);
+                }
+            }
+        }
+        v
+    };
+    let mut idx: Vec<usize> = match &o.columns {
         Some(want) => {
-            let v: Vec<usize> = want
-                .iter()
-                .filter_map(|w| all.iter().position(|c| c == w))
-                .collect();
+            let v = pick(&mut want.iter().map(String::as_str));
+            // An empty or unrecognized list never widens to every column with evidence.
             if v.is_empty() {
-                (0..all.len()).collect()
+                pick(&mut default_columns(kind).iter().copied())
             } else {
                 v
             }
         }
         None => (0..all.len()).collect(),
     };
+    if !o.evidence {
+        idx.retain(|i| !EVIDENCE_COLUMNS.contains(&all[*i]));
+    }
     let rows = raw_rows(snap, log, kind, o)
         .into_iter()
         .map(|r| idx.iter().map(|i| c.s(&r[*i])).collect())
@@ -384,7 +467,9 @@ fn tables(
         let mut v: Vec<Table> = ALL_KINDS
             .iter()
             .filter(|k| match &o.columns {
-                Some(want) if !want.is_empty() => want.iter().any(|w| w == k.slug()),
+                Some(want) if !want.is_empty() => {
+                    want.iter().any(|w| ExportKind::parse(w) == Some(**k))
+                }
                 _ => true,
             })
             .map(|k| {
@@ -393,9 +478,12 @@ fn tables(
                 table(snap, log, *k, &per, c)
             })
             .collect();
-        if o.columns
-            .as_ref()
-            .is_none_or(|w| w.is_empty() || w.iter().any(|x| x == "findings"))
+        if o.evidence
+            && o.columns.as_ref().is_none_or(|w| {
+                w.is_empty()
+                    || w.iter()
+                        .any(|x| ExportKind::parse(x) == Some(ExportKind::Findings))
+            })
         {
             v.push(secrets_table(snap, c));
         }
@@ -583,14 +671,31 @@ const M_PHRASE: &str = "maltego.Phrase";
 const M_DEVICE: &str = "maltego.Device";
 const M_FILE: &str = "maltego.File";
 
-fn graph(snap: &Snapshot, log: &[RequestEntry], kind: ExportKind, c: &Clean) -> Graph {
+/// Whether kind `k` is part of an `all` export: the column list of `all` names kinds, an empty
+/// or absent list keeps every kind.
+fn all_includes(o: &ExportOptions, k: ExportKind) -> bool {
+    match &o.columns {
+        Some(want) if want.iter().any(|w| ExportKind::parse(w).is_some()) => {
+            want.iter().any(|w| ExportKind::parse(w) == Some(k))
+        }
+        _ => true,
+    }
+}
+
+fn graph(
+    snap: &Snapshot,
+    log: &[RequestEntry],
+    kind: ExportKind,
+    o: &ExportOptions,
+    c: &Clean,
+) -> Graph {
     let mut g = Graph {
         nodes: Vec::new(),
         index: BTreeMap::new(),
         edges: Vec::new(),
     };
     let all = kind == ExportKind::All;
-    let is = |k: ExportKind| all || kind == k;
+    let is = |k: ExportKind| (all && all_includes(o, k)) || kind == k;
     let domain = if snap.project.domain.is_empty() {
         snap.project.name.clone()
     } else {
@@ -659,7 +764,7 @@ fn graph(snap: &Snapshot, log: &[RequestEntry], kind: ExportKind, c: &Clean) -> 
                     g.edge(pn, dn, "author");
                 }
             }
-            if is(ExportKind::Software) || all {
+            if is(ExportKind::Software) {
                 if let Some(sw) = &d.software {
                     let s = g.node(M_PHRASE, &c.s(sw));
                     g.edge(dn, s, "software");
@@ -904,12 +1009,14 @@ pub fn export_with_log(
 ) -> Artifact {
     let raw_snap = snap;
     let raw_pii = o.redact_pii.then(|| Pii::new(raw_snap));
+    // `ids` narrow every format that works on whole records (graphs, target lists, STIX, SARIF).
+    let raw_subset = id_subset(raw_snap, kind, o);
     let masked;
     let snap = if o.redact_pii {
-        masked = crate::mask::mask_snapshot(raw_snap);
+        masked = crate::mask::mask_snapshot(raw_subset.as_ref().unwrap_or(raw_snap));
         &masked
     } else {
-        raw_snap
+        raw_subset.as_ref().unwrap_or(raw_snap)
     };
     let mode = if o.include_secrets {
         SecretMode::Full
@@ -1015,7 +1122,7 @@ pub fn export_with_log(
             (s.into_bytes(), "json", "application/json", count)
         }
         ExportFormat::MaltegoCsv => {
-            let g = graph(snap, log, kind, &c);
+            let g = graph(snap, log, kind, o, &c);
             (
                 maltego_csv(&g, o.delimiter, o.bom).into_bytes(),
                 "csv",
@@ -1024,7 +1131,7 @@ pub fn export_with_log(
             )
         }
         ExportFormat::Graphml => {
-            let g = graph(snap, log, kind, &c);
+            let g = graph(snap, log, kind, o, &c);
             (
                 graphml(&g).into_bytes(),
                 "graphml",
@@ -1113,12 +1220,14 @@ pub fn export_with_log(
         }
         ExportFormat::Stix => {
             slug = "stix".into();
-            let (bytes, count) = crate::formats::stix::export_bundle(raw_snap, o.pretty);
+            let scoped = ioc_snapshot(raw_subset.as_ref().unwrap_or(raw_snap));
+            let (bytes, count) = crate::formats::stix::export_bundle(&scoped, o.pretty);
             (bytes, "json", "application/json", count)
         }
         ExportFormat::Sarif => {
             slug = "sarif".into();
-            let (bytes, count) = crate::formats::sarif::export_sarif(raw_snap, o);
+            let (bytes, count) =
+                crate::formats::sarif::export_sarif(raw_subset.as_ref().unwrap_or(raw_snap), o);
             (bytes, "sarif.json", "application/sarif+json", count)
         }
     };
@@ -1138,6 +1247,38 @@ pub fn export_with_log(
             o.redact_pii
         },
     }
+}
+
+/// The snapshot limited to the `ids` subset: finding ids for the findings kind, document ids for
+/// the documents kind. `None` when there is no subset to apply.
+fn id_subset(snap: &Snapshot, kind: ExportKind, o: &ExportOptions) -> Option<Snapshot> {
+    let ids = o.ids.as_ref()?;
+    let mut s = snap.clone();
+    match kind {
+        ExportKind::Findings => s.findings.retain(|f| ids.contains(&f.id)),
+        ExportKind::Docs => s.docs.retain(|d| ids.contains(&d.id)),
+        _ => return None,
+    }
+    Some(s)
+}
+
+/// The snapshot as an indicator feed sees it: only live findings (no false positives, fixed or
+/// out-of-scope context) and only documents, findings and hosts the project scope allows.
+pub(crate) fn ioc_snapshot(snap: &Snapshot) -> Snapshot {
+    let filter = TargetScopeFilter::new(snap);
+    let mut s = snap.clone();
+    s.findings.retain(|f| {
+        !matches!(
+            f.status,
+            foca_core::FindingStatus::FalsePositive | foca_core::FindingStatus::Fixed
+        ) && !f.tags.iter().any(|t| is_oos_scope(t))
+            && f.url.as_deref().is_none_or(|u| filter.allows_url(u))
+    });
+    s.docs
+        .retain(|d| !d.deleted && (d.url.is_empty() || filter.allows_url(&d.url)));
+    s.hosts
+        .retain(|h| h.internal || filter.allows_host(&h.name));
+    s
 }
 
 fn clean_web_url(raw: &str, red: &Redactor) -> Option<String> {
@@ -1160,7 +1301,11 @@ fn clean_web_url(raw: &str, red: &Redactor) -> Option<String> {
 }
 
 fn clean_target_host(raw: &str) -> Option<String> {
-    let h = raw.trim().trim_start_matches("*.").to_ascii_lowercase();
+    let h = raw
+        .trim()
+        .trim_start_matches("*.")
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     if h.is_empty() || h.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
@@ -1182,10 +1327,20 @@ fn is_oos_scope(scope: &str) -> bool {
     matches!(scope, "excluded" | "out" | "out_of_scope")
 }
 
-struct TargetScopeFilter {
+/// `host` is `name` or one of its subdomains.
+fn same_or_sub(host: &str, name: &str) -> bool {
+    host == name
+        || host
+            .strip_suffix(name)
+            .is_some_and(|rest| rest.ends_with('.'))
+}
+
+pub(crate) struct TargetScopeFilter {
     scope: foca_core::Scope,
     has_targets: bool,
     blocked_hosts: BTreeSet<String>,
+    /// Hosts the scan marked in scope: the allow list of a project without scope targets.
+    known_in_scope: BTreeSet<String>,
 }
 
 impl TargetScopeFilter {
@@ -1198,28 +1353,36 @@ impl TargetScopeFilter {
             .filter(|h| h.internal || is_oos_scope(&h.scope))
             .filter_map(|h| clean_target_host(&h.name))
             .collect();
+        let known_in_scope = snap
+            .hosts
+            .iter()
+            .filter(|h| !h.internal && h.scope == "in_scope")
+            .filter_map(|h| clean_target_host(&h.name))
+            .collect();
         Self {
             scope,
             has_targets,
             blocked_hosts,
+            known_in_scope,
         }
     }
 
-    fn allows_host(&self, host: &str) -> bool {
+    pub(crate) fn allows_host(&self, host: &str) -> bool {
         let Some(clean) = clean_target_host(host) else {
             return false;
         };
-        if self.blocked_hosts.contains(&clean) {
+        if self.blocked_hosts.iter().any(|b| same_or_sub(&clean, b)) {
             return false;
         }
         if self.has_targets {
             self.scope.allows_host(&clean)
         } else {
-            true
+            // No targets is not "everything": only hosts the scan itself placed in scope.
+            self.known_in_scope.contains(&clean)
         }
     }
 
-    fn allows_url(&self, u: &str) -> bool {
+    pub(crate) fn allows_url(&self, u: &str) -> bool {
         url_host(u).is_some_and(|h| self.allows_host(h))
     }
 }
@@ -1587,5 +1750,265 @@ mod tests {
         )
         .unwrap();
         assert_eq!(dict_out, "Alpha\nAlpha\nBeta\n");
+    }
+
+    fn scoped_snapshot() -> Snapshot {
+        let mut snap = Snapshot::default();
+        snap.project.name = "contoso.example".into();
+        snap.scope.targets.push(foca_core::api::ScopeTarget {
+            v: "contoso.example".into(),
+            kind: "domain".into(),
+        });
+        snap.secrets.push(foca_core::api::Secret {
+            id: 1,
+            kind: "pass".into(),
+            value: foca_core::api::SecretValue::new("UltraSecret#2026"),
+            doc: 1,
+            ..Default::default()
+        });
+        snap.docs.push(foca_core::api::Doc {
+            id: 1,
+            name: "a.pdf".into(),
+            url: "https://www.contoso.example/a.pdf".into(),
+            ..Default::default()
+        });
+        snap.docs.push(foca_core::api::Doc {
+            id: 2,
+            name: "b.pdf".into(),
+            url: "https://other.example/b.pdf".into(),
+            ..Default::default()
+        });
+        snap.findings.push(test_finding(
+            1,
+            "www.contoso.example",
+            Some("https://www.contoso.example/live"),
+            "Live",
+            "{{s:UltraSecret#2026}}",
+        ));
+        let mut fp = test_finding(
+            2,
+            "www.contoso.example",
+            Some("https://www.contoso.example/false-positive"),
+            "Noise",
+            "",
+        );
+        fp.status = foca_core::FindingStatus::FalsePositive;
+        snap.findings.push(fp);
+        let mut fixed = test_finding(
+            3,
+            "www.contoso.example",
+            Some("https://www.contoso.example/fixed"),
+            "Fixed",
+            "",
+        );
+        fixed.status = foca_core::FindingStatus::Fixed;
+        snap.findings.push(fixed);
+        snap.findings.push(test_finding(
+            4,
+            "other.example",
+            Some("https://other.example/oos"),
+            "Elsewhere",
+            "",
+        ));
+        snap
+    }
+
+    fn zip_names(bytes: Vec<u8>) -> Vec<String> {
+        let mut ar = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        (0..ar.len())
+            .map(|i| ar.by_index(i).unwrap().name().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn all_export_accepts_short_kind_aliases_and_honours_evidence_off() {
+        let snap = scoped_snapshot();
+        let o = ExportOptions::from_ui(&json!({
+            "columns": ["findings", "docs", "log"],
+            "evidence": false
+        }));
+        let a = export(&snap, ExportKind::All, ExportFormat::Csv, &o);
+        let names = zip_names(a.bytes.clone());
+        assert!(names.iter().any(|n| n.contains("documents")), "{names:?}");
+        assert!(
+            names.iter().any(|n| n.contains("requests-log")),
+            "{names:?}"
+        );
+        assert!(!names.iter().any(|n| n.contains("secrets")), "{names:?}");
+        let json = String::from_utf8(export(&snap, ExportKind::All, ExportFormat::Json, &o).bytes)
+            .unwrap();
+        assert!(!json.contains("UltraSecret#2026"));
+        assert!(!json.contains("\"evidence\""));
+        let with_ev = ExportOptions::from_ui(&json!({ "columns": ["findings"] }));
+        let names = zip_names(export(&snap, ExportKind::All, ExportFormat::Csv, &with_ev).bytes);
+        assert!(names.iter().any(|n| n.contains("secrets")), "{names:?}");
+    }
+
+    #[test]
+    fn unknown_or_empty_columns_fall_back_to_visible_defaults() {
+        let snap = scoped_snapshot();
+        for cols in [json!([]), json!(["nope", "Название"])] {
+            let o = ExportOptions::from_ui(&json!({ "columns": cols }));
+            let csv =
+                String::from_utf8(export(&snap, ExportKind::Findings, ExportFormat::Csv, &o).bytes)
+                    .unwrap();
+            let head = csv
+                .trim_start_matches('\u{feff}')
+                .lines()
+                .next()
+                .unwrap()
+                .to_string();
+            assert_eq!(
+                head,
+                default_columns(ExportKind::Findings).join(","),
+                "{cols}"
+            );
+            assert!(!csv.contains("UltraSecret#2026"));
+        }
+        for kind in ALL_KINDS {
+            for c in default_columns(kind) {
+                assert!(columns(kind).contains(c), "{kind:?}: {c}");
+            }
+        }
+    }
+
+    #[test]
+    fn userinfo_is_masked_with_masking_and_never_reaches_indicators() {
+        let mut snap = scoped_snapshot();
+        snap.findings[0].description =
+            "Backup at https://admin:Pa55w0rd@www.contoso.example/db.zip".into();
+        snap.findings[0].url = Some("https://admin:Pa55w0rd@www.contoso.example/db".into());
+        let masked = ExportOptions::from_ui(&json!({ "mask": true, "columns": ["description"] }));
+        let csv = String::from_utf8(
+            export(&snap, ExportKind::Findings, ExportFormat::Csv, &masked).bytes,
+        )
+        .unwrap();
+        assert!(
+            !csv.contains("Pa55w0rd") && !csv.contains("admin:"),
+            "{csv}"
+        );
+        assert!(csv.contains("@www.contoso.example/db.zip"));
+        let plain = ExportOptions::from_ui(&json!({ "columns": ["description"] }));
+        let csv =
+            String::from_utf8(export(&snap, ExportKind::Findings, ExportFormat::Csv, &plain).bytes)
+                .unwrap();
+        assert!(csv.contains("admin:Pa55w0rd@"), "no masking by default");
+        let stix =
+            String::from_utf8(export(&snap, ExportKind::All, ExportFormat::Stix, &plain).bytes)
+                .unwrap();
+        assert!(!stix.contains("Pa55w0rd"));
+        assert_eq!(
+            crate::safe::replace_userinfo("see http://u:p@h.example/x and ftp://h2/", None),
+            "see http://h.example/x and ftp://h2/"
+        );
+    }
+
+    #[test]
+    fn stix_keeps_only_live_in_scope_items_and_honours_ids() {
+        let snap = scoped_snapshot();
+        let stix = String::from_utf8(
+            export(
+                &snap,
+                ExportKind::All,
+                ExportFormat::Stix,
+                &ExportOptions::default(),
+            )
+            .bytes,
+        )
+        .unwrap();
+        assert!(stix.contains("https://www.contoso.example/live"));
+        assert!(stix.contains("https://www.contoso.example/a.pdf"));
+        for gone in ["false-positive", "/fixed", "other.example"] {
+            assert!(!stix.contains(gone), "{gone} in STIX");
+        }
+        let o = ExportOptions {
+            ids: Some(vec![4]),
+            ..Default::default()
+        };
+        let sub =
+            String::from_utf8(export(&snap, ExportKind::Findings, ExportFormat::Stix, &o).bytes)
+                .unwrap();
+        assert!(!sub.contains("https://www.contoso.example/live"));
+        let sarif: Value = serde_json::from_slice(
+            &export(&snap, ExportKind::Findings, ExportFormat::Sarif, &o).bytes,
+        )
+        .unwrap();
+        let results = sarif["runs"][0]["results"].as_array().unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results[0]["partialFingerprints"]["focaFindingId"],
+            json!("4")
+        );
+    }
+
+    #[test]
+    fn target_lists_block_subdomains_and_need_a_scope() {
+        let mut snap = scoped_snapshot();
+        snap.scope.excl.push("vpn.contoso.example".into());
+        snap.hosts.push(foca_core::api::Host {
+            name: "vpn.contoso.example.".into(),
+            scope: "excluded".into(),
+            ..Default::default()
+        });
+        snap.docs.push(foca_core::api::Doc {
+            id: 9,
+            url: "https://a.vpn.contoso.example/x.pdf".into(),
+            ..Default::default()
+        });
+        let nuclei = String::from_utf8(
+            export(
+                &snap,
+                ExportKind::All,
+                ExportFormat::Nuclei,
+                &ExportOptions::default(),
+            )
+            .bytes,
+        )
+        .unwrap();
+        assert!(!nuclei.contains("vpn.contoso.example"), "{nuclei}");
+        assert!(nuclei.contains("https://www.contoso.example/a.pdf"));
+        // No targets: only hosts the scan placed in scope, never every document host.
+        snap.scope.targets.clear();
+        snap.hosts.push(foca_core::api::Host {
+            name: "www.contoso.example".into(),
+            scope: "in_scope".into(),
+            ..Default::default()
+        });
+        let nuclei = String::from_utf8(
+            export(
+                &snap,
+                ExportKind::All,
+                ExportFormat::Nuclei,
+                &ExportOptions::default(),
+            )
+            .bytes,
+        )
+        .unwrap();
+        assert!(nuclei.contains("https://www.contoso.example/a.pdf"));
+        assert!(!nuclei.contains("other.example"), "{nuclei}");
+    }
+
+    #[test]
+    fn graph_follows_the_kind_list_and_ids() {
+        let mut snap = scoped_snapshot();
+        snap.people.push(foca_core::api::Person {
+            login: "i.petrov".into(),
+            name: "Ivan Petrov".into(),
+            ..Default::default()
+        });
+        let o = ExportOptions::from_ui(&json!({ "columns": ["findings"] }));
+        let g = String::from_utf8(export(&snap, ExportKind::All, ExportFormat::Graphml, &o).bytes)
+            .unwrap();
+        assert!(!g.contains("Ivan Petrov"));
+        assert!(g.contains("F-1 Live"));
+        let o = ExportOptions {
+            ids: Some(vec![1]),
+            ..Default::default()
+        };
+        let g = String::from_utf8(
+            export(&snap, ExportKind::Findings, ExportFormat::MaltegoCsv, &o).bytes,
+        )
+        .unwrap();
+        assert!(g.contains("F-1 Live") && !g.contains("F-4"), "{g}");
     }
 }

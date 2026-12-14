@@ -109,6 +109,14 @@ impl Redactor {
         if self.mode == SecretMode::Full {
             return out;
         }
+        // Credentials embedded in links (`https://user:pass@host/`) are secrets too.
+        if out.contains("://") {
+            let mark = match self.mode {
+                SecretMode::Hide => self.hidden.to_string(),
+                _ => "••••••".to_string(),
+            };
+            out = crate::safe::replace_userinfo(&out, Some(&mark));
+        }
         for v in &self.values {
             if out.contains(v.as_str()) {
                 out = out.replace(v.as_str(), &self.mask(v));

@@ -548,7 +548,7 @@ impl ExportKind {
             "software" | "sw" => Self::Software,
             "hosts" => Self::Hosts,
             "docs" | "documents" => Self::Docs,
-            "log" | "requests" => Self::Log,
+            "log" | "requests" | "requests-log" | "requests_log" => Self::Log,
             "all" | "project" => Self::All,
             _ => return None,
         })
@@ -707,6 +707,10 @@ pub struct ExportOptions {
     /// Subset: finding/document ids (`ids`) or a ready list of values (`items`).
     pub ids: Option<Vec<u64>>,
     pub items: Option<Vec<String>>,
+    /// Include evidence: the finding `evidence` column and, in `all`, the secrets table.
+    pub evidence: bool,
+    /// SHA-256 of downloaded document files by document id (the `sha256` column).
+    pub doc_sha256: std::collections::BTreeMap<u64, String>,
     /// Date in the file name, `YYYY-MM-DD` (empty means today, UTC).
     pub date: String,
     pub lang: Lang,
@@ -731,6 +735,8 @@ impl Default for ExportOptions {
             md_yaml: true,
             ids: None,
             items: None,
+            evidence: true,
+            doc_sha256: Default::default(),
             date: String::new(),
             lang: Lang::Ru,
         }
@@ -774,6 +780,9 @@ impl ExportOptions {
         }
         if let Some(x) = b("md_yaml") {
             o.md_yaml = x;
+        }
+        if let Some(x) = b("evidence") {
+            o.evidence = x;
         }
         o.dict = v
             .get("dict")

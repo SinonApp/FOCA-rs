@@ -238,9 +238,10 @@ fn stix_drops_urls_that_carried_secrets() {
         .map(|s| s.value.expose().to_string())
         .find(|v| v.len() >= 8 && v.chars().all(|c| c.is_ascii_alphanumeric()))
         .expect("fixture has a URL-safe secret");
-    let leaky = format!("https://example.com/api?key={secret}");
+    let leaky = format!("https://www.contoso.example/api?key={secret}");
     snap.findings[0].url = Some(leaky);
-    snap.findings[1].url = Some("https://example.com/plain".into());
+    snap.findings[1].url = Some("https://www.contoso.example/plain".into());
+    snap.findings[1].status = foca_core::FindingStatus::New;
     let a = export_with_log(
         &snap,
         &fixture().log,
@@ -253,12 +254,12 @@ fn stix_drops_urls_that_carried_secrets() {
     );
     let txt = String::from_utf8(a.bytes).unwrap();
     assert!(!txt.contains(&secret));
-    assert!(!txt.contains("example.com/api?key="), "masked URL kept");
+    assert!(!txt.contains("contoso.example/api?key="), "masked URL kept");
     for marker in ["[скрыто]", "[hidden]", "[приховано]", "••"] {
         assert!(
             !txt.contains(&format!("key={marker}")),
             "placeholder {marker} in a URL"
         );
     }
-    assert!(txt.contains("https://example.com/plain"));
+    assert!(txt.contains("https://www.contoso.example/plain"));
 }
