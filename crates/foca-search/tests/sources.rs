@@ -733,3 +733,23 @@ async fn vt_securitytrails_and_github_passive_collectors_work_and_hide_api_keys(
         assert!(!serialized.contains("GH_SECRET_TOKEN_777"));
     }
 }
+
+/// A later OTX page that fails keeps the URLs of the earlier pages.
+#[tokio::test]
+async fn otx_failing_later_page_keeps_earlier_results() {
+    use foca_search::sources::url_source_with_base;
+    let big = "x".repeat(17 * 1024 * 1024);
+    let srv = TestServer::start(move |r| match r.query("page").as_deref() {
+        Some("1") => TestResponse::ok(
+            r#"{"url_list":[{"url":"https://demo.testfire.net/a.pdf","hostname":"demo.testfire.net"}],"has_next":true}"#,
+        ),
+        // over the body limit: the request fails with an error, not a status
+        _ => TestResponse::ok(big.clone()),
+    })
+    .await;
+    let (mut ctx, _sink) = ctx("", "");
+    ctx.limit = 10;
+    let otx = url_source_with_base("otx_url", &srv.url()).unwrap();
+    let f = otx.find(&ctx, "testfire.net").await.unwrap();
+    assert_eq!(f.urls.len(), 1, "{:?}", f.urls);
+}

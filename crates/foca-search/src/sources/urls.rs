@@ -346,7 +346,13 @@ impl DocumentSource for UrlSource {
                             .as_deref()
                             .map(|k| vec![("X-OTX-API-KEY", k)])
                             .unwrap_or_default();
-                        let (st, body) = get_text(ctx, &u, id, t, &hdrs).await?;
+                        // a failing later page keeps what the earlier pages found
+                        let (st, body) = match get_text(ctx, &u, id, t, &hdrs).await {
+                            Ok(v) => v,
+                            Err(NetError::Cancelled) => return Err(NetError::Cancelled),
+                            Err(e) if page == 1 || !col.has_results() => return Err(e),
+                            Err(_) => break,
+                        };
                         if let Some(e) = limited(id, st, &body) {
                             if page == 1 {
                                 return Err(e);
