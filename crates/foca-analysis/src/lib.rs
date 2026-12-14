@@ -483,7 +483,9 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
 }
 
 /// Runs the analysis with cooperative cancellation and per-document progress callbacks.
-/// Returns `None` if `is_cancelled()` becomes `true` before completion.
+/// `is_cancelled()` is checked before each document and once after the per-document phase;
+/// it returns `None` when one of those checks sees `true`. The project-wide phases after that
+/// (people, e-mails, findings, graph) are not interrupted and run to completion.
 pub fn analyze_with_hooks(
     inputs: &[DocInput],
     scope: &Scope,

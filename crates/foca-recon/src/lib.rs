@@ -16,7 +16,9 @@
 //!   ids (pivots);
 //! - [`tech::cmsparts`]: WordPress/Drupal/Joomla/Magento/PrestaShop plugins, themes and modules by
 //!   their asset paths, with versions;
-//! - [`js`]: endpoints and secrets in JavaScript (secrets are always masked);
+//! - [`js`]: endpoints and secrets in JavaScript ([`js::SecretHit`] keeps the full value for the
+//!   app's own user next to a 4+2 mask; values are masked only when they leave the device:
+//!   masked reports and exports, AI payloads, logs);
 //! - [`retire`]: JavaScript library versions and vulnerable ranges (Retire.js data);
 //! - [`grepapp`]: where the domain appears in public code (grep.app);
 //! - [`wellknown`]: robots.txt / sitemap.xml / security.txt, and snapshot selection from CDX;

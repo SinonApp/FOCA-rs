@@ -11,7 +11,12 @@
 //!   temporary file, SHA-256, file named by hash, concurrency, retries, and task state through
 //!   the [`download::TaskQueue`] trait (a `foca-store` implementation is behind the `store` feature).
 //!
-//! All network calls go through [`foca_net::NetClient`]: scope, request log, limits, cancellation.
+//! All HTTP requests of the crate go through [`foca_net::NetClient`]: scope, request log, limits,
+//! cancellation. The exception is [`render`]: a search engine page loaded in the embedded browser
+//! (the hidden Android WebView behind [`render::RenderFetch`]) is fetched by the WebView's own
+//! network stack, so that page, its redirects and subresources bypass `NetClient` (no scope
+//! check, no request log entry); the core only builds the request and parses the resulting HTML,
+//! and the target URLs found there go through `NetClient` like any other.
 
 pub mod crawl;
 mod dorkboard;

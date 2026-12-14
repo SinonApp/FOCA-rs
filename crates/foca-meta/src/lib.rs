@@ -3,12 +3,23 @@
 //! Pure functions with no network or filesystem access: bytes in, [`Metadata`] out.
 //!
 //! * [`extract`]: metadata; the format is detected by signature, the file name is only a hint
-//!   for text formats (RDP/ICA).
+//!   for text formats (RDP/ICA). Formats (see [`DocFormat`]): OOXML and ODF/StarOffice, legacy
+//!   OLE Office (DOC/XLS/PPT, Visio, Publisher), WordPerfect, Works, InDesign, PDF and XPS,
+//!   RTF, images (JPEG, PNG,
+//!   TIFF, GIF, WebP, HEIC, JPEG XL, JPEG 2000, camera RAW, PSD, SVG, EPS, EMF/WMF), media
+//!   (MP4/MOV, MP3, WAV, AVI, MKV, ASF, FLAC, Ogg), mail (EML, MSG, mbox), calendars and
+//!   contacts, archives (ZIP, EPUB, 7z, RAR, tar, gzip, bzip2, xz, with their members),
+//!   executables (PE, MSI, JAR, APK), CAD and GIS (DWG, DXF, STEP, KML/KMZ, GPX, GeoJSON),
+//!   developer files (source maps, Jupyter, HAR, SQLite, Access), RDP/ICA, LNK, certificates,
+//!   torrents and plain text.
 //! * [`text`]: plain text used to search for secrets.
-//! * [`clean`]/[`clean_with_options`]: metadata removal (OOXML, ODF, PDF, JPEG, PNG);
-//!   [`clean_and_verify`] re-extracts the result and diffs the fields.
+//! * [`clean`]/[`clean_with_options`]: metadata removal (OOXML, ODF, PDF, JPEG, PNG, legacy OLE
+//!   Office, MP4/MOV/HEIC; [`can_clean`] tells); [`clean_and_verify`] re-extracts the result
+//!   and diffs the fields.
 //! * [`grade_document`]/[`grade_set`]: document hygiene grade A-F with fix steps.
-//! * [`detect`]: format detection only.
+//! * [`detect`]: format detection only; [`for_each_zip_member`] walks ZIP members within the
+//!   limits; [`find_paths`]/[`find_emails`]/[`analyze_path`]: paths and addresses in text;
+//!   [`thumbcmp`]: EXIF thumbnail against the image.
 //!
 //! # Security
 //!

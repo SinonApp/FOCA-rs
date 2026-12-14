@@ -20,6 +20,13 @@
 //!   (list, dict, csv, json, maltego, graphml, md);
 //! * `foca scan --project id --profile passive --wait [--limit N]`: a scan through
 //!   foca-engine (same launch rules, stages and `scan://event` events as the app);
+//! * `foca run <scenario.toml>`: a declarative audit scenario (offline or scan, report, CI/CD
+//!   gate);
+//! * `foca fuzz`: forgotten documents, backups, service files, listings and vhosts on the
+//!   client's site (scope hosts only; `--dry-run` estimates without network access);
+//! * `foca ports`: TCP ports and banners of a host (active; own or authorized hosts only);
+//! * `foca recon`: site recon (technologies, favicon hash, JS, robots/sitemap/security.txt,
+//!   cloud storage, grep.app; `--passive` reads only the archived copy);
 //! * `foca serve --data dir [--port 8787] [--test-net net.json]`: e2e harness exposing the
 //!   engine over HTTP (`POST /invoke`, SSE `/events`, static `ui/`) for browser UI tests;
 //! * `foca testnet --port 8788 --write-config net.json`: a local "internet" for `serve`.

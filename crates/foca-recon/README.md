@@ -1,13 +1,14 @@
 # foca-recon
 
 Пассивная разведка сайта для FOCA-rs. Работает по **уже скачанным** данным; сеть: только через
-`foca_net::NetClient` (скоуп, лимиты, журнал, отмена). Не подключён к движку (этап 4h).
+`foca_net::NetClient` (скоуп, лимиты, журнал, отмена). Движок вызывает его на этапе `recon` скана
+(`foca-engine`, `scan/recon.rs`) и в команде `foca recon` CLI.
 
 | Модуль | Что делает | Сеть |
 |---|---|---|
 | `favicon` | `favicon_hash(bytes)` → mmh3 (Shodan `http.favicon.hash`), sha256, md5; `find_icon_links(html, base)` | нет |
 | `tech` | `detect(&PageInput)` → технологии/версии/уверенность/доказательства; `extract_analytics_ids` (UA-/G-/GTM-/AW-/ca-pub-/Метрика/Pixel) | нет |
-| `js` | `analyze_js(url, body)` → эндпоинты (fetch/axios/XHR/$.ajax/литералы/GraphQL/ws/source map) и секреты (маска 4+2) | нет |
+| `js` | `analyze_js(url, body)` → эндпоинты (fetch/axios/XHR/$.ajax/литералы/GraphQL/ws/source map) и секреты (полное значение для пользователя приложения и маска 4+2; маскируются только при выходе с устройства) | нет |
 | `grepapp` | `search(&client, DEFAULT_BASE, "example.com", 1)` → репозитории/файлы/строки | `Passive` |
 | `wellknown` | `parse_robots` / `parse_sitemap` / `parse_security_txt`, `parse_cdx`, `select_snapshots`, `harvest_from_archive(&client, cdx, &opts)` | `Passive` (web.archive.org) |
 | `buckets` | `find_buckets(text, source)`, `merge_buckets`, `check_buckets(&client, &mut b, &opts)` (по флагу, выкл.) | по флагу |

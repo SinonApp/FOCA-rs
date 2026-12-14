@@ -1,11 +1,14 @@
 //! Reports and exports for FOCA-rs.
 //!
 //! * [`build_report`] builds a pentest report: self-contained HTML (inline CSS, no external
-//!   resources or JS, A4), Markdown (Obsidian), CSV (RFC 4180, BOM) or JSON
-//!   (`schema/report.v1.json`). Risk and counts cover only the findings included in the
-//!   report; [`ResultSnapshot`] is the snapshot kept in history.
-//! * [`export()`] exports tables: plain list, `.txt` wordlist, CSV, JSON, Maltego CSV, GraphML,
-//!   Markdown.
+//!   resources or JS, A4; also the source of PDF printing), Markdown (Obsidian), CSV (RFC 4180,
+//!   BOM), JSON (`schema/report.v1.json`) or DOCX ([`formats::docx`]). Risk and counts cover
+//!   only the findings included in the report; [`ResultSnapshot`] is the snapshot kept in
+//!   history.
+//! * [`export()`] exports a kind (findings, users, e-mails, paths, software, hosts, documents,
+//!   request log, all) as a plain list, `.txt` wordlist, CSV, JSON, Maltego CSV, GraphML,
+//!   Markdown, `httpx -l` / `nuclei -l` target lists, a STIX 2.1 bundle ([`formats::stix`]) or
+//!   SARIF 2.1.0 ([`formats::sarif`]).
 //! * [`build_report_with_visuals`] adds static inline SVG diagrams ([`svg`]): link graph,
 //!   internal network map, chronology and activity heat map.
 //!
