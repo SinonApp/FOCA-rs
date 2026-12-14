@@ -137,6 +137,10 @@ pub struct Policy {
     vpn_net_id: Option<u64>,
     user_paused: bool,
     env_reason: Option<&'static str>,
+    /// Android removed the foreground service while another environment reason held the scan:
+    /// once that reason clears, the scan waits for the user (Android limit) instead of resuming
+    /// without a service.
+    fgs_lost: bool,
 }
 
 impl Policy {
@@ -245,6 +249,11 @@ impl Policy {
             }
             None => match self.env_reason {
                 Some("android") | None => vec![],
+                Some(_) if self.fgs_lost => {
+                    self.fgs_lost = false;
+                    self.env_reason = Some("android");
+                    vec![Action::Pause("android")]
+                }
                 Some(_) => {
                     self.env_reason = None;
                     if self.user_paused {
@@ -259,12 +268,26 @@ impl Policy {
     }
 
     /// Handles Android removing the foreground service (the 6 h dataSync limit on Android 15+).
+    /// When another environment reason already holds the scan, the loss is remembered and the
+    /// Android pause takes over once that reason clears.
     pub fn on_fgs_timeout(&mut self) -> Vec<Action> {
-        if !self.scanning || self.env_reason.is_some() {
+        if !self.scanning {
+            return vec![];
+        }
+        if self.env_reason.is_some() {
+            if self.env_reason != Some("android") {
+                self.fgs_lost = true;
+            }
             return vec![];
         }
         self.env_reason = Some("android");
         vec![Action::Pause("android")]
+    }
+
+    /// The foreground service is back (started again by the platform): a pending Android pause
+    /// from a timeout during another environment pause is no longer needed.
+    pub fn on_fgs_reclaimed(&mut self) {
+        self.fgs_lost = false;
     }
 
     /// Handles the user pressing Pause. `hint` is a reason from the UI (`offline` on network
@@ -492,6 +515,38 @@ mod tests {
         assert_eq!(p.on_fgs_timeout(), vec![Action::Pause("android")]);
         assert_eq!(p.on_env(&wifi(), &s), vec![]);
         assert_eq!(p.user_resume(None), Ok(vec![Action::Resume]));
+    }
+
+    #[test]
+    fn fgs_timeout_during_env_pause_waits_for_user() {
+        let s = PolicySettings::default();
+        let mut p = Policy::new();
+        p.scan_started(false, &wifi(), &s);
+        let off = Env {
+            online: false,
+            ..wifi()
+        };
+        assert_eq!(p.on_env(&off, &s), vec![Action::Pause("offline")]);
+        assert_eq!(p.on_fgs_timeout(), vec![]);
+        // The network is back but the service is gone: no silent resume without it.
+        assert_eq!(p.on_env(&wifi(), &s), vec![Action::Pause("android")]);
+        assert_eq!(p.env_reason(), Some("android"));
+        assert_eq!(p.user_resume(None), Ok(vec![Action::Resume]));
+    }
+
+    #[test]
+    fn fgs_reclaimed_during_env_pause_resumes_normally() {
+        let s = PolicySettings::default();
+        let mut p = Policy::new();
+        p.scan_started(false, &wifi(), &s);
+        let off = Env {
+            online: false,
+            ..wifi()
+        };
+        p.on_env(&off, &s);
+        p.on_fgs_timeout();
+        p.on_fgs_reclaimed();
+        assert_eq!(p.on_env(&wifi(), &s), vec![Action::Resume]);
     }
 
     #[test]

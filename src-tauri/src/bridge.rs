@@ -40,6 +40,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Foreground-service lifecycle actions from the platform that mean the service is gone: Android
+/// removed it (`timeout`), it was destroyed, or a start was refused after the retry (`failed`).
+fn is_service_loss(action: &str) -> bool {
+    matches!(action, "timeout" | "destroyed" | "failed")
+}
+
 fn err(code: &str, msg: impl Into<String>) -> CmdError {
     CmdError::new(code, msg)
 }
@@ -1331,6 +1337,10 @@ impl Bridge {
             if kind == "service" {
                 match ev.get("action").and_then(Value::as_str) {
                     Some("timeout") => policy.on_fgs_timeout(),
+                    Some("reclaimed") => {
+                        policy.on_fgs_reclaimed();
+                        vec![]
+                    }
                     _ => vec![],
                 }
             } else {
@@ -1361,13 +1371,24 @@ impl Bridge {
                         self.service_stop();
                     }
                 }
-                Some(a @ ("timeout" | "destroyed")) => lock(&self.svc).on_service_event(a),
+                Some(a) if is_service_loss(a) => lock(&self.svc).on_service_event(a),
+                // The platform started the service again after a loss: take it back and refresh the
+                // notification with the current title, stage and progress.
+                Some("reclaimed") => {
+                    lock(&self.svc).reclaim_start();
+                    self.service_update();
+                }
                 _ => {}
             }
         }
         let action = actions.last().cloned();
+        let lifecycle = kind == "service"
+            && ev
+                .get("action")
+                .and_then(Value::as_str)
+                .is_some_and(|a| is_service_loss(a) || a == "reclaimed");
         self.apply(actions);
-        if kind == "net" || kind == "power" || action.is_some() {
+        if kind == "net" || kind == "power" || lifecycle || action.is_some() {
             self.emit_net(action);
         }
     }
@@ -1464,8 +1485,10 @@ impl Bridge {
         self.service_update();
     }
 
-    /// Emits the `net` event for the UI: network and power state plus what the policy did.
+    /// Emits the `net` event for the UI: network and power state, whether the scan foreground
+    /// service runs, plus what the policy did.
     fn emit_net(&self, action: Option<Action>) {
+        let service_running = lock(&self.svc).is_running();
         let st = lock(&self.policy);
         let e = &st.env;
         let act = action.map(|a| match a {
@@ -1483,6 +1506,7 @@ impl Bridge {
             "thermal": e.thermal,
             "paused": st.policy.env_reason(),
             "user_paused": st.policy.user_paused(),
+            "service_running": service_running,
             "action": act,
         });
         drop(st);
@@ -1761,6 +1785,23 @@ mod service_tests {
         // After a failed start or a stop the next scan claims it again.
         s.on_service_event("stopped");
         assert!(s.claim_start("b".into()));
+    }
+
+    #[test]
+    fn refused_start_counts_as_service_loss_and_reclaim_restores_it() {
+        for a in ["timeout", "destroyed", "failed"] {
+            assert!(super::is_service_loss(a), "{a}");
+            let mut s = ServiceState::default();
+            assert!(s.claim_start("scan".into()));
+            s.on_service_event(a);
+            assert!(!s.is_running(), "{a}: the service is gone");
+            // `reclaimed`: the platform started it again; updates flow without a new start.
+            assert!(s.reclaim_start());
+            assert!(s.is_running());
+            assert_eq!(s.title, "scan", "{a}: the notification keeps its title");
+        }
+        assert!(!super::is_service_loss("reclaimed"));
+        assert!(!super::is_service_loss("stop"));
     }
 
     #[test]

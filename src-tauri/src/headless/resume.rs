@@ -225,8 +225,14 @@ pub fn on_event(ev: &Value) -> bool {
                     c.svc.on_service_event(a);
                     c.policy.on_fgs_timeout()
                 }
-                Some(a @ "destroyed") => {
+                Some(a @ ("destroyed" | "failed")) => {
                     c.svc.on_service_event(a);
+                    vec![]
+                }
+                // The platform started the service again: updates go out again (below).
+                Some("reclaimed") => {
+                    c.svc.reclaim_start();
+                    c.policy.on_fgs_reclaimed();
                     vec![]
                 }
                 _ => vec![],
