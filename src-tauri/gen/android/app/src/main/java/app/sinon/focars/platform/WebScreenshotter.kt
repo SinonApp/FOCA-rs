@@ -30,6 +30,8 @@ import java.util.concurrent.atomic.AtomicReference
  * hashing (`dHash`). Runs with JS and file/content access disabled, no-cache, and without mutating
  * process-wide CookieManager state. Every host (page, redirects, sub-resources) must be public: names
  * are resolved and checked by [SsrfGuard] (loopback, link-local, private, CGNAT, ULA, multicast).
+ * On a direct connection every request is fetched through [PinnedHttp] to the checked address, so a
+ * DNS answer that changes after the check (rebinding) is never used.
  */
 object WebScreenshotter {
   private val main = Handler(Looper.getMainLooper())
@@ -39,6 +41,16 @@ object WebScreenshotter {
 
   private fun blockedResponse(): WebResourceResponse =
     WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+  private fun pinnedFetch(url: String, headers: Map<String, String>, resolve: (String) -> List<ByteArray>, timeoutMs: Int): WebResourceResponse =
+    try {
+      val r = PinnedHttp.get(url, headers, resolve, timeoutMs)
+      WebResourceResponse(r.mime, r.charset, r.status, r.reason, r.headers, r.body)
+    } catch (_: PinnedHttp.Blocked) {
+      blockedResponse()
+    } catch (_: Exception) {
+      WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
 
   /** Blocking (resolves names); call from a background thread only. */
   fun capture(ctx: Context, args: JSObject): JSObject {
@@ -74,6 +86,14 @@ object WebScreenshotter {
     RenderFetcher.ensureProxy(proxy, System.currentTimeMillis() + timeoutMs)?.let { reason ->
       return JSObject().put("error", reason)
     }
+    // Start at the address after redirects: the WebView then loads the final page directly and its
+    // relative links resolve against the right base (redirects inside an intercepted request are
+    // followed silently and keep the original URL).
+    val start = if (resolver == null) url else try {
+      PinnedHttp.finalUrl(url, resolver, timeoutMs.toInt())
+    } catch (_: PinnedHttp.Blocked) {
+      return JSObject().put("error", "bad_url")
+    } catch (_: Exception) { url }
 
     val latch = CountDownLatch(1)
     val done = AtomicBoolean(false)
@@ -98,11 +118,17 @@ object WebScreenshotter {
         wv.webViewClient = object : WebViewClient() {
           // Sub-resources (and the first request) are checked on the WebView's network thread, where
           // a blocking lookup is allowed; non-public hosts get an empty 403.
+          // On a direct connection the request is fetched here through [PinnedHttp], which connects to
+          // the very address the check approved, so a rebinding answer cannot reach a private host.
           override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
             val u = request?.url ?: return blockedResponse()
             return when (u.scheme?.lowercase()) {
               "data", "blob", "about" -> null
-              "http", "https" -> if (blocked(u.toString())) blockedResponse() else null
+              "http", "https" -> when {
+                resolver == null -> if (blocked(u.toString())) blockedResponse() else null
+                !request.method.equals("GET", ignoreCase = true) -> blockedResponse()
+                else -> pinnedFetch(u.toString(), request.requestHeaders ?: emptyMap(), resolver, timeoutMs.toInt())
+              }
               else -> blockedResponse()
             }
           }
@@ -167,7 +193,7 @@ object WebScreenshotter {
             }
           }
         }
-        wv.loadUrl(url)
+        wv.loadUrl(start)
       } catch (e: Throwable) {
         if (done.compareAndSet(false, true)) {
           outRef.set(JSObject().put("error", e.toString()))

@@ -9,8 +9,8 @@ import java.net.URI
  * short, octal/hex IPv4, bracketed IPv6) and hostnames through an injected resolver, so tests run on
  * the JVM without network access.
  *
- * Limitation: the WebView resolves the name again when it connects, so a DNS rebinding answer that
- * changes between the check and the connection is not caught here.
+ * This check alone does not stop DNS rebinding (a network stack that resolves the name again may get
+ * another answer); [PinnedHttp] connects to the checked address for that.
  */
 object SsrfGuard {
   enum class Verdict { ALLOWED, BLOCKED, NEEDS_DNS }
