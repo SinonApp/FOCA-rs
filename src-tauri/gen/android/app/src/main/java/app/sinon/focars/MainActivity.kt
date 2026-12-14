@@ -19,6 +19,7 @@ import app.sinon.focars.platform.BackLogic
 import app.sinon.focars.platform.BridgeLogic
 import app.sinon.focars.platform.FLog
 import app.sinon.focars.platform.FocaBus
+import app.sinon.focars.platform.FocaChromeClient
 import app.sinon.focars.platform.FocaPlugin
 import app.sinon.focars.platform.RecentsEvent
 import app.sinon.focars.platform.RecentsGuard
@@ -158,6 +159,8 @@ class MainActivity : TauriActivity() {
     // Not a configuration change: Tauri will remove the window; if Rust cancels the exit (scan running), the process stays.
     if (!config) FocaBus.uiGone = true
     main.removeCallbacksAndMessages(null)
+    chrome?.cancelAll()
+    chrome = null
     web = null
     super.onDestroy()
   }
@@ -216,6 +219,8 @@ class MainActivity : TauriActivity() {
     FLog.i("MainActivity: WebView создан")
     // Tauri plugins (AppPlugin with its own Back callback) are created around the WebView; register on top of them.
     main.post { attachBack("onWebViewCreate") }
+    // Tauri sets its chrome client right after this callback, on the same main-thread pass: wrap it afterwards.
+    main.post { wrapChrome(webView) }
     try {
       // Respect the system font size, but cap it at 130%; beyond that the layout scales on its own.
       val scale = resources.configuration.fontScale
@@ -244,6 +249,19 @@ class MainActivity : TauriActivity() {
     } catch (e: Throwable) {
       FLog.w("insets", e)
     }
+  }
+
+  private var chrome: FocaChromeClient? = null
+
+  /** Keyed permission and file-chooser results on top of the Tauri chrome client (see [FocaChromeClient]). */
+  private fun wrapChrome(webView: WebView) {
+    try {
+      val cur = WebViewCompat.getWebChromeClient(webView)
+      if (cur is FocaChromeClient || cur == null) return
+      val c = FocaChromeClient(this, cur)
+      webView.webChromeClient = c
+      chrome = c
+    } catch (e: Throwable) { FLog.w("WebView: chrome client", e) }
   }
 
   private fun pushInsets() {
