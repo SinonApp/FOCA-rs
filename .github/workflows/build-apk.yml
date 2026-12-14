@@ -76,6 +76,8 @@ jobs:
         run: bash qa/android-build.sh apk
         env:
           NDK_HOME: "${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}"
+          # A release APK must ship on-device OCR: fail when Tesseract cannot be built or linked.
+          FOCA_OCR_REQUIRED: "1"
 
       - name: Verify JNI symbols
         run: bash qa/check-jni.sh target/aarch64-linux-android/release/libfoca_rs_lib.so
