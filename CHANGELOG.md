@@ -5,6 +5,123 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
+## Unreleased
+
+### Security
+
+- **Project import**: an imported project file is checked before any migration runs (SQLite `quick_check`, a known schema version, no triggers or views that FOCA-rs did not create). A file that fails is refused. Document paths and pending wipe lists stored in the file are dropped before the project is published.
+- **Scan deletion**: deleting a scan wipes only files that resolve inside the project's `files/` and `clean/` directories, so a path or symlink stored in a project file can no longer reach other files.
+- **Scope**: exclusions the scope checker cannot parse are refused with `bad_args` when the scope is saved or a project is created. Before, they were dropped and a scan could reach a host you meant to exclude.
+- **Scope**: stage scope checks use the same rules as the network client (IPv6, CIDR blocks, IDN names).
+- **Proxy**: a proxied scope check that gets no DNS answer now refuses the request.
+- **Android, shared files**: files sent to FOCA-rs from another app are only listed until you confirm; nothing is parsed before that. Limits: 50 MB per file and 100 MB per batch. New shares join the queue instead of replacing it.
+- **Android, bridge**: the `FocaNative` bridge answers only the app's own origin in the main frame.
+- **Android, screenshots**: a screenshot request is pinned to the address that passed the SSRF check, which stops DNS rebinding between the check and the fetch.
+- **Android, captcha dialog**: the verification dialog accepts only the hosts of the search engine it was opened for, checks its sub-resources, refuses LAN names behind a proxy and re-applies the WebView proxy when its state is unknown.
+- **Android, KeyVault**: entries of different services use separate keys; existing entries are moved to the new layout the first time they are read.
+- **OCR**: a language model is used only after its SHA-256 matches the pinned value.
+- **CI**: APK signing runs in its own job and environment with read-only permissions, every action is pinned to a commit, checkouts that never push drop the stored token, PyYAML installs from a hashed requirements file, every job has a timeout, and the bundle signer refuses to compile while the seed file exists.
+- **Scripts**: `real-e2e.sh` wipes only a dedicated temporary directory, the QA runners reject extra arguments, OCR model and Tesseract downloads are renamed into place only after the checksum matches; `sign-ocr-models.sh` checks the seed against the embedded key before writing `SHA256SUMS`.
+
+### Fixed
+
+#### Scan
+
+- Stop, skip and pause now interrupt the document re-analysis that runs inside a scan; Stop no longer waits for ONNX inference.
+- The ETA uses the engine's start time and leaves paused time out, also after an app restart. The scan clock, paused time and the full source list survive a restart of the interface.
+- A custom profile without modules is refused instead of silently running the standard set. With no document type chosen, search and downloads use the default types, as the crawler already did.
+- New findings are dated to the scan that first saw them, not to the scan of their oldest document.
+- A finding that was fixed, reopened and then went away again gets the right "fixed in" scan; a stale one is cleared.
+- A deleted scan keeps its wipe list until its files are gone.
+- Site discovery no longer remembers refused (out-of-scope or excluded) URLs. Common Crawl pages that come back short are read again by the next scan.
+- OTX keeps the URLs of earlier pages when a later page fails.
+- A link listed both in robots.txt and in a sitemap is fetched once.
+- The scan screen says so when only the app window lost the network and the scan keeps running.
+- A project edit of the same length no longer leaves a stale cached snapshot.
+
+#### Network, DNS and proxy
+
+- The saved DNS choice is used. The engine reads `net.dns_mode` and, for settings saved by older versions, derives the mode from `net.dns`. Custom servers are used as entered (over TCP through the proxy when one is set); an unusable entry is an error instead of a silent switch to public DNS-over-HTTPS.
+- "System" DNS without a proxy resolves addresses through the Android system resolver, so Android Private DNS applies. The DNS card now says what Private DNS affects in each mode.
+- HTTPS proxies are refused with one clear error by the HTTP client, raw TCP modules, the proxy check and the WebView proxy sync. Before, two of these paths quietly used plain HTTP. Settings shows a warning when the HTTPS type is chosen.
+- The kill switch can be set to pause a passive scan instead of stopping it; an active scan always stops.
+- Android: a dead local proxy port triggers the kill switch while the VPN stays up.
+
+#### Findings, CVE and KEV
+
+- Findings show the real maximum CVSS of their CVEs with the CVSS version taken from the data. A value estimated from the severity is marked "≈". Before, capped findings showed a made-up band value (for example 5.3 instead of 9.8) under a fixed "CVSS 3.1" label.
+- In a "(CISA KEV)" finding the CVEs listed in KEV are marked as KEV; the others are plain CVE pills. KEV counts use KEV CVEs only.
+- A manual severity wins over calibration caps, keeps the CVSS of the data and is marked "Set manually".
+- KEV findings, NVD findings and the CVE pills on software and OS cards use one version rule. When a version is too coarse to match NVD ranges, the card says so instead of looking clean.
+- Versions with a patch letter (OpenSSL 1.1.1w, ProFTPD 1.3.5b) are treated as later releases, not pre-releases.
+- Two versions of one product (Skia m142 and m152) keep separate findings. Site CVEs join the KEV finding of the same product by CPE or shared CVEs, not by display name.
+- A finding without a host shows "-" instead of the first scope target.
+- An old finding link opens the finding that took it over (personal data groups, Office and product merges, KEV deduplication, CT summary) instead of a guess by title.
+- A joined DOCX+PDF finding keeps the triage of every member: status, notes, photos and manual severity.
+- Gitleaks rules of one service get distinct titles; the two Quartz entries are one; Windows Server CPE templates match again.
+- The favicon hash of an empty body no longer matches a product. Merged technology sightings keep the outdated-version note.
+- A person keeps every phone number found next to the name, and the card shows how many are not listed. English and undetected text also parse Ukrainian and German numbers.
+- PDF: wide CMap ranges are found under many later ones, and the newest trailers are kept.
+
+#### Re-analysis
+
+- Re-analysis of stored documents has its own Android notification with its current stage; a tap opens the project overview. A scan that starts later takes the notification over.
+- Finding ids, numbers and triage of a document stay when its file changed on re-download.
+- Re-analysis also yields to a starting scan during its analysis phase, keeps one progress total and records its progress after every document.
+- A resumed re-analysis compares before and after against the first baseline.
+- Re-analysis spinners stop after cancelling an idle run and when the status cannot be read.
+
+#### Exports and reports
+
+- "All data" exports include Documents and the request log again. The app sends `documents` and `requests-log`; the core also accepts `docs` and `log`.
+- Export columns match their labels: findings Source, e-mail Leaks, hosts Risk and documents SHA-256 (now filled from the stored files).
+- With "Evidence and secrets" off, the evidence column and the secrets table are left out, also in "All data".
+- An empty or unknown column list gives the default visible columns without evidence, not every column.
+- Bulk selection and the "Share" button of a card export only the chosen items in every format that supports a subset (CSV, JSON, Markdown, STIX, SARIF, Maltego, GraphML, httpx, nuclei).
+- STIX keeps only live, in-scope URLs, files and hosts, and follows the masking option like the other formats. Masking stays off by default.
+- Masking also hides credentials in links (`user:pass@`) in every text field; STIX never carries them.
+- SARIF `partialFingerprints` are strings. CSV and JSON reports fall back to the finding's source document.
+- httpx and nuclei target lists: an excluded name also blocks its subdomains, a parent name that is only outside the scope no longer hides in-scope hosts, and a project without targets lists only hosts the scan placed in scope.
+- The e-mail count, the copy action and the e-mail dictionary export use the same list, without role mailboxes.
+
+#### Android
+
+- A refused background scan service is retried once and reported in the app; a lost service is taken back when the app resumes; scan and re-analysis notifications keep separate routes.
+- Saved exports and camera photos are copied off the main thread.
+- Permission and file chooser results are matched by request and parsed null-safely.
+
+#### UI
+
+- The CVE list of a site technology and of an OS opens again.
+- Offline-imported projects and the reference case show their data instead of "Scan not run".
+- Late answers no longer overwrite newer project data. Refused triage, restore, finding edit and report deletion roll back and show the error.
+- Counters use correct plural forms in all three languages.
+- Document filters no longer show a "null" year; document card links work and list findings that span several documents; Infra tab counters match their lists; an HIBP timeout is shown as a timeout; finding cards show confidence and surface.
+- Notices are escaped once, long paths and URLs wrap at sensible points, and authors with deleted documents show their document count.
+- Version match notes read as full sentences.
+- Desktop and `foca serve` answer Android-only commands with "Available only in the phone app" instead of an unknown command error.
+
+#### CI and build
+
+- Signature generators write every output through a temporary file and rename. `update_nvd.py` refuses a feed that is shorter than its `.meta` file and a snapshot with a missing year or more than 5% fewer CVEs than the previous pin; `update_kev_enrich.py` refuses EPSS data covering less than 95% of KEV; cdncheck is read at a pinned commit.
+- `scripts/build-sig-bundle.sh --no-build` uses a prebuilt `sig_bundle` binary and never compiles while the seed is on disk.
+- A build with the OCR feature but without Tesseract prints a warning instead of panicking.
+- QA tools no longer report false greens; golden tests fail on a missing expected file unless `UPDATE_GOLDEN=1` is set; Tesseract tests are ignored with a reason locally and run in CI.
+
+### Changed
+
+- **Stored data and settings** (no schema bump):
+  - New project setting `engine.finding_aliases`: earlier finding ids mapped to the finding that took them over.
+  - New project setting `docs.key_alias`: the analysis key a document had before its file changed on the server, so its findings keep their ids.
+  - Android KeyVault entries are moved to per-service keys on first read.
+  - `engine_run.json` gains `paused_ms` and `paused_since_ms`; files written by older versions read as "never paused".
+  - Project import refuses files that contain triggers or views FOCA-rs did not create.
+  - A saved HTTPS proxy is now refused instead of being used as plain HTTP: switch it to HTTP or SOCKS5.
+  - The DNS mode is taken from `net.dns_mode`, or derived from `net.dns` when absent; the app now writes both.
+- **API**: finding DTOs add `cvss_estimated`, `cvss_version`, `kev_cves`, `sev_overridden` and `aliases`; software and OS cards add `match_note`; `scan_status` adds `paused_ms` and `paused_since`; the `started` event carries `started_at` and `paused_ms`. See [API.md](docs/API.md).
+
+---
+
 ## 2.0.0-beta.5.1: 2026-12-14
 
 ### Fixed
