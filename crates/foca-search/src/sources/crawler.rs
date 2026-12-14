@@ -1103,7 +1103,7 @@ impl Crawler {
                 if let Some(link) = parse_storage(&u, ep) {
                     let ext_ok = ext_of_url(&link.fetch)
                         .or_else(|| ext_of_url(u.as_str()))
-                        .map_or(true, |e| st.ctx.filter.allows_ext(&e));
+                        .is_none_or(|e| st.ctx.filter.allows_ext(&e));
                     if ext_ok && st.storage_set.insert(link.fetch.clone()) {
                         st.out.storage.push(LinkedStorage {
                             link,

@@ -64,7 +64,7 @@ pub fn decode(s: &str) -> Option<Vec<u8>> {
     if data_chars % 4 == 1 {
         return None;
     }
-    if pad_chars > 0 && (data_chars + pad_chars) % 4 != 0 {
+    if pad_chars > 0 && !(data_chars + pad_chars).is_multiple_of(4) {
         return None;
     }
     if bits > 0 && acc != 0 {
