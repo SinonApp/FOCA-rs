@@ -210,6 +210,45 @@ fn resolve_webview_proxy(
     tauri::async_runtime::block_on(resolve_webview_proxy_async(slot, raw))
 }
 
+/// The proxy the user configured in settings (`net.proxy`, or `net.proxy_on` + `addr`/`type`) as
+/// a URL; empty when off.
+fn settings_proxy(s: &Value) -> String {
+    let n = &s["net"];
+    if let Some(p) = n
+        .get("proxy")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        p.to_string()
+    } else if n.get("proxy_on").and_then(Value::as_bool).unwrap_or(false) {
+        let addr = n
+            .get("addr")
+            .and_then(Value::as_str)
+            .unwrap_or("127.0.0.1:9050")
+            .trim();
+        if addr.is_empty() {
+            String::new()
+        } else if addr.contains("://") {
+            addr.to_string()
+        } else {
+            match n.get("type").and_then(Value::as_str).unwrap_or("socks5") {
+                "http" => format!("http://{addr}"),
+                "https" => format!("https://{addr}"),
+                _ => format!("socks5h://{addr}"),
+            }
+        }
+    } else {
+        String::new()
+    }
+}
+
+/// Arguments of `webview_proxy_set`: `proxy` is what the WebView uses (the loopback bridge for a
+/// SOCKS proxy), `upstream` the user's own proxy, which the native liveness probe watches.
+fn webview_proxy_args(webview_proxy: &str, upstream: &str) -> Value {
+    json!({ "proxy": webview_proxy, "upstream": upstream })
+}
+
 // Hidden WebView for search engines with a JS challenge (Startpage, Brave, Mojeek): Kotlin
 // RenderFetcher.
 
@@ -1377,42 +1416,13 @@ impl Bridge {
             self.emit_net(action);
         }
         // Sync WebView ProxyController with local HTTP→SOCKS5 loopback bridge (ADR-0013).
-        let raw_proxy = {
-            let n = &s["net"];
-            if let Some(p) = n
-                .get("proxy")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|p| !p.is_empty())
-            {
-                p.to_string()
-            } else if n.get("proxy_on").and_then(Value::as_bool).unwrap_or(false) {
-                let addr = n
-                    .get("addr")
-                    .and_then(Value::as_str)
-                    .unwrap_or("127.0.0.1:9050")
-                    .trim();
-                if addr.is_empty() {
-                    String::new()
-                } else if addr.contains("://") {
-                    addr.to_string()
-                } else {
-                    match n.get("type").and_then(Value::as_str).unwrap_or("socks5") {
-                        "http" => format!("http://{addr}"),
-                        "https" => format!("https://{addr}"),
-                        _ => format!("socks5h://{addr}"),
-                    }
-                }
-            } else {
-                String::new()
-            }
-        };
+        let raw_proxy = settings_proxy(s);
         match resolve_webview_proxy(&self.proxy_bridge, &raw_proxy) {
             Ok(webview_proxy) => {
-                if let Err(e) = self
-                    .native
-                    .call("webview_proxy_set", json!({ "proxy": webview_proxy }))
-                {
+                if let Err(e) = self.native.call(
+                    "webview_proxy_set",
+                    webview_proxy_args(&webview_proxy, &raw_proxy),
+                ) {
                     awarn!("webview_proxy_set: {e}");
                 }
             }
@@ -1751,6 +1761,22 @@ mod service_tests {
         // After a failed start or a stop the next scan claims it again.
         s.on_service_event("stopped");
         assert!(s.claim_start("b".into()));
+    }
+
+    #[test]
+    fn webview_proxy_set_carries_the_user_proxy_for_the_probe() {
+        use serde_json::json;
+        let s = json!({ "net": { "proxy_on": true, "addr": "127.0.0.1:9050", "type": "socks5" } });
+        let upstream = super::settings_proxy(&s);
+        assert_eq!(upstream, "socks5h://127.0.0.1:9050");
+        let a = super::webview_proxy_args("http://127.0.0.1:41234", &upstream);
+        assert_eq!(a["proxy"], "http://127.0.0.1:41234");
+        assert_eq!(a["upstream"], "socks5h://127.0.0.1:9050");
+        assert_eq!(
+            super::settings_proxy(&json!({ "net": { "proxy": " http://198.51.100.7:8080 " } })),
+            "http://198.51.100.7:8080"
+        );
+        assert_eq!(super::settings_proxy(&json!({ "net": {} })), "");
     }
 }
 
