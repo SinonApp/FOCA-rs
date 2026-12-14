@@ -63,16 +63,30 @@ class KeyVault(ctx: Context) {
 
   /** Returns the value, or `null` if there is no entry (a corrupted entry or a lost Keystore key deletes it). */
   fun get(service: String): String? = synchronized(lock) {
-    val (iv, ct) = Codec.unpack(prefs.getString(Codec.prefKey(service), null)) ?: return@synchronized null
-    return@synchronized try {
+    val key = Codec.prefKey(service)
+    prefs.getString(key, null)?.let { return@synchronized open(service, key, it) }
+    // An entry written under the previous key scheme: used only if it is this service's (AAD), then moved.
+    val legacy = Codec.legacyPrefKey(service) ?: return@synchronized null
+    val raw = prefs.getString(legacy, null) ?: return@synchronized null
+    val v = open(service, null, raw) ?: return@synchronized null
+    put(service, v)
+    prefs.edit().remove(legacy).commit()
+    return@synchronized v
+  }
+
+  /** Decrypts [raw] for [service]; a lost Keystore key removes the entry at [key] (when given). */
+  private fun open(service: String, key: String?, raw: String): String? {
+    val (iv, ct) = Codec.unpack(raw) ?: return null
+    return try {
       val c = Cipher.getInstance(TRANSFORM)
       c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
       c.updateAAD(service.toByteArray(Charsets.UTF_8))
       String(c.doFinal(ct), Charsets.UTF_8)
     } catch (e: KeyPermanentlyInvalidatedException) {
-      delete(service); null
+      if (key != null) prefs.edit().remove(key).commit()
+      null
     } catch (e: AEADBadTagException) {
-      // Do not delete on AAD/tag mismatch: avoids destroying another key on unexpected corruption or collision.
+      // Never delete on a tag mismatch: the entry may belong to another service.
       FLog.w("keyvault: AEADBadTagException for $service")
       null
     }
@@ -80,7 +94,12 @@ class KeyVault(ctx: Context) {
 
   fun delete(service: String) {
     synchronized(lock) {
-      prefs.edit().remove(Codec.prefKey(service)).commit()
+      val e = prefs.edit().remove(Codec.prefKey(service))
+      // The legacy entry goes too, but only when it is this service's own.
+      Codec.legacyPrefKey(service)?.let { legacy ->
+        prefs.getString(legacy, null)?.let { raw -> if (open(service, null, raw) != null) e.remove(legacy) }
+      }
+      e.commit()
     }
   }
 }

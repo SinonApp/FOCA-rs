@@ -42,17 +42,36 @@ object Codec {
     return iv to ct
   }
 
-  /** Returns the SharedPreferences key for a service (`brave`, `shodan`, …), safe characters only and collision-free. */
+  /**
+   * SharedPreferences key of a service's entry. Plain ids (`brave`, `shodan`: only a-z, 0-9, `_`,
+   * `-`, up to 64 chars, compared case-sensitively) keep the readable `k_<id>`; every other name
+   * gets `h_<full SHA-256 hex>`. The two forms never overlap, so no service name can be built that
+   * lands on another service's entry (a shortened hash in the readable namespace allowed that).
+   */
   fun prefKey(service: String): String {
+    if (plainId(service)) return "k_$service"
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(service.toByteArray(Charsets.UTF_8))
+    return "h_${hex(digest)}"
+  }
+
+  private fun plainId(s: String): Boolean =
+    s.isNotEmpty() && s.length <= 64 && s.all { (it in 'a'..'z') || (it in '0'..'9') || it == '_' || it == '-' }
+
+  /**
+   * Key the previous scheme used for [service] when it differs from [prefKey] (entries written by
+   * older versions are read from there once and moved). The old scheme folded case and shortened the
+   * hash, so an entry found there is used only if it decrypts with this service as AAD.
+   */
+  fun legacyPrefKey(service: String): String? {
     val lower = service.lowercase()
     val clean = lower.filter { (it in 'a'..'z') || (it in '0'..'9') || it == '_' || it == '-' }
-    if (clean == lower && clean.length <= 64) {
-      return "k_$clean"
+    val old = if (clean == lower && clean.length <= 64) {
+      "k_$clean"
+    } else {
+      val digest = java.security.MessageDigest.getInstance("SHA-256").digest(service.toByteArray(Charsets.UTF_8))
+      "k_${clean.take(48)}_${hex(digest).take(12)}"
     }
-    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(service.toByteArray(Charsets.UTF_8))
-    val hash = hex(digest).take(12)
-    val prefix = clean.take(48)
-    return "k_${prefix}_$hash"
+    return if (old == prefKey(service)) null else old
   }
 }
 

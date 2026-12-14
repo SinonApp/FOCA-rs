@@ -28,11 +28,28 @@ class PlatformLogicTest {
   }
 
   @Test fun prefKeySanitized() {
-    assertEquals("k_brave", Codec.prefKey("Brave"))
+    assertEquals("k_brave", Codec.prefKey("brave"))
     val p = Codec.prefKey("../etc/passwd")
-    assertTrue(p.startsWith("k_etcpasswd_"))
-    assertFalse(p.contains('/') || p.contains('.'))
+    assertTrue(p.matches(Regex("h_[0-9a-f]{64}")))
     assertFalse(p == Codec.prefKey("etcpasswd"))
+  }
+
+  @Test fun prefKeysCannotBeForgedToCollide() {
+    // Case no longer folds two services onto one entry.
+    assertFalse(Codec.prefKey("Brave") == Codec.prefKey("brave"))
+    // The old scheme put "<clean>_<12 hex>" into the readable namespace: a plain id spelled like that
+    // landed on the hashed service's entry. Hashed keys now live in their own namespace.
+    val hashed = Codec.legacyPrefKey("a b")!!
+    val forged = hashed.removePrefix("k_")
+    assertEquals("k_$forged", Codec.prefKey(forged))
+    assertFalse(Codec.prefKey(forged) == Codec.prefKey("a b"))
+    assertTrue(Codec.prefKey("a b").startsWith("h_"))
+  }
+
+  @Test fun legacyKeysAreOnlyGivenWhenTheyDiffer() {
+    assertEquals(null, Codec.legacyPrefKey("shodan"))
+    assertEquals("k_brave", Codec.legacyPrefKey("Brave"))
+    assertTrue(Codec.legacyPrefKey("../etc/passwd")!!.startsWith("k_etcpasswd_"))
   }
 
   @Test fun oemDetect() {
