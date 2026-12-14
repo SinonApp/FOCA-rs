@@ -36,7 +36,7 @@ pub fn sync_mobile(env: &mut Env, engine: &foca_engine::Engine) {
     env.mobile_cap = engine.mobile_network(env.on_mobile());
 }
 
-/// Applies a `net` or `power` device event to `env`; returns `false` for other kinds.
+/// Applies a `net`, `proxy` or `power` device event to `env`; returns `false` for other kinds.
 pub fn apply_device(env: &mut Env, ev: &Value) -> bool {
     let b = |k: &str, d: bool| ev.get(k).and_then(Value::as_bool).unwrap_or(d);
     match ev.get("kind").and_then(Value::as_str).unwrap_or("") {
@@ -56,6 +56,13 @@ pub fn apply_device(env: &mut Env, ev: &Value) -> bool {
             if !env.online {
                 env.transport = Transport::None;
             }
+            true
+        }
+        // Liveness of the user's local proxy (Orbot, v2rayNG) on its own, without a network
+        // change: `{ kind: "proxy", alive: bool }`. With the kill switch on, a dead proxy pauses
+        // or stops the scan (`kill_action`) even while the VPN stays up.
+        "proxy" => {
+            env.proxy_alive = b("alive", true);
             true
         }
         "power" => {
@@ -106,5 +113,25 @@ mod tests {
         ));
         assert_eq!(e.transport, Transport::None);
         assert!(!apply_device(&mut e, &json!({ "kind": "service" })));
+    }
+
+    #[test]
+    fn proxy_event_toggles_liveness_without_touching_the_network() {
+        let mut env = Env::default();
+        assert!(apply_device(
+            &mut env,
+            &serde_json::json!({ "kind": "net", "online": true, "vpn": true, "transport": "wifi" })
+        ));
+        assert!(apply_device(
+            &mut env,
+            &serde_json::json!({ "kind": "proxy", "alive": false })
+        ));
+        assert!(!env.proxy_alive);
+        assert!(env.online && env.vpn, "network state stays");
+        assert!(apply_device(
+            &mut env,
+            &serde_json::json!({ "kind": "proxy", "alive": true })
+        ));
+        assert!(env.proxy_alive);
     }
 }
