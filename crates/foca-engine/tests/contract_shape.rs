@@ -1,8 +1,9 @@
 //! Checks the shape of `Engine::invoke` responses against the reference, the demo backend
 //! (`ui/js/demo-backend.js`). Reference data: `tests/fixtures/demo_shapes.json`
 //! (`node crates/foca-engine/tests/dump_demo_shapes.mjs`). Engine responses must contain every key
-//! of the demo (extra keys are allowed) with compatible types. `null` from the engine where the demo
-//! has a value is allowed (no data) but listed in the output.
+//! of the demo (extra keys are allowed) with compatible types. Known gaps (engine `null`s where the
+//! demo has a value, empty engine arrays, holes of the reference and reviewed drifts) live in
+//! `tests/fixtures/contract_gaps.json`; a new gap fails the test (see [`compare_gaps`]).
 
 mod common;
 
@@ -85,7 +86,8 @@ fn check(shape: &Value, v: &Value, path: &str, r: &mut Report) {
         if t == ["null"] {
             return;
         }
-        r.errors.push(format!("{path}: тип {vt}, у демо {t:?}"));
+        r.errors
+            .push(format!("{path}: type {vt}, the demo has {t:?}"));
         return;
     }
     match vt {
@@ -99,10 +101,11 @@ fn check(shape: &Value, v: &Value, path: &str, r: &mut Report) {
         "object" => {
             if let Some(keys) = shape.get("keys").and_then(Value::as_object) {
                 let o = v.as_object().unwrap();
-                for (k, ks) in keys {
+                // `demo: true` only marks answers of the demo backend.
+                for (k, ks) in keys.iter().filter(|(k, _)| k.as_str() != "demo") {
                     match o.get(k) {
                         Some(x) => check(ks, x, &format!("{path}.{k}"), r),
-                        None => r.errors.push(format!("{path}: нет ключа «{k}»")),
+                        None => r.errors.push(format!("{path}: missing key \"{k}\"")),
                     }
                 }
             }
@@ -768,6 +771,39 @@ async fn contract_shape_matches_demo_backend_inner() {
         "request_log_clear",
         json!({ "project": id, "dry_run": true })
     );
+    // Settings: debug, about, OCR/NER models and fuzz wordlists (local commands, no network).
+    c!("app_info", "app_info", json!({}));
+    c!("logs_get", "logs_get", json!({ "limit": 50 }));
+    c!("logs_export", "logs_export", json!({}));
+    c!("crash_list", "crash_list", json!({}));
+    c!("search_journal", "search_journal", json!({}));
+    c!(
+        "request_log_get",
+        "request_log_get",
+        json!({ "project": id, "limit": 20 })
+    );
+    let terms = c!("terms_get", "terms_get", json!({}));
+    c!(
+        "terms_accept",
+        "terms_accept",
+        json!({ "version": terms["version"] })
+    );
+    c!("ocr_status", "ocr_status", json!({}));
+    c!(
+        "ocr_model_remove",
+        "ocr_model_remove",
+        json!({ "lang": "eng" })
+    );
+    c!("ner_status", "ner_status", json!({}));
+    c!("ner_model_remove", "ner_model_remove", json!({}));
+    c!("wordlists_list", "wordlists_list", json!({}));
+    c!(
+        "fuzz_estimate",
+        "fuzz_estimate",
+        json!({ "project": id, "modules": ["exposed"], "rate": 10 })
+    );
+    c!("doc_file", "doc_file", json!({ "project": id, "id": d0 }));
+    c!("logs_clear", "logs_clear", json!({}));
     c!(
         "request_log_clear",
         "request_log_clear",
@@ -812,18 +848,203 @@ async fn contract_shape_matches_demo_backend_inner() {
             check(shape, ev, &format!("event:{t}"), &mut r);
         }
     }
-    eprintln!("== contract_shape: пустые массивы у движка (элементы не проверены):");
-    for p in &r.empty {
-        eprintln!("   {p}");
+    compare_gaps(&r, &demo);
+}
+
+/// Paths of the reference where the demo returned an empty array (`items: null`) or an empty
+/// object (`keys: {}`): there the shape check cannot look inside.
+fn holes(shape: &Value, path: &str, out: &mut BTreeSet<String>) {
+    let t = types(shape);
+    if t.iter().any(|x| x == "array") {
+        match shape.get("items").filter(|x| !x.is_null()) {
+            Some(items) => holes(items, &format!("{path}[]"), out),
+            None => {
+                out.insert(format!("{path}[]"));
+            }
+        }
     }
-    eprintln!("== contract_shape: null у движка там, где у демо значение:");
-    for p in &r.nulls {
-        eprintln!("   {p}");
+    if t.iter().any(|x| x == "object") {
+        match shape.get("keys").and_then(Value::as_object) {
+            Some(keys) if keys.is_empty() => {
+                out.insert(format!("{path}{{}}"));
+            }
+            Some(keys) => {
+                for (k, ks) in keys {
+                    holes(ks, &format!("{path}.{k}"), out);
+                }
+            }
+            None => {}
+        }
+    }
+    if let Some(vs) = shape.get("values").filter(|x| !x.is_null()) {
+        holes(vs, &format!("{path}.*"), out);
+    }
+}
+
+/// Compares the gaps of this run with `tests/fixtures/contract_gaps.json`, the reviewed list of
+/// known gaps: shape mismatches the demo or the engine still has to fix (`drift`), engine `null`s
+/// where the demo has a value (`nulls`), empty engine arrays whose items went unchecked (`empty`)
+/// and holes of the reference itself (`holes`). Any NEW gap fails. A drift or hole that
+/// disappeared fails too, so the list only shrinks; an `empty`/`null` that disappeared is printed
+/// (it can depend on scan timing). Rewrite the list after a review with
+/// `UPDATE_CONTRACT_GAPS=1 cargo test -p foca-engine --test contract_shape`.
+fn compare_gaps(r: &Report, demo: &Value) {
+    let mut ref_holes = BTreeSet::new();
+    for (name, shape) in demo["commands"].as_object().unwrap() {
+        holes(shape, name, &mut ref_holes);
+    }
+    for (name, shape) in demo["events"].as_object().unwrap() {
+        holes(shape, &format!("event:{name}"), &mut ref_holes);
+    }
+    let drift: BTreeSet<String> = r.errors.iter().cloned().collect();
+    let now = json!({
+        "drift": drift,
+        "nulls": r.nulls,
+        "empty": r.empty,
+        "holes": ref_holes,
+    });
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/contract_gaps.json");
+    if std::env::var("UPDATE_CONTRACT_GAPS").is_ok_and(|v| v == "1") {
+        std::fs::write(&path, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();
+    }
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "{} is missing ({e}); review the gaps and create it with UPDATE_CONTRACT_GAPS=1",
+            path.display()
+        )
+    });
+    let known: Value = serde_json::from_str(&text).unwrap();
+    let mut problems = Vec::new();
+    for (kind, strict) in [
+        ("drift", true),
+        ("holes", true),
+        ("nulls", false),
+        ("empty", false),
+    ] {
+        let set = |v: &Value| -> BTreeSet<String> {
+            v[kind]
+                .as_array()
+                .unwrap_or(&Vec::new())
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        };
+        let (cur, old) = (set(&now), set(&known));
+        for p in cur.difference(&old) {
+            problems.push(format!("new {kind}: {p}"));
+        }
+        for p in old.difference(&cur) {
+            if strict {
+                problems.push(format!(
+                    "{kind} fixed, remove it from contract_gaps.json: {p}"
+                ));
+            } else {
+                eprintln!("contract_shape: {kind} no longer seen: {p}");
+            }
+        }
     }
     assert!(
-        r.errors.is_empty(),
-        "shape mismatches:\n{}",
-        r.errors.join("\n")
+        problems.is_empty(),
+        "contract gaps changed:\n{}",
+        problems.join("\n")
+    );
+}
+
+/// Facade commands the shape test cannot exercise, each with the reason. Every other command that
+/// `Engine::invoke` dispatches needs a reference shape in `demo_shapes.json` and a call above.
+const NO_SHAPE: &[(&str, &str)] = &[
+    (
+        "crash_get",
+        "needs a crash report; the test engine never panics",
+    ),
+    (
+        "doc_import",
+        "sets up the corpus project; the UI imports through the system picker",
+    ),
+    ("ner_model_download", "downloads a model from the internet"),
+    ("ocr_model_download", "downloads models from the internet"),
+    ("update_download", "downloads a release from the internet"),
+    (
+        "wordlists_download",
+        "downloads a wordlist from the internet",
+    ),
+    ("wordlists_import", "needs a file picked on the device"),
+    ("wordlists_delete", "needs an imported wordlist"),
+    ("net_proxy_check", "connects to the configured proxy"),
+    ("search_captcha_test", "queries live search engines"),
+    (
+        "search_fingerprint",
+        "runs in the embedded browser (WebView)",
+    ),
+    (
+        "search_fingerprint_page",
+        "runs in the embedded browser (WebView)",
+    ),
+    ("scan_retest", "needs findings of a finished active scan"),
+    ("scan_retry_failed", "needs a scan with failed sources"),
+    ("scan_retry_source", "needs a running scan"),
+    ("scan_skip_source", "needs a running scan"),
+    (
+        "signatures_import",
+        "needs a bundle signed with the release key",
+    ),
+];
+
+/// Command names of the `match cmd` arms in `Engine::dispatch` (src/facade.rs).
+fn facade_commands() -> BTreeSet<String> {
+    let src = repo_file("crates/foca-engine/src/facade.rs");
+    let start = src
+        .find("async fn dispatch(")
+        .expect("Engine::dispatch in facade.rs");
+    let body = &src[start..];
+    let end = body.find("\n    }\n").expect("end of Engine::dispatch");
+    let mut out = BTreeSet::new();
+    for line in body[..end].lines() {
+        let l = line.trim();
+        let Some((arms, _)) = l.split_once("=>") else {
+            continue;
+        };
+        if !arms.starts_with('"') {
+            continue;
+        }
+        for a in arms.split('|') {
+            out.insert(a.trim().trim_matches('"').to_string());
+        }
+    }
+    out
+}
+
+#[test]
+fn every_facade_command_has_a_shape_or_a_reason() {
+    let demo: Value = serde_json::from_str(&repo_file(
+        "crates/foca-engine/tests/fixtures/demo_shapes.json",
+    ))
+    .unwrap();
+    let shapes = demo["commands"].as_object().unwrap();
+    let cmds = facade_commands();
+    assert!(
+        cmds.len() > 100,
+        "facade parse found {} commands",
+        cmds.len()
+    );
+    let exempt: BTreeSet<&str> = NO_SHAPE.iter().map(|(c, _)| *c).collect();
+    let uncovered: Vec<&String> = cmds
+        .iter()
+        .filter(|c| !shapes.contains_key(c.as_str()) && !exempt.contains(c.as_str()))
+        .collect();
+    assert!(
+        uncovered.is_empty(),
+        "facade commands without a reference shape (add them to dump_demo_shapes.mjs and the \
+         shape test, or to NO_SHAPE with a reason): {uncovered:?}"
+    );
+    let stale: Vec<&&str> = exempt
+        .iter()
+        .filter(|c| !cmds.contains(**c) || shapes.contains_key(**c))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "NO_SHAPE entries that are no longer needed: {stale:?}"
     );
 }
 

@@ -1260,11 +1260,43 @@
          ]
         }
        },
+       "kev_cves": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "string"
+         ]
+        }
+       },
        "cvss": {
         "t": [
          "null",
          "number"
         ]
+       },
+       "cvss_version": {
+        "t": [
+         "null",
+         "string"
+        ]
+       },
+       "cvss_estimated": {
+        "t": [
+         "bool"
+        ]
+       },
+       "sev_overridden": {
+        "t": [
+         "bool"
+        ]
+       },
+       "aliases": {
+        "t": [
+         "array"
+        ],
+        "items": null
        },
        "mitre": {
         "t": [
@@ -5150,11 +5182,43 @@
          ]
         }
        },
+       "kev_cves": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "string"
+         ]
+        }
+       },
        "cvss": {
         "t": [
          "null",
          "number"
         ]
+       },
+       "cvss_version": {
+        "t": [
+         "null",
+         "string"
+        ]
+       },
+       "cvss_estimated": {
+        "t": [
+         "bool"
+        ]
+       },
+       "sev_overridden": {
+        "t": [
+         "bool"
+        ]
+       },
+       "aliases": {
+        "t": [
+         "array"
+        ],
+        "items": null
        },
        "mitre": {
         "t": [
@@ -11649,10 +11713,37 @@
      ],
      "items": null
     },
+    "kev_cves": {
+     "t": [
+      "array"
+     ],
+     "items": null
+    },
     "cvss": {
      "t": [
       "number"
      ]
+    },
+    "cvss_version": {
+     "t": [
+      "string"
+     ]
+    },
+    "cvss_estimated": {
+     "t": [
+      "bool"
+     ]
+    },
+    "sev_overridden": {
+     "t": [
+      "bool"
+     ]
+    },
+    "aliases": {
+     "t": [
+      "array"
+     ],
+     "items": null
     },
     "mitre": {
      "t": [
@@ -11847,10 +11938,37 @@
      ],
      "items": null
     },
+    "kev_cves": {
+     "t": [
+      "array"
+     ],
+     "items": null
+    },
     "cvss": {
      "t": [
       "number"
      ]
+    },
+    "cvss_version": {
+     "t": [
+      "string"
+     ]
+    },
+    "cvss_estimated": {
+     "t": [
+      "bool"
+     ]
+    },
+    "sev_overridden": {
+     "t": [
+      "bool"
+     ]
+    },
+    "aliases": {
+     "t": [
+      "array"
+     ],
+     "items": null
     },
     "mitre": {
      "t": [
@@ -12038,10 +12156,37 @@
      ],
      "items": null
     },
+    "kev_cves": {
+     "t": [
+      "array"
+     ],
+     "items": null
+    },
     "cvss": {
      "t": [
       "number"
      ]
+    },
+    "cvss_version": {
+     "t": [
+      "string"
+     ]
+    },
+    "cvss_estimated": {
+     "t": [
+      "bool"
+     ]
+    },
+    "sev_overridden": {
+     "t": [
+      "bool"
+     ]
+    },
+    "aliases": {
+     "t": [
+      "array"
+     ],
+     "items": null
     },
     "mitre": {
      "t": [
@@ -21161,9 +21306,19 @@
       "string"
      ]
     },
+    "stage_index": {
+     "t": [
+      "number"
+     ]
+    },
     "paused": {
      "t": [
       "bool"
+     ]
+    },
+    "pause_reason": {
+     "t": [
+      "null"
      ]
     },
     "targets": {
@@ -21244,6 +21399,70 @@
      "t": [
       "null"
      ]
+    },
+    "sources": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "id": {
+        "t": [
+         "string"
+        ]
+       },
+       "name": {
+        "t": [
+         "string"
+        ]
+       },
+       "status": {
+        "t": [
+         "string"
+        ]
+       }
+      }
+     }
+    },
+    "dorks": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "domain": {
+        "t": [
+         "string"
+        ]
+       },
+       "exts": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "string"
+         ]
+        }
+       },
+       "since": {
+        "t": [
+         "number"
+        ]
+       },
+       "tries": {
+        "t": [
+         "number"
+        ]
+       }
+      }
+     }
     }
    }
   },
@@ -23570,6 +23789,801 @@
     "files": {
      "t": [
       "number"
+     ]
+    }
+   }
+  },
+  "app_info": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "version": {
+     "t": [
+      "string"
+     ]
+    },
+    "commit": {
+     "t": [
+      "string"
+     ]
+    },
+    "data_mb": {
+     "t": [
+      "number"
+     ]
+    },
+    "log_level": {
+     "t": [
+      "string"
+     ]
+    },
+    "demo": {
+     "t": [
+      "bool"
+     ]
+    }
+   }
+  },
+  "logs_get": {
+   "t": [
+    "array"
+   ],
+   "items": {
+    "t": [
+     "object"
+    ],
+    "keys": {
+     "id": {
+      "t": [
+       "number"
+      ]
+     },
+     "t": {
+      "t": [
+       "string"
+      ]
+     },
+     "level": {
+      "t": [
+       "string"
+      ]
+     },
+     "target": {
+      "t": [
+       "string"
+      ]
+     },
+     "msg": {
+      "t": [
+       "string"
+      ]
+     },
+     "source": {
+      "t": [
+       "string"
+      ]
+     }
+    }
+   }
+  },
+  "logs_export": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "name": {
+     "t": [
+      "string"
+     ]
+    },
+    "path": {
+     "t": [
+      "string"
+     ]
+    },
+    "size": {
+     "t": [
+      "number"
+     ]
+    },
+    "files": {
+     "t": [
+      "number"
+     ]
+    },
+    "demo": {
+     "t": [
+      "bool"
+     ]
+    }
+   }
+  },
+  "crash_list": {
+   "t": [
+    "array"
+   ],
+   "items": {
+    "t": [
+     "object"
+    ],
+    "keys": {
+     "name": {
+      "t": [
+       "string"
+      ]
+     },
+     "size": {
+      "t": [
+       "number"
+      ]
+     },
+     "kind": {
+      "t": [
+       "string"
+      ]
+     },
+     "title": {
+      "t": [
+       "string"
+      ]
+     }
+    }
+   }
+  },
+  "search_journal": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "engines": {
+     "t": [
+      "map"
+     ],
+     "values": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "requests": {
+        "t": [
+         "number"
+        ]
+       },
+       "answered": {
+        "t": [
+         "number"
+        ]
+       },
+       "links": {
+        "t": [
+         "number"
+        ]
+       },
+       "captchas": {
+        "t": [
+         "number"
+        ]
+       },
+       "cached": {
+        "t": [
+         "number"
+        ]
+       },
+       "moved": {
+        "t": [
+         "number"
+        ]
+       },
+       "taken_over": {
+        "t": [
+         "number"
+        ]
+       },
+       "blocked": {
+        "t": [
+         "bool"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "request_log_get": {
+   "t": [
+    "array"
+   ],
+   "items": {
+    "t": [
+     "object"
+    ],
+    "keys": {
+     "id": {
+      "t": [
+       "number"
+      ]
+     },
+     "time": {
+      "t": [
+       "string"
+      ]
+     },
+     "scan_id": {
+      "t": [
+       "string"
+      ]
+     },
+     "module": {
+      "t": [
+       "string"
+      ]
+     },
+     "method": {
+      "t": [
+       "string"
+      ]
+     },
+     "url": {
+      "t": [
+       "string"
+      ]
+     },
+     "host": {
+      "t": [
+       "string"
+      ]
+     },
+     "status": {
+      "t": [
+       "null",
+       "number"
+      ]
+     },
+     "bytes": {
+      "t": [
+       "number"
+      ]
+     },
+     "access": {
+      "t": [
+       "string"
+      ]
+     },
+     "blocked": {
+      "t": [
+       "bool"
+      ]
+     },
+     "error": {
+      "t": [
+       "null",
+       "string"
+      ]
+     }
+    }
+   }
+  },
+  "terms_get": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "version": {
+     "t": [
+      "string"
+     ]
+    },
+    "accepted": {
+     "t": [
+      "bool"
+     ]
+    },
+    "accepted_version": {
+     "t": [
+      "string"
+     ]
+    },
+    "accepted_at": {
+     "t": [
+      "string"
+     ]
+    }
+   }
+  },
+  "terms_accept": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "version": {
+     "t": [
+      "string"
+     ]
+    },
+    "accepted": {
+     "t": [
+      "bool"
+     ]
+    },
+    "accepted_version": {
+     "t": [
+      "string"
+     ]
+    },
+    "accepted_at": {
+     "t": [
+      "string"
+     ]
+    }
+   }
+  },
+  "ocr_status": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "engine_available": {
+     "t": [
+      "bool"
+     ]
+    },
+    "engine": {
+     "t": [
+      "string"
+     ]
+    },
+    "enabled": {
+     "t": [
+      "bool"
+     ]
+    },
+    "ready": {
+     "t": [
+      "bool"
+     ]
+    },
+    "installed_langs": {
+     "t": [
+      "string"
+     ]
+    },
+    "langs": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "lang": {
+        "t": [
+         "string"
+        ]
+       },
+       "file": {
+        "t": [
+         "string"
+        ]
+       },
+       "bytes": {
+        "t": [
+         "number"
+        ]
+       },
+       "sha256": {
+        "t": [
+         "string"
+        ]
+       },
+       "installed": {
+        "t": [
+         "bool"
+        ]
+       }
+      }
+     }
+    },
+    "release": {
+     "t": [
+      "string"
+     ]
+    }
+   }
+  },
+  "ocr_model_remove": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "engine_available": {
+     "t": [
+      "bool"
+     ]
+    },
+    "engine": {
+     "t": [
+      "string"
+     ]
+    },
+    "enabled": {
+     "t": [
+      "bool"
+     ]
+    },
+    "ready": {
+     "t": [
+      "bool"
+     ]
+    },
+    "installed_langs": {
+     "t": [
+      "string"
+     ]
+    },
+    "langs": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "lang": {
+        "t": [
+         "string"
+        ]
+       },
+       "file": {
+        "t": [
+         "string"
+        ]
+       },
+       "bytes": {
+        "t": [
+         "number"
+        ]
+       },
+       "sha256": {
+        "t": [
+         "string"
+        ]
+       },
+       "installed": {
+        "t": [
+         "bool"
+        ]
+       }
+      }
+     }
+    },
+    "release": {
+     "t": [
+      "string"
+     ]
+    }
+   }
+  },
+  "ner_status": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "engine": {
+     "t": [
+      "string"
+     ]
+    },
+    "model_id": {
+     "t": [
+      "string"
+     ]
+    },
+    "bytes": {
+     "t": [
+      "number"
+     ]
+    },
+    "installed": {
+     "t": [
+      "bool"
+     ]
+    },
+    "enabled": {
+     "t": [
+      "bool"
+     ]
+    },
+    "active": {
+     "t": [
+      "bool"
+     ]
+    },
+    "ready": {
+     "t": [
+      "bool"
+     ]
+    }
+   }
+  },
+  "ner_model_remove": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "engine": {
+     "t": [
+      "string"
+     ]
+    },
+    "model_id": {
+     "t": [
+      "string"
+     ]
+    },
+    "bytes": {
+     "t": [
+      "number"
+     ]
+    },
+    "installed": {
+     "t": [
+      "bool"
+     ]
+    },
+    "enabled": {
+     "t": [
+      "bool"
+     ]
+    },
+    "active": {
+     "t": [
+      "bool"
+     ]
+    },
+    "ready": {
+     "t": [
+      "bool"
+     ]
+    }
+   }
+  },
+  "wordlists_list": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "items": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "id": {
+        "t": [
+         "string"
+        ]
+       },
+       "kind": {
+        "t": [
+         "string"
+        ]
+       },
+       "name": {
+        "t": [
+         "string"
+        ]
+       },
+       "source": {
+        "t": [
+         "string"
+        ]
+       },
+       "lines": {
+        "t": [
+         "number"
+        ]
+       },
+       "size": {
+        "t": [
+         "number"
+        ]
+       },
+       "downloaded": {
+        "t": [
+         "bool"
+        ]
+       }
+      }
+     }
+    },
+    "selected": {
+     "t": [
+      "array"
+     ],
+     "items": null
+    },
+    "seclists_commit": {
+     "t": [
+      "string"
+     ]
+    },
+    "modules": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "id": {
+        "t": [
+         "string"
+        ]
+       },
+       "name": {
+        "t": [
+         "string"
+        ]
+       },
+       "desc": {
+        "t": [
+         "string"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "fuzz_estimate": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "hosts": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "string"
+      ]
+     }
+    },
+    "candidates": {
+     "t": [
+      "number"
+     ]
+    },
+    "calibration": {
+     "t": [
+      "number"
+     ]
+    },
+    "requests": {
+     "t": [
+      "number"
+     ]
+    },
+    "seconds": {
+     "t": [
+      "number"
+     ]
+    },
+    "capped_by_budget": {
+     "t": [
+      "bool"
+     ]
+    },
+    "per_module": {
+     "t": [
+      "object"
+     ],
+     "keys": {
+      "exposed": {
+       "t": [
+        "number"
+       ]
+      }
+     }
+    },
+    "skipped_excluded": {
+     "t": [
+      "number"
+     ]
+    },
+    "rate": {
+     "t": [
+      "number"
+     ]
+    },
+    "max_requests": {
+     "t": [
+      "number"
+     ]
+    },
+    "max_time_min": {
+     "t": [
+      "number"
+     ]
+    },
+    "note": {
+     "t": [
+      "string"
+     ]
+    },
+    "note_msg": {
+     "t": [
+      "object"
+     ],
+     "keys": {
+      "code": {
+       "t": [
+        "string"
+       ]
+      },
+      "params": {
+       "t": [
+        "object"
+       ],
+       "keys": {}
+      }
+     }
+    }
+   }
+  },
+  "doc_file": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "path": {
+     "t": [
+      "string"
+     ]
+    },
+    "name": {
+     "t": [
+      "string"
+     ]
+    },
+    "size": {
+     "t": [
+      "number"
+     ]
+    },
+    "demo": {
+     "t": [
+      "bool"
+     ]
+    }
+   }
+  },
+  "logs_clear": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "ok": {
+     "t": [
+      "bool"
+     ]
+    },
+    "files": {
+     "t": [
+      "number"
+     ]
+    },
+    "demo": {
+     "t": [
+      "bool"
      ]
     }
    }

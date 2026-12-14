@@ -18,7 +18,7 @@ const MAPS = ["settings.keys", "settings.plugins", "settings.monitor", "settings
   "leaks", "scans[].snapshot.hosts", "scans[].snapshot.findings", "scan.snapshot.hosts", "scan.snapshot.findings",
   "scans[].snapshot.tech", "scan.snapshot.tech", "keys", "plugins", "monitor", "ct[].orgs", "forensics.fields",
   "org.people[].roles", "activity.tz_counts", "set.by_grade", "controls",
-  "findings.roles", "findings.tech_cats", "findings.host_sources", "findings.sources"];
+  "findings.roles", "findings.tech_cats", "findings.host_sources", "findings.sources", "engines"];
 const isMap = path => MAPS.some(m => path === m || path.endsWith("." + m));
 
 function typeOf(v) { return v === null || v === undefined ? "null" : Array.isArray(v) ? "array" : typeof v === "object" ? "object" : typeof v === "boolean" ? "bool" : typeof v; }
@@ -228,6 +228,26 @@ put("request_log_clear", call("request_log_clear", { project: "agro", days: 30 }
 // Deleting one scan: what it would remove, then the deletion itself
 put("scan_delete", call("scan_delete", { project: "agro", scan_id: stp.id, dry_run: true }));
 put("scan_delete", call("scan_delete", { project: "agro", scan_id: stp.id }));
+// Settings → Debug, About, OCR/NER models and fuzz wordlists (local commands, no network).
+put("app_info", call("app_info"));
+put("logs_get", call("logs_get", { limit: 50 }));
+put("logs_export", call("logs_export", {}));
+put("crash_list", call("crash_list"));
+put("search_journal", call("search_journal"));
+put("request_log_get", call("request_log_get", { project: "contoso", limit: 20 }));
+put("terms_get", call("terms_get"));
+put("terms_accept", call("terms_accept", { version: call("terms_get").version }));
+put("ocr_status", call("ocr_status"));
+put("ocr_model_remove", call("ocr_model_remove", { lang: "eng" }));
+put("ner_status", call("ner_status"));
+put("ner_model_remove", call("ner_model_remove"));
+put("wordlists_list", call("wordlists_list"));
+put("fuzz_estimate", call("fuzz_estimate", { project: "contoso", modules: ["exposed"], rate: 10 }));
+{
+  const d0 = call("project_snapshot", { id: "contoso" }).docs.find(d => !d.deleted);
+  put("doc_file", call("doc_file", { project: "contoso", id: d0.id }));
+}
+put("logs_clear", call("logs_clear"));
 put("pin_set", call("pin_set", { pin: "2580" }));
 put("pin_check", call("pin_check", { pin: "0000" }));
 put("wipe_all", call("wipe_all", { confirm: "WIPE" }));
