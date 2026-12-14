@@ -93,7 +93,8 @@ def main() -> None:
     sigsrc.record(NAME, {
         "repo": f"https://github.com/{SRC_REPO}", "commit": COMMIT, "license": "MIT",
         "license_file": "LICENSE.md", "license_sha256": sigsrc.sha256(files["LICENSE.md"]),
-        "attribution": "CDN, cloud and WAF IP ranges from ProjectDiscovery cdncheck, MIT License, "
+        "attribution": "CDN, cloud and WAF IP ranges from ProjectDiscovery cdncheck, "
+                       "Copyright (c) 2021 ProjectDiscovery, Inc., MIT License, "
                        "https://github.com/projectdiscovery/cdncheck",
         "inputs": inputs, "outputs": [sigsrc.out_hash(OUT)],
         "stats": {"cidrs": len(lines), "cdncheck_cidrs": added},

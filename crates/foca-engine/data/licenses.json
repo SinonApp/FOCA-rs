@@ -3,7 +3,7 @@
   "app_license": "GPL-3.0",
   "repository": "https://github.com/SinonApp/FOCA-rs",
   "counts": {
-    "data_assets": 27,
+    "data_assets": 28,
     "rust_total": 689,
     "rust_direct": 51,
     "android_total": 8,
@@ -122,6 +122,13 @@
       "license": "CC-BY-4.0",
       "url": "https://github.com/EdOverflow/can-i-take-over-xyz",
       "notes": "Subdomain takeover fingerprints from can-i-take-over-xyz by EdOverflow and contributors (CC BY 4.0); fields reduced and renamed by FOCA-rs, https://github.com/EdOverflow/can-i-take-over-xyz. Signature data in `crates/foca-net/data/takeover.json`."
+    },
+    {
+      "name": "cdncheck (pinned 3a06308b4c2b)",
+      "category": "Dataset",
+      "license": "MIT",
+      "url": "https://github.com/projectdiscovery/cdncheck",
+      "notes": "CDN, cloud and WAF IP ranges from ProjectDiscovery cdncheck, Copyright (c) 2021 ProjectDiscovery, Inc., MIT License, https://github.com/projectdiscovery/cdncheck. Signature data in `crates/foca-net/data/cloud_ranges.txt.gz`."
     },
     {
       "name": "email_lists (pinned )",

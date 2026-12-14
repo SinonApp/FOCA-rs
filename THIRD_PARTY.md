@@ -88,6 +88,7 @@ can replace these tables at runtime.
 | [rapid7/recog](https://github.com/rapid7/recog) (© 2014-2015 Rapid7) | BSD-2-Clause | `f1191e24332c` | `crates/foca-net/data/recog.tsv.gz`, `crates/foca-recon/data/favicons_md5.tsv` | Service banners (1062 fingerprints), favicon MD5 (644 hashes) |
 | [publicsuffix/list](https://github.com/publicsuffix/list) | MPL-2.0 | `88b076a1fb2a` | `crates/foca-net/data/public_suffix_list.dat.gz` (unmodified) | Registrable domains |
 | [EdOverflow/can-i-take-over-xyz](https://github.com/EdOverflow/can-i-take-over-xyz) | CC-BY-4.0 | `5bd4e1283791` | `crates/foca-net/data/takeover.json` (fields reduced and renamed) | Dangling CNAME providers (26 services) |
+| [projectdiscovery/cdncheck](https://github.com/projectdiscovery/cdncheck) (© 2021 ProjectDiscovery, Inc.) | MIT | `3a06308b4c2b` | `crates/foca-net/data/cloud_ranges.txt.gz` (merged and collapsed per provider) | CDN, WAF and cloud IP ranges (15928 prefixes) |
 
 Evaluated and not used: original Wappalyzer (proprietary since 2023), nmap-service-probes (NPSL,
 GPL-incompatible), trufflehog (AGPL-3.0), secrets-patterns-db (mixed license with an AGPL part),
@@ -128,7 +129,7 @@ The complete list of all 536 Rust crates is tracked in [`crates/foca-engine/data
 
 ## Cloud & CDN IP Ranges: Published Network Facts
 
-`crates/foca-net/data/cloud_ranges.txt.gz` (~10.5k CIDR prefixes, 40 KB) is built by `crates/foca-net/data/gen_cloud_ranges.py` from official published lists: Cloudflare (`cloudflare.com/ips-v4`, `/ips-v6`), AWS (`ip-ranges.amazonaws.com/ip-ranges.json`, CloudFront separated), Microsoft Azure (`ServiceTags_Public_*.json`, tags `AzureCloud` and `AzureFrontDoor.Frontend`), Google Cloud (`gstatic.com/ipranges/cloud.json`), Fastly (`api.fastly.com/public-ip-list`), DigitalOcean (`digitalocean.com/geo/google.csv`), plus announced prefixes for AS20940/16625/32787 (Akamai) and AS24940/213230 (Hetzner) from RIPEstat (`stat.ripe.net`, RIPE NCC data). These are factual routing allocations aggregated and compressed for offline lookup in `foca-net::cdn`. Microsoft 365 tenant discovery (`foca-net::m365`) queries public Microsoft endpoints (`login.microsoftonline.com` and `autodiscover-s.outlook.com`).
+`crates/foca-net/data/cloud_ranges.txt.gz` (15928 CIDR prefixes, about 60 KB) is built only by `crates/foca-analysis/signatures/tools/update_cdncheck.py`: the CDN, WAF and cloud lists of [ProjectDiscovery cdncheck](https://github.com/projectdiscovery/cdncheck) (MIT, © 2021 ProjectDiscovery, Inc.) at the commit pinned in `sources.lock.json` (`3a06308b4c2bfda62d66b28ccdb6758a738d8457`), merged with the ranges the table already held from official published lists: Cloudflare, AWS, Microsoft Azure, Google Cloud, Fastly, DigitalOcean (`digitalocean.com/geo/google.csv`) and announced prefixes for Akamai and Hetzner (AS24940/213230) from RIPEstat (`stat.ripe.net`, RIPE NCC data). These are factual routing allocations aggregated and compressed for offline lookup in `foca-net::cdn`. Microsoft 365 tenant discovery (`foca-net::m365`) queries public Microsoft endpoints (`login.microsoftonline.com` and `autodiscover-s.outlook.com`).
 
 ## CISA Known Exploited Vulnerabilities (KEV): Public Domain (U.S. Government Work)
 

@@ -26,6 +26,29 @@
     "nuclei_takeovers": "not ingested (no CNAME suffixes in templates)"
    }
   },
+  "cdncheck": {
+   "repo": "https://github.com/projectdiscovery/cdncheck",
+   "commit": "3a06308b4c2bfda62d66b28ccdb6758a738d8457",
+   "license": "MIT",
+   "license_file": "LICENSE.md",
+   "license_sha256": "cbcdaab87df3175107aa28915bd253cebdd618a49c9ac5d6c669c0b1cbebcacb",
+   "attribution": "CDN, cloud and WAF IP ranges from ProjectDiscovery cdncheck, Copyright (c) 2021 ProjectDiscovery, Inc., MIT License, https://github.com/projectdiscovery/cdncheck",
+   "inputs": {
+    "sources_data.json": "3a4b7b095ac69f657b727acea82184f79e67c162e94754fd2587fb77a21ec5ae",
+    "LICENSE.md": "cbcdaab87df3175107aa28915bd253cebdd618a49c9ac5d6c669c0b1cbebcacb"
+   },
+   "outputs": [
+    {
+     "path": "crates/foca-net/data/cloud_ranges.txt.gz",
+     "bytes": 61772,
+     "sha256": "9da0301912a2e84480c1aedda6ce73010f16f05d4d0cc5551a88961a5134fe88"
+    }
+   ],
+   "stats": {
+    "cidrs": 15928,
+    "cdncheck_cidrs": 124980
+   }
+  },
   "email_lists": {
    "upstream": "https://github.com/fnando/email_data",
    "pinned": "1f6fb952f6f8+bc6aca56c4e9",

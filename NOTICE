@@ -8,6 +8,7 @@ versions and hashes of the signature data are in crates/foca-analysis/signatures
 Signature data sources:
 
 * Subdomain takeover fingerprints from can-i-take-over-xyz by EdOverflow and contributors (CC BY 4.0); fields reduced and renamed by FOCA-rs, https://github.com/EdOverflow/can-i-take-over-xyz
+* CDN, cloud and WAF IP ranges from ProjectDiscovery cdncheck, Copyright (c) 2021 ProjectDiscovery, Inc., MIT License, https://github.com/projectdiscovery/cdncheck (pinned commit 3a06308b4c2bfda62d66b28ccdb6758a738d8457), shipped in crates/foca-net/data/cloud_ranges.txt.gz
 * Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).
 * End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date
 * EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-13
