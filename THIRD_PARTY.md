@@ -85,7 +85,7 @@ can replace these tables at runtime.
 | [NIST NVD](https://nvd.nist.gov/vuln/data-feeds) (CVE JSON 2.0 yearly feeds) | Public domain (17 U.S.C. 105) | `2026-12-14` | `crates/foca-analysis/signatures/nvd_cve.tsv.gz` | Offline CVE table: CVSS, CWE and affected version ranges of 108019 CVEs for detectable products, WordPress/Drupal/Joomla plugins and document software. This product uses data from the NVD API but is not endorsed or certified by the NVD. |
 | [cisagov/vulnrichment](https://github.com/cisagov/vulnrichment) | CC0-1.0 | `2872f0a7d9f8` | `crates/foca-analysis/signatures/kev_enrich.tsv.gz` | CVSS, CWE and SSVC of KEV CVEs |
 | [RetireJS/retire.js](https://github.com/RetireJS/retire.js) (© 2018 Erlend Oftedal) | Apache-2.0 | `da66c52a5a5a` | `crates/foca-recon/data/retire.json.gz` | JS library versions and vulnerable ranges (76 libraries, 819 ranges) |
-| [rapid7/recog](https://github.com/rapid7/recog) (© 2014-2015 Rapid7) | BSD-2-Clause | `f1191e24332c` | `crates/foca-net/data/recog.tsv.gz`, `crates/foca-recon/data/favicons_md5.tsv` | Service banners (1062 fingerprints), favicon MD5 (645 hashes) |
+| [rapid7/recog](https://github.com/rapid7/recog) (© 2014-2015 Rapid7) | BSD-2-Clause | `f1191e24332c` | `crates/foca-net/data/recog.tsv.gz`, `crates/foca-recon/data/favicons_md5.tsv` | Service banners (1062 fingerprints), favicon MD5 (644 hashes) |
 | [publicsuffix/list](https://github.com/publicsuffix/list) | MPL-2.0 | `88b076a1fb2a` | `crates/foca-net/data/public_suffix_list.dat.gz` (unmodified) | Registrable domains |
 | [EdOverflow/can-i-take-over-xyz](https://github.com/EdOverflow/can-i-take-over-xyz) | CC-BY-4.0 | `5bd4e1283791` | `crates/foca-net/data/takeover.json` (fields reduced and renamed) | Dangling CNAME providers (26 services) |
 

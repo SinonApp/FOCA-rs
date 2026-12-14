@@ -7933,7 +7933,7 @@
           stages: RUN.sel ? RUN.sel.map(k => STAGES[k].id) : null,
           // Like the core: source statuses for a reopened UI and the postponed dork groups.
           sources: clone(RUN.sources || []),
-          dorks: clone((load().projects[RUN.project] || {}).dorks_pending || []),
+          dorks: ((load().projects[RUN.project] || {}).dorks_pending || []).length,
         };
 
   // ================= commands (names = Tauri commands) =================
@@ -8485,8 +8485,8 @@
       path: `Download/FOCA-rs/${name}`,
       size: kbStr(n * per * (kind === "log" ? 0.4 : 1) + 2),
       count: n,
-      secrets: fmt === "stix" || (kind === "all" && o.evidence === false) ? false : !o.mask,
-      pii_redacted: fmt === "stix" ? true : !!o.mask,
+      secrets: kind === "all" && o.evidence === false ? false : !o.mask,
+      pii_redacted: !!o.mask,
     };
   }
   // ---- i18n_bundle: synced from locales/{en,ru,uk}/ui.json ----
@@ -13431,7 +13431,7 @@
     ["kev_enrich", 932, "2026-12-13", "FIRST-EPSS-terms"],
     ["retire", 78, "432538543ac1", "Apache-2.0"],
     ["recog", 1062, "f1191e24332c", "BSD-2-Clause"],
-    ["favicons_md5", 645, "f1191e24332c", "BSD-2-Clause"],
+    ["favicons_md5", 644, "f1191e24332c", "BSD-2-Clause"],
     ["psl", 10600, "52389f110536", "MPL-2.0"],
     ["takeover", 26, "f16132c2e09b", "CC-BY-4.0"],
     ["nvd_cve", 117281, "2026-12-14", "NVD-public-domain"],

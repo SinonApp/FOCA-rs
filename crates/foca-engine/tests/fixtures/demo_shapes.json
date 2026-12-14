@@ -21429,40 +21429,8 @@
     },
     "dorks": {
      "t": [
-      "array"
-     ],
-     "items": {
-      "t": [
-       "object"
-      ],
-      "keys": {
-       "domain": {
-        "t": [
-         "string"
-        ]
-       },
-       "exts": {
-        "t": [
-         "array"
-        ],
-        "items": {
-         "t": [
-          "string"
-         ]
-        }
-       },
-       "since": {
-        "t": [
-         "number"
-        ]
-       },
-       "tries": {
-        "t": [
-         "number"
-        ]
-       }
-      }
-     }
+      "number"
+     ]
     }
    }
   },

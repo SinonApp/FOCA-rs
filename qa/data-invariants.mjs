@@ -2152,10 +2152,10 @@ for (const id of S.order) {
   const nucExp = B.invokeSync("export_build", { project: "contoso", kind: "hosts", fmt: "nuclei", opts: {} });
   const hxExp = B.invokeSync("export_build", { project: "contoso", kind: "hosts", fmt: "httpx", opts: {} });
   ok(
-    "export_build: stix forces secrets=false & pii_redacted=true; nuclei and httpx produce .txt lists",
+    "export_build: stix follows the mask option (off by default); nuclei and httpx produce .txt lists",
     /\.json$/.test(stixExp.name) &&
-      stixExp.secrets === false &&
-      stixExp.pii_redacted === true &&
+      stixExp.secrets === true &&
+      stixExp.pii_redacted === false &&
       /\.txt$/.test(nucExp.name) &&
       nucExp.count > 0 &&
       /\.txt$/.test(hxExp.name) &&
@@ -2536,7 +2536,7 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
         typeof st.stage_index === "number" &&
         st.pause_reason === "user" &&
         Array.isArray(st.sources) &&
-        Array.isArray(st.dorks),
+        typeof st.dorks === "number",
       "demo scan_status: pause_reason/stage_index/sources/dorks missing " + JSON.stringify(Object.keys(st)),
     );
     const scanSrc = SRC("screens/scan.js");
