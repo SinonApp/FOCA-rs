@@ -1088,48 +1088,7 @@ impl Bridge {
             .data_dir()
             .cloned()
             .ok_or_else(|| err("internal", "папка данных неизвестна"))?;
-        let export_dir = engine.config().export_dir.clone();
-        let mut raw = a.get("path").and_then(Value::as_str).map(str::to_string);
-        if raw.is_none() {
-            if let Some(rid) = a.get("report").filter(|v| !v.is_null()) {
-                let list = tauri::async_runtime::block_on(engine.invoke(
-                    "report_list",
-                    json!({ "project": a.get("project").cloned().unwrap_or(Value::Null) }),
-                ))?;
-                let rec = list
-                    .as_array()
-                    .and_then(|l| l.iter().find(|r| r.get("id") == Some(rid)).cloned())
-                    .ok_or_else(|| err("not_found", "отчёт не найден"))?;
-                // foca-engine stores reports in `<data>/reports/<project>/<name>`.
-                let project = a.get("project").and_then(Value::as_str).unwrap_or("");
-                raw = rec
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-                    .or_else(|| {
-                        rec.get("name")
-                            .and_then(Value::as_str)
-                            .map(|n| format!("reports/{project}/{n}"))
-                    });
-            } else if let Some(doc) = a.get("doc").filter(|v| !v.is_null()) {
-                // the stored document file, as `foca serve` resolves it
-                let f = tauri::async_runtime::block_on(engine.invoke(
-                    "doc_file",
-                    json!({ "project": a.get("project").cloned().unwrap_or(Value::Null), "id": doc }),
-                ))?;
-                raw = f.get("path").and_then(Value::as_str).map(str::to_string);
-            }
-        }
-        let raw = raw.ok_or_else(|| err("bad_args", "нужен path, report или doc"))?;
-        let path = find_file(&raw, &data_dir, &export_dir)
-            .ok_or_else(|| err("not_found", format!("файл не найден: {raw}")))?;
-        let name = a
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .unwrap_or_else(|| "foca-export".into());
-        Ok((path, name))
+        resolve_share_file(&engine, &data_dir, a)
     }
 
     // Worker: engine and device events.
@@ -1746,6 +1705,56 @@ pub fn mime_of(name: &str) -> &'static str {
     }
 }
 
+/// [`Bridge::resolve_file`] for an open engine and its data directory.
+fn resolve_share_file(
+    engine: &Engine,
+    data_dir: &Path,
+    a: &Value,
+) -> Result<(PathBuf, String), CmdError> {
+    let export_dir = engine.config().export_dir.clone();
+    let mut raw = a.get("path").and_then(Value::as_str).map(str::to_string);
+    if raw.is_none() {
+        if let Some(rid) = a.get("report").filter(|v| !v.is_null()) {
+            let list = tauri::async_runtime::block_on(engine.invoke(
+                "report_list",
+                json!({ "project": a.get("project").cloned().unwrap_or(Value::Null) }),
+            ))?;
+            let rec = list
+                .as_array()
+                .and_then(|l| l.iter().find(|r| r.get("id") == Some(rid)).cloned())
+                .ok_or_else(|| err("not_found", "отчёт не найден"))?;
+            // foca-engine stores reports in `<data>/reports/<project>/<name>`.
+            let project = a.get("project").and_then(Value::as_str).unwrap_or("");
+            raw = rec
+                .get("path")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| {
+                    rec.get("name")
+                        .and_then(Value::as_str)
+                        .map(|n| format!("reports/{project}/{n}"))
+                });
+        } else if let Some(doc) = a.get("doc").filter(|v| !v.is_null()) {
+            // the stored document file, as `foca serve` resolves it
+            let f = tauri::async_runtime::block_on(engine.invoke(
+                "doc_file",
+                json!({ "project": a.get("project").cloned().unwrap_or(Value::Null), "id": doc }),
+            ))?;
+            raw = f.get("path").and_then(Value::as_str).map(str::to_string);
+        }
+    }
+    let raw = raw.ok_or_else(|| err("bad_args", "нужен path, report или doc"))?;
+    let path = find_file(&raw, data_dir, &export_dir)
+        .ok_or_else(|| err("not_found", format!("файл не найден: {raw}")))?;
+    let name = a
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "foca-export".into());
+    Ok((path, name))
+}
+
 /// Finds an export or report file strictly inside safe output subdirectories of the app data dir.
 pub fn find_file(raw: &str, data_dir: &Path, export_dir: &Path) -> Option<PathBuf> {
     let mut allowed_roots: Vec<PathBuf> = ["exports", "reports", "clean", "files"]
@@ -1980,5 +1989,81 @@ mod webview_proxy_tests {
             super::resolve_webview_proxy(&slot, "http://127.0.0.1:8080").unwrap(),
             "http://127.0.0.1:8080"
         );
+    }
+}
+
+#[cfg(test)]
+mod resolve_file_tests {
+    use std::sync::Arc;
+
+    use foca_engine::{Engine, EngineConfig, MemoryEvents, MemoryKeys};
+    use serde_json::{json, Value};
+
+    fn call(e: &Engine, cmd: &str, a: Value) -> Value {
+        tauri::async_runtime::block_on(e.invoke(cmd, a)).unwrap()
+    }
+
+    #[test]
+    fn document_id_resolves_the_stored_file_and_null_report_is_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let e = Engine::open(
+            EngineConfig::new(&data),
+            Arc::new(MemoryKeys::new()),
+            Arc::new(MemoryEvents::default()),
+        )
+        .unwrap();
+        let p = call(
+            &e,
+            "project_create",
+            json!({ "name": "share", "targets": [{ "v": "example.test", "type": "domain" }] }),
+        );
+        let project = p["id"].clone();
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/corpus/pdf/report.pdf")
+            .canonicalize()
+            .unwrap();
+        call(
+            &e,
+            "doc_import",
+            json!({ "project": project, "paths": [src.to_string_lossy()] }),
+        );
+        let s = call(&e, "project_snapshot", json!({ "id": project }));
+        let doc = s["docs"][0]["id"].clone();
+        assert!(doc.is_u64(), "{}", s["docs"]);
+        let stored = call(&e, "doc_file", json!({ "project": project, "id": doc }));
+
+        // `report: null` is what the UI sends for a document share
+        for a in [
+            json!({ "project": project, "doc": doc }),
+            json!({ "project": project, "report": null, "doc": doc }),
+        ] {
+            let (path, name) = super::resolve_share_file(&e, &data, &a).unwrap();
+            assert_eq!(
+                path,
+                std::path::Path::new(stored["path"].as_str().unwrap())
+                    .canonicalize()
+                    .unwrap(),
+                "{a}"
+            );
+            assert!(path.starts_with(data.canonicalize().unwrap()));
+            assert_eq!(
+                Some(name.as_str()),
+                path.file_name().and_then(|n| n.to_str())
+            );
+        }
+        let named = json!({ "project": project, "report": null, "doc": doc, "name": "report.pdf" });
+        let (_, name) = super::resolve_share_file(&e, &data, &named).unwrap();
+        assert_eq!(name, "report.pdf");
+        // neither a path, a report nor a document
+        let err =
+            super::resolve_share_file(&e, &data, &json!({ "project": project, "report": null }))
+                .unwrap_err();
+        assert_eq!(err.code, "bad_args");
+        // an unknown document id is not found
+        let err =
+            super::resolve_share_file(&e, &data, &json!({ "project": project, "doc": 99999 }))
+                .unwrap_err();
+        assert_eq!(err.code, "not_found");
     }
 }
