@@ -2324,6 +2324,45 @@ for (const id of S.order) {
   );
 }
 
+// A second UI instance whose `__TAURI__` transport is backed by the demo backend; `hold(cmd)` delays the
+// delivery of responses (computed at request time) until `release()`.
+async function tauriHarness() {
+  const c = {
+    ...ctx,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    document: { addEventListener: () => {}, visibilityState: "visible" },
+  };
+  c.window = c;
+  c.globalThis = c;
+  c.FOCA = { state: {}, actions: {} };
+  const T = { hold: null, queue: [] };
+  c.__TAURI__ = {
+    core: {
+      invoke(_name, { cmd, args }) {
+        let out;
+        try {
+          out = { ok: c.FOCA_DEMO_BACKEND.invokeSync(cmd, args || {}) };
+        } catch (e) {
+          out = { err: e };
+        }
+        const settle = (res, rej) => (out.err ? rej(out.err) : res(out.ok));
+        if (T.hold && T.hold(cmd)) return new Promise((res, rej) => T.queue.push(() => settle(res, rej)));
+        return new Promise(settle);
+      },
+    },
+    event: { listen: () => Promise.resolve(() => {}) },
+  };
+  vm.createContext(c);
+  for (const f of ["demo-backend.js", "api.js", "sel.js"])
+    vm.runInContext(fs.readFileSync(root + f, "utf8"), c, { filename: f });
+  T.F = c.FOCA;
+  T.B = c.FOCA_DEMO_BACKEND;
+  T.release = () => T.queue.splice(0).forEach(f => f());
+  await T.F.dbReady;
+  return T;
+}
+
 // UI regressions: demo contract drift and screen code paths that broke before.
 const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta.url)), "utf8");
 {
@@ -2441,6 +2480,31 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     ]) === true,
     "analyzedScans: ScanSnapshot.findings map must count",
   );
+  // Snapshot ordering under the async (Tauri) transport: responses computed earlier but delivered later
+  // must not overwrite newer data.
+  const T = await tauriHarness();
+  await T.F.api.project_open("contoso");
+  const did = T.F.db.docs.find(d => !d.deleted).id;
+  T.hold = cmd => cmd === "project_snapshot";
+  const r1 = T.F.api.reload("docs"); // computed now: the document is live
+  T.hold = null;
+  T.B.invokeSync("doc_delete", { project: "contoso", ids: [did] });
+  const r2 = T.F.api.reload("docs"); // computed now: the document is deleted
+  await r2;
+  T.release(); // the stale snapshot arrives last
+  await r1;
+  ok(
+    G,
+    T.F.db.docs.find(d => d.id === did).deleted === true,
+    "api.reload: a stale project_snapshot response resurrected a deleted document",
+  );
+  T.hold = cmd => cmd === "project_open";
+  const o1 = T.F.api.project_open("dnipro");
+  T.hold = null;
+  const r3 = T.F.api.reload("data");
+  T.release();
+  await Promise.all([o1, r3]);
+  ok(G, T.F.db.project.id === "dnipro", "api.reload: a reload during project_open must not cancel the open");
 }
 
 // Summary.

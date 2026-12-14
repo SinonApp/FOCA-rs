@@ -609,12 +609,33 @@
       if (p.src_kind === "meta") p.docs = au.get(p.login) || 0;
     });
   }
+  // Every snapshot request takes a new sequence number and only the latest one is applied, so a slow
+  // response never overwrites newer data (a resurrected deletion, a rolled back status). A reload asked
+  // while a project is being opened waits for the open instead of cancelling it.
   let snapSeq = 0;
+  let opening = null;
   const refreshList = () => run("project_list", {}, setProjects);
+  const openSnapshot = (id, kind) => {
+    const seq = ++snapSeq;
+    const p = run("project_open", { id }, s => {
+      if (seq !== snapSeq) return;
+      applySnapshot(s, kind);
+    });
+    const mine = p.then(
+      () => {},
+      () => {},
+    );
+    opening = mine;
+    mine.then(() => {
+      if (opening === mine) opening = null;
+    });
+    return p;
+  };
   const reload = (kind = "data") => {
+    if (opening) return opening.then(() => reload(kind));
     const pid = cur();
     if (!pid) return Promise.resolve();
-    const seq = snapSeq;
+    const seq = ++snapSeq;
     return run("project_snapshot", { id: pid }, s => {
       if (seq !== snapSeq || (s && s.project && s.project.id !== cur())) return;
       applySnapshot(s, kind);
@@ -624,16 +645,11 @@
   F.api = {
     // --- projects ---
     project_list: () => refreshList(),
-    project_open: id => {
-      const seq = ++snapSeq;
-      return run("project_open", { id }, s => {
-        if (seq !== snapSeq) return;
-        applySnapshot(s, "project");
-      }).then(r => {
+    project_open: id =>
+      openSnapshot(id, "project").then(r => {
         refreshList();
         return r;
-      });
-    },
+      }),
     project_snapshot: id => run("project_snapshot", { id: id || cur() }),
     project_create: args =>
       run("project_create", args).then(r => {
@@ -1285,7 +1301,10 @@
         }
         setProjects(demoBackend.invokeSync("project_list"));
         const id = startProject(st);
-        if (id) applySnapshot(demoBackend.invokeSync("project_open", { id }), "init");
+        if (id) {
+          ++snapSeq;
+          applySnapshot(demoBackend.invokeSync("project_open", { id }), "init");
+        }
       } catch (e) {
         return Promise.reject(e);
       }
@@ -1315,7 +1334,8 @@
       .then(st =>
         refreshList().then(() => {
           const id = startProject(st);
-          return id ? run("project_open", { id }, snap => applySnapshot(snap, "init")) : null;
+          // Same ordering as project_open: a project opened by the user meanwhile wins over the start project.
+          return id ? openSnapshot(id, "init") : null;
         }),
       );
   }
