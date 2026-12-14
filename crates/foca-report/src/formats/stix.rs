@@ -1,11 +1,13 @@
 //! Pure-Rust OASIS STIX 2.1 JSON bundle generator (`ExportFormat::Stix`).
 //!
-//! Exports safe, redacted threat intelligence and attack-surface observables (identities,
-//! infrastructure, domains, IPs, URLs, emails, files, software, CVEs/vulnerabilities,
-//! indicators, notes and relationships) suitable for MISP, OpenCTI and SIEM ingestion.
+//! Exports threat intelligence and attack-surface observables (identities, infrastructure,
+//! domains, IPs, URLs, emails, files, software, CVEs/vulnerabilities, indicators, notes and
+//! relationships) suitable for MISP, OpenCTI and SIEM ingestion.
 //!
-//! Secret safety invariant: raw secret values and raw PII never enter any STIX object, regardless
-//! of export options; every string runs through `SecretMode::Hide` and [`crate::mask::Pii`].
+//! Masking follows the export options like every other format (off by default: the app never
+//! hides data from its own user). With secrets hidden every string runs through
+//! `SecretMode::Hide`; with personal data masked, through [`crate::mask::Pii`]. A URL that a mask
+//! changed is dropped as a whole, and link credentials never travel in an indicator.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -91,9 +93,9 @@ fn sev_confidence(s: Severity) -> u64 {
 
 fn valid_stix_url(red: &Redactor, pii: Option<&Pii>, raw: &str) -> Option<String> {
     let raw = raw.trim();
-    // When masking is enabled, a URL that carried a secret or personal data is dropped as a whole:
-    // a masked URL (`?token=[…]`, `••••`) is not an indicator anyone can match.
-    if pii.is_some() && sanitize_line(red, pii, raw) != raw {
+    // A URL that a mask changed (a secret or personal data in it) is dropped as a whole: a masked
+    // URL (`?token=[…]`, `••••`) is not an indicator anyone can match.
+    if sanitize_line(red, pii, raw) != raw {
         return None;
     }
     // Link credentials never travel in an indicator feed.
@@ -153,25 +155,25 @@ impl BundleBuilder {
     }
 }
 
-/// Builds a STIX 2.1 JSON bundle from `snap` with secret and PII masking enabled.
-pub fn export_bundle(snap: &Snapshot, pretty: bool) -> (Vec<u8>, usize) {
-    export_bundle_with_mask(snap, pretty, true)
-}
-
-/// Builds a STIX 2.1 JSON bundle from `snap`. When `mask` is `true`, secrets are hidden via
-/// `SecretMode::Hide` and personal data is redacted via [`Pii`] and `foca_analysis::pii::redact`;
-/// when `mask` is `false`, full values are exported.
-pub fn export_bundle_with_mask(snap: &Snapshot, pretty: bool, mask: bool) -> (Vec<u8>, usize) {
+/// Builds a STIX 2.1 JSON bundle from `snap`. `hide_secrets` hides secret values
+/// (`SecretMode::Hide`); `redact_pii` redacts personal data via [`Pii`] and
+/// `foca_analysis::pii::redact`. With both off, full values are exported.
+pub fn export_bundle(
+    snap: &Snapshot,
+    pretty: bool,
+    hide_secrets: bool,
+    redact_pii: bool,
+) -> (Vec<u8>, usize) {
     let red = Redactor::new(
         snap,
-        if mask {
+        if hide_secrets {
             SecretMode::Hide
         } else {
             SecretMode::Full
         },
         Lang::Ru,
     );
-    let pii_owned = mask.then(|| Pii::new(snap));
+    let pii_owned = redact_pii.then(|| Pii::new(snap));
     let pii = pii_owned.as_ref();
     let ts = timestamp_or_default(snap);
     let mut b = BundleBuilder::new();
@@ -457,9 +459,10 @@ pub fn export_bundle_with_mask(snap: &Snapshot, pretty: bool, mask: bool) -> (Ve
                 "created_by_ref": producer_id,
                 "abstract": format!("FOCA-rs exposure summary for {proj_clean}"),
                 "content": format!(
-                    "Findings: {}, Hosts: {}, Secrets detected (values redacted): {}",
+                    "Findings: {}, Hosts: {}, Secrets detected{}: {}",
                     snap.findings.len(),
                     snap.hosts.len(),
+                    if hide_secrets { " (values redacted)" } else { "" },
                     snap.secrets.len()
                 ),
                 "object_refs": valid_refs,

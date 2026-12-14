@@ -1232,7 +1232,12 @@ pub fn export_with_log(
         ExportFormat::Stix => {
             slug = "stix".into();
             let scoped = ioc_snapshot(raw_subset.as_ref().unwrap_or(raw_snap));
-            let (bytes, count) = crate::formats::stix::export_bundle(&scoped, o.pretty);
+            let (bytes, count) = crate::formats::stix::export_bundle(
+                &scoped,
+                o.pretty,
+                !o.include_secrets,
+                o.redact_pii,
+            );
             (bytes, "json", "application/json", count)
         }
         ExportFormat::Sarif => {
@@ -1247,16 +1252,8 @@ pub fn export_with_log(
         file_name: safe::file_name_ext(&format!("{stem}_{slug}_{date}"), ext),
         mime,
         count,
-        secrets: if fmt == ExportFormat::Stix {
-            false
-        } else {
-            o.include_secrets
-        },
-        pii_redacted: if fmt == ExportFormat::Stix {
-            true
-        } else {
-            o.redact_pii
-        },
+        secrets: o.include_secrets,
+        pii_redacted: o.redact_pii,
     }
 }
 

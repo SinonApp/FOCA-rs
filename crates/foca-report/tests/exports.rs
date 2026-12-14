@@ -122,7 +122,41 @@ fn maltego_graph_links_every_finding() {
 }
 
 #[test]
-fn stix_2_1_bundle_valid_referential_integrity_and_never_leaks_secrets() {
+fn stix_masking_follows_the_export_options() {
+    let snap = &fixture().snap;
+    let stix = |include_secrets: bool, redact_pii: bool| {
+        export_with_log(
+            snap,
+            &fixture().log,
+            ExportKind::All,
+            ExportFormat::Stix,
+            &ExportOptions {
+                include_secrets,
+                redact_pii,
+                pretty: true,
+                ..Default::default()
+            },
+        )
+    };
+    // masking off by default: the user's own export keeps full values
+    let full = stix(true, false);
+    assert!(full.secrets && !full.pii_redacted);
+    let txt = String::from_utf8(full.bytes).unwrap();
+    let person = snap
+        .emails
+        .iter()
+        .map(|e| e.addr.clone())
+        .find(|a| !a.is_empty())
+        .expect("fixture has an e-mail");
+    assert!(txt.contains(&person.to_ascii_lowercase()), "{person}");
+    let masked = stix(false, true);
+    assert!(!masked.secrets && masked.pii_redacted);
+    let txt = String::from_utf8(masked.bytes).unwrap();
+    assert!(!txt.contains(&person.to_ascii_lowercase()), "{person}");
+}
+
+#[test]
+fn stix_2_1_bundle_valid_referential_integrity_and_masked_secrets() {
     let snap = &fixture().snap;
     let a = export_with_log(
         snap,
@@ -130,14 +164,14 @@ fn stix_2_1_bundle_valid_referential_integrity_and_never_leaks_secrets() {
         ExportKind::All,
         ExportFormat::Stix,
         &ExportOptions {
-            include_secrets: true,
-            redact_pii: false,
+            include_secrets: false,
+            redact_pii: true,
             pretty: true,
             ..Default::default()
         },
     );
     assert!(a.file_name.ends_with(".json") && a.file_name.contains("stix"));
-    assert!(!a.secrets, "STIX bundle must never expose raw secrets");
+    assert!(!a.secrets, "secrets hidden on request");
     assert!(a.pii_redacted);
     let txt = String::from_utf8(a.bytes).unwrap();
     for sec in snap.secrets.iter().filter(|s| s.kind != "host") {
@@ -248,6 +282,7 @@ fn stix_drops_urls_that_carried_secrets() {
         ExportKind::All,
         ExportFormat::Stix,
         &ExportOptions {
+            include_secrets: false,
             pretty: true,
             ..Default::default()
         },
