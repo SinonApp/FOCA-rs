@@ -2546,7 +2546,15 @@
     back: true,
     tab: "data",
     actions: p => [
-      { icon: "share", act: `dt-ent-share:${p.type}`, label: F.t("data.share_card", "Поделиться карточкой") },
+      ...(ENT_KIND[p.type]
+        ? [
+            {
+              icon: "share",
+              act: `dt-ent-share:${p.type}`,
+              label: F.t("data.share_card", "Поделиться карточкой"),
+            },
+          ]
+        : []),
       { icon: "more", act: "menu", label: F.t("app.menu", "Меню") },
     ],
     render: params =>
@@ -2576,16 +2584,38 @@
   });
   // Share a card: person → users dictionary/table, host → hosts, software → software (Markdown, no secrets).
   const ENT_KIND = { person: "users", host: "hosts", software: "software", email: "emails", path: "paths" };
+  // The core matches export `items` by name: software by "name version" (or name), paths by the path, while
+  // the list routes of these cards carry an index.
+  function entShareKey(type, id) {
+    const sid = String(id);
+    if (type === "software") {
+      const sw = /^\d+$/.test(sid)
+        ? demo.software[+sid]
+        : demo.software.find(x => x.id === sid || x.name === sid);
+      return sw ? (sw.ver ? `${sw.name} ${sw.ver}` : sw.name) : "";
+    }
+    if (type === "path") {
+      const dbPaths = F.db.paths || [];
+      if (!/^\d+$/.test(sid)) return sid;
+      const item = dbPaths[+sid] || { path: demo.folders[+sid] };
+      return (item && item.path) || "";
+    }
+    return sid;
+  }
   F.actions["dt-ent-share"] = type => {
     if (F.isDemo) {
       F.snack(F.t("data.card_exported_pdf_without", "Карточка экспортирована в PDF без секретов (демо)"));
       return;
     }
     const params = F.cur && F.cur.p,
-      kind = ENT_KIND[type || (params && params.type)] || "findings";
-    const items = params && params.id ? [F.decode(params.id)] : undefined;
+      t = type || (params && params.type),
+      kind = ENT_KIND[t];
+    const key = params && params.id != null ? entShareKey(t, F.decode(params.id)) : "";
+    // Cards without an exportable table (pc, printer, os, doc) or an unresolved entity share nothing.
+    if (!kind || !key)
+      return F.snack(F.t("data.card_share_unavailable", "Эту карточку нельзя экспортировать"));
     F.api
-      .export_build(kind, "md", { items, secrets: false })
+      .export_build(kind, "md", { items: [key], secrets: false })
       .then(r => F.api.platform_share({ path: r.path, name: r.name, mime: "text/markdown" }))
       .then(
         r => {

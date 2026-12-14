@@ -2349,6 +2349,41 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
       /function cveOpen\(raw\)[\s\S]{0,80}cveSheet\(raw\)/.test(data),
     "data.js: technology CVE sheet must be registered through cveKey/cveSheet, not the raw summary",
   );
+  // Export: canonical kinds, real subsets, ZIP name of the whole project in CSV.
+  await F.api.project_open("contoso");
+  const exDocs = await F.api.export_build("documents", "csv", {});
+  const exLog = await F.api.export_build("requests-log", "csv", {});
+  const exAll = await F.api.export_build("all", "csv", { evidence: false });
+  const fids = F.db.findings.slice(0, 2).map(f => f.id);
+  const exSub = await F.api.export_build("findings", "csv", { ids: fids });
+  ok(
+    G,
+    /_documents_/.test(exDocs.name) && /_requests-log_/.test(exLog.name) && exAll.name.endsWith(".zip"),
+    "export_build: canonical kinds or the project ZIP name " +
+      JSON.stringify([exDocs.name, exLog.name, exAll.name]),
+  );
+  ok(
+    G,
+    exSub.count === fids.length && exAll.secrets === false,
+    "export_build: ids subset or evidence:false ignored",
+  );
+  const rp = SRC("screens/reports.js");
+  const colAll = (rp.match(/all: \{\s*Находки:[\s\S]*?\}/) || [""])[0];
+  ok(
+    G,
+    /"requests-log"/.test(colAll) &&
+      /"documents"/.test(colAll) &&
+      !/:\s*"(docs|log)"/.test(colAll) &&
+      /export_build\(apiKind\(exp\.o\.kind\)/.test(rp) &&
+      /"SHA-256"|"Выходной IP"|Риск: "scope"|Утечки: "found"/.test(rp) === false,
+    "reports.js: export kinds/columns must use the core ids and honest labels",
+  );
+  const fd = SRC("screens/findings.js");
+  ok(
+    G,
+    /"fd-bulk-export"[\s\S]{0,600}kind: "findings",\s*ids,/.test(fd),
+    "findings.js: bulk export must pass the selected ids",
+  );
 }
 
 // Summary.

@@ -1323,5 +1323,6 @@
   "data.locale": "Локаль / кодова сторінка",
   "graph.from_text_n": "З тексту ({n})",
   "graph.square_printers": "Квадрат: мережеві та локальні принтери",
-  "data.cve_no_product": "Продукт для списку CVE не визначено"
+  "data.cve_no_product": "Продукт для списку CVE не визначено",
+  "data.card_share_unavailable": "Цю картку не можна експортувати"
 }

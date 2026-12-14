@@ -944,13 +944,32 @@
     report_delete: (id, project) => {
       const rid = +id;
       const pid = project || cur();
+      let undo = null;
       if (!project || project === cur()) {
+        const dbIdx = F.db.reports.findIndex(r => r.id === rid);
+        const rec = dbIdx >= 0 ? F.db.reports[dbIdx] : null;
         F.db.reports = F.db.reports.filter(r => r.id !== rid);
         const idx = REPORTS_VIEW.history.findIndex(r => r.id === rid);
         if (idx >= 0) REPORTS_VIEW.history.splice(idx, 1);
         F.emit("db", { kind: "reports" });
+        // A refused delete puts the record back where it was (same project only).
+        if (rec)
+          undo = () => {
+            if (cur() !== pid || F.db.reports.some(r => r.id === rid)) return;
+            F.db.reports.splice(Math.min(dbIdx, F.db.reports.length), 0, rec);
+            if (!REPORTS_VIEW.history.some(r => r.id === rid))
+              REPORTS_VIEW.history.splice(
+                Math.min(idx >= 0 ? idx : dbIdx, REPORTS_VIEW.history.length),
+                0,
+                rec,
+              );
+            F.emit("db", { kind: "reports" });
+          };
       }
-      return run("report_delete", { project: pid, id: rid });
+      return run("report_delete", { project: pid, id: rid }).catch(e => {
+        if (undo) undo();
+        throw e;
+      });
     },
     // --- Android platform (docs/API.md, "Platform commands"; stubs in demo mode) ---
     platform_share: o => run("platform_share", { project: cur(), ...o }),

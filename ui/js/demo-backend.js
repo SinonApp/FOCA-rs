@@ -8409,25 +8409,28 @@
   };
   function exportBuild(st, a) {
     const fmt = a.fmt || "csv",
-      o = a.opts || {},
-      kind = a.kind || "all";
+      o = a.opts || {};
+    // The core accepts both the canonical kinds and the short aliases of older UIs.
+    const kind = { documents: "docs", "requests-log": "log", requests: "log" }[a.kind] || a.kind || "all";
     const live = st.docs.filter(d => !d.deleted);
     const n = Array.isArray(o.items)
       ? o.items.length
-      : ({
-          findings: st.findings.length,
-          users: st.people.length,
-          emails: st.emails.length,
-          paths: st.paths.length,
-          software: st.software.length,
-          hosts: st.hosts.length,
-          docs: live.length,
-          log: live.length * 2,
-        }[kind] ?? live.length + st.findings.length + st.people.length + st.hosts.length);
+      : Array.isArray(o.ids) && (kind === "findings" || kind === "docs")
+        ? o.ids.filter(id => (kind === "docs" ? live : st.findings).some(x => x.id === +id)).length
+        : ({
+            findings: st.findings.length,
+            users: st.people.length,
+            emails: st.emails.length,
+            paths: st.paths.length,
+            software: st.software.length,
+            hosts: st.hosts.length,
+            docs: live.length,
+            log: live.length * 2,
+          }[kind] ?? live.length + st.findings.length + st.people.length + st.hosts.length);
     const ext =
       fmt === "maltego" && o.mal === "graphml"
         ? "graphml"
-        : fmt === "md" && o.md !== "one"
+        : (fmt === "md" && o.md !== "one") || (fmt === "csv" && kind === "all")
           ? "zip"
           : EXPORT_EXT[fmt] || "csv";
     const slug =
@@ -8458,7 +8461,7 @@
       path: `Download/FOCA-rs/${name}`,
       size: kbStr(n * per * (kind === "log" ? 0.4 : 1) + 2),
       count: n,
-      secrets: fmt === "stix" ? false : !o.mask,
+      secrets: fmt === "stix" || (kind === "all" && o.evidence === false) ? false : !o.mask,
       pii_redacted: fmt === "stix" ? true : !!o.mask,
     };
   }

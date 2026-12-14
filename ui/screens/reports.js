@@ -55,7 +55,7 @@
         "Хост",
         "CVE",
         "CVSS",
-        "Источник",
+        "URL",
         "Описание",
         "Рекомендация",
         "Доказательство",
@@ -64,6 +64,10 @@
       secrets: true,
       pii: false,
       items: () => FND().map(f => `${SEV[f.sev] || ""}: ${f.title} (${f.host})`),
+      itemsOf: ids =>
+        FND()
+          .filter(f => ids.includes(f.id))
+          .map(f => `${SEV[f.sev] || ""}: ${f.title} (${f.host})`),
     },
     users: {
       get l() {
@@ -79,7 +83,7 @@
       l: "E-mail",
       icon: "mail",
       n: () => F.db.emails.length,
-      fields: ["Адрес", "Имя", "Источник", "Утечки"],
+      fields: ["Адрес", "Имя", "Источник", "Найден"],
       pii: true,
       items: () => F.db.emails.map(e => e.addr),
     },
@@ -107,7 +111,7 @@
       },
       icon: "server",
       n: () => demo.hosts.length,
-      fields: ["Имя", "IP", "Роль", "Технологии", "Облако", "Риск"],
+      fields: ["Имя", "IP", "Роль", "Технологии", "Облако", "Скоуп"],
       items: () => demo.hosts.map(h => h.name),
     },
     docs: {
@@ -116,7 +120,7 @@
       },
       icon: "doc",
       n: () => F.sel.docsLive().length,
-      fields: ["Имя файла", "URL", "Автор", "ПО", "Создан", "Размер", "SHA-256"],
+      fields: ["Имя файла", "URL", "Автор", "ПО", "Создан", "Размер", "Флаги"],
       pii: true,
       items: () =>
         F.sel
@@ -130,7 +134,7 @@
       },
       icon: "log",
       n: () => F.sel.requests().total,
-      fields: ["Время", "Метод", "URL", "Код ответа", "Модуль", "Выходной IP"],
+      fields: ["Время", "Метод", "URL", "Код ответа", "Модуль", "Хост"],
       items: () => F.sel.requests().sample,
     },
     all: {
@@ -144,7 +148,17 @@
         demo.hosts.length +
         F.sel.docsLive().length +
         demo.software.length,
-      fields: ["Находки", "Люди", "E-mail", "Хосты", "Документы", "ПО", "Пути", "Журнал запросов"],
+      fields: [
+        "Находки",
+        "Люди",
+        "E-mail",
+        "Хосты",
+        "Документы",
+        "ПО",
+        "Пути",
+        "Журнал запросов",
+        "Доказательства и секреты",
+      ],
       off: ["Журнал запросов"],
       secrets: true,
       pii: true,
@@ -169,14 +183,14 @@
       Документов: F.t("reports.fld_12", "Документов"),
       Адрес: F.t("reports.fld_13", "Адрес"),
       Имя: F.t("reports.fld_14", "Имя"),
-      Утечки: F.t("reports.fld_15", "Утечки"),
+      Найден: F.t("reports.fld_found", "Найден в документах"),
       Путь: F.t("reports.fld_16", "Путь"),
       Документ: F.t("reports.fld_17", "Документ"),
       Версия: F.t("reports.fld_18", "Версия"),
       Роль: F.t("reports.fld_19", "Роль"),
       Технологии: F.t("reports.fld_20", "Технологии"),
       Облако: F.t("reports.fld_21", "Облако"),
-      Риск: F.t("reports.fld_22", "Риск"),
+      Скоуп: F.t("reports.fld_scope", "Скоуп"),
       "Имя файла": F.t("reports.fld_23", "Имя файла"),
       Автор: F.t("reports.fld_24", "Автор"),
       ПО: F.t("reports.fld_25", "ПО"),
@@ -186,13 +200,14 @@
       Метод: F.t("reports.fld_29", "Метод"),
       "Код ответа": F.t("reports.fld_30", "Код ответа"),
       Модуль: F.t("reports.fld_31", "Модуль"),
-      "Выходной IP": F.t("reports.fld_32", "Выходной IP"),
+      Флаги: F.t("reports.fld_flags", "Флаги"),
       Находки: F.t("reports.fld_33", "Находки"),
       Люди: F.t("reports.fld_34", "Люди"),
       Хосты: F.t("reports.fld_35", "Хосты"),
       Документы: F.t("reports.fld_36", "Документы"),
       Пути: F.t("reports.fld_37", "Пути"),
       "Журнал запросов": F.t("reports.fld_38", "Журнал запросов"),
+      "Доказательства и секреты": F.t("reports.fld_evidence_secrets", "Доказательства и секреты"),
     })[f] || f;
   const kindOf = k => KINDS[k] || KINDS.all;
 
@@ -321,16 +336,16 @@
       Хост: "host",
       CVE: "cve",
       CVSS: "cvss",
-      Источник: "url",
+      URL: "url",
       Описание: "description",
       Рекомендация: "recommendation",
       Доказательство: "evidence",
     },
     users: { Логин: "login", ФИО: "name", Отдел: "role", Компьютер: "pc", Документов: "docs" },
-    emails: { Адрес: "addr", Имя: "name", Источник: "source", Утечки: "found" },
+    emails: { Адрес: "addr", Имя: "name", Источник: "source", Найден: "found" },
     paths: { Путь: "path", Хост: "host", Документ: "docs" },
     software: { Название: "name", Версия: "version", Документов: "docs", EOL: "eol", CVE: "cve" },
-    hosts: { Имя: "name", IP: "ip", Роль: "role", Технологии: "tech", Облако: "cloud", Риск: "scope" },
+    hosts: { Имя: "name", IP: "ip", Роль: "role", Технологии: "tech", Облако: "cloud", Скоуп: "scope" },
     docs: {
       "Имя файла": "name",
       URL: "url",
@@ -338,7 +353,7 @@
       ПО: "software",
       Создан: "created",
       Размер: "size",
-      "SHA-256": "flags",
+      Флаги: "flags",
     },
     log: {
       Время: "time",
@@ -346,17 +361,18 @@
       URL: "url",
       "Код ответа": "status",
       Модуль: "module",
-      "Выходной IP": "host",
+      Хост: "host",
     },
     all: {
       Находки: "findings",
       Люди: "users",
       "E-mail": "emails",
       Хосты: "hosts",
-      Документы: "docs",
+      Документы: "documents",
       ПО: "software",
       Пути: "paths",
-      "Журнал запросов": "log",
+      "Журнал запросов": "requests-log",
+      "Доказательства и секреты": "evidence",
     },
   };
   const exp = (F.state.export = {
@@ -428,7 +444,7 @@
   const togRow = (on, act, t, s, cls = "") =>
     `<div class="row rp-tg ${cls}">${""}<div class="body"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="tail">${ui.toggle(on, act, `aria-label="${esc(t)}"`)}</div></div>`;
   const fileName = () =>
-    `${(F.project ? F.project.name : "foca").replace(/\..*$/, "")}_${exp.fmt === "dict" ? "dict-" + exp.dict : slug[exp.o.kind] || "export"}_${F.sel.scope.today}.${exp.fmt === "maltego" && exp.mal === "graphml" ? "graphml" : exp.fmt === "md" && exp.md === "many" ? "zip" : EXT[exp.fmt]}`;
+    `${(F.project ? F.project.name : "foca").replace(/\..*$/, "")}_${exp.fmt === "dict" ? "dict-" + exp.dict : slug[exp.o.kind] || "export"}_${F.sel.scope.today}.${exp.fmt === "maltego" && exp.mal === "graphml" ? "graphml" : (exp.fmt === "md" && exp.md === "many") || (exp.fmt === "csv" && (exp.o.kind || "all") === "all") ? "zip" : EXT[exp.fmt]}`;
   const estSize = () => {
     const n = exp.fmt === "dict" ? dictItems(exp.dict).length : (exp.o.count ?? kindOf(exp.o.kind).n() ?? 0);
     const per = { dict: 0.02, csv: 0.25, json: 0.6, maltego: 0.3, md: 0.9 }[exp.fmt] || 0.3;
@@ -656,12 +672,30 @@
       },
       e => F.snack(F.t("reports.save_fail", "Не удалось сохранить: ") + e.message),
     );
-  const shareReport = h => {
-    if (F.isTauri) nativeShare({ report: h.id, name: h.name });
+  const curPid = () => (F.project ? F.project.id : null);
+  // `pid` is captured when the user taps: a delayed share must not send a file of the project opened meanwhile.
+  const shareReport = (h, pid) => {
+    if (!h) return;
+    if (pid && pid !== curPid()) return;
+    if (F.isTauri) nativeShare({ ...(pid ? { project: pid } : {}), report: h.id, name: h.name });
     else F.shareSheet(h.name, sizeOf(h));
   };
+  // Canonical kind ids of the core (`ExportKind::slug`); the screen keeps its short internal names.
+  const KIND_API = { docs: "documents", log: "requests-log" };
+  const apiKind = kind => KIND_API[kind] || kind || "all";
+  // "Evidence and secrets" of the whole-project export is an option, not a table.
+  const exportColumns = () => {
+    if (exp.fmt === "dict") return undefined;
+    const cols = selectedColumns();
+    return (exp.o.kind || "all") === "all" ? cols.filter(c => c !== "evidence") : cols;
+  };
+  const exportEvidence = () => {
+    const kind = exp.o.kind || "all";
+    if (kind !== "all" && kind !== "findings") return undefined;
+    return selectedColumns().includes("evidence");
+  };
   const exportNow = () =>
-    F.api.export_build(exp.o.kind || "all", exp.fmt, {
+    F.api.export_build(apiKind(exp.o.kind), exp.fmt, {
       dict: exp.dict,
       delim: exp.delim,
       bom: exp.bom,
@@ -673,19 +707,32 @@
       lower: !!exp.lower,
       uniq: !!exp.uniq,
       variants: !!exp.variants,
-      columns: exp.fmt === "dict" ? undefined : selectedColumns(),
-      ids: exp.o.ids,
+      columns: exportColumns(),
+      evidence: exportEvidence(),
+      ids: Array.isArray(exp.o.ids) && exp.o.ids.length ? exp.o.ids.slice() : undefined,
       mask: !!exp.mask,
       items:
         exp.fmt === "dict" && exp.dict !== "logins" && exp.dict !== "context"
           ? dictItems(exp.dict)
           : exp.o.items,
     });
+  // One export at a time: a double tap on Save/Share must not build (and overwrite) the same file twice.
+  let exportJob = null;
+  const exportOnce = () => {
+    if (exportJob) return null;
+    const job = exportNow();
+    exportJob = job;
+    const done = () => {
+      if (exportJob === job) exportJob = null;
+    };
+    job.then(done, done);
+    return job;
+  };
   Object.assign(F.actions, {
     "rp-ex-fmt": id => {
       if (id === "list") {
         const k = kindOf(exp.o.kind);
-        const items = exp.o.items || k.items();
+        const items = exp.o.items || (exp.o.ids && k.itemsOf ? k.itemsOf(exp.o.ids) : k.items());
         F.clipWrite(items.join("\n"));
         F.closeSheet();
         F.snack(
@@ -760,17 +807,20 @@
     },
     // The file is built by the core (export_build): name, size, path; the screen only shows the result.
     "rp-ex-save": () => {
+      const pid = curPid();
+      const job = exportOnce();
+      if (!job) return;
       if (F.isTauri) {
-        exportNow().then(
+        job.then(
           r => {
             F.closeSheet();
-            return nativeSave({ path: r.path, name: r.name });
+            return nativeSave({ project: pid, path: r.path, name: r.name });
           },
           e => F.snack(F.t("reports.failed", "Не удалось: ") + e.message),
         );
         return;
       }
-      exportNow().then(
+      job.then(
         r => {
           F.closeSheet();
           F.snack(F.t("reports.saved_path", { path: r.path }, "Сохранено: {path}"), {
@@ -782,10 +832,13 @@
       );
     },
     "rp-ex-share": () => {
-      exportNow().then(
+      const pid = curPid();
+      const job = exportOnce();
+      if (!job) return;
+      job.then(
         r => {
           F.closeSheet();
-          if (F.isTauri) nativeShare({ path: r.path, name: r.name });
+          if (F.isTauri) nativeShare({ project: pid, path: r.path, name: r.name });
           else setTimeout(() => F.shareSheet(r.name, r.size), 260);
         },
         e => F.snack(F.t("reports.failed", "Не удалось: ") + e.message),
@@ -1405,13 +1458,15 @@
     },
     "rp-h-share": id => {
       const h = findHist(id);
+      const pid = curPid();
       F.closeSheet();
-      setTimeout(() => shareReport(h), 260);
+      setTimeout(() => shareReport(h, pid), 260);
     },
     "rp-h-save": id => {
       const h = findHist(id);
+      const pid = curPid();
       F.closeSheet();
-      if (h) nativeSave({ report: h.id, name: h.name });
+      if (h) nativeSave({ ...(pid ? { project: pid } : {}), report: h.id, name: h.name });
     },
     "rp-h-again": id => {
       const h = findHist(id);
@@ -1433,9 +1488,18 @@
       if (!F.state._rpDelTimers) F.state._rpDelTimers = new Map();
       const prevT = F.state._rpDelTimers.get(key);
       if (prevT) clearTimeout(prevT);
+      // Puts the entry back once (Undo or a failed delete), never as a second row.
+      const putBack = () => {
+        if (curPid() !== pid || reps.history.some(h => h.id === hist.id)) return;
+        reps.history.splice(Math.min(i, reps.history.length), 0, hist);
+        F.render(true);
+      };
       const t = setTimeout(() => {
         F.state._rpDelTimers.delete(key);
-        F.api.report_delete(hist.id, pid);
+        F.api.report_delete(hist.id, pid).catch(e => {
+          putBack();
+          F.snack(F.t("reports.delete_fail", "Не удалось удалить отчёт: ") + ((e && e.message) || e));
+        });
       }, 4200); // Deletion in the core happens after the Undo window.
       F.state._rpDelTimers.set(key, t);
       F.snack(F.t("reports.deleted", { name: hist.name }, "Отчёт «{name}» удалён"), {
@@ -1445,10 +1509,7 @@
             clearTimeout(curT);
             F.state._rpDelTimers.delete(key);
           }
-          if ((F.project ? F.project.id : null) === pid) {
-            reps.history.splice(i, 0, hist);
-            F.render(true);
-          }
+          putBack();
         },
       });
     },
@@ -2169,8 +2230,9 @@
     },
     "rp-b-share": () => {
       const h = reps.last;
+      const pid = curPid();
       F.closeSheet();
-      setTimeout(() => shareReport(h), 260);
+      setTimeout(() => shareReport(h, pid), 260);
     },
     // PDF file: the core builds HTML, the phone renders it off-screen into <exports>/<name>.pdf
     // (platform_pdf); system printing (platform_print) stays the fallback.

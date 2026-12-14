@@ -650,12 +650,16 @@
       );
     },
     "fd-bulk-export": () => {
-      const n = state.sel.size;
+      // Only ids of findings that still exist: the core exports exactly this subset.
+      const ids = [...state.sel].map(Number).filter(id => Number.isFinite(id) && byId(id));
+      const n = ids.length;
       exitSel();
+      if (!n) return;
       if (F.exportSheet)
         F.exportSheet({
           title: F.t("findings.export_n", { n: plural(n) }, "Экспорт: {n}"),
           kind: "findings",
+          ids,
           count: n,
         });
       else F.snack(F.t("findings.export_demo", { n: plural(n) }, "Экспорт {n}: готово (демо)"));
