@@ -32,6 +32,9 @@ pub(crate) struct CMap {
     codespace: Vec<(u8, u32, u32)>,
     map: HashMap<(u8, u32), String>,
     ranges: Vec<(u8, u32, u32, RangeDst)>,
+    /// `reach[i]`: highest code covered by `ranges[..=i]` of the same byte length (ranges are
+    /// sorted by start), so a lookup walks back only while an earlier range can still cover it.
+    reach: Vec<u32>,
 }
 
 fn be_code(b: &[u8]) -> Option<(u8, u32)> {
@@ -94,6 +97,19 @@ impl CMap {
             }
         }
         cm.ranges.sort_by_key(|&(l, a, _, _)| (l, a));
+        let mut prev: Option<(u8, u32)> = None;
+        cm.reach = cm
+            .ranges
+            .iter()
+            .map(|&(l, _, b, _)| {
+                let r = match prev {
+                    Some((pl, pr)) if pl == l => pr.max(b),
+                    _ => b,
+                };
+                prev = Some((l, r));
+                r
+            })
+            .collect();
         cm
     }
 
@@ -176,8 +192,11 @@ impl CMap {
         let pos = self
             .ranges
             .partition_point(|&(l, a, _, _)| (l, a) <= (len, code));
-        for &(l, a, b, ref d) in self.ranges[..pos].iter().rev().take(16) {
-            if l != len {
+        // the nearest range starting at or before the code that covers it wins; walking back
+        // stops once no earlier range of this length reaches the code
+        for i in (0..pos).rev() {
+            let (l, a, b, ref d) = self.ranges[i];
+            if l != len || self.reach.get(i).is_some_and(|r| *r < code) {
                 break;
             }
             if code <= b {
@@ -554,6 +573,24 @@ mod tests {
         assert_eq!(cm.lookup(2, 0x9999), None);
         assert!(cm.in_codespace(2, 0x1234));
         assert!(!cm.in_codespace(1, 0x12));
+    }
+
+    #[test]
+    fn cmap_wide_range_under_many_later_ranges() {
+        // one wide range, then 20 narrower ones starting inside it; a code past them all is
+        // still covered by the wide one
+        let mut src = String::from("1 beginbfrange <0000> <FFFF> <0041> endbfrange\n");
+        src.push_str("20 beginbfrange ");
+        for i in 0..20u32 {
+            let a = 0x1000 + i * 0x200;
+            src.push_str(&format!("<{a:04X}> <{:04X}> <0410> ", a + 0x100));
+        }
+        src.push_str("endbfrange");
+        let cm = CMap::parse(src.as_bytes());
+        assert_eq!(cm.lookup(2, 0x1005).as_deref(), Some("\u{0415}"));
+        assert_eq!(cm.lookup(2, 0x1150).as_deref(), Some("\u{1191}"));
+        assert_eq!(cm.lookup(2, 0xF000).as_deref(), Some("\u{F041}"));
+        assert_eq!(cm.lookup(1, 0x10), None);
     }
 
     #[test]

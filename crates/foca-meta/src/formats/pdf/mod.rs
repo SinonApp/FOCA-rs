@@ -219,29 +219,41 @@ impl<'a> Pdf<'a> {
                 }
             }
         }
-        // 4. trailers and xref streams
+        // 4. trailers and xref streams. Past the limit the oldest one and the newest ones are
+        // kept: the newest trailer holds the current /Root, /Info, /ID and /Encrypt.
+        const MAX_TRAILERS: usize = 1000;
+        let mut cand: Vec<(usize, Option<usize>)> = Vec::new();
         let mut i = 0;
         while let Some(at) = find(b, b"trailer", i) {
-            if pdf.trailers.len() >= 1000 {
-                break;
-            }
             i = at + 7;
-            let mut lx = Lex::new(b, at + 7, max_depth);
-            if let Some(Obj::Dict(d)) = lx.parse(0) {
-                pdf.trailers.push((at, d));
-            }
+            cand.push((at, None));
         }
-        for o in &pdf.objs {
-            if pdf.trailers.len() >= 1000 {
-                break;
-            }
+        for (k, o) in pdf.objs.iter().enumerate() {
             if let Obj::Stream(d, _, _) = &o.obj {
                 if dname(d, "Type") == Some("XRef") {
-                    pdf.trailers.push((o.pos, d.clone()));
+                    cand.push((o.pos, Some(k)));
                 }
             }
         }
-        pdf.trailers.sort_by_key(|t| t.0);
+        cand.sort_unstable();
+        if cand.len() > MAX_TRAILERS {
+            cand.drain(1..cand.len() - (MAX_TRAILERS - 1));
+        }
+        for (at, obj) in cand {
+            match obj {
+                Some(k) => {
+                    if let Obj::Stream(d, _, _) = &pdf.objs[k].obj {
+                        pdf.trailers.push((at, d.clone()));
+                    }
+                }
+                None => {
+                    let mut lx = Lex::new(b, at + 7, max_depth);
+                    if let Some(Obj::Dict(d)) = lx.parse(0) {
+                        pdf.trailers.push((at, d));
+                    }
+                }
+            }
+        }
         for v in pdf.versions.values_mut() {
             let objs = &pdf.objs;
             v.sort_by_key(|&i| objs.get(i).map_or(0, |o| o.pos));
@@ -1785,6 +1797,25 @@ mod tests {
         let res = pdf.decode(&dict, 0, compressed.len(), &ctx).unwrap();
         assert!(res.is_none());
         assert_eq!(ctx.remaining(), 512);
+    }
+}
+
+#[cfg(test)]
+mod trailer_tests {
+    #[test]
+    fn newest_trailer_wins_past_the_trailer_limit() {
+        let mut pdf = String::from(
+            "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+             2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n\
+             3 0 obj << /Title (Old title) >> endobj\n\
+             4 0 obj << /Title (Current title) >> endobj\n",
+        );
+        for _ in 0..1200 {
+            pdf.push_str("trailer << /Root 1 0 R /Info 3 0 R >>\n");
+        }
+        pdf.push_str("trailer << /Root 1 0 R /Info 4 0 R >>\n%%EOF");
+        let m = crate::extract(pdf.as_bytes(), Some("a.pdf"), &crate::Limits::default()).unwrap();
+        assert_eq!(m.title.as_deref(), Some("Current title"));
     }
 }
 
