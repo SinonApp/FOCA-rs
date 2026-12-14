@@ -2447,6 +2447,16 @@
                 scan.paused = st.paused;
                 scan.pauseReason = st.paused ? st.pause_reason || reason : null;
               }
+              // Only the page lost the network (the device monitor still sees it): the core keeps the scan
+              // running, so say so instead of leaving the offline banner next to a running scan.
+              if (on && reason === "offline" && st && st.paused === false)
+                F.snack(
+                  F.t(
+                    "scan.offline_page_only",
+                    "Сеть пропала только у окна приложения, устройство на связи: скан продолжается.",
+                  ),
+                  { ms: 6000 },
+                );
               derive();
               refresh();
             },

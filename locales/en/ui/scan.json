@@ -786,6 +786,7 @@
   "scan.core_error": "core error",
   "scan.failed": "Failed: {err}",
   "scan.snack_paused": "Scan paused: downloads and requests are stopped",
+  "scan.offline_page_only": "Only the app window lost the network, the device is still online: the scan continues.",
   "scan.still_offline": "Still no network: the scan resumes on its own when it is back",
   "scan.back_online": "The network is back, the scan resumed",
   "scan.ks_off_snack": "The kill switch is off. Requests would go from your real IP. Turn it on in network settings",
