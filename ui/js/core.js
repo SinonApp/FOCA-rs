@@ -30,6 +30,19 @@
     }
   };
   F.ic = ic;
+  // Android bridge (system bars, language, ready). A WebMessageListener object exposes only
+  // postMessage("name|arg|..."); older WebViews inject an object with the methods themselves.
+  F.native = (name, ...args) => {
+    const n = window.FocaNative;
+    if (!n) return;
+    try {
+      if (typeof n[name] === "function") n[name](...args);
+      else if (typeof n.postMessage === "function")
+        n.postMessage(
+          [name, ...args.map(a => (a === true ? "1" : a === false ? "0" : String(a ?? "")))].join("|"),
+        );
+    } catch (_) {}
+  };
   F.actions = F.actions || {};
   // ⋮ menu items: { id, icon, label, sub, act, order, chev, show() }; screens may append their own
   // (F.menuItems.push(...)). icon/label/sub may be functions evaluated when the menu opens.
@@ -186,9 +199,7 @@
       if (bundle.setting) i18nState.setting = bundle.setting;
       i18nState.uiCode = bundle.ui_code || uiCodeOf(i18nState.lang);
       // Native notifications and the verify screen follow the UI language.
-      try {
-        if (window.FocaNative && FocaNative.setLang) FocaNative.setLang(i18nState.lang);
-      } catch (_) {}
+      F.native("setLang", i18nState.lang);
       if (bundle.ui && typeof bundle.ui === "object") i18nState.dict = bundle.ui;
       // Finding texts written by the core in Russian are rendered from this catalog (ui/js/ftext.js).
       if (F.ftext) F.ftext.setCatalog(i18nState.lang, bundle.findings || null);
@@ -253,9 +264,7 @@
     const bar = getComputedStyle(document.documentElement).getPropertyValue("--bar").trim();
     const m = $('meta[name="theme-color"]');
     if (m) m.content = bar;
-    try {
-      window.FocaNative && FocaNative.setBars(t === "dark", bar);
-    } catch (e) {}
+    F.native("setBars", t === "dark", bar);
   };
   // The native side calls window.__setInsets(top, bottom, left, right) with CSS pixel values.
   window.__setInsets = (t, b, l, r) => {
@@ -1666,8 +1675,6 @@
     // (F.parentOf) instead of closing the app.
     syncTrap();
     if (F.flushNotices) F.flushNotices();
-    try {
-      window.FocaNative && FocaNative.ready();
-    } catch (e) {}
+    F.native("ready");
   };
 })();

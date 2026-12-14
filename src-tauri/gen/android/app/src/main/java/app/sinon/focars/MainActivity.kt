@@ -11,9 +11,12 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import app.tauri.plugin.JSObject
 import app.sinon.focars.platform.AppLocale
 import app.sinon.focars.platform.BackLogic
+import app.sinon.focars.platform.BridgeLogic
 import app.sinon.focars.platform.FLog
 import app.sinon.focars.platform.FocaBus
 import app.sinon.focars.platform.FocaPlugin
@@ -228,7 +231,7 @@ class MainActivity : TauriActivity() {
       WindowCompat.setDecorFitsSystemWindows(window, false)
       window.statusBarColor = Color.TRANSPARENT
       window.navigationBarColor = Color.TRANSPARENT
-      webView.addJavascriptInterface(Bridge(), "FocaNative")
+      installBridge(webView)
       // System bar insets go to CSS variables; the WebView itself draws edge to edge.
       ViewCompat.setOnApplyWindowInsetsListener(webView) { _, wi ->
         val b = wi.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -249,22 +252,55 @@ class MainActivity : TauriActivity() {
     w.post { try { w.evaluateJavascript(js, null) } catch (_: Throwable) {} }
   }
 
-  inner class Bridge {
-    /** Sets the system bar icon color for the theme: dark=true means light icons. */
-    @JavascriptInterface fun setBars(dark: Boolean, color: String) {
-      runOnUiThread {
-        try {
-          WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
-          }
-          window.decorView.setBackgroundColor(Color.parseColor(color))
-        } catch (_: Throwable) {}
+  /**
+   * `FocaNative` for the app page only: a WebMessageListener limited to the app origin and the main
+   * frame where the WebView supports it, otherwise a JavascriptInterface that checks the main frame
+   * URL on the UI thread before acting (see [BridgeLogic]).
+   */
+  private fun installBridge(webView: WebView) {
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+      WebViewCompat.addWebMessageListener(webView, "FocaNative", BridgeLogic.APP_ORIGINS) { _, msg, _, isMainFrame, _ ->
+        if (!isMainFrame) return@addWebMessageListener
+        val call = BridgeLogic.parse(try { msg.data } catch (_: Throwable) { null }) ?: return@addWebMessageListener
+        dispatch(call)
       }
+    } else {
+      webView.addJavascriptInterface(Bridge(), "FocaNative")
     }
-    /** Stores the UI language so native notifications and dialogs follow the app setting. */
-    @JavascriptInterface fun setLang(lang: String?) { try { AppLocale.save(this@MainActivity, lang) } catch (_: Throwable) {} }
-    /** Called when the page has loaded and needs the current insets. */
-    @JavascriptInterface fun ready() { FLog.i("UI загружен"); uiReady = true; pushInsets(); pushRoute(); pushShared(); main.post { attachBack("ready") } }
+  }
+
+  /** Runs a bridge call on the UI thread when the main frame shows the app page. */
+  private fun guarded(call: BridgeLogic.Call) {
+    runOnUiThread {
+      if (BridgeLogic.originAllowed(web?.url)) dispatch(call) else FLog.w("FocaNative: вызов ${call.name} не со страницы приложения отклонён")
+    }
+  }
+
+  private fun dispatch(call: BridgeLogic.Call) {
+    when (call.name) {
+      "setBars" -> setBars(call.args[0] == "1" || call.args[0] == "true", call.args[1])
+      "setLang" -> try { AppLocale.save(this, call.args[0]) } catch (_: Throwable) {}
+      "ready" -> { FLog.i("UI загружен"); uiReady = true; pushInsets(); pushRoute(); pushShared(); main.post { attachBack("ready") } }
+    }
+  }
+
+  /** Sets the system bar icon color for the theme: dark=true means light icons. */
+  private fun setBars(dark: Boolean, color: String) {
+    runOnUiThread {
+      try {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+          isAppearanceLightStatusBars = !dark
+          isAppearanceLightNavigationBars = !dark
+        }
+        window.decorView.setBackgroundColor(Color.parseColor(color))
+      } catch (_: Throwable) {}
+    }
+  }
+
+  /** Fallback bridge for WebViews without WebMessageListener; every call is origin-checked. */
+  inner class Bridge {
+    @JavascriptInterface fun setBars(dark: Boolean, color: String) = guarded(BridgeLogic.Call("setBars", listOf(if (dark) "1" else "0", color)))
+    @JavascriptInterface fun setLang(lang: String?) = guarded(BridgeLogic.Call("setLang", listOf(lang ?: "")))
+    @JavascriptInterface fun ready() = guarded(BridgeLogic.Call("ready", emptyList()))
   }
 }
