@@ -34,6 +34,14 @@ if [[ -f "$prefix/.stamp" && "$(cat "$prefix/.stamp")" == "$stamp" ]]; then
   exit 0
 fi
 
+# Fail early and clearly (before any download) when the build tools are missing.
+if ! command -v cmake >/dev/null; then
+  echo "build-tesseract: cmake not found. Install cmake 3.18+ (apt-get install cmake ninja-build)," >&2
+  echo "  or set FOCA_OCR_PREFIX to a directory with lib/libtesseract.a and lib/libleptonica.a" >&2
+  echo "  to reuse an existing build. Without either, foca-ocr builds with OCR unavailable." >&2
+  exit 3
+fi
+
 work="$prefix/work"
 src_cache=${FOCA_OCR_SRC_DIR:-$prefix/../src}
 mkdir -p "$work" "$src_cache" "$prefix/lib"

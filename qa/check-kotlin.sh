@@ -23,6 +23,21 @@ for f in tauri.settings.gradle app/tauri.build.gradle.kts app/proguard-tauri.pro
 done
 [ -f "$KT_OUT/TauriActivity.kt" ] || missing=1
 
+# The cargo step builds foca-ocr, whose Tesseract build needs cmake. Without cmake and without a
+# prebuilt FOCA_OCR_PREFIX the Kotlin check still runs (OCR is just left out of the .so), unless
+# FOCA_OCR_REQUIRED is set, which would fail deep inside cargo: say so up front.
+ocr_cache=${CARGO_TARGET_DIR:-$ROOT/target}/native/aarch64-linux-android/lib
+if [ $missing = 1 ] && [ -z "${FOCA_OCR_PREFIX:-}" ] && ! command -v cmake >/dev/null \
+  && ! { [ -f "$ocr_cache/libtesseract.a" ] && [ -f "$ocr_cache/libleptonica.a" ]; }; then
+  hint="cmake not found: install it (apt-get install cmake ninja-build) or set FOCA_OCR_PREFIX to a
+  directory with lib/libtesseract.a and lib/libleptonica.a (empty .a files are enough for this check)"
+  if [ -n "${FOCA_OCR_REQUIRED:-}" ] && [ "${FOCA_OCR_REQUIRED}" != 0 ]; then
+    echo "FAIL: FOCA_OCR_REQUIRED is set but Tesseract cannot be built. $hint" >&2
+    exit 1
+  fi
+  echo "note: $hint. Continuing without OCR in the native library."
+fi
+
 cd "$GEN"
 ABI=(-PtargetList=aarch64 -ParchList=arm64 -PabiList=arm64-v8a)
 if [ $missing = 1 ]; then

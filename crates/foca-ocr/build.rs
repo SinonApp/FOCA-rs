@@ -68,6 +68,14 @@ fn link(target: &str) -> Result<(), String> {
                 .status();
             match status {
                 Ok(s) if s.success() => {}
+                // Exit code 3: the script found no cmake (its message is in the build output).
+                Ok(s) if s.code() == Some(3) => {
+                    return Err(format!(
+                        "cmake not found, cannot build Tesseract for {target}; install cmake or \
+                         set FOCA_OCR_PREFIX to a directory with lib/libtesseract.a and \
+                         lib/libleptonica.a"
+                    ))
+                }
                 Ok(s) => {
                     return Err(format!(
                         "scripts/build-tesseract.sh failed for {target}: {s}"
