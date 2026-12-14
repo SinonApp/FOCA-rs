@@ -44,8 +44,16 @@ Drop-down lists across the app (AI provider, model and reasoning level, findings
 ## Proxy, Tor, v2rayNG, Kill Switch & DNS
 
 - **HTTP / SOCKS5 / Tor / v2rayNG:** Configure custom HTTP or SOCKS5 proxies (`settings.net.type/addr`), Tor via Orbot (`127.0.0.1:9050`), or an external local v2rayNG proxy (`127.0.0.1:10808`). Use the built-in Check proxy tool (`proxy_check`) to verify connectivity, exit IP class (`ip_kind`), and latency. You can also route specific HTTP source groups through the proxy. The embedded WebView routes through the same proxy (`ProxyController`, with `localhost` bypass); if Android cannot apply the proxy to WebView, requests fail closed rather than leaking directly.
-- **Kill switch:** If your VPN or proxy drops mid-scan, the scan immediately stops or pauses (`kill_action: stop|pause`) so your real IP is never exposed. Enforced by Rust policy (`src-tauri/src/policy.rs`) reacting to Kotlin network callbacks (`DeviceMonitor.kt`).
-- **DNS:** `dns_mode` supports `auto` (default: routes via DoH through the proxy when a proxy is enabled), `system`, or `doh`. When Android's system Private DNS is enabled, direct UDP DNS queries and `AXFR` may be blocked.
+- **HTTPS proxies are refused:** a proxy of type `https` (TLS to the proxy itself) is not supported. The HTTP client, raw TCP modules (ports, DNS over TCP), the proxy check and the WebView sync all refuse it with one error instead of quietly using plain HTTP, and Settings shows a warning under the proxy type. Choose HTTP or SOCKS5 (`socks5h`, DNS resolved by the proxy).
+- **Kill switch:** If your VPN or proxy drops mid-scan, the scan stops or pauses so your real IP is not exposed. With the kill switch on, *When the tunnel drops* offers Stop the scan (default) or Pause the scan (`net.kill_action: stop|pause`). Pause applies to passive scans: the scan resumes when the tunnel is back. An active scan always stops. On Android the device monitor also reports a dead local proxy port (Orbot or v2rayNG stopped while the VPN interface stays up), and that counts as a dropped tunnel. Enforced by Rust policy (`src-tauri/src/policy.rs`) reacting to Kotlin network callbacks (`DeviceMonitor.kt`).
+- **DNS:** Settings → Network → DNS offers System and Custom resolver. The app saves the choice as `net.dns` and `net.dns_mode`; settings from older versions without `dns_mode` are read from `net.dns`. The modes:
+  - `system` without a proxy: address lookups go through the Android system resolver, so Android Private DNS applies; other record types (MX, TXT, NS) use the public fallback servers.
+  - `system` or `auto` with a proxy: DNS-over-HTTPS inside the proxy, so lookups never bypass it.
+  - `custom`: the servers you enter (`net.dns_custom`, IPs with an optional port, separated by commas, semicolons or spaces), over TCP through the proxy when one is on. An entry that cannot be used is reported as an error; the app never swaps in a public resolver on its own.
+  - `doh`: DNS-over-HTTPS, optionally with your own endpoint URL.
+  
+  The DNS card states what Android Private DNS affects in the current mode. Zone transfers (`AXFR`) and queries to the target's name servers always use the scanner's own DNS client over TCP/UDP 53; a carrier, public Wi-Fi or VPN may block them.
+- **Scope checks behind a proxy:** when a proxied scope check gets no DNS answer, the request is refused rather than sent unchecked.
 - FOCA-rs never scrapes or auto-selects public/free proxy lists: only proxies explicitly configured by you are used ([ADR-0012](../adr/0012-no-captcha-solving-no-public-proxies.md)).
 
 ## Speed: Concurrency, RPS & Timeouts

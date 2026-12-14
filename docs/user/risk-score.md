@@ -8,6 +8,7 @@ engine (`rules::risk_score`) and the UI (`FOCA_RULES.riskScore` in `ui/js/sel.js
 
 Every finding counts except false positives, fixed findings and findings tagged `out_of_scope`
 (environment context, for example Shodan data of a host outside the scope). Info findings weigh 0.
+A severity you set by hand is used as is: calibration caps and re-analysis do not change it.
 
 ## Formula
 

@@ -14,6 +14,7 @@
 - [Are Plugins Safe?](#are-plugins-safe)
 - [How to Report a Problem and Send Logs](#how-to-report-a-problem-and-send-logs)
   - [Clearing logs](#clearing-logs)
+- [A File Shared from Another App Does Not Open](#a-file-shared-from-another-app-does-not-open)
 - [The App Crashed](#the-app-crashed)
 - [Update Fails to Install](#update-fails-to-install)
 
@@ -103,6 +104,10 @@ API keys, tokens, and passwords are automatically scrubbed from exported logs (`
 - **Clear app logs** (Debug screen, Actions) deletes the core and Android logs and crash reports. Projects and their request logs stay.
 - **Clear request log** (Debug screen, Requests tab, or the Request log export sheet in Reports) deletes the open project's request records: the whole log, records older than 7, 30 or 90 days, or one finished scan. The sheet shows how many records go; hold the button to confirm. Records of a scan that is still running are kept, and a running scan cannot be cleared on its own. Reports built afterwards have a shorter Request log section; findings and documents are not touched.
 - **Quick tools → Log → Clear** empties the quick tools request journal (in memory, it also resets when the app restarts).
+
+## A File Shared from Another App Does Not Open
+
+Files sent through Share → FOCA-rs are copied into the app but not opened until you agree: the hygiene screen lists them with their sizes and asks Check or Decline. This stops another app from making FOCA-rs parse a file in the background. Limits: up to 20 files, 50 MB per file and 100 MB per share; larger files are skipped and counted. For bigger files use Quick tools → File or offline analysis, where you pick the files yourself (up to 100 MB per file).
 
 ## The App Crashed
 

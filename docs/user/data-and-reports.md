@@ -33,6 +33,9 @@ Core finding rule families (spanning document metadata, forensics, secrets, infr
 | Site Recon & Web Audit | `recon.favicon`, `recon.outdated_tech`, `recon.js_secret`, `recon.sourcemap`, `recon.robots_hidden`, `recon.bucket_*`, `recon.code_mentions`, `recon.web.*` | `foca-recon` |
 
 - **Triage:** Mark findings as Confirmed (included in reports), False positive (hidden from reports), or Fixed (remediated by the client). Triage states persist across rescans because finding IDs are deterministic hashes of rule + object. Findings belonging to deleted documents are never auto-marked "Fixed", and manual "Fixed" states are never overwritten on rescan.
+- **CVSS and KEV on a finding:** the CVSS shown is the highest real score of the finding's CVEs, labelled with the CVSS version from the data (for example `CVSS 3.1`). A finding without CVE data shows a value estimated from its severity, marked "≈". In findings titled "(CISA KEV)" the CVEs listed in the KEV catalog carry a KEV mark and the rest are plain CVE pills; KEV counters use the KEV CVEs only. A severity you set by hand is marked "Set manually": calibration caps and re-analysis do not change it, and its CVSS stays the real one.
+- **Confidence and surface:** finding cards show the confidence (confirmed, likely, heuristic) and the attack surface (organisation server, workstations, DNS, cloud, documents) that the [risk score](risk-score.md) uses.
+- **Old links:** when findings are joined (one personal data value across documents, Office and product merges, KEV deduplication, the CT summary), the joined finding remembers the ids it took over. An old link or notification opens that finding directly.
 - **Remediation Playbooks:** Tap Remediation plan (Playbook) on any finding card (`finding_playbook`) to open a localized (`EN`/`RU`/`UA`) step-by-step fix guide with effort estimates, responsible roles, copyable verification commands (raw secrets and raw evidence are never interpolated into commands), a verification checklist, and standard references.
 
 ## Data, HIBP & Contextual Wordlists
@@ -104,9 +107,17 @@ Choosing PDF builds the self-contained HTML report and renders it straight into 
 
 Quick export (`export_build`) supports:
 
-- **Security & TI formats:** OASIS STIX 2.1 JSON bundle (for MISP, OpenCTI, and SIEM: deterministic IDs, referential integrity, forcibly masked secrets & PII), `nuclei -l` target list (`.txt` of normalized in-scope URLs/endpoints), and `httpx -l` host/origin list (`.txt`).
-- **Classic formats:** Plain list, `.txt` dictionary (usernames, e-mails, paths, contextual pentest wordlist), `CSV`, `JSON`, `Maltego CSV`, `GraphML`, and `Markdown`.
-- Optional inclusion of the project's `request_log` audit trail (actual count of requests sent).
+- **Security & TI formats:** OASIS STIX 2.1 JSON bundle (for MISP, OpenCTI, and SIEM: deterministic IDs, referential integrity; only live, in-scope URLs, files and hosts; false positives and fixed findings are left out), `nuclei -l` target list (`.txt` of normalized in-scope URLs/endpoints), and `httpx -l` host/origin list (`.txt`). Excluded names block their subdomains too; a project without targets lists only hosts the scan placed in scope.
+- **Classic formats:** Plain list, `.txt` dictionary (usernames, e-mails, paths, contextual pentest wordlist), `CSV`, `JSON`, `Maltego CSV`, `GraphML`, `Markdown` and `SARIF`.
+
+What goes into the file:
+
+- **Data kinds:** Findings, Users, E-mails, Paths, Software, Hosts, Documents, Request log, or All project data. All project data includes every ticked kind, Documents and the request log included. The app sends the kind ids `documents` and `requests-log`; the core also accepts `docs` and `log`.
+- **Columns:** each ticked column is exported under its label. Findings have a Source column, e-mails a Leaks column, hosts a Risk column, and documents a SHA-256 column filled from the stored files. An empty or unknown column list (API callers) gives the default visible columns without evidence.
+- **Evidence and secrets:** for Findings and All project data this box controls the evidence column and the secrets table. Unticked, neither is written.
+- **Masking:** off by default in every format, STIX included: values are exported in full. Tick Mask personal data and secrets to mask phones, IBAN, tax numbers, cards, e-mails, names and secrets. Masking also hides credentials in links (`user:pass@`); STIX never carries link credentials.
+- **Subsets:** bulk selection in a list and the Share button of a finding or document card export only the chosen items (`opts.ids`) in every format that can hold a subset: CSV, JSON, Markdown, STIX, SARIF, Maltego, GraphML, httpx and nuclei. A card that cannot be exported says so instead of sharing an empty file.
+- **E-mail dictionary:** the same list as the e-mail counter and the copy action, without role mailboxes such as `info@`. The e-mail table keeps role mailboxes with a role column.
 
 ## Encrypted `.foca.enc` Project Bundles
 
