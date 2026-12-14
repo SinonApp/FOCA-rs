@@ -243,6 +243,12 @@ async fn reextract_reparses_stored_files_and_keeps_triage() {
         .iter()
         .any(|v| v["stage"] == "file" && v["name"] == "report.pdf"));
     assert_eq!(evs.last().unwrap()["stage"], "done");
+    // one denominator through all phases: the analysis progress is scaled to the run total
+    let total = evs.last().unwrap()["total"].clone();
+    for v in evs.iter().filter(|v| v["stage"] == "analysis") {
+        assert_eq!(v["total"], total, "{v}");
+        assert!(v["done"].as_u64() <= total.as_u64(), "{v}");
+    }
 
     // every live document carries the current revision, the deleted one keeps none
     let rv = revs(e.dir.path(), &id);

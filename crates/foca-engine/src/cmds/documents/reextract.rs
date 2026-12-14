@@ -449,7 +449,7 @@ impl Engine {
         tracing::info!(target: "foca::engine", "повторный анализ {project}: режим {mode}, документов {}, всего {total}", todo.len());
         self.reextract_progress(project, "start", done, total, "");
         let mut stop: Option<&'static str> = None;
-        for (i, d) in todo.into_iter().enumerate() {
+        for d in todo {
             if cancel.is_cancelled() {
                 stop = Some("cancelled");
                 break;
@@ -532,12 +532,10 @@ impl Engine {
             {
                 let g = lock(&db);
                 g.set_reextract_mark(d.doc.id, &mark)?;
-                // the run record follows every few documents (resume needs only the marks)
-                if i % 10 == 9 {
-                    run["done"] = json!(done);
-                    run["tally"] = json!(tally);
-                    g.set_setting(RUN_KEY, &run)?;
-                }
+                // the run record follows every document: a killed process loses no accounting
+                run["done"] = json!(done);
+                run["tally"] = json!(tally);
+                g.set_setting(RUN_KEY, &run)?;
             }
             tokio::task::yield_now().await;
         }
@@ -557,21 +555,41 @@ impl Engine {
         let proj = project.to_string();
         let cancel2 = cancel.clone();
         let run_for_summary = run.clone();
+        let yielded = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let yielded2 = yielded.clone();
         let summary_opt = tokio::task::spawn_blocking(move || -> Result<Option<Value>, CmdError> {
             let mut last_emit = std::time::Instant::now();
+            // The analysis covers every document of the project; its progress is scaled to the
+            // run's own total so the counter keeps one denominator through all phases.
             let mut on_prog = |d_a: usize, t_a: usize| {
                 if d_a == t_a
                     || d_a.is_multiple_of(5)
                     || last_emit.elapsed() >= std::time::Duration::from_millis(250)
                 {
                     last_emit = std::time::Instant::now();
-                    e.reextract_progress(&proj, "analysis", d_a as u64, t_a as u64, "");
+                    let scaled = (d_a as u64)
+                        .saturating_mul(total)
+                        .checked_div(t_a as u64)
+                        .unwrap_or(total)
+                        .min(total);
+                    e.reextract_progress(&proj, "analysis", scaled, total, "");
                 }
+            };
+            // a scan has priority here too: the analysis stops before it writes anything
+            let stop_now = || {
+                if cancel2.is_cancelled() {
+                    return true;
+                }
+                let scan = e.active_scan_id().is_some();
+                if scan {
+                    yielded2.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+                scan
             };
             let Some(new) = crate::analysis::insights::reanalyze_cancellable(
                 &db2,
                 None,
-                &|| cancel2.is_cancelled(),
+                &stop_now,
                 &mut on_prog,
             )?
             else {
@@ -617,10 +635,16 @@ impl Engine {
         .map_err(CmdError::internal)??;
         let Some(summary) = summary_opt else {
             lock(&db).set_setting(RUN_KEY, &run)?;
-            let ev = json!({ "type": "reextract", "project": project, "stage": "cancelled",
+            let stage =
+                if yielded.load(std::sync::atomic::Ordering::SeqCst) && !cancel.is_cancelled() {
+                    "yielded"
+                } else {
+                    "cancelled"
+                };
+            let ev = json!({ "type": "reextract", "project": project, "stage": stage,
                 "done": done, "total": total, "name": "" });
             self.emit(ev.clone());
-            tracing::info!(target: "foca::engine", "повторный анализ {project}: отменён на этапе анализа");
+            tracing::info!(target: "foca::engine", "повторный анализ {project}: {stage} на этапе анализа");
             return Ok(ev);
         };
         tracing::info!(target: "foca::engine", "повторный анализ {project}: готово {}", summary);
