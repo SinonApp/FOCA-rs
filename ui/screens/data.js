@@ -799,7 +799,7 @@
     const top = (c.cves || []).slice(0, 10);
     return (
       ui.secH(F.t("data.vulnerabilities_nvd", "Уязвимости (NVD)"), c.matched) +
-      `<div class="chips wrap">${cvePills(c)}</div><div class="list">${top.map(cveRow).join("")}</div>` +
+      `<div class="chips wrap">${cvePills(c)}</div>${c.match_note ? `<p class="fhint">${ic("info")} ${esc(c.match_note)}</p>` : ""}<div class="list">${top.map(cveRow).join("")}</div>` +
       `<button class="btn block" data-act="cvl:${esc(key)}">${ic("bug")}${esc(F.t("data.cve_show_all", { n: c.matched }, "Показать все CVE ({n})"))}</button>`
     );
   }
@@ -1965,6 +1965,8 @@
   function textContacts(person) {
     const phones = person.phones || [];
     const ids = person.ids || [];
+    // The core keeps the first phones of a person and reports how many more it dropped (`phones_more`).
+    const more = Math.max(0, Number(person.phones_more) || 0);
     if (!phones.length && !ids.length) return "";
     const idLabel = k => F.t(`data.id_${k}`, ID_LABELS[k] || k);
     return (
@@ -1977,7 +1979,9 @@
             sub: esc(F.t("data.phone", "Телефон")),
           }),
         )
-        .join("")}${ids
+        .join(
+          "",
+        )}${more ? ui.row({ lead: ui.leadIcon("phone"), title: `<span class="mono">+${more}</span>`, sub: esc(F.tp("data.phones_more", more, { n: more }, "ещё {n} телефон не показан|ещё {n} телефона не показаны|ещё {n} телефонов не показаны")) }) : ""}${ids
         .map(k =>
           ui.row({
             lead: ui.leadIcon("key", "var(--crit)"),
@@ -2499,13 +2503,19 @@
           pills:
             os.src.map(s => `<span class="pill mute">${esc(s)}</span>`).join("") +
             (os.eol ? `<span class="pill warn">${esc(F.t("data.eol_short", "EOL"))}</span>` : "") +
-            (os.cve > 0 ? `<span class="pill crit">${os.cve} CVE</span>` : ""),
+            // The OS CVE summary opens the same CVE list sheet as software and technologies.
+            (os.cve_sum && (os.cve_sum.known || os.cve_sum.matched)
+              ? `<button class="cvl-tap" data-act="cvl:${esc(cveKey(os.cve_sum, "os:" + os.id, os.name))}" aria-label="${esc(F.t("data.cve_show_list", "Список уязвимостей"))}">${cvePills(os.cve_sum)}</button>`
+              : os.cve > 0
+                ? `<span class="pill crit">${os.cve} CVE</span>`
+                : ""),
           facts: [
             [F.t("data.documents_count", "Документов"), docs.length],
             [F.t("data.users_count", "Пользователей"), users.length || "-"],
             [F.t("data.programs_count", "Программ"), sws.length || "-"],
           ],
         }) +
+        cveBlock(os.cve_sum, "os:" + os.id, os.name) +
         ui.secH(F.t("data.how_detected", "Как определено")) +
         `<div class="kv">${kvr(F.t("data.fields", "Поля"), esc(os.src.join(", ")))}${sws.length ? kvr(F.t("data.programs_2", "Программы"), esc(sws.map(s => s.name).join(", "))) : ""}</div>` +
         docsBlock(docs, F.t("app.documents", "Документы"), null) +

@@ -1276,6 +1276,7 @@
         </div>`
             : ""
         }
+        ${finding.match_note ? `<p class="fhint fd-match">${ic("info")} ${esc(finding.match_note)}</p>` : ""}
         ${finding.cve_query && F.cveUi ? `<button class="btn tonal block fd-cvl" data-act="fd-cvl:${finding.id}">${ic("bug")}${esc(F.t("findings.cve_all", "Все уязвимости продукта"))}</button>` : ""}
         ${finding.mitre ? `<div class="fd-mitre">${ic("target")}<span><small>MITRE ATT&amp;CK</small>${esc(finding.mitre)}</span></div>` : ""}
         ${stdChips(finding)}
