@@ -1688,7 +1688,10 @@
       done();
       return;
     }
-    F.api.scope_set({ excl: cur.concat(v) }).then(done);
+    F.api.scope_set({ excl: cur.concat(v) }).then(done, e => {
+      F.failSnack(e);
+      done();
+    });
   }
   // Removing an exclusion widens the scan area, so it always offers Undo.
   function delExcl(i, done) {
@@ -1705,14 +1708,25 @@
     }
     const cur = ((F.db.scope || {}).excl || []).slice();
     const removed = cur.splice(i, 1)[0];
-    F.api.scope_set({ excl: cur }).then(done);
-    F.snack(tx("launch.excl_removed", { v: removed }, "Исключение «{v}» удалено: адрес попадёт в скан"), {
-      action: () => {
-        const now = ((F.db.scope || {}).excl || []).slice();
-        now.splice(i, 0, removed);
-        F.api.scope_set({ excl: now }).then(done);
+    F.api.scope_set({ excl: cur }).then(
+      () => {
+        done();
+        F.snack(tx("launch.excl_removed", { v: removed }, "Исключение «{v}» удалено: адрес попадёт в скан"), {
+          action: () => {
+            const now = ((F.db.scope || {}).excl || []).slice();
+            now.splice(i, 0, removed);
+            F.api.scope_set({ excl: now }).then(done, e => {
+              F.failSnack(e);
+              done();
+            });
+          },
+        });
       },
-    });
+      e => {
+        F.failSnack(e);
+        done();
+      },
+    );
   }
 
   function leaveSheet() {
@@ -2045,11 +2059,22 @@
     `<label class="flabel" for="${id}">${label}</label><div class="field"><input id="${id}"
       type="${type}" value="${esc(val || "")}" placeholder="${esc(ph)}"></div>`;
   const setScope = (patch, msg, undo) =>
-    F.api.scope_set(patch).then(() => {
-      F.render(true);
-      if (msg)
-        F.snack(msg, undo ? { action: () => F.api.scope_set(undo).then(() => F.render(true)) } : undefined);
-    });
+    F.api.scope_set(patch).then(
+      () => {
+        F.render(true);
+        if (msg)
+          F.snack(
+            msg,
+            undo
+              ? { action: () => F.api.scope_set(undo).then(() => F.render(true), F.failSnack) }
+              : undefined,
+          );
+      },
+      e => {
+        F.render(true);
+        F.failSnack(e);
+      },
+    );
   function targetSheet() {
     F.sheet({
       cls: "la-sheet",

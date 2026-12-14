@@ -712,11 +712,11 @@
           });
         else F.snack(F.t("docs.export_done", { n: pl(n) }, "Экспорт {n} в CSV, готово"));
       } else if (kind === "del") {
-        F.api.doc_delete(ids);
+        F.api.doc_delete(ids).catch(F.failSnack);
         exitSel();
         F.snack(F.t("docs.deleted_n", { n: pl(n) }, "Удалено из проекта: {n}"), {
           action: () => {
-            F.api.doc_restore(ids);
+            F.api.doc_restore(ids).catch(F.failSnack);
             F.render(true);
           },
         });
@@ -1388,11 +1388,11 @@
     },
     "dd-del": id => {
       F.closeSheet();
-      F.api.doc_delete([+id]);
+      F.api.doc_delete([+id]).catch(F.failSnack);
       F.back();
       F.snack(F.t("docs.deleted", "Документ удалён из проекта"), {
         action: () => {
-          F.api.doc_restore([+id]);
+          F.api.doc_restore([+id]).catch(F.failSnack);
           F.render(true);
         },
       });

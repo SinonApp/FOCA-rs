@@ -2505,6 +2505,57 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
   T.release();
   await Promise.all([o1, r3]);
   ok(G, T.F.db.project.id === "dnipro", "api.reload: a reload during project_open must not cancel the open");
+  // Refused optimistic changes are rolled back and reported (rejected promise, no silent false state).
+  const realInvoke = T.B.invokeSync;
+  const refuse = cmds => {
+    T.B.invokeSync = (cmd, args) => {
+      if (cmds.includes(cmd)) throw Object.assign(new Error("refused"), { code: "internal" });
+      return realInvoke(cmd, args);
+    };
+  };
+  const rejects = p =>
+    p.then(
+      () => false,
+      () => true,
+    );
+  await T.F.api.project_open("contoso");
+  const tf = T.F.db.findings.find(x => x.provenance && x.provenance.rule);
+  const tfStatus = tf.status,
+    tfSev = tf.sev;
+  const tdoc = T.F.db.docs.find(d => !d.deleted);
+  await T.F.api.doc_delete([tdoc.id]);
+  const rep0 = T.F.db.reports.length;
+  refuse(["finding_bulk_triage", "finding_update", "doc_restore", "report_delete", "settings_set"]);
+  const rbTriage = await rejects(
+    T.F.api.finding_bulk_triage(tf.provenance.rule, tfStatus === "false" ? "new" : "false", [tf.id]),
+  );
+  const rbUpd = await rejects(T.F.api.finding_update(tf.id, { sev: tfSev === "low" ? "warn" : "low" }));
+  const rbDoc = await rejects(T.F.api.doc_restore([tdoc.id]));
+  const rbRep = rep0 ? await rejects(T.F.api.report_delete(T.F.db.reports[0].id)) : true;
+  const killBefore = T.F.state.settings.net.kill;
+  T.F.state.settings.net.kill = !killBefore;
+  const rbSet = await rejects(T.F.api.settings_set({ net: JSON.parse(JSON.stringify(T.F.db.settings.net)) }));
+  T.B.invokeSync = realInvoke;
+  ok(
+    G,
+    rbTriage &&
+      rbUpd &&
+      rbDoc &&
+      rbRep &&
+      rbSet &&
+      tf.status === tfStatus &&
+      tf.sev === tfSev &&
+      T.F.db.docs.find(d => d.id === tdoc.id).deleted === true &&
+      T.F.db.reports.length === rep0 &&
+      T.F.state.settings.net.kill === killBefore,
+    "api: refused bulk triage / finding update / doc restore / report delete / settings must roll back " +
+      JSON.stringify({
+        st: tf.status,
+        sev: tf.sev,
+        rep: [rep0, T.F.db.reports.length],
+        kill: T.F.state.settings.net.kill,
+      }),
+  );
 }
 
 // Summary.

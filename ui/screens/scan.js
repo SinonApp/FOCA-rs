@@ -2962,7 +2962,7 @@
       F.state.oosSel = [];
       F.render(true);
       F.snack(F.t("oos.bulk.wild_added", { wild }, "{wild} добавлен в скоуп"), {
-        action: () => F.api.scope_set({ targets: prev }).then(() => F.render(true)),
+        action: () => F.api.scope_set({ targets: prev }).then(() => F.render(true), apiErr),
       });
     }, apiErr);
   };
@@ -3115,7 +3115,7 @@
     if (!o) return;
     const back = () => F.api.oos_decide(id, "new").then(() => F.render(true));
     if (o.decision === "scope")
-      F.api.scope_set({ targets: (F.db.scope.targets || []).filter(t => t.v !== o.host) }).then(back);
+      F.api.scope_set({ targets: (F.db.scope.targets || []).filter(t => t.v !== o.host) }).then(back, apiErr);
     else back();
   };
 

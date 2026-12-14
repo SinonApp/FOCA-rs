@@ -1327,5 +1327,6 @@
   "data.card_share_unavailable": "This card cannot be exported",
   "overview.imported_title": "Data imported without a scan",
   "overview.imported_docs": "{n} document analyzed offline|{n} documents analyzed offline",
-  "projects.imported_no_scan": "Imported, no scan"
+  "projects.imported_no_scan": "Imported, no scan",
+  "core.change_failed": "Change not saved: "
 }

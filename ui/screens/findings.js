@@ -188,8 +188,9 @@
     (f.ev ? 1 : 0);
   // Mutations go only through F.api (the shared data layer); the report selection is
   // settings.report.picked[project].
-  const setSt = (id, st) => F.api.finding_set_status(+id, st);
-  const upd = (id, patch) => F.api.finding_update(+id, patch);
+  // A refused change is rolled back by the data layer (the screen re-renders); here the user sees why.
+  const setSt = (id, st) => F.api.finding_set_status(+id, st).catch(F.failSnack);
+  const upd = (id, patch) => F.api.finding_update(+id, patch).catch(F.failSnack);
   const picked = () => F.sel.reportPicked();
   const setPicked = ids =>
     F.api.settings_set({ report: { picked: { [F.db.project.id]: [...new Set(ids)].map(Number) } } });
@@ -1494,16 +1495,17 @@
             ).then(() => F.render(true));
           },
         });
-      });
+      }, F.failSnack);
     },
     "fd-rel": path => {
       if (F.actions["dt-nav"]) F.actions["dt-nav"](path);
       else F.go(path);
     },
     "fd-restore-doc": id => {
-      F.api.doc_restore([+id]);
+      F.api
+        .doc_restore([+id])
+        .then(() => F.snack(F.t("findings.doc_restored", "Документ восстановлен в проекте")), F.failSnack);
       F.render(true);
-      F.snack(F.t("findings.doc_restored", "Документ восстановлен в проекте"));
     },
     "fd-retest": () => runRetest(null),
     "fd-retest-sel": () => {

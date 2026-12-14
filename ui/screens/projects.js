@@ -400,10 +400,16 @@
       F.api
         .project_update(id, { name, client: fieldValue("pp-client").trim(), notes: fieldValue("pp-notes") })
         .then(() => F.api.scope_set({ targets }, id))
-        .then(() => {
-          F.render(true);
-          F.snack(F.t("projects.project_properties_saved", "Свойства проекта сохранены"));
-        });
+        .then(
+          () => {
+            F.render(true);
+            F.snack(F.t("projects.project_properties_saved", "Свойства проекта сохранены"));
+          },
+          e => {
+            F.render(true);
+            F.failSnack(e);
+          },
+        );
     },
     "pj-draft": () => {
       F.state.newDraft = true;

@@ -131,10 +131,13 @@
   const persist = (path, delay = 0) => {
     const sec = String(path).split(".")[0];
     const go = () => {
+      // A refused save is rolled back by the data layer (the screen re-renders); the user sees why.
       if (["net", "power", "sec"].includes(sec))
-        F.api.settings_set({ [sec]: clone(F.db.settings[sec] || {}) });
+        F.api.settings_set({ [sec]: clone(F.db.settings[sec] || {}) }).catch(F.failSnack);
       else if (UI_SECS.includes(sec))
-        F.api.settings_set({ ui: { [sec]: clone({ ...state[sec], updating: undefined, pct: undefined }) } });
+        F.api
+          .settings_set({ ui: { [sec]: clone({ ...state[sec], updating: undefined, pct: undefined }) } })
+          .catch(F.failSnack);
     };
     clearTimeout(persistT[sec]);
     if (delay) persistT[sec] = setTimeout(go, delay);
@@ -175,6 +178,7 @@
   // "Block screenshots" is opt-in and lives straight in core settings (sec.block_shots, missing = off):
   // the legacy sec.hide flag defaulted to on, so it is not reused.
   const shotsOn = () => ((F.db.settings || {}).sec || {}).block_shots === true;
+  let shotsBusy = false;
   const shotsRow = () => {
     const title = F.t("settings.block_shots", "Запретить скриншоты");
     return `<div class="row tap st-tr" data-act="st-shots">${ui.leadIcon("eye-off")}<div class="body"><div class="t">${esc(title)}</div><div class="s">${esc(F.t("settings.block_shots_sub", "Скриншоты и запись экрана запрещены, в списке недавних приложений, пустой экран"))}</div></div><div class="tail">${ui.toggle(shotsOn(), "st-shots", `aria-label="${esc(title)}"`)}</div></div>`;
@@ -280,14 +284,20 @@
       if (tg) F.actions.toggle(null, tg);
       F.state.stRerender !== false && setTimeout(() => F.render(true), 120);
     },
-    "st-shots": (_a, el) => {
-      const on = !shotsOn();
-      F.db.settings = F.db.settings || {};
-      F.db.settings.sec = { ...(F.db.settings.sec || {}), block_shots: on };
-      F.api.settings_set({ sec: { block_shots: on } });
-      const tg = el && (el.classList.contains("toggle") ? el : el.querySelector(".toggle"));
-      if (tg) F.actions.toggle(null, tg);
-      F.state.stRerender !== false && setTimeout(() => F.render(true), 120);
+    // Persist first: the switch shows "on" only once the core has stored it (and set FLAG_SECURE).
+    "st-shots": () => {
+      if (shotsBusy) return;
+      shotsBusy = true;
+      F.api.settings_set({ sec: { block_shots: !shotsOn() } }).then(
+        () => {
+          shotsBusy = false;
+          F.render(true);
+        },
+        e => {
+          shotsBusy = false;
+          F.failSnack(e);
+        },
+      );
     },
     "st-set": a => {
       const [path, v] = a.split(/:(.*)/s);
@@ -1106,11 +1116,11 @@
       }`;
   }
   F.actions["st-ports-top"] = v => {
-    F.api.settings_set({ ports: { top: +v } }).then(() => F.render(true));
+    F.api.settings_set({ ports: { top: +v } }).then(() => F.render(true), F.failSnack);
   };
   document.addEventListener("change", e => {
     if (e.target && e.target.id === "st-ports-list")
-      F.api.settings_set({ ports: { list: e.target.value.trim() } });
+      F.api.settings_set({ ports: { list: e.target.value.trim() } }).catch(F.failSnack);
   });
   F.route("/settings/network", {
     title: () => F.t("settings.network", "Сеть и прокси"),
@@ -1624,7 +1634,7 @@
   Object.assign(F.actions, {
     "st-reveal": v => {
       F.bioClose();
-      F.api.settings_set({ sec: { reveal_min: +v } });
+      F.api.settings_set({ sec: { reveal_min: +v } }).catch(F.failSnack);
       F.render(true);
     },
     "st-pinchange": () => {
@@ -3395,7 +3405,7 @@
             lim: "ocr." + k,
             step: 5,
             get: () => +(ocr[k] || (k === "max_pages" ? 10 : 15)),
-            set: v => F.api.settings_set({ ocr: { [k]: v } }).then(() => F.render(true)),
+            set: v => F.api.settings_set({ ocr: { [k]: v } }).then(() => F.render(true), F.failSnack),
           }),
         )
         .join("")}</div>
@@ -3556,7 +3566,7 @@
     "st-ocr-tog": () => {
       if (!(ocrState.data && ocrState.data.ready)) return;
       const cur = ((F.db.settings || {}).ocr || {}).enabled;
-      F.api.settings_set({ ocr: { enabled: !cur } }).then(() => F.render(true));
+      F.api.settings_set({ ocr: { enabled: !cur } }).then(() => F.render(true), F.failSnack);
     },
     "st-ocr-dl": lang => {
       if (!F.api.ocr_model_download || ocrState.busy) return;
@@ -3601,7 +3611,7 @@
       F.api.settings_set({ ner: { enabled: !cur } }).then(() => {
         loadNer(true);
         F.render(true);
-      });
+      }, F.failSnack);
     },
     "st-ner-dl": () => {
       if (!F.api.ner_model_download || nerState.busy) return;

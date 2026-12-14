@@ -326,7 +326,11 @@
     });
     return view;
   }
+  // Last settings confirmed by the core: a refused settings_set restores the touched sections from it.
+  let settingsOk = {};
+  const plainClone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
   function settingsView(s) {
+    settingsOk = plainClone(s) || {};
     const view = SETTINGS_VIEW;
     // Sections are created inside `s` itself, so screen edits (view setters) land in F.db.settings.
     const net = (s.net = s.net || {}),
@@ -691,7 +695,7 @@
         r => reload("scope").then(() => r),
         e => {
           Object.assign(SCOPE, prev);
-          F.emit("db", { kind: "scope" });
+          F.emit("db", { kind: "scope", rollback: true });
           throw e;
         },
       );
@@ -767,33 +771,56 @@
         },
         e => {
           if (f && prev !== undefined) f.status = prev;
-          F.emit("db", { kind: "findings", id: +id });
+          F.emit("db", { kind: "findings", id: +id, rollback: true });
           throw e;
         },
       );
     },
     finding_bulk_triage: (rule, status, ids = null) => {
       const idSet = Array.isArray(ids) ? new Set(ids.map(Number)) : null;
+      const prev = new Map();
       F.db.findings.forEach(f => {
         const fr = f.provenance && f.provenance.rule;
-        if (fr === rule && (!idSet || idSet.has(f.id))) f.status = status;
+        if (fr === rule && (!idSet || idSet.has(f.id))) {
+          prev.set(f, f.status);
+          f.status = status;
+        }
       });
       F.emit("db", { kind: "findings", rule });
       const args = { project: cur(), rule, status };
       if (Array.isArray(ids)) args.ids = ids.map(Number);
-      return run("finding_bulk_triage", args).then(r => {
-        refreshList();
-        return r;
-      });
+      return run("finding_bulk_triage", args).then(
+        r => {
+          refreshList();
+          return r;
+        },
+        e => {
+          prev.forEach((st, f) => (f.status = st));
+          F.emit("db", { kind: "findings", rule, rollback: true });
+          throw e;
+        },
+      );
     },
     finding_update: (id, patch) => {
       const f = F.db.findings.find(x => x.id === +id);
-      if (f) Object.assign(f, patch);
+      const keys = Object.keys(patch || {}).concat(patch && "sev" in patch ? ["sev_overridden"] : []);
+      const prev = f ? Object.fromEntries(keys.map(k => [k, f[k]])) : null;
+      if (f) {
+        Object.assign(f, patch);
+        if (patch && "sev" in patch) f.sev_overridden = true;
+      }
       F.emit("db", { kind: "findings", id: +id });
-      return run("finding_update", { project: cur(), id: +id, patch }).then(r => {
-        refreshList();
-        return r;
-      });
+      return run("finding_update", { project: cur(), id: +id, patch }).then(
+        r => {
+          refreshList();
+          return r;
+        },
+        e => {
+          if (f) Object.assign(f, prev);
+          F.emit("db", { kind: "findings", id: +id, rollback: true });
+          throw e;
+        },
+      );
     },
     finding_photo_add: (id, photo = {}) =>
       run("finding_photo_add", { project: cur(), id: +id, ...photo }, r => {
@@ -826,23 +853,36 @@
             if (prev.has(d.id)) d.deleted = prev.get(d.id);
           });
           recount();
-          F.emit("db", { kind: "docs" });
+          F.emit("db", { kind: "docs", rollback: true });
           throw e;
         },
       );
     },
     doc_restore: ids => {
       ids = [].concat(ids).map(Number);
+      const prev = new Map();
       F.db.docs.forEach(d => {
-        if (ids.includes(d.id)) d.deleted = false;
+        if (ids.includes(d.id)) {
+          prev.set(d.id, d.deleted);
+          d.deleted = false;
+        }
       });
       recount();
       F.emit("db", { kind: "docs" });
-      return run("doc_restore", { project: cur(), ids }).then(r =>
-        reload("docs").then(() => {
-          refreshList();
-          return r;
-        }),
+      return run("doc_restore", { project: cur(), ids }).then(
+        r =>
+          reload("docs").then(() => {
+            refreshList();
+            return r;
+          }),
+        e => {
+          F.db.docs.forEach(d => {
+            if (prev.has(d.id)) d.deleted = prev.get(d.id);
+          });
+          recount();
+          F.emit("db", { kind: "docs", rollback: true });
+          throw e;
+        },
       );
     },
     // Analytics and hygiene (docs/API.md → "Аналитика", "Гигиена документов").
@@ -916,6 +956,22 @@
         Object.assign(F.db.settings, s);
         settingsView(F.db.settings);
         F.emit("db", { kind: "settings" });
+      }).catch(e => {
+        // Screens edit the settings view before persisting: put the touched sections back (keeping the
+        // section objects, the view is bound to them).
+        const st = F.db.settings;
+        Object.keys(patch || {}).forEach(k => {
+          const was = plainClone(settingsOk[k]);
+          const cur = st[k];
+          if (cur && typeof cur === "object" && !Array.isArray(cur) && was && typeof was === "object") {
+            Object.keys(cur).forEach(x => delete cur[x]);
+            Object.assign(cur, was);
+          } else if (was === undefined) delete st[k];
+          else st[k] = was;
+        });
+        settingsView(st);
+        F.emit("db", { kind: "settings", rollback: true });
+        throw e;
       }),
     key_set: (service, value) =>
       run("key_set", { service, value }, k => {

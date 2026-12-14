@@ -1202,6 +1202,12 @@
    * @param {{action?: Function, label?: string, ms?: number}} [opts] Optional action button (Undo by default).
    */
   // Plain notices go away after 3 s; with an action (Undo) the user gets 5 s. A tap on the text dismisses it.
+  /** Error of a refused change: the data layer has already rolled it back, the user learns why. */
+  F.failSnack = e =>
+    F.snack(
+      F.t("core.change_failed", "Изменение не сохранено: ") +
+        ((e && F.coreMsg ? F.coreMsg(e.message, e.message_msg) : e && e.message) || String(e || "")),
+    );
   F.snack = (text, { action, label = F.t("core.undo", "Отменить"), ms } = {}) => {
     if (ms == null) ms = action ? 5000 : 3000;
     const snackEl = $("#snack");
@@ -1647,7 +1653,8 @@
     // Live screens: a data/scan event re-renders the current screen without losing scroll position.
     if (F.on) {
       F.on("scan", ev => liveRefresh("scan", ev), { late: true });
-      F.on("db", d => liveRefresh("db", d), { late: true });
+      // A rolled back optimistic change re-renders every live screen, even one that ignores data events.
+      F.on("db", d => liveRefresh("db", d, !!(d && d.rollback)), { late: true });
       F.on("net", d => liveRefresh("net", d), { late: true });
     }
     // The fingerprint session closes when the app goes to background.
