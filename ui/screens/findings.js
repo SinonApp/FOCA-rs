@@ -1108,6 +1108,26 @@
   }
   F.findingSuccessor = successorOf;
   const goneTitle = id => (F.findingTitles && F.findingTitles[id]) || seenTitles[seenKey(id)] || null;
+  // CVSS as the core reports it: the version label comes from the data, a band estimate is marked "≈".
+  function cvssBadge(f) {
+    const v = Number(f.cvss);
+    if (f.cvss == null || !Number.isFinite(v)) return "";
+    const est = f.cvss_estimated === true;
+    const ver = f.cvss_version ? `CVSS ${f.cvss_version}` : "CVSS";
+    const hint = est
+      ? F.t("findings.cvss_estimated", "Оценка по важности: точный балл CVSS для этой находки неизвестен")
+      : "";
+    return `<span class="fd-cvss sev-${f.sev}${est ? " est" : ""}"${hint ? ` title="${esc(hint)}"` : ""}><b>${est ? "≈" : ""}${v.toFixed(1)}</b><small>${esc(ver)}${est ? ` · ${esc(F.t("findings.cvss_est_short", "оценка"))}` : ""}</small></span>`;
+  }
+  // CVEs of the CISA KEV catalogue (`kev_cves`, a subset of `cve`); older cores send no such field.
+  const kevSet = f => new Set((Array.isArray(f.kev_cves) ? f.kev_cves : []).filter(c => f.cve.includes(c)));
+  const cveOrder = f => {
+    const kev = kevSet(f);
+    return [...f.cve.filter(c => kev.has(c)), ...f.cve.filter(c => !kev.has(c))];
+  };
+  const cvePill = (c, kev) =>
+    `<a class="pill ${kev ? "crit fd-kev" : "info"} fd-cve" href="#"
+            data-act="fd-cve:${esc(c)}"${kev ? ` title="${esc(F.t("findings.kev_hint", "Есть в каталоге CISA KEV: эксплуатируется в атаках"))}"` : ""}>${ic("link")}${esc(c)}${kev ? '<span class="fd-kev-tag">KEV</span>' : ""}</a>`;
   function renderDetail(params) {
     const finding = byId(params.id);
     if (finding) seenTitles[seenKey(finding.id)] = finding.title;
@@ -1214,7 +1234,7 @@
     return `
       ${F.dataTrail ? F.dataTrail.html() : ""}
       <div class="card pad fd-hero sev-${finding.sev}">
-        <div class="fd-hero-top">${ui.sev(finding.sev)}<span class="fd-cat">${ic(CAT_IC[finding.category])}${esc(CAT[finding.category])}</span>${inRep ? `<span class="pill info">${ic("report")}${esc(F.t("findings.in_report", "В отчёте"))}</span>` : ""}</div>
+        <div class="fd-hero-top">${ui.sev(finding.sev)}${finding.sev_overridden ? `<span class="pill mute fd-sev-ovr" title="${esc(F.t("findings.sev_overridden_hint", "Важность изменена вручную: повторный анализ её не меняет"))}">${ic("flag")}${esc(F.t("findings.sev_overridden", "Изменено вручную"))}</span>` : ""}<span class="fd-cat">${ic(CAT_IC[finding.category])}${esc(CAT[finding.category])}</span>${inRep ? `<span class="pill info">${ic("report")}${esc(F.t("findings.in_report", "В отчёте"))}</span>` : ""}</div>
         <h1 class="fd-h1">${esc(finding.title)}</h1>
         <button class="fd-status st-${finding.status}" data-act="fd-status:${finding.id}"
           aria-label="${esc(F.t("findings.status_aria", { st: ST[finding.status].l }, "Статус: {st}. Изменить"))}">
@@ -1223,13 +1243,10 @@
         ${
           finding.cvss != null || finding.cve.length || finding.mitre
             ? `<div class="fd-scores">
-          ${finding.cvss != null ? `<span class="fd-cvss sev-${finding.sev}"><b>${finding.cvss.toFixed(1)}</b><small>CVSS 3.1</small></span>` : ""}
-          ${finding.cve
+          ${cvssBadge(finding)}
+          ${cveOrder(finding)
             .slice(0, 5)
-            .map(
-              c => `<a class="pill info fd-cve" href="#"
-            data-act="fd-cve:${esc(c)}">${ic("link")}${esc(c)}</a>`,
-            )
+            .map(c => cvePill(c, kevSet(finding).has(c)))
             .join(
               "",
             )}${finding.cve.length > 5 ? `<span class="pill mute fd-cve-more">+${finding.cve.length - 5}</span>` : ""}

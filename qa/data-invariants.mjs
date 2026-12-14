@@ -2392,6 +2392,39 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
       /function successorOf[\s\S]{0,300}aliases/.test(fd),
     "findings.js: ghost selection ids, toolbar of a replaced finding or successor redirect regressed",
   );
+  // CVSS/KEV contract of the finding DTO, kept by the demo backend.
+  await F.api.project_open("contoso");
+  const kevF = F.db.findings.filter(x => /CISA KEV/.test(x.title));
+  ok(
+    G,
+    kevF.length > 0 &&
+      kevF.every(x => x.kev_cves.length > 0 && x.kev_cves.every(c => x.cve.includes(c))) &&
+      kevF.some(x => x.kev_cves.length < x.cve.length),
+    "demo: KEV findings must carry a non-empty kev_cves subset of cve",
+  );
+  ok(
+    G,
+    F.db.findings.every(
+      x =>
+        x.cvss == null ||
+        ((x.cvss_estimated === true || x.cvss_estimated === false) &&
+          (x.cvss_estimated || typeof x.cvss_version === "string")),
+    ) && F.db.findings.some(x => x.cvss_estimated === true),
+    "demo: cvss_version/cvss_estimated missing on findings with a CVSS",
+  );
+  const sevTarget = F.db.findings[0];
+  await F.api.finding_update(sevTarget.id, { sev: sevTarget.sev === "low" ? "warn" : "low" });
+  await F.api.project_open("contoso");
+  ok(
+    G,
+    F.db.findings.find(x => x.id === sevTarget.id).sev_overridden === true,
+    "demo: a manual severity must set sev_overridden",
+  );
+  ok(
+    G,
+    !/CVSS 3\.1</.test(fd) && /cvss_version/.test(fd) && /cvss_estimated/.test(fd) && /kev_cves/.test(fd),
+    "findings.js: CVSS label must come from cvss_version and KEV pills from kev_cves",
+  );
 }
 
 // Summary.

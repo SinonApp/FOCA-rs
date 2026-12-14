@@ -2282,6 +2282,14 @@
   }
 
   // ---------------- findings ----------------
+  // KEV subset and CVSS of a software KEV finding (core: the first catalogued CVE of a product is in KEV
+  // when its score is critical, the same rule as `demoCveSum`); the CVSS is the real maximum of its CVEs.
+  function demoKevCvss(s) {
+    const cves = (s.cves || []).filter(Array.isArray);
+    const kev = cves.filter((c, i) => i === 0 && c[1] >= 9).map(c => c[0]);
+    const max = cves.reduce((m, c) => Math.max(m, c[1]), 0);
+    return { kev_cves: kev, ...(max ? { cvss: max, cvss_version: "3.1" } : {}) };
+  }
   const findTpl = (st, o) => ({
     id: o.id,
     title: o.title,
@@ -2316,7 +2324,14 @@
     first_scan: o.first_scan,
     tags: o.tags || [],
     cve: o.cve || [],
+    // Contract of the core DTO: `kev_cves` is the KEV subset of `cve`, `cvss` the real maximum (or a band
+    // estimate flagged by `cvss_estimated`), `cvss_version` comes from the data.
+    kev_cves: (o.kev_cves || []).filter(c => (o.cve || []).includes(c)),
     cvss: o.cvss ?? null,
+    cvss_version: o.cvss != null ? o.cvss_version || "3.1" : null,
+    cvss_estimated: o.cvss != null && !!o.cvss_estimated,
+    sev_overridden: !!o.sev_overridden,
+    aliases: o.aliases || [],
     mitre: o.mitre || "",
     description: o.description,
     recommendation: o.recommendation,
@@ -2471,6 +2486,7 @@
         time: "2026-11-19T20:33:00",
         first_scan: s2,
         cvss: 5.3,
+        cvss_estimated: true,
         mitre: "T1083 · File and Directory Discovery",
         description:
           "Веб-сервер nginx отдаёт автолистинг каталога /upload/docs/: видны имена и даты всех загруженных файлов, включая не опубликованные на сайте.",
@@ -2491,6 +2507,7 @@
         time: "2026-11-19T20:49:00",
         first_scan: s2,
         cvss: 5.3,
+        cvss_estimated: true,
         mitre: "T1083 · File and Directory Discovery",
         description:
           "Рядом с рабочим файлом лежит его старая или резервная копия; в копиях конфигурации часто видны пароли и внутренние адреса.\n\nАдрес: https://portal.contoso.example/web.config.bak\nОтвет: HTTP 200, 3 412 байт, application/octet-stream.",
@@ -2945,6 +2962,7 @@
           recommendation:
             "Сверьте версии на рабочих станциях с бюллетенями Microsoft и переведите их на поддерживаемую версию Office.",
           cve: (w13.cves || []).map(c => (Array.isArray(c) ? c[0] : c)),
+          ...demoKevCvss(w13),
           tags: ["kev", "likely"],
         }),
       );
@@ -2960,6 +2978,7 @@
           description: `${w16.name} (${w16.ver}) есть в каталоге CISA KEV. Каталог не указывает уязвимые версии, поэтому это повод проверить версию, а не подтверждённая уязвимость.`,
           recommendation: "Проверьте номер сборки по бюллетеням производителя.",
           cve: (w16.cves || []).map(c => (Array.isArray(c) ? c[0] : c)),
+          ...demoKevCvss(w16),
           tags: ["kev", "possible"],
         }),
       );
@@ -11489,6 +11508,7 @@
       ["sev", "notes", "tags", "photos", "status"].forEach(k => {
         if (patch && k in patch) f[k] = clone(patch[k]);
       });
+      if (patch && "sev" in patch) f.sev_overridden = true;
       save();
       return clone(f);
     },

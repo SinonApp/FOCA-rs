@@ -1151,5 +1151,10 @@
   "insights.fullscreen": "Fullscreen graph",
   "insights.exit_fullscreen": "Exit fullscreen",
   "insights.fullscreen_short": "Fullscreen",
-  "insights.exit_fullscreen_short": "Exit"
+  "insights.exit_fullscreen_short": "Exit",
+  "findings.cvss_estimated": "Estimated from severity: the exact CVSS score of this finding is unknown",
+  "findings.cvss_est_short": "estimate",
+  "findings.kev_hint": "Listed in CISA KEV: exploited in the wild",
+  "findings.sev_overridden": "Set manually",
+  "findings.sev_overridden_hint": "Severity was set manually: re-analysis does not change it"
 }

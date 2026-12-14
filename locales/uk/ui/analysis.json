@@ -1151,5 +1151,10 @@
   "insights.fullscreen": "На весь екран",
   "insights.exit_fullscreen": "Вийти з повного екрана",
   "insights.fullscreen_short": "Екран",
-  "insights.exit_fullscreen_short": "Згорнути"
+  "insights.exit_fullscreen_short": "Згорнути",
+  "findings.cvss_estimated": "Оцінка за важливістю: точний бал CVSS для цієї знахідки невідомий",
+  "findings.cvss_est_short": "оцінка",
+  "findings.kev_hint": "Є в каталозі CISA KEV: експлуатується в атаках",
+  "findings.sev_overridden": "Змінено вручну",
+  "findings.sev_overridden_hint": "Важливість змінено вручну: повторний аналіз її не змінює"
 }

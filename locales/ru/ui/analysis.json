@@ -1151,5 +1151,10 @@
   "insights.fullscreen": "На весь экран",
   "insights.exit_fullscreen": "Выйти из полного экрана",
   "insights.fullscreen_short": "Экран",
-  "insights.exit_fullscreen_short": "Свернуть"
+  "insights.exit_fullscreen_short": "Свернуть",
+  "findings.cvss_estimated": "Оценка по важности: точный балл CVSS для этой находки неизвестен",
+  "findings.cvss_est_short": "оценка",
+  "findings.kev_hint": "Есть в каталоге CISA KEV: эксплуатируется в атаках",
+  "findings.sev_overridden": "Изменено вручную",
+  "findings.sev_overridden_hint": "Важность изменена вручную: повторный анализ её не меняет"
 }

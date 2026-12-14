@@ -485,6 +485,19 @@ body.fd-selecting #searchpill {
   color: var(--text-2);
   font-weight: 600;
 }
+.fd-cvss.est b {
+  font-style: italic;
+}
+.fd-kev-tag {
+  margin-inline-start: 6px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-family: var(--font, inherit);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
 a.fd-cve {
   text-decoration: none;
   height: auto;
