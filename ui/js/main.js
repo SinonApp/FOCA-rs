@@ -300,14 +300,15 @@
           F.t("scan.failed_sources_badge", { n: failedSources.length }, "Сбои источников: {n}"),
         )}</span><span class="muted" style="font-size:.82rem">${esc(failedSources.slice(0, 5).join(", ") + (failedSources.length > 5 ? ` +${failedSources.length - 5}` : ""))}</span></div>`
       : "";
+    const imported = !!(F.sel.importedOnly && F.sel.importedOnly());
     const scanCard = scan.running
       ? `<div class="card pad tap" id="ov-scan"
         data-act="go:/p/scan"><div style="display:flex;align-items:center;gap:12px">${ic("spin", "spin")}<div style="flex:1;min-width:0"><div style="font-weight:600">${esc(scan.stageLabel || F.t("core.scan_running", "Скан идёт"))}</div><div class="muted"
         style="font-size:.85rem">${esc(scan.summary || "")}</div></div>${ic("chev", "chev")}</div><div class="pbar"
         style="margin-top:12px"><i style="width:${scan.progress || 0}%"></i></div></div>`
       : !last
-        ? `<div class="card pad"><div style="display:flex;align-items:center;gap:12px"><div class="lead-ic">${ic("scan")}</div><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(F.t("projects.never_scanned", "Скан не запускался"))}</div><div class="muted"
-          style="font-size:.85rem">${esc(F.t("overview.scan_no_data", "Данных по проекту пока нет"))}</div></div></div><div class="btnrow"
+        ? `<div class="card pad"><div style="display:flex;align-items:center;gap:12px"><div class="lead-ic">${ic("scan")}</div><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(imported ? F.t("overview.imported_title", "Данные импортированы без скана") : F.t("projects.never_scanned", "Скан не запускался"))}</div><div class="muted"
+          style="font-size:.85rem">${esc(imported ? F.tp("overview.imported_docs", F.sel.docsLive().length, { n: F.sel.docsLive().length }, "{n} документ проанализирован офлайн|{n} документа проанализированы офлайн|{n} документов проанализированы офлайн") : F.t("overview.scan_no_data", "Данных по проекту пока нет"))}</div></div></div><div class="btnrow"
           style="margin-top:12px"><button class="btn primary"
           data-act="new-scan">${ic("play")}${esc(F.t("overview.start_scan", "Начать скан"))}</button></div></div>`
         : `<div class="card pad"><div style="display:flex;align-items:center;gap:12px"><div class="lead-ic"

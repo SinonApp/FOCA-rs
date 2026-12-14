@@ -1324,5 +1324,8 @@
   "graph.from_text_n": "Из текста ({n})",
   "graph.square_printers": "Квадрат: сетевые и локальные принтеры",
   "data.cve_no_product": "Продукт для списка CVE не определён",
-  "data.card_share_unavailable": "Эту карточку нельзя экспортировать"
+  "data.card_share_unavailable": "Эту карточку нельзя экспортировать",
+  "overview.imported_title": "Данные импортированы без скана",
+  "overview.imported_docs": "{n} документ проанализирован офлайн|{n} документа проанализированы офлайн|{n} документов проанализированы офлайн",
+  "projects.imported_no_scan": "Импорт без скана"
 }

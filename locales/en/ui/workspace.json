@@ -1324,5 +1324,8 @@
   "graph.from_text_n": "From text ({n})",
   "graph.square_printers": "Square: network and local printers",
   "data.cve_no_product": "No product to list CVEs for",
-  "data.card_share_unavailable": "This card cannot be exported"
+  "data.card_share_unavailable": "This card cannot be exported",
+  "overview.imported_title": "Data imported without a scan",
+  "overview.imported_docs": "{n} document analyzed offline|{n} documents analyzed offline",
+  "projects.imported_no_scan": "Imported, no scan"
 }

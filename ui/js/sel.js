@@ -269,12 +269,12 @@
     return score;
   };
   // Findings are counted once a scan has finished, or has recorded findings after the Analysis stage.
+  // `ScanSnapshot.findings` is a map (id → state) in the core; older data used an array or a number.
+  const countOf = x =>
+    Array.isArray(x) ? x.length : x && typeof x === "object" ? Object.keys(x).length : Number(x) || 0;
   const analyzedScans = scans =>
     (scans || []).some(
-      s =>
-        s.status === "done" ||
-        (s.findings || 0) > 0 ||
-        (s.snapshot && (s.snapshot.findings || []).length > 0),
+      s => s.status === "done" || countOf(s.findings) > 0 || (s.snapshot && countOf(s.snapshot.findings) > 0),
     );
   /**
    * Report selection.
@@ -349,6 +349,8 @@
 
   // ---------- scans ----------
   const scans = () => db().scans || [];
+  // Documents without any scan: an offline import or the built-in reference case.
+  const importedOnly = () => !scans().length && (docsLive().length > 0 || (db().findings || []).length > 0);
   const lastScan = () => {
     const s = scans();
     return s.length ? s[s.length - 1] : null;
@@ -447,7 +449,9 @@
   function risk(list) {
     // No data until at least one scan has passed the Analysis stage; `list` is a custom selection (report
     // risk over included findings).
-    if (!scans().length)
+    // Like the core: an offline import or the reference case (documents, no scan) is assessed too.
+    const imported = !scans().length && importedOnly();
+    if (!scans().length && !imported)
       return {
         score: null,
         level: "none",
@@ -456,7 +460,7 @@
         cls: "none",
         icon: "dot",
       };
-    if (!list && !RL.analyzedScans(scans()))
+    if (!list && !imported && !RL.analyzedScans(scans()))
       return {
         score: null,
         level: "none",
@@ -1207,6 +1211,7 @@
     lastScan,
     prevScan,
     docsLive,
+    importedOnly,
     isLive,
     SEV_ORD,
     KINDS,

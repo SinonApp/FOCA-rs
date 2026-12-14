@@ -2425,6 +2425,22 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     !/CVSS 3\.1</.test(fd) && /cvss_version/.test(fd) && /cvss_estimated/.test(fd) && /kev_cves/.test(fd),
     "findings.js: CVSS label must come from cvss_version and KEV pills from kev_cves",
   );
+  // Offline import / reference case: assessed without a scan; snapshot findings are a map.
+  const refCase = await F.api.demo_case_import({});
+  await F.api.project_open(refCase.project || refCase.id);
+  const rk = F.sel.risk();
+  ok(
+    G,
+    F.sel.scans().length === 0 && F.sel.importedOnly() && rk.level !== "none" && rk.score != null,
+    "sel.risk: an imported project without scans must be assessed " + JSON.stringify(rk),
+  );
+  ok(
+    G,
+    ctx.FOCA_RULES.analyzedScans([
+      { status: "stopped", snapshot: { findings: { 7: { status: "new" } } } },
+    ]) === true,
+    "analyzedScans: ScanSnapshot.findings map must count",
+  );
 }
 
 // Summary.

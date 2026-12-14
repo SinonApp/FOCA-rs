@@ -48,7 +48,11 @@
             F.t("projects.finding_many", "находок"),
           )
         : F.t("projects.no_findings", "Находок нет"),
-      p.lastScan ? `${ic("clock")}${esc(p.lastScan)}` : F.t("projects.never_scanned", "Скан не запускался"),
+      p.lastScan
+        ? `${ic("clock")}${esc(p.lastScan)}`
+        : p.docs || p.findings
+          ? F.t("projects.imported_no_scan", "Импорт без скана")
+          : F.t("projects.never_scanned", "Скан не запускался"),
     ];
     return `<div class="card pj-card tap" data-act="pj-open:${p.id}" data-pj="${p.id}" role="button"
       aria-label="${esc(p.name)}">
