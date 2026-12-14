@@ -1985,6 +1985,51 @@ fn extractor_revision_marks_and_relink() {
     assert!(db.finding_states().unwrap().is_empty());
 }
 
+#[test]
+fn changed_file_keeps_finding_ids_and_triage() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let db = s.open_project(&new_project(&s).id).unwrap();
+    let a = add_analyzed(
+        &db,
+        1,
+        &meta("Андрій Бондар", "Microsoft Office Word 15.0000"),
+        Some("Data Source=SRV-SQL02;User ID=sa;Password=Winter2024!;"),
+    );
+    db.run_analysis(None).unwrap();
+    let before: std::collections::BTreeSet<u64> =
+        db.findings().unwrap().iter().map(|f| f.id).collect();
+    let secret = db
+        .findings()
+        .unwrap()
+        .into_iter()
+        .find(|f| f.provenance.rule == "secret")
+        .unwrap();
+    db.finding_set_status(secret.id, "confirmed").unwrap();
+    // the server now serves another version of the same document
+    assert!(db.relink_file(a, "ee", 5000, "/x/d1.docx").unwrap());
+    assert!(db.relink_file(a, "ff", 5001, "/x/d1.docx").unwrap());
+    assert_eq!(
+        db.doc_key_aliases().unwrap().get(&a).map(String::as_str),
+        Some(format!("{:064x}", 1).as_str()),
+        "the first key is kept over later changes"
+    );
+    db.run_analysis(None).unwrap();
+    let after: std::collections::BTreeSet<u64> =
+        db.findings().unwrap().iter().map(|f| f.id).collect();
+    assert_eq!(before, after, "finding ids stay");
+    let f = db
+        .findings()
+        .unwrap()
+        .into_iter()
+        .find(|f| f.id == secret.id)
+        .unwrap();
+    assert_eq!(f.status, FindingStatus::Confirmed, "triage stays");
+    // the document list still shows the real hash of the current file
+    let d = db.documents(true).unwrap();
+    assert_eq!(d.iter().find(|d| d.doc.id == a).unwrap().doc.sha256, "ff");
+}
+
 fn crafted_copy(s: &Store, id: &str, dir: &std::path::Path, sql: &str) -> Vec<u8> {
     let crafted = dir.join("crafted.sqlite");
     std::fs::copy(s.file_of(id).unwrap(), &crafted).unwrap();

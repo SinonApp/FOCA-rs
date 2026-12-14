@@ -65,6 +65,7 @@ impl ProjectDb {
             .and_then(|v| serde_json::from_value(v).ok());
         let mut refs: Vec<&mut Document> = docs.iter_mut().map(|d| &mut d.doc).collect();
         crate::storage_docs::attribute_storage(&mut refs, &prov.unwrap_or_default());
+        self.apply_key_aliases(&mut docs)?;
         Ok(docs)
     }
 

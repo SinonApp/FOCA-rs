@@ -35,7 +35,7 @@ pub use erase::{RequestLogFilter, ScanErase};
 pub use lock::{DataDirLock, LockOwner};
 pub use project::{
     AddDoc, DocAdded, DocErrorKind, FindingPatch, ProjectDb, RequestLog, Task, TaskCounts,
-    TaskState, UndoEntry, PROVENANCE_KEY,
+    TaskState, UndoEntry, DOC_KEY_ALIAS_KEY, PROVENANCE_KEY,
 };
 pub use search::{SearchHit, SearchOpts, SearchPage};
 

@@ -1,9 +1,9 @@
 //! Extraction outcome of stored documents (parse errors, extraction revisions) and the helpers
 //! of document re-analysis (`project_reextract` in the engine).
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 
-use crate::project::{DocErrorKind, ProjectDb, EXTRACTOR};
+use crate::project::{DocErrorKind, ProjectDb, DOC_KEY_ALIAS_KEY, EXTRACTOR};
 use crate::Result;
 
 /// Extraction revision of a stored document (see `foca_core::extractor`).
@@ -65,14 +65,48 @@ impl ProjectDb {
     /// Points a document at a freshly downloaded copy of its file. The id, triage and flags stay;
     /// SHA-256 and size follow the new file. Returns `false` (nothing changed) when another
     /// document already holds that SHA-256: the copy is a duplicate of it.
+    ///
+    /// When the content changed, the document's previous analysis key (old SHA-256, else its URL,
+    /// else `id:<n>`) is recorded once in [`DOC_KEY_ALIAS_KEY`], so its findings keep their ids.
     pub fn relink_file(&self, id: u64, sha256: &str, size: u64, local_path: &str) -> Result<bool> {
         if self.doc_by_sha(sha256)?.is_some_and(|o| o != id) {
             return Ok(false);
         }
-        let n = self.conn().execute(
+        let old: Option<(String, Option<String>)> = self
+            .conn()
+            .query_row(
+                "SELECT sha256, url FROM documents WHERE id = ?1",
+                [id as i64],
+                |r| {
+                    Ok((
+                        r.get::<_, Option<String>>(0)?.unwrap_or_default(),
+                        r.get(1)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((old_sha, old_url)) = old else {
+            return Ok(false);
+        };
+        let tx = self.conn().unchecked_transaction()?;
+        if old_sha != sha256 {
+            let mut aliases = self.doc_key_aliases()?;
+            aliases.entry(id).or_insert_with(|| {
+                if !old_sha.is_empty() {
+                    old_sha.clone()
+                } else if let Some(u) = old_url.filter(|u| !u.is_empty()) {
+                    u
+                } else {
+                    format!("id:{id}")
+                }
+            });
+            self.set_setting(DOC_KEY_ALIAS_KEY, &serde_json::to_value(&aliases)?)?;
+        }
+        let n = tx.execute(
             "UPDATE documents SET sha256 = ?2, size = ?3, local_path = ?4, downloaded_at = ?5 WHERE id = ?1",
             params![id as i64, sha256, size as i64, local_path, self.now()],
         )?;
+        tx.commit()?;
         Ok(n > 0)
     }
 

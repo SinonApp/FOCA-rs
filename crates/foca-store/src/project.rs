@@ -108,6 +108,12 @@ pub struct FindingPatch {
 /// Document provenance by download URL (`BTreeMap<String, DocProvenance>`), from the scan engine.
 pub const PROVENANCE_KEY: &str = "docs.provenance";
 
+/// Analysis key of documents whose file changed after a fresh download
+/// (`BTreeMap<u64, String>`: document id to the key it had before, see
+/// [`ProjectDb::relink_file`]). Findings of a document are keyed by its SHA-256; keeping the first
+/// key keeps their ids, sequence numbers and triage when the file on the server changed.
+pub const DOC_KEY_ALIAS_KEY: &str = "docs.key_alias";
+
 /// An entry of the outgoing request log.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -969,7 +975,37 @@ impl ProjectDb {
             .and_then(|v| serde_json::from_value(v).ok());
         let mut refs: Vec<&mut Document> = docs.iter_mut().map(|d| &mut d.doc).collect();
         crate::storage_docs::attribute_storage(&mut refs, &prov.unwrap_or_default());
+        self.apply_key_aliases(&mut docs)?;
         Ok(docs)
+    }
+
+    /// Document id to the analysis key it keeps after its file changed ([`DOC_KEY_ALIAS_KEY`]).
+    pub fn doc_key_aliases(&self) -> Result<BTreeMap<u64, String>> {
+        Ok(self
+            .setting(DOC_KEY_ALIAS_KEY)?
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default())
+    }
+
+    /// Gives documents whose file changed their first analysis key: the analysis derives finding
+    /// ids from `sha256`, so the old key there keeps the ids stable. Only for analysis input.
+    pub(crate) fn apply_key_aliases(&self, docs: &mut [StoredDoc]) -> Result<()> {
+        let aliases = self.doc_key_aliases()?;
+        if aliases.is_empty() {
+            return Ok(());
+        }
+        // a later document with the old content owns that key: two documents never share one
+        let taken: BTreeSet<String> = docs
+            .iter()
+            .filter(|d| !aliases.contains_key(&d.doc.id))
+            .map(|d| d.doc.sha256.clone())
+            .collect();
+        for d in docs {
+            if let Some(k) = aliases.get(&d.doc.id).filter(|k| !taken.contains(*k)) {
+                d.doc.sha256.clone_from(k);
+            }
+        }
+        Ok(())
     }
 
     /// Runs a full analysis of the project documents and stores the result.
