@@ -112,6 +112,17 @@ pub(super) fn toks(v: &str) -> Vec<Tok<'_>> {
             }
             let w = &v[s..i];
             let lw = w.to_ascii_lowercase();
+            // A single letter glued to the release number and not followed by a number is a
+            // patch letter after the release (`1.1.1a`, `1.3.5b`), not `alpha`/`beta` (`2.0b1`).
+            let post_letter = w.len() == 1
+                && lw != "r"
+                && s > 0
+                && b[s - 1].is_ascii_digit()
+                && !b.get(i).is_some_and(u8::is_ascii_digit);
+            if post_letter {
+                out.push(Tok::Word(w));
+                continue;
+            }
             match PRE.iter().find(|(p, _)| *p == lw) {
                 Some((_, r)) => out.push(Tok::Pre(*r)),
                 // Release markers that do not change the order.
@@ -174,4 +185,47 @@ pub fn cpe_key(cpe: &str) -> Option<String> {
         return None;
     };
     (!v.is_empty() && !p.is_empty()).then(|| format!("{v}:{p}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Ordering::*;
+
+    #[test]
+    fn patch_letters_sort_after_the_release() {
+        for (a, b, o) in [
+            ("1.1.1a", "1.1.1", Greater),
+            ("1.1.1w", "1.1.1a", Greater),
+            ("1.1.1t", "1.1.1w", Less),
+            ("1.1.1a", "1.1.2", Less),
+            ("1.3.5a", "1.3.5", Greater),
+            ("1.3.5b", "1.3.5a", Greater),
+            ("1.3.5b", "1.3.6rc1", Less),
+            ("1.3.5a", "1.3.5rc4", Greater),
+        ] {
+            assert_eq!(cmp_ver(a, b), o, "{a} vs {b}");
+        }
+        assert!(VerRange::parse("[1.1.1,1.1.1w)")
+            .unwrap()
+            .contains("1.1.1a"));
+        assert!(!VerRange::parse("[1.1.1,1.1.1h)")
+            .unwrap()
+            .contains("1.1.1k"));
+        assert!(!VerRange::parse("(,1.3.5]").unwrap().contains("1.3.5b"));
+    }
+
+    #[test]
+    fn genuine_prereleases_sort_before_the_release() {
+        for (a, b, o) in [
+            ("1.0.0-beta", "1.0.0", Less),
+            ("1.0.0-a", "1.0.0", Less),
+            ("2.0b1", "2.0", Less),
+            ("2.0a1", "2.0b1", Less),
+            ("2.0b2", "2.0rc1", Less),
+            ("3.0.0-alpha2", "3.0.0-beta1", Less),
+        ] {
+            assert_eq!(cmp_ver(a, b), o, "{a} vs {b}");
+        }
+    }
 }
