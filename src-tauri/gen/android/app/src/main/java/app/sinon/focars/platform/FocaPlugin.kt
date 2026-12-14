@@ -599,29 +599,8 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
     val name = safeName(a.getString("name", null) ?: src.name)
     val mime = a.getString("mime", null) ?: "application/octet-stream"
     if (Build.VERSION.SDK_INT >= 29) {
-      val resolver = activity.contentResolver
-      var uri: Uri? = null
-      try {
-        val cv = ContentValues().apply {
-          put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-          put(MediaStore.MediaColumns.MIME_TYPE, mime)
-          put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FOCA-rs")
-          put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException("MediaStore отказал")
-        resolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
-          ?: throw IllegalStateException("нет потока записи")
-        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        // MediaStore may rename the file on a name clash ("name (1).ext").
-        var shown = name
-        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-          if (c.moveToFirst()) shown = c.getString(0) ?: name
-        }
-        invoke.resolve(JSObject().put("ok", true).put("path", "Download/FOCA-rs/$shown").put("uri", uri.toString()))
-      } catch (e: Exception) {
-        uri?.let { try { resolver.delete(it, null, null) } catch (_: Throwable) {} }
-        invoke.reject("Не удалось сохранить: ${e.message ?: e}", "platform")
-      }
+      // Commands arrive on the main thread: the copy of a large export runs in the background.
+      offMain("foca-save") { saveToMediaStore(invoke, src, name, mime) }
     } else {
       // Android 7-9 without WRITE_EXTERNAL_STORAGE: the system "Save as" dialog (SAF).
       pendingSave = src
@@ -637,6 +616,40 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
     }
   }
 
+
+  private fun offMain(name: String, block: () -> Unit) {
+    Thread({
+      try { block() } catch (e: Throwable) { FLog.w("$name", e) }
+    }, name).apply { isDaemon = true }.start()
+  }
+
+  @androidx.annotation.RequiresApi(29)
+  private fun saveToMediaStore(invoke: Invoke, src: File, name: String, mime: String) {
+    val resolver = activity.contentResolver
+    var uri: Uri? = null
+    try {
+      val cv = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/FOCA-rs")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+      }
+      uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException("MediaStore отказал")
+      resolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
+        ?: throw IllegalStateException("нет потока записи")
+      resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+      // MediaStore may rename the file on a name clash ("name (1).ext").
+      var shown = name
+      resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) shown = c.getString(0) ?: name
+      }
+      invoke.resolve(JSObject().put("ok", true).put("path", "Download/FOCA-rs/$shown").put("uri", uri.toString()))
+    } catch (e: Exception) {
+      uri?.let { try { resolver.delete(it, null, null) } catch (_: Throwable) {} }
+      invoke.reject("Не удалось сохранить: ${e.message ?: e}", "platform")
+    }
+  }
+
   @ActivityCallback
   private fun onSaveDocument(invoke: Invoke, result: ActivityResult) {
     val src = pendingSave
@@ -645,11 +658,14 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
     if (result.resultCode != Activity.RESULT_OK || uri == null || src == null) {
       invoke.resolve(JSObject().put("ok", false).put("cancelled", true)); return
     }
-    try {
-      activity.contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
-      invoke.resolve(JSObject().put("ok", true).put("path", uri.lastPathSegment ?: src.name).put("uri", uri.toString()))
-    } catch (e: Exception) {
-      invoke.reject("Не удалось сохранить: ${e.message ?: e}", "platform")
+    offMain("foca-save") {
+      try {
+        activity.contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
+          ?: throw IllegalStateException("нет потока записи")
+        invoke.resolve(JSObject().put("ok", true).put("path", uri.lastPathSegment ?: src.name).put("uri", uri.toString()))
+      } catch (e: Exception) {
+        invoke.reject("Не удалось сохранить: ${e.message ?: e}", "platform")
+      }
     }
   }
 
@@ -862,10 +878,20 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
     if (result.resultCode != Activity.RESULT_OK || f == null || !f.isFile || f.length() == 0L) {
       invoke.resolve(JSObject().put("ok", false).put("cancelled", true).put("files", app.tauri.plugin.JSArray())); return
     }
-    val dst = File(pickedDir(), f.name)
-    f.copyTo(dst, overwrite = true); f.delete()
-    val arr = app.tauri.plugin.JSArray().put(JSObject().put("path", dst.absolutePath).put("name", dst.name).put("size", dst.length()).put("mime", "image/jpeg"))
-    invoke.resolve(JSObject().put("ok", true).put("cancelled", false).put("files", arr))
+    offMain("foca-camera") {
+      val dst = File(pickedDir(), f.name)
+      val copied = try {
+        f.inputStream().use { inp -> dst.outputStream().use { PickLogic.copyCapped(inp, it, PickLogic.MAX_FILE) } }
+      } catch (e: Exception) { FLog.w("камера: копия $e"); -1L }
+      f.delete()
+      if (copied < 0) {
+        dst.delete()
+        invoke.resolve(JSObject().put("ok", false).put("cancelled", true).put("files", app.tauri.plugin.JSArray()))
+        return@offMain
+      }
+      val arr = app.tauri.plugin.JSArray().put(JSObject().put("path", dst.absolutePath).put("name", dst.name).put("size", copied).put("mime", "image/jpeg"))
+      invoke.resolve(JSObject().put("ok", true).put("cancelled", false).put("files", arr))
+    }
   }
 
   // Biometrics.
