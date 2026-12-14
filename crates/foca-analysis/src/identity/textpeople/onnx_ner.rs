@@ -195,7 +195,49 @@ fn is_bert_punct(c: char) -> bool {
         || matches!(c, '—' | '–' | '«' | '»' | '“' | '”' | '’' | '•')
 }
 
-type RunnableNerModel = SimplePlan<TypedFact, Box<dyn TypedOp>, Graph<TypedFact, Box<dyn TypedOp>>>;
+type RunnableNerModel = Arc<TypedSimplePlan>;
+
+/// Model data resolver that refuses every ONNX `external_data` reference.
+///
+/// The pinned NER model is a single self-contained file, so a tensor that points at an
+/// external `location` can only come from a tampered or foreign file. Refusing it here keeps
+/// model loading from reading any path on disk besides the verified model itself, on top of
+/// the upstream check that keeps `location` inside the model directory.
+struct NoExternalData;
+
+impl tract_onnx::data_resolver::ModelDataResolver for NoExternalData {
+    fn read_bytes_from_path(
+        &self,
+        _buf: &mut Vec<u8>,
+        p: &Path,
+        _offset: usize,
+        _length: Option<usize>,
+    ) -> TractResult<()> {
+        Err(TractError::msg(format!(
+            "external tensor data is not allowed (path {p:?})"
+        )))
+    }
+
+    fn read_external(
+        &self,
+        _buf: &mut Vec<u8>,
+        _model_dir: &str,
+        location: &str,
+        _offset: usize,
+        _length: Option<usize>,
+    ) -> TractResult<()> {
+        Err(TractError::msg(format!(
+            "external tensor data is not allowed (location {location:?})"
+        )))
+    }
+}
+
+/// ONNX front end used for the NER model: upstream defaults with external data disabled.
+fn ner_onnx() -> tract_onnx::Onnx {
+    let mut onnx = tract_onnx::onnx();
+    onnx.provider = Arc::new(NoExternalData);
+    onnx
+}
 
 /// Loaded `tract-onnx` DistilBERT NER session.
 pub struct OnnxNerEngine {
@@ -240,19 +282,21 @@ impl OnnxNerEngine {
         verify_file_sha256(&vocab_path, VOCAB_FILE.sha256)?;
         verify_file_sha256(&model_path, MODEL_FILE.sha256)?;
         let tokenizer = WordPiece::from_file(&vocab_path)?;
-        let raw = tract_onnx::onnx()
+        let raw = ner_onnx()
             .model_for_path(&model_path)
             .map_err(|e| format!("load onnx: {e}"))?;
-        let batch = raw.symbols.sym("batch_size");
-        let seq = raw.symbols.sym("sequence_length");
-        let vals = SymbolValues::default()
-            .with(&batch, 1)
-            .with(&seq, FIXED_SEQ_LEN as i64);
+        let subs = HashMap::from([
+            (raw.symbols.sym("batch_size"), TDim::from(1)),
+            (
+                raw.symbols.sym("sequence_length"),
+                TDim::from(FIXED_SEQ_LEN as i64),
+            ),
+        ]);
         let model = raw
             .into_typed()
             .map_err(|e| format!("type onnx: {e:?}"))?
-            .concretize_dims(&vals)
-            .map_err(|e| format!("concretize onnx: {e:?}"))?
+            .set_symbols(&subs)
+            .map_err(|e| format!("bind onnx symbols: {e:?}"))?
             .into_optimized()
             .map_err(|e| format!("optimize onnx: {e:?}"))?
             .into_runnable()
@@ -301,7 +345,7 @@ impl OnnxNerEngine {
             }
         };
         let first = outputs.first()?;
-        let logits = first.to_array_view::<f32>().ok()?;
+        let logits = first.to_plain_array_view::<f32>().ok()?;
         let shape = logits.shape();
         if shape.len() != 3 || shape[1] != seq_len || shape[2] < 5 {
             return None;
@@ -465,6 +509,70 @@ pub(crate) fn find_latin_line(line: &str) -> Option<Vec<(String, usize, usize)>>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ONNX model whose only initializer stores its four f32 values in the external file
+    /// `location`, the way large exported models split weights out of the protobuf.
+    fn model_with_external_weights(location: &str) -> tract_onnx::pb::ModelProto {
+        use tract_onnx::pb;
+        let weights = pb::TensorProto {
+            name: "w".into(),
+            dims: vec![4],
+            data_type: pb::tensor_proto::DataType::Float as i32,
+            data_location: Some(pb::tensor_proto::DataLocation::External as i32),
+            external_data: vec![pb::StringStringEntryProto {
+                key: "location".into(),
+                value: location.into(),
+            }],
+            ..Default::default()
+        };
+        pb::ModelProto {
+            ir_version: 8,
+            opset_import: vec![pb::OperatorSetIdProto {
+                domain: String::new(),
+                version: 13,
+            }],
+            graph: Some(pb::GraphProto {
+                name: "g".into(),
+                initializer: vec![weights],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("foca-ner-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("model")).unwrap();
+        std::fs::write(dir.join("model/weights.bin"), [0u8; 16]).unwrap();
+        std::fs::write(dir.join("outside.bin"), [0u8; 16]).unwrap();
+        dir
+    }
+
+    #[test]
+    fn ner_model_loading_refuses_external_tensor_data() {
+        let dir = scratch_dir("extdata");
+        let model_dir = dir.join("model");
+        let model_dir = model_dir.to_str().unwrap();
+
+        // Control: the stock front end really reads the in-directory file, so the fixture
+        // exercises the external-data path.
+        let inside = model_with_external_weights("weights.bin");
+        assert!(tract_onnx::onnx().parse(&inside, Some(model_dir)).is_ok());
+
+        for location in ["weights.bin", "../outside.bin", "/etc/hostname"] {
+            let proto = model_with_external_weights(location);
+            let err = ner_onnx()
+                .parse(&proto, Some(model_dir))
+                .err()
+                .unwrap_or_else(|| panic!("external data {location:?} must be refused"));
+            assert!(
+                format!("{err:?}").contains("external tensor data is not allowed"),
+                "{location}: {err:?}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn wordpiece_splits_words_subwords_and_offsets() {
