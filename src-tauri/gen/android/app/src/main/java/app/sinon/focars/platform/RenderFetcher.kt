@@ -55,7 +55,14 @@ import java.util.concurrent.atomic.AtomicReference
  * - The call blocks and is allowed only from a background thread (Rust → JNI `FocaDirect.call`);
  *   on the main thread it fails instead of deadlocking.
  * - A proxy from settings is applied through `ProxyController` (androidx.webkit); if unsupported,
- *   the request is refused rather than sent directly.
+ *   the request is refused rather than sent directly. A timed-out or failed override leaves the
+ *   state unknown, and the next request applies it again instead of trusting the old value.
+ * - Every request is checked by [SsrfGuard]: on a direct connection its name is resolved and every
+ *   address must be public (per request, no cache); behind a proxy names are not resolved locally,
+ *   but single-label and LAN names (`router`, `*.local`, `*.internal`) are refused. The pages run
+ *   in Chromium's own network stack (search engines judge its TLS and HTTP fingerprint), so the
+ *   address is not pinned as in [WebScreenshotter]: a rebinding answer that changes between this
+ *   check and Chromium's own lookup is not caught here.
  * - After 10 idle minutes the WebViews are destroyed (cookies are kept).
  * - Technology signals (site recon): an `eval` step runs one read-only probe script from the core
  *   and returns its string answer (size-capped); with `collect_hosts` the hosts of the requests
@@ -67,8 +74,18 @@ object RenderFetcher {
   private val queue = Semaphore(1, true)
   /** Main thread only. */
   private val sessions = HashMap<String, Session>()
-  /** The proxy applied to WebViews; `null` if not overridden. */
+  /** The proxy applied to WebViews; `null` if not overridden. Meaningful only while [proxyKnown]. */
   @Volatile private var proxyApplied: String? = null
+  /**
+   * False after a timed-out or failed override: Chromium may have cleared the old proxy or applied
+   * the new one later, so the real state is unknown and the next request applies it again.
+   */
+  @Volatile private var proxyKnown = true
+
+  /** True when WebViews connect directly (names are then resolved and checked locally). */
+  fun directConnection(): Boolean = proxyKnown && proxyApplied == null
+
+  private fun internalHost(url: String): Boolean = SsrfGuard.hostOf(url)?.let { SsrfGuard.internalName(it) } ?: true
   private const val IDLE_MS = 10 * 60 * 1000L
   private const val POLL_MS = 700L
   private val idle = Runnable { destroyAll("простой") }
@@ -127,7 +144,7 @@ object RenderFetcher {
       waitUntil(deadline) { s.finished > mark || s.error != null }
     } else if (url.isNotEmpty()) {
       val resolver: ((String) -> List<ByteArray>)? = if (proxy.isEmpty()) SsrfGuard.systemResolver else null
-      if (SsrfGuard.isBlockedUrl(url, resolver)) {
+      if (SsrfGuard.isBlockedUrl(url, resolver) || (resolver == null && internalHost(url))) {
         FLog.w("render[$name]: заблокирован небезопасный URL")
         return err("небезопасный URL заблокирован (SSRF)")
       }
@@ -281,7 +298,7 @@ object RenderFetcher {
         val scheme = uri.scheme?.lowercase() ?: return true
         if (scheme != "http" && scheme != "https") return true
         val host = SsrfGuard.hostOf(uri.toString()) ?: return true
-        return SsrfGuard.literalVerdict(host) == SsrfGuard.Verdict.BLOCKED
+        return SsrfGuard.literalVerdict(host) == SsrfGuard.Verdict.BLOCKED || (!directConnection() && SsrfGuard.internalName(host))
       }
       override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         if (s.status == 0) s.status = 200
@@ -294,8 +311,8 @@ object RenderFetcher {
           "http", "https" -> {
             val raw = uri.toString()
             val resolver: ((String) -> List<ByteArray>)? =
-              if (proxyApplied == null) SsrfGuard.systemResolver else null
-            if (SsrfGuard.isBlockedUrl(raw, resolver)) {
+              if (directConnection()) SsrfGuard.systemResolver else null
+            if (SsrfGuard.isBlockedUrl(raw, resolver) || (resolver == null && internalHost(raw))) {
               blockedResponse()
             } else {
               s.hosts?.let { RenderLogic.addHost(it, uri.host) }
@@ -342,7 +359,7 @@ object RenderFetcher {
     if (want != null && (want.startsWith("socks5://", ignoreCase = true) || want.startsWith("socks5h://", ignoreCase = true))) {
       return@synchronized "WebView requires local HTTP->SOCKS5 loopback bridge (socks5h:// via ProxyBridge)"
     }
-    if (want == proxyApplied) return@synchronized null
+    if (!RenderLogic.proxyNeedsApply(want, proxyApplied, proxyKnown)) return@synchronized null
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
       return@synchronized if (want == null) null else "WebView PROXY_OVERRIDE not supported: direct request blocked"
     }
@@ -372,13 +389,16 @@ object RenderFetcher {
     }
     val ok = done.await(maxOf(1000L, minOf(10_000L, deadline - System.currentTimeMillis())), TimeUnit.MILLISECONDS)
     if (!ok) {
+      proxyKnown = false
       proxyApplied = null
       val msg = "WebView proxy apply timed out: direct request blocked"
       FLog.w(msg)
       return@synchronized msg
     }
-    fail.get()?.let { FLog.w(it); return@synchronized it }
+    // clearProxyOverride may have succeeded before setProxyOverride failed: the old value is gone.
+    fail.get()?.let { proxyKnown = false; proxyApplied = null; FLog.w(it); return@synchronized it }
     proxyApplied = want
+    proxyKnown = true
     FLog.i("render: WebView proxy ${want ?: "cleared"}")
     return@synchronized null
   }

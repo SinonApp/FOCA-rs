@@ -21,6 +21,7 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -49,28 +50,15 @@ import org.json.JSONTokener
  * Main thread only (plugin command `render_verify`). [show]'s `onClose` is called exactly once.
  */
 object VerifyDialog {
-  /** Hosts allowed for the verification page: dork search engines only (no arbitrary URLs from the UI). */
-  private val ALLOWED = setOf("www.startpage.com", "startpage.com", "www.mojeek.com", "mojeek.com", "search.brave.com", "search.yahoo.com")
+  private fun blocked(): WebResourceResponse =
+    WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 
-  /** Suffixes allowed during in-dialog navigation (search engines + standard captcha challenge providers). */
-  private val ALLOWED_NAV_SUFFIXES = listOf(
-    "startpage.com", "mojeek.com", "brave.com", "yahoo.com",
-    "recaptcha.net", "gstatic.com", "google.com", "hcaptcha.com",
-    "cloudflare.com", "arkoselabs.com", "funcaptcha.com",
-  )
+  fun allowed(url: String): Boolean = VerifyLogic.startAllowed(url)
 
-  fun allowed(url: String): Boolean {
-    val u = try { android.net.Uri.parse(url) } catch (_: Throwable) { return false }
-    return u.scheme == "https" && (u.host ?: "").lowercase() in ALLOWED
-  }
-
-  private fun allowedNav(url: String): Boolean {
-    val u = try { android.net.Uri.parse(url) } catch (_: Throwable) { return false }
-    if (u.scheme != "https") return false
-    val host = (u.host ?: "").lowercase().trimEnd('.')
-    if (host.isEmpty()) return false
-    if (SsrfGuard.literalVerdict(host) == SsrfGuard.Verdict.BLOCKED) return false
-    return host in ALLOWED || ALLOWED_NAV_SUFFIXES.any { host == it || host.endsWith(".$it") }
+  /** Off the main thread (WebView network thread): sub-resources must not reach private hosts. */
+  private fun subresourceBlocked(url: String): Boolean {
+    val resolver: ((String) -> List<ByteArray>)? = if (RenderFetcher.directConnection()) SsrfGuard.systemResolver else null
+    return SsrfGuard.isBlockedUrl(url, resolver) || (resolver == null && SsrfGuard.hostOf(url)?.let { SsrfGuard.internalName(it) } == true)
   }
 
   /** Result of the dialog: [outcome] plus the matched challenge marker or the load error, if any. */
@@ -225,7 +213,15 @@ object VerifyDialog {
     wv.webViewClient = object : WebViewClient() {
       override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
         val u = request?.url?.toString() ?: return true
-        return !allowedNav(u)
+        return !VerifyLogic.navAllowed(u, request.isForMainFrame)
+      }
+      override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+        val uri = request?.url ?: return blocked()
+        return when (uri.scheme?.lowercase()) {
+          "data", "blob" -> null
+          "http", "https" -> if (subresourceBlocked(uri.toString())) blocked() else null
+          else -> blocked()
+        }
       }
       override fun onPageStarted(view: WebView?, u: String?, favicon: Bitmap?) {
         if (phase != VerifyLogic.Phase.ERROR && once.outcome == null) startLoading()

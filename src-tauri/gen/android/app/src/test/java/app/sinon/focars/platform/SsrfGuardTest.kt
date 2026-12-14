@@ -53,4 +53,13 @@ class SsrfGuardTest {
     assertFalse(SsrfGuard.isBlockedUrl("https://example.com/", null))
     assertEquals(SsrfGuard.Verdict.NEEDS_DNS, SsrfGuard.literalVerdict("example.com"))
   }
+
+  @Test fun internalNamesAreRecognisedWithoutDns() {
+    assertTrue(SsrfGuard.internalName("router"))
+    assertTrue(SsrfGuard.internalName("nas.local"))
+    assertTrue(SsrfGuard.internalName("printer.home.arpa"))
+    assertTrue(SsrfGuard.internalName("wiki.corp."))
+    assertFalse(SsrfGuard.internalName("example.com"))
+    assertFalse(SsrfGuard.internalName("93.184.216.34"))
+  }
 }

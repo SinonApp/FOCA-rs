@@ -143,6 +143,40 @@ object VerifyLogic {
     return if (l.isEmpty()) DEFAULT_MARKERS else (l + DEFAULT_MARKERS).distinct()
   }
 
+  /** Engine pages the dialog opens with: dork search engines only (no arbitrary URLs from the UI). */
+  val START_HOSTS = setOf("www.startpage.com", "startpage.com", "www.mojeek.com", "mojeek.com", "search.brave.com", "search.yahoo.com")
+
+  /** Hosts the top-level page may move to: the engines and their own consent walls. */
+  val PAGE_HOSTS = START_HOSTS + setOf("eu.startpage.com", "us.startpage.com", "consent.yahoo.com", "guce.yahoo.com")
+
+  /**
+   * Hosts of the challenge widgets (frames only): exact hosts, never whole provider domains, so a
+   * page hosted on a big platform (sites.google.com, a Workers subdomain) cannot slip in.
+   */
+  val WIDGET_HOSTS = setOf(
+    "www.google.com", "www.recaptcha.net", "recaptcha.net", "www.gstatic.com",
+    "hcaptcha.com", "newassets.hcaptcha.com", "assets.hcaptcha.com", "js.hcaptcha.com", "api.hcaptcha.com",
+    "challenges.cloudflare.com", "client-api.arkoselabs.com", "api.arkoselabs.com", "api.funcaptcha.com",
+  )
+
+  /** True when [url] may open the dialog (https and an engine host). */
+  fun startAllowed(url: String): Boolean = httpsHost(url)?.let { it in START_HOSTS } ?: false
+
+  /**
+   * True when a navigation to [url] stays inside the check: the top-level page only on engine hosts,
+   * frames also on the exact challenge widget hosts.
+   */
+  fun navAllowed(url: String, mainFrame: Boolean): Boolean {
+    val h = httpsHost(url) ?: return false
+    if (SsrfGuard.literalVerdict(h) == SsrfGuard.Verdict.BLOCKED) return false
+    return h in PAGE_HOSTS || (!mainFrame && h in WIDGET_HOSTS)
+  }
+
+  private fun httpsHost(url: String): String? {
+    if (!url.trim().lowercase().startsWith("https://")) return null
+    return SsrfGuard.hostOf(url)
+  }
+
   /** Settles a result exactly once; later calls are ignored. Main thread only. */
   class Once {
     var outcome: Outcome? = null

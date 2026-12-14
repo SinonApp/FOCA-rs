@@ -92,4 +92,10 @@ object RenderLogic {
       return set.add(h)
     }
   }
+
+  /**
+   * Whether the WebView proxy must be (re)applied: always after a failed or timed-out attempt (the
+   * Chromium state is unknown), otherwise only when the wanted proxy differs from the applied one.
+   */
+  fun proxyNeedsApply(want: String?, applied: String?, known: Boolean): Boolean = !known || want != applied
 }

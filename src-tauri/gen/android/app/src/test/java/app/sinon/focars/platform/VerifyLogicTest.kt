@@ -109,4 +109,20 @@ class VerifyLogicTest {
     assertFalse(o2.settle(Outcome.DONE))
     assertEquals(Outcome.CANCELLED, o2.outcome)
   }
+
+  @Test fun navigationStaysOnEngineAndExactWidgetHosts() {
+    assertTrue(VerifyLogic.startAllowed("https://www.startpage.com/do/search?q=x"))
+    assertFalse(VerifyLogic.startAllowed("http://www.startpage.com/"))
+    assertFalse(VerifyLogic.startAllowed("https://evil.example/"))
+    assertTrue(VerifyLogic.navAllowed("https://consent.yahoo.com/v2/collectConsent", true))
+    assertTrue(VerifyLogic.navAllowed("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x", false))
+    assertTrue(VerifyLogic.navAllowed("https://www.google.com/recaptcha/api2/anchor", false))
+    // Widget hosts are frames only; whole provider domains are not trusted.
+    assertFalse(VerifyLogic.navAllowed("https://www.google.com/recaptcha/api2/anchor", true))
+    assertFalse(VerifyLogic.navAllowed("https://sites.google.com/view/anything", false))
+    assertFalse(VerifyLogic.navAllowed("https://attacker.workers.cloudflare.com/", false))
+    assertFalse(VerifyLogic.navAllowed("https://mail.yahoo.com/", true))
+    assertFalse(VerifyLogic.navAllowed("https://community.brave.com/", true))
+    assertFalse(VerifyLogic.navAllowed("http://search.brave.com/", true))
+  }
 }

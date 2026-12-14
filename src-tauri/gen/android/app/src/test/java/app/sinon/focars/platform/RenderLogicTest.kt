@@ -1,6 +1,7 @@
 package app.sinon.focars.platform
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,5 +67,12 @@ class RenderLogicTest {
     for (i in 0 until 500) RenderLogic.addHost(set, "h$i.example")
     assertEquals(RenderLogic.MAX_HOSTS, set.size)
     assertTrue(set.contains("cdn.example"))
+  }
+
+  @Test fun proxyIsReappliedAfterAnUnknownState() {
+    assertFalse(RenderLogic.proxyNeedsApply("http://127.0.0.1:8118", "http://127.0.0.1:8118", true))
+    assertTrue(RenderLogic.proxyNeedsApply("http://127.0.0.1:8118", "http://127.0.0.1:8118", false))
+    assertTrue(RenderLogic.proxyNeedsApply(null, null, false))
+    assertTrue(RenderLogic.proxyNeedsApply(null, "http://127.0.0.1:8118", true))
   }
 }

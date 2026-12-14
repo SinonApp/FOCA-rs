@@ -63,7 +63,7 @@ object WebScreenshotter {
     fun blocked(u: String, useCache: Boolean = false): Boolean {
       val host = SsrfGuard.hostOf(u) ?: return true
       if (useCache) hostOk[host]?.let { return !it }
-      val b = SsrfGuard.isBlockedUrl(u, resolver)
+      val b = SsrfGuard.isBlockedUrl(u, resolver) || (resolver == null && SsrfGuard.internalName(host))
       hostOk[host] = !b
       return b
     }
@@ -73,7 +73,7 @@ object WebScreenshotter {
       return when (SsrfGuard.literalVerdict(host)) {
         SsrfGuard.Verdict.BLOCKED -> true
         SsrfGuard.Verdict.ALLOWED -> false
-        SsrfGuard.Verdict.NEEDS_DNS -> if (resolver == null) false else hostOk[host]?.let { !it }
+        SsrfGuard.Verdict.NEEDS_DNS -> if (resolver == null) SsrfGuard.internalName(host) else hostOk[host]?.let { !it }
       }
     }
     if (url.isEmpty() || blocked(url)) {

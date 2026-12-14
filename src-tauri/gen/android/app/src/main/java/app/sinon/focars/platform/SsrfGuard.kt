@@ -60,6 +60,23 @@ object SsrfGuard {
     }
   }
 
+  /** Special-use and LAN suffixes that never name a public host. */
+  private val INTERNAL_SUFFIXES = listOf(
+    "local", "localhost", "localdomain", "lan", "home", "internal", "intranet", "corp", "private", "home.arpa",
+  )
+
+  /**
+   * True for names that can only mean a private host: single-label names ("router", "intranet") and
+   * special-use or LAN suffixes. Used behind a proxy, where the name is not resolved locally (that
+   * would leak the target to the local resolver) but must still not reach the proxy's own network.
+   */
+  fun internalName(host: String): Boolean {
+    val h = host.lowercase().trimEnd('.')
+    if (literalVerdict(h) != Verdict.NEEDS_DNS) return false
+    if (!h.contains('.')) return true
+    return INTERNAL_SUFFIXES.any { h == it || h.endsWith(".$it") }
+  }
+
   /**
    * Parses IPv4 the way URL parsers do: 1-4 parts, each decimal, octal (leading 0) or hex (0x), the
    * last part filling the remaining bytes ("127.1", "2130706433", "0x7f.0.0.1"). Null if not IPv4.
