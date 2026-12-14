@@ -235,13 +235,16 @@ fn site_extra<'a>(input: &'a ReconInput, browser: Option<&'a BrowserSignals>) ->
 }
 
 /// Merges technologies found on another page or by another signal: the first version wins,
-/// confidence is the maximum, signals and evidence are united.
+/// confidence is the maximum, signals and evidence are united. An outdated note is never lost:
+/// a sighting without a version (or with the same one) only adds a note when there was none.
 fn merge_techs(techs: &mut Vec<Technology>, found: Vec<Technology>) {
     for t in found {
         match techs.iter_mut().find(|x| x.name == t.name) {
             Some(e) => {
-                if e.version.is_none() {
+                if e.version.is_none() && t.version.is_some() {
                     e.version = t.version;
+                    e.outdated = t.outdated.or(e.outdated.take());
+                } else if e.outdated.is_none() && (t.version.is_none() || t.version == e.version) {
                     e.outdated = t.outdated;
                 }
                 e.confidence = e.confidence.max(t.confidence);
@@ -681,6 +684,42 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tech(version: Option<&str>, outdated: Option<&str>) -> Technology {
+        Technology {
+            name: "Adobe Flash".into(),
+            category: "web".into(),
+            version: version.map(String::from),
+            confidence: 50,
+            evidence: vec![],
+            outdated: outdated.map(String::from),
+            website: None,
+            cpe: None,
+            signals: vec![],
+            plugin_of: None,
+            slug: None,
+        }
+    }
+
+    #[test]
+    fn merged_sighting_never_drops_an_outdated_note() {
+        // a later page sees the product without a version: the note stays
+        let mut ts = vec![tech(None, Some("end of life"))];
+        merge_techs(&mut ts, vec![tech(None, None)]);
+        assert_eq!(ts[0].outdated.as_deref(), Some("end of life"));
+        // a later page brings the version: it is taken, the note stays
+        merge_techs(&mut ts, vec![tech(Some("32.0"), None)]);
+        assert_eq!(ts[0].version.as_deref(), Some("32.0"));
+        assert_eq!(ts[0].outdated.as_deref(), Some("end of life"));
+        // the first version wins; a note from another sighting fills an empty one
+        let mut ts = vec![tech(Some("1.0"), None)];
+        merge_techs(&mut ts, vec![tech(Some("2.0"), Some("old"))]);
+        assert_eq!(ts[0].version.as_deref(), Some("1.0"));
+        assert_eq!(
+            ts[0].outdated, None,
+            "a note of another version is not taken"
+        );
+    }
 
     #[test]
     fn outdated_library_joins_its_vulnerable_library_finding() {
