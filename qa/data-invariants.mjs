@@ -2384,6 +2384,14 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     /"fd-bulk-export"[\s\S]{0,600}kind: "findings",\s*ids,/.test(fd),
     "findings.js: bulk export must pass the selected ids",
   );
+  ok(
+    G,
+    !/\[\.\.\.state\.sel\]\.map\(byId\)(?!\.filter)/.test(fd) &&
+      /F\.on\("db", \(\) => \{[\s\S]{0,80}pruneSel\(\)/.test(fd) &&
+      /actions: p => \{[\s\S]{0,120}if \(!byId\(p\.id\)\) return \[\];/.test(fd) &&
+      /function successorOf[\s\S]{0,300}aliases/.test(fd),
+    "findings.js: ghost selection ids, toolbar of a replaced finding or successor redirect regressed",
+  );
 }
 
 // Summary.

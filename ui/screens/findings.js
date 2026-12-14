@@ -142,10 +142,19 @@
   // Findings come from the shared data layer (F.db.findings; demo generation in js/demo-backend.js, contract
   // in docs/API.md).
   let ALL = F.db.findings;
+  const byId = id => ALL.find(f => f.id === +id);
+  // Selection keeps only ids that still exist: a re-analysis or a project reload can retire findings.
+  const pruneSel = () => {
+    if (state.sel) for (const id of [...state.sel]) if (!byId(id)) state.sel.delete(id);
+  };
+  const liveSel = () => {
+    pruneSel();
+    return state.sel ? [...state.sel].map(Number) : [];
+  };
   F.on("db", () => {
     ALL = F.db.findings;
+    pruneSel();
   });
-  const byId = id => ALL.find(f => f.id === +id);
   const hasEv = f => !!(f.evidence || f.photos.length);
   const fmtTime = t => {
     const m = t.match(/\d+-(\d+)-(\d+) (\d+:\d+)/);
@@ -607,7 +616,7 @@
       F.render(true);
     },
     "fd-bulk": st => {
-      const items = [...state.sel].map(byId).filter(Boolean),
+      const items = liveSel().map(byId),
         prev = items.map(f => f.status);
       if (!items.length) {
         exitSel();
@@ -624,7 +633,7 @@
     },
     "fd-bulk-sev": () =>
       F.sheet({
-        title: F.t("findings.sev_for", { n: plural(state.sel.size) }, "Важность для {n}"),
+        title: F.t("findings.sev_for", { n: plural(liveSel().length) }, "Важность для {n}"),
         html: Object.keys(SEV)
           .map(
             k =>
@@ -634,11 +643,12 @@
           .join(""),
       }),
     "fd-bulk-sev-set": k => {
-      const items = [...state.sel].map(byId),
+      const items = liveSel().map(byId),
         prev = items.map(f => f.sev);
-      items.forEach(f => upd(f.id, { sev: k }));
       F.closeSheet();
       exitSel();
+      if (!items.length) return;
+      items.forEach(f => upd(f.id, { sev: k }));
       F.snack(
         F.t("findings.sev_set_for", { sev: SEV[k], n: plural(items.length) }, "Важность «{sev}» для {n}"),
         {
@@ -651,7 +661,7 @@
     },
     "fd-bulk-export": () => {
       // Only ids of findings that still exist: the core exports exactly this subset.
-      const ids = [...state.sel].map(Number).filter(id => Number.isFinite(id) && byId(id));
+      const ids = liveSel();
       const n = ids.length;
       exitSel();
       if (!n) return;
@@ -665,7 +675,7 @@
       else F.snack(F.t("findings.export_demo", { n: plural(n) }, "Экспорт {n}: готово (демо)"));
     },
     "fd-bulk-report": () => {
-      const ids = [...state.sel];
+      const ids = liveSel();
       const before = picked();
       setPicked(before.concat(ids));
       exitSel();
@@ -1077,11 +1087,42 @@
     return bestScore >= 0.3 ? best : null;
   }
   F.closestFinding = closestFinding;
+  // Titles of findings opened in this session (per project): a card whose finding a re-analysis retired
+  // still knows what it was and can lead to its successor.
+  const seenTitles = {};
+  const seenKey = id => `${(F.project && F.project.id) || ""}:${id}`;
+  const normTitle = t =>
+    String(ftx(t) || "")
+      .trim()
+      .toLowerCase();
+  // Successor of a retired id: the core's `aliases` (old ids merged into a finding) first, then an exact title.
+  function successorOf(id, oldTitle) {
+    const list = F.db.findings || [];
+    const sid = String(id);
+    const byAlias = list.find(f => Array.isArray(f.aliases) && f.aliases.some(a => String(a) === sid));
+    if (byAlias) return byAlias;
+    if (!oldTitle) return null;
+    const want = normTitle(oldTitle);
+    const same = list.filter(f => normTitle(f.title) === want);
+    return same.length === 1 ? same[0] : null;
+  }
+  F.findingSuccessor = successorOf;
+  const goneTitle = id => (F.findingTitles && F.findingTitles[id]) || seenTitles[seenKey(id)] || null;
   function renderDetail(params) {
     const finding = byId(params.id);
+    if (finding) seenTitles[seenKey(finding.id)] = finding.title;
     // A link from an attack path or a report to a finding that a later analysis replaced
-    // (merged per product, renamed): show its old title and offer the closest current one.
-    const gone = !finding && F.findingTitles && F.findingTitles[params.id];
+    // (merged per product, renamed): open its successor directly, otherwise show its old title and offer
+    // the closest current one.
+    const gone = !finding && goneTitle(params.id);
+    const next = !finding && successorOf(params.id, gone);
+    if (next) {
+      const from = `/p/finding/${params.id}`;
+      setTimeout(() => {
+        if (F.current && F.current() === from) F.go(`/p/finding/${next.id}`, { replace: true, anim: "fade" });
+      }, 0);
+      return `<div class="fd-redirect" aria-busy="true"></div>`;
+    }
     if (gone) {
       const near = closestFinding(ftx(gone));
       return ui.empty({
@@ -1319,6 +1360,8 @@
       return nb.i >= 0 ? `${F.t("findings.n_of", { i: nb.i + 1, n: nb.n }, "{i} из {n}")} · ${pn}` : pn;
     },
     actions: p => {
+      // A replaced or missing finding has nothing to step through or act on.
+      if (!byId(p.id)) return [];
       const nb = neighbors(p.id);
       return [
         {
@@ -1447,7 +1490,7 @@
     },
     "fd-retest": () => runRetest(null),
     "fd-retest-sel": () => {
-      const ids = state.sel ? [...state.sel] : [];
+      const ids = liveSel();
       exitSel();
       if (!ids.length) return;
       runRetest(ids);
@@ -1653,7 +1696,7 @@
     },
     "fd-rescan": id => {
       F.closeSheet();
-      const ids = id != null && id !== "" ? [+id] : [...state.sel].map(Number).filter(Boolean);
+      const ids = id != null && id !== "" ? [+id] : liveSel();
       if (!ids.length) return;
       F.api.scan_retest({ ids }).then(
         () => F.snack(F.t("findings.rescan_queued", "Перепроверка запущена")),
