@@ -59,6 +59,27 @@ def translate(rx: str) -> str:
     return rx.replace("\\A", "^").replace("\\Z", "$").replace("\\z", "$")
 
 
+def favicon_rows(xml: bytes, skipped: dict) -> list:
+    """Sorted unique `<md5>\\t<label>\\t<cpe>` rows of Recog's favicons.xml."""
+    fav = []
+    for fp in ET.fromstring(xml).findall("fingerprint"):
+        m = re.fullmatch(r"\^(?:\(\?:)?([0-9a-f]{32}(?:\|[0-9a-f]{32})*)\)?\$?", fp.get("pattern", ""))
+        if not m:
+            continue
+        p = params(fp)
+        label = join(p.get("service.vendor", ""), p.get("service.product", "")) or join(
+            p.get("hw.vendor", ""), p.get("hw.product", "")) or clean(fp.findtext("description"))
+        cpe = p.get("service.cpe23", "") or p.get("hw.cpe23", "")
+        for h in m.group(1).split("|"):
+            # The MD5 of an empty body matches every server that answers /favicon.ico with
+            # nothing: it identifies no product.
+            if h == EMPTY_MD5:
+                skipped["empty_body"] = skipped.get("empty_body", 0) + 1
+                continue
+            fav.append(f"{h}\t{label}\t{cpe}")
+    return sorted(set(fav))
+
+
 def main() -> None:
     opts = sigsrc.args()
     files = {p: sigsrc.raw(REPO, COMMIT, p) for p in FILES}
@@ -95,26 +116,14 @@ def main() -> None:
             continue
         rows.append("\t".join(clean(x) if k != 2 else x for k, x in enumerate(r)))
     head = f"# recog commit={COMMIT[:12]} fingerprints={len(rows)}"
-    size = sigsrc.write_gz(OUT_BANNERS, "\n".join([head, *rows]) + "\n")
-    fav = []
-    for fp in ET.fromstring(files["xml/favicons.xml"]).findall("fingerprint"):
-        m = re.fullmatch(r"\^(?:\(\?:)?([0-9a-f]{32}(?:\|[0-9a-f]{32})*)\)?\$?", fp.get("pattern", ""))
-        if not m:
-            continue
-        p = params(fp)
-        label = join(p.get("service.vendor", ""), p.get("service.product", "")) or join(
-            p.get("hw.vendor", ""), p.get("hw.product", "")) or clean(fp.findtext("description"))
-        cpe = p.get("service.cpe23", "") or p.get("hw.cpe23", "")
-        for h in m.group(1).split("|"):
-            # The MD5 of an empty body matches every server that answers /favicon.ico with
-            # nothing: it identifies no product.
-            if h == EMPTY_MD5:
-                skipped["empty_body"] = skipped.get("empty_body", 0) + 1
-                continue
-            fav.append(f"{h}\t{label}\t{cpe}")
-    fav = sorted(set(fav))
-    OUT_FAVICONS.write_text(f"# recog favicons.xml commit={COMMIT[:12]} hashes={len(fav)}\n"
-                            + "\n".join(fav) + "\n", "utf-8")
+    banners_gz = sigsrc.gz_bytes("\n".join([head, *rows]) + "\n")
+    size = len(banners_gz)
+    fav = favicon_rows(files["xml/favicons.xml"], skipped)
+    sigsrc.atomic_write_all({
+        OUT_BANNERS: banners_gz,
+        OUT_FAVICONS: f"# recog favicons.xml commit={COMMIT[:12]} hashes={len(fav)}\n"
+                      + "\n".join(fav) + "\n",
+    })
     stats = {"banner_fingerprints_upstream": len(pending), "banner_fingerprints_kept": len(rows),
              "skipped": skipped, "favicon_md5": len(fav)}
     sigsrc.record(NAME, {

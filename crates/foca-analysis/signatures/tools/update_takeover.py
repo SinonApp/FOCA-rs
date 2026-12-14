@@ -58,7 +58,7 @@ def main() -> None:
                        "and contributors (CC BY 4.0); fields reduced and renamed by FOCA-rs",
         "services": rows,
     }
-    OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", "utf-8")
+    sigsrc.atomic_write(OUT, json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
     stats = {"services_upstream": len(json.loads(files["fingerprints.json"])),
              "services_kept": len(rows),
              "vulnerable": sum(r["status"] == "vulnerable" for r in rows),

@@ -23,6 +23,7 @@ import csv
 import gzip
 import io
 import json
+import sys
 import urllib.error
 
 import sigsrc
@@ -86,6 +87,23 @@ def ssvc_of(adps: list) -> str:
     return ""
 
 
+MIN_EPSS_COVERAGE = 0.95
+
+
+def coverage_problem(n_cves: int, n_epss: int, minimum: float = MIN_EPSS_COVERAGE):
+    """Error text when the EPSS file scores too few KEV CVEs to become the pin, else None.
+
+    FIRST scores every published CVE, so a KEV entry without a score is rare; a low coverage
+    means a truncated or wrong EPSS file.
+    """
+    if n_cves == 0:
+        return "the KEV table is empty"
+    if n_epss / n_cves < minimum:
+        return (f"EPSS covers {n_epss} of {n_cves} KEV CVEs ({n_epss / n_cves:.1%}), "
+                f"below the {minimum:.0%} minimum")
+    return None
+
+
 def main() -> None:
     opts = sigsrc.args()
     kev_text = gzip.decompress(KEV.read_bytes()).decode()
@@ -100,6 +118,8 @@ def main() -> None:
     reader = csv.DictReader(io.StringIO("\n".join(l for l in lines if not l.startswith("#"))))
     want = set(cves)
     epss = {r["cve"]: (r["epss"], r["percentile"]) for r in reader if r["cve"] in want}
+    if problem := coverage_problem(len(cves), len(epss)):
+        sys.exit(f"update_kev_enrich: {problem}; nothing written")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
         docs = dict(zip(cves, ex.map(vr_fetch, cves)))

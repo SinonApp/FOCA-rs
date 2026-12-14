@@ -45,6 +45,10 @@ jobs:
       - run: rustc --edition 2021 --test src-tauri/src/policy.rs -o "$RUNNER_TEMP/policy" && "$RUNNER_TEMP/policy"
       # Third-party license list must match Cargo.lock, the Gradle dependencies and THIRD_PARTY.md.
       - run: python3 qa/gen-licenses.py --check
+      # Guards of the signature generators (no network).
+      - run: |
+          python3 crates/foca-analysis/signatures/tools/test_update_nvd.py
+          python3 crates/foca-analysis/signatures/tools/test_sig_guards.py
 
   ui:
     runs-on: ubuntu-latest

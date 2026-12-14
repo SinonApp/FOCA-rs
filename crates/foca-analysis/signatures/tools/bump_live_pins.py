@@ -21,6 +21,8 @@ import sys
 import urllib.error
 import urllib.request
 
+import sigsrc
+
 TOOLS = pathlib.Path(__file__).resolve().parent
 REPO = TOOLS.parents[3]
 EPSS_URL = "https://epss.empiricalsecurity.com/epss_scores-{date}.csv.gz"
@@ -74,6 +76,7 @@ def main() -> None:
         ],
     }
     olds = {}
+    out = {}
     for file, consts in edits.items():
         path = TOOLS / file
         text = path.read_text("utf-8")
@@ -81,8 +84,7 @@ def main() -> None:
             text, old = set_const(text, name, value, quoted)
             olds[(file, name)] = old
             print(f"{file}: {name} {old} -> {value}")
-        if "--dry-run" not in args:
-            path.write_text(text, "utf-8")
+        out[path] = text
     # The attribution lines name the snapshot (qa/gen-licenses.py checks them against the lock).
     notices = {
         "NOTICE": [("EPSS scores from FIRST.org", olds[("update_kev_enrich.py", "EPSS_DATE")], epss)],
@@ -101,8 +103,11 @@ def main() -> None:
             for i in hits:
                 lines[i] = lines[i].replace(old, new)
             print(f"{file}: {marker} {old} -> {new}")
-        if "--dry-run" not in args:
-            path.write_text("\n".join(lines), "utf-8")
+        out[path] = "\n".join(lines)
+    # All four files move together: a half-applied bump would leave the scripts on a new snapshot
+    # while NOTICE/THIRD_PARTY.md still name the old one (or the other way round).
+    if "--dry-run" not in args:
+        sigsrc.atomic_write_all(out)
 
 
 if __name__ == "__main__":

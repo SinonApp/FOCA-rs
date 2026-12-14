@@ -67,12 +67,11 @@ jobs:
           python3 "$sig/update_kev.py"
           if [ -n "$PINNED" ]; then
             # Pinned sources: same commit, the hash check must pass without --repin.
-            for s in webappanalyzer endoflife gitleaks retire recog psl takeover rigour email_lists; do
+            for s in webappanalyzer endoflife gitleaks retire recog psl takeover rigour email_lists cdncheck; do
               python3 "$sig/tools/update_$s.py"
             done
           fi
           # Live feeds: new upstream hashes are expected.
-          python3 "$sig/tools/update_cdncheck.py"
           python3 "$sig/tools/update_kev_enrich.py" --repin
           python3 "$sig/tools/update_nvd.py" --repin
           python3 qa/gen-licenses.py
@@ -80,6 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 crates/foca-analysis/signatures/tools/test_update_nvd.py
+          python3 crates/foca-analysis/signatures/tools/test_sig_guards.py
           cargo test -p foca-analysis
           cargo test -p foca-engine --lib sigbundle
           python3 qa/gen-licenses.py --check

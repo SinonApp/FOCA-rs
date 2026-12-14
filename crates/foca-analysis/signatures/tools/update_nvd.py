@@ -40,6 +40,7 @@ import os
 import pathlib
 import re
 import sys
+import tempfile
 import tomllib
 import urllib.request
 
@@ -342,15 +343,63 @@ def feed_path(year: int) -> pathlib.Path:
     return CACHE / f"nvdcve-2.0-{year}.json.gz"
 
 
+def meta_gz_size(text: str):
+    """`gzSize` from an NVD `.meta` file, or None."""
+    for line in text.splitlines():
+        k, _, v = line.strip().partition(":")
+        if k == "gzSize" and v.strip().isdigit():
+            return int(v.strip())
+    return None
+
+
 def fetch_feed(year: int) -> pathlib.Path:
+    """Downloads one yearly feed into the cache; only a complete download gets the final name."""
     path = feed_path(year)
-    if not path.is_file():
-        CACHE.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(FEED_URL.format(year=year), headers={"User-Agent": sigsrc.UA})
-        with urllib.request.urlopen(req, timeout=300) as r, open(path, "wb") as f:
+    if path.is_file():
+        return path
+    CACHE.mkdir(parents=True, exist_ok=True)
+    url = FEED_URL.format(year=year)
+    meta_req = urllib.request.Request(url.replace(".json.gz", ".meta"),
+                                      headers={"User-Agent": sigsrc.UA})
+    with urllib.request.urlopen(meta_req, timeout=60) as r:
+        want = meta_gz_size(r.read().decode("utf-8", "replace"))
+    fd, tmp = tempfile.mkstemp(dir=CACHE, prefix=f".{path.name}.", suffix=".part")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": sigsrc.UA})
+        with urllib.request.urlopen(req, timeout=300) as r, os.fdopen(fd, "wb") as f:
             while chunk := r.read(1 << 20):
                 f.write(chunk)
+        got = os.path.getsize(tmp)
+        if want is not None and got != want:
+            sys.exit(f"{NAME}: {path.name} is incomplete ({got} of {want} bytes per the .meta file)")
+        os.replace(tmp, path)
+    finally:
+        pathlib.Path(tmp).unlink(missing_ok=True)
     return path
+
+
+def check_complete(feed_counts: dict, stats: dict, prev_stats: dict, max_drop: float = 0.05) -> list:
+    """Problems that make a snapshot unfit to become the new pin (empty list = fine).
+
+    Every yearly feed from FIRST_YEAR to LAST_YEAR must be present and non-empty, and neither a
+    yearly CVE count nor the table totals may fall more than `max_drop` below the previous pin:
+    NVD only adds or rejects a handful of CVEs between snapshots, so a large drop means a partial
+    or broken download.
+    """
+    problems = []
+    for year in range(FIRST_YEAR, LAST_YEAR + 1):
+        if not feed_counts.get(str(year)):
+            problems.append(f"feed {year} is missing or empty")
+    old_feeds = prev_stats.get("feed_cves") or {}
+    for year, old in sorted(old_feeds.items()):
+        new = feed_counts.get(year, 0)
+        if old and new < old * (1 - max_drop):
+            problems.append(f"feed {year}: {new} CVEs, previous pin had {old}")
+    for key in ("cves", "products", "ranges"):
+        old, new = prev_stats.get(key), stats.get(key, 0)
+        if old and new < old * (1 - max_drop):
+            problems.append(f"{key}: {new}, previous pin had {old}")
+    return problems
 
 
 def file_sha(path: pathlib.Path) -> str:
@@ -367,7 +416,8 @@ def main() -> None:
     repin = "--repin" in opts
     paths = [fetch_feed(y) for y in range(FIRST_YEAR, LAST_YEAR + 1)]
     now = {p.name: file_sha(p) for p in paths}
-    prev = sigsrc.load_lock()["sources"].get(NAME, {}).get("inputs", {})
+    prev_entry = sigsrc.load_lock()["sources"].get(NAME, {})
+    prev = prev_entry.get("inputs", {})
     epss_raw = sigsrc.fetch(EPSS_URL)
     now[f"epss_scores-{EPSS_DATE}.csv.gz"] = sigsrc.sha256(epss_raw)
     if prev and not repin and prev != now:
@@ -384,12 +434,24 @@ def main() -> None:
     epss = load_epss(epss_raw)
     kev = load_kev()
 
+    feed_counts = {}
+
+    def counted(year: str, cves):
+        for cve in cves:
+            feed_counts[year] = feed_counts.get(year, 0) + 1
+            yield cve
+
     def feeds():
-        for p in paths:
+        for year, p in zip(range(FIRST_YEAR, LAST_YEAR + 1), paths):
             with gzip.open(p, "rb") as g:
-                yield iter_feed(g)
+                yield counted(str(year), iter_feed(g))
 
     text, stats = build(feeds(), wanted, kev, epss, {"snapshot": SNAPSHOT, "epss": EPSS_DATE})
+    problems = check_complete(feed_counts, stats, prev_entry.get("stats") or {})
+    if problems:
+        sys.exit(f"{NAME}: snapshot {SNAPSHOT} looks incomplete, nothing written: "
+                 + "; ".join(problems))
+    stats["feed_cves"] = feed_counts
     size = sigsrc.write_gz(OUT, text)
     mapped = sorted(k for k, g in wanted.items() if g & {"d", "o"})
     hit = {l.split("\t")[1].split("@")[0] for l in text.splitlines() if l.startswith("P\t")}

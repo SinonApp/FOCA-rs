@@ -259,8 +259,9 @@ def main() -> None:
         if stop:
             lines.append("stopwords = [" + ", ".join(toml_str(x) for x in stop) + "]")
         lines.append("")
-    OUT.write_text("\n".join(lines), "utf-8")
-    tomllib.loads(OUT.read_text("utf-8"))  # the output must parse
+    text = "\n".join(lines)
+    tomllib.loads(text)  # the output must parse before it replaces the committed table
+    sigsrc.atomic_write(OUT, text)
     stats = {"rules_upstream": len(cfg["rules"]), "rules_kept": kept, "skipped": skipped,
              "allowlist_regexes_dropped": len(bad_allow)}
     sigsrc.record(NAME, {

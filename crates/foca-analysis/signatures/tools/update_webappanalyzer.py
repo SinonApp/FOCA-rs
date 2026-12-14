@@ -384,11 +384,14 @@ def main() -> None:
     skipped["dns"] = len(bad)
 
     doc = {"source": f"{REPO}@{COMMIT[:12]}", "license": "GPL-3.0", "technologies": rows}
-    size = sigsrc.write_gz(OUT, json.dumps(doc, ensure_ascii=False, separators=(",", ":")))
+    gz = sigsrc.gz_bytes(json.dumps(doc, ensure_ascii=False, separators=(",", ":")))
+    size = len(gz)
     OUT_DNS.parent.mkdir(parents=True, exist_ok=True)
-    OUT_DNS.write_text(json.dumps({"source": f"{REPO}@{COMMIT[:12]}", "license": "GPL-3.0",
-                                   "rules": dns_rules}, ensure_ascii=False, indent=0) + "\n",
-                       "utf-8")
+    sigsrc.atomic_write_all({
+        OUT: gz,
+        OUT_DNS: json.dumps({"source": f"{REPO}@{COMMIT[:12]}", "license": "GPL-3.0",
+                             "rules": dns_rules}, ensure_ascii=False, indent=0) + "\n",
+    })
     nolit = sum(1 for r in rows for f in ("x", "s", "u", "sc", "t", "y", "ro")
                 for p in r.get(f, []) if len(p) < 4)
     stats = {"technologies_upstream": len(techs), "technologies_kept": len(rows),
