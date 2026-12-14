@@ -45,7 +45,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python3 -m pip install --disable-pip-version-check pyyaml
+      - name: Python dependencies (pinned with hashes)
+        run: |
+          python3 -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes \
+            -r crates/foca-analysis/signatures/tools/requirements.txt
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -146,7 +149,8 @@ jobs:
           printf '%s' "$SIG_SEED" > "$seed"
           unset SIG_SEED
           mkdir -p "$RUNNER_TEMP/bundles"
-          scripts/build-sig-bundle.sh "$seed" "$RUNNER_TEMP/bundles/signatures-v3.bundle" \
+          # --no-build: the binary comes from the previous step, no compiler runs while the seed exists.
+          scripts/build-sig-bundle.sh --no-build "$seed" "$RUNNER_TEMP/bundles/signatures-v3.bundle" \
             --schema both --version "$(date -u +%Y.%m.%d)" --released "$(date -u +%F)"
           rm -f "$seed"
       - name: Verify against the key built into the app
