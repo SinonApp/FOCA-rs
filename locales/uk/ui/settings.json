@@ -137,6 +137,7 @@
   "settings.orbot_line": "SOCKS5 127.0.0.1:9050 · застосунок Orbot",
   "settings.orbot_hint": "Налаштуйте Orbot або перемкніться на інший профіль",
   "settings.v2ray_hint": "Зовнішній локальний проксі v2rayNG у режимі proxy-only (типово SOCKS5 127.0.0.1:10808; вбудованого клієнта немає).",
+  "settings.proxy_https_refused": "HTTPS-проксі не підтримується: виберіть HTTP або SOCKS5, інакше запити через проксі не підуть.",
   "settings.proxy_type": "Тип проксі",
   "settings.addr_port": "Адреса й порт",
   "settings.group_proxy": "Проксі за групами HTTP-джерел (необов’язково)",

@@ -137,6 +137,7 @@
   "settings.orbot_line": "SOCKS5 127.0.0.1:9050 · Orbot app",
   "settings.orbot_hint": "Set up Orbot or switch to another profile",
   "settings.v2ray_hint": "External local v2rayNG proxy in proxy-only mode (SOCKS5 127.0.0.1:10808 by default; there is no built-in client).",
+  "settings.proxy_https_refused": "HTTPS proxies are not supported: choose HTTP or SOCKS5, otherwise no request goes through the proxy.",
   "settings.proxy_type": "Proxy type",
   "settings.addr_port": "Address and port",
   "settings.group_proxy": "Proxy per HTTP source group (optional)",

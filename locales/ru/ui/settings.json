@@ -137,6 +137,7 @@
   "settings.orbot_line": "SOCKS5 127.0.0.1:9050 · приложение Orbot",
   "settings.orbot_hint": "Укажите Orbot или переключитесь на другой профиль",
   "settings.v2ray_hint": "Внешний локальный прокси v2rayNG в режиме proxy-only (по умолчанию SOCKS5 127.0.0.1:10808; встроенного клиента нет).",
+  "settings.proxy_https_refused": "HTTPS-прокси не поддерживается: выберите HTTP или SOCKS5, иначе запросы через прокси не пойдут.",
   "settings.proxy_type": "Тип прокси",
   "settings.addr_port": "Адрес и порт",
   "settings.group_proxy": "Прокси по группам HTTP-источников (опционально)",

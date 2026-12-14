@@ -1020,6 +1020,11 @@
                   ],
                   F.t("settings.proxy_type", "Тип прокси"),
                 )}
+            ${
+              n.ptype === "https" || /^https:\/\//i.test(String(n.addr || "").trim())
+                ? `<div class="banner bad">${ic("alert")}<div>${esc(F.t("settings.proxy_https_refused", "HTTPS-прокси не поддерживается: выберите HTTP или SOCKS5, иначе запросы через прокси не пойдут."))}</div></div>`
+                : ""
+            }
             <label class="flabel" for="st-paddr">${esc(F.t("settings.addr_port", "Адрес и порт"))}</label>
             <div class="field">${ic("server")}<input id="st-paddr" data-path="net.addr"
               value="${esc(n.addr)}" placeholder="${pPreset === "v2ray" ? "127.0.0.1:10808" : "host:port"}" autocapitalize="off" spellcheck="false"
