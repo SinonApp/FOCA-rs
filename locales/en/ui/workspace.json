@@ -115,6 +115,8 @@
   "core.resume": "Resume",
   "core.pause": "Pause",
   "core.fgs_failed": "Android refused the background scan service: the scan may stop in the background. Keep the app open or lift its battery restrictions.",
+  "data.match_note.version_coarse": "The version is too coarse to match NVD ranges: no match does not mean no known CVEs.",
+  "data.match_note.eol_coarse": "The product is end of life and its version is too coarse to match NVD ranges: the end-of-life and CISA KEV findings cover the risk.",
   "core.undo": "Undo",
   "core.secrets_open": "Secrets open ·",
   "core.biometrics_unavailable": "Biometrics unavailable",

@@ -799,7 +799,7 @@
     const top = (c.cves || []).slice(0, 10);
     return (
       ui.secH(F.t("data.vulnerabilities_nvd", "Уязвимости (NVD)"), c.matched) +
-      `<div class="chips wrap">${cvePills(c)}</div>${c.match_note ? `<p class="fhint">${ic("info")} ${esc(c.match_note)}</p>` : ""}<div class="list">${top.map(cveRow).join("")}</div>` +
+      `<div class="chips wrap">${cvePills(c)}</div>${c.match_note ? `<p class="fhint">${ic("info")} ${esc(F.t(`data.match_note.${c.match_note}`, c.match_note))}</p>` : ""}<div class="list">${top.map(cveRow).join("")}</div>` +
       `<button class="btn block" data-act="cvl:${esc(key)}">${ic("bug")}${esc(F.t("data.cve_show_all", { n: c.matched }, "Показать все CVE ({n})"))}</button>`
     );
   }
