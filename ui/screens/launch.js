@@ -59,7 +59,7 @@
     domain: { icon: "domain", label: "Домен" },
     wild: { icon: "la-wild", label: "Домен с поддоменами" },
     url: { icon: "link", label: "URL" },
-    ip: { icon: "server", label: "IPv4" },
+    ip: { icon: "server", label: "IP" },
     cidr: { icon: "net", label: "Сеть CIDR" },
     range: { icon: "la-range", label: "Диапазон IP" },
     host: { icon: "server", label: "Хост" },
@@ -68,18 +68,73 @@
     k => /[А-я]/.test(TYPES[k].label) && lzField(TYPES[k], "label", "launch.type_" + k),
   );
   const NET = ["domain", "wild", "url", "ip", "cidr", "range", "host"];
+  // IP literals are checked exactly like the core (Rust `IpAddr::from_str` behind `Target::parse`):
+  // dotted IPv4 without leading zeros; IPv6 with hex groups of up to four digits, an optional trailing
+  // embedded IPv4 and a `::` that stands for at least one zero group. Brackets are allowed, a zone
+  // index (`%eth0`) or a port is not.
+  const V4_OCTET = /^(0|[1-9]\d{0,2})$/;
   const ipParse = s => {
     const m = s.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
     if (!m) return { err: tx("launch.err_ip_incomplete", "неполный IP-адрес") };
     const o = m.slice(1).map(Number);
     const bad = o.find(x => x > 255);
     if (bad != null) return { err: tx("launch.err_octet", { n: bad }, "октет {n} больше 255") };
+    const zero = m.slice(1).find(x => !V4_OCTET.test(x));
+    if (zero != null) return { err: tx("launch.err_octet_zero", { n: zero }, "октет {n} с ведущим нулём") };
     return { n: o[0] * 16777216 + o[1] * 65536 + o[2] * 256 + o[3] };
   };
+  const v6Side = (part, allowV4) => {
+    if (part === "") return [];
+    const items = part.split(":"),
+      out = [];
+    for (let i = 0; i < items.length; i++) {
+      const x = items[i];
+      if (allowV4 && i === items.length - 1 && x.includes(".")) {
+        const v4 = ipParse(x);
+        if (v4.err) return null;
+        out.push(Math.floor(v4.n / 65536), v4.n % 65536);
+      } else if (/^[\da-f]{1,4}$/i.test(x)) out.push(parseInt(x, 16));
+      else return null;
+    }
+    return out;
+  };
+  // IPv6 text → 8 groups, or null.
+  const v6Groups = s => {
+    const halves = s.split("::");
+    if (halves.length > 2) return null;
+    if (halves.length === 1) {
+      const g = v6Side(s, true);
+      return g && g.length === 8 ? g : null;
+    }
+    const head = v6Side(halves[0], false),
+      tail = v6Side(halves[1], true);
+    if (!head || !tail || head.length + tail.length > 7) return null;
+    return [...head, ...Array(8 - head.length - tail.length).fill(0), ...tail];
+  };
+  const hex4 = n => n.toString(16);
+  // Any IP literal → { v6, n (BigInt for IPv6), canon } or { err }. IPv4-mapped IPv6 becomes IPv4,
+  // as in the core's `normalize_ip`.
+  const ipAny = raw => {
+    const s = /^\[.*\]$/.test(raw) ? raw.slice(1, -1) : raw;
+    if (/^[\d.]+$/.test(s)) {
+      const r = ipParse(s);
+      return r.err ? r : { v6: false, n: r.n, canon: s };
+    }
+    if (s.includes("%")) return { err: tx("launch.err_ip_zone", "индекс зоны (%) не поддерживается") };
+    const g = v6Groups(s);
+    if (!g) return { err: tx("launch.err_ip6", "некорректный IPv6-адрес") };
+    if (g.slice(0, 5).every(x => x === 0) && g[5] === 0xffff) {
+      const n = g[6] * 65536 + g[7];
+      return { v6: false, n, canon: [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".") };
+    }
+    return { v6: true, n: g.reduce((a, x) => (a << 16n) | BigInt(x), 0n), canon: g.map(hex4).join(":") };
+  };
+  const ipLike = s => /^\[?[\da-f.:]+\]?$/i.test(s) && /[:[]/.test(s);
+  const MAX_ADDRS = 65536;
   const DOM = /^(?=.{3,253}$)([\p{L}\d]([\p{L}\d-]{0,61}[\p{L}\d])?\.)+\p{L}{2,}$/u;
   // A pasted list: one target per line, comma or semicolon; spaces separate targets too, except inside an
-  // IP range written with spaces ("192.0.2.1 - 192.0.2.9").
-  const RANGE_RE = /^[\d.]+\s*[-\u2013]\s*[\d.]+$/;
+  // IP range written with spaces ("192.0.2.1 - 192.0.2.9", "2001:db8::1 - 2001:db8::9").
+  const RANGE_RE = /^(?=[^-\u2013]*[.:])[\da-f.:[\]]+\s*[-\u2013]\s*[\da-f.:[\]]+$/i;
   function splitTargets(text) {
     return String(text || "")
       .split(/[\n\r,;]+/)
@@ -90,10 +145,30 @@
       })
       .filter(Boolean);
   }
+  // CIDR "base/prefix" → { v6, prefix, size } or { err }; `wide` skips the 65 536-address limit
+  // (exclusions may be wider than scan targets).
+  function netParse(base, prefixText, wide) {
+    const ip = ipAny(base);
+    if (ip.err) return ip;
+    const v6syntax = ipLike(base) && !/^\[[\d.]+\]$/.test(base);
+    const prefix = +prefixText;
+    if (!v6syntax) {
+      if (prefixText.length > 2 || prefix > 32) return { err: tx("launch.err_mask", "маска больше /32") };
+      if (!wide && prefix < 16)
+        return { err: tx("launch.err_net_wide", { prefix }, "слишком широкая сеть /{prefix}, минимум /16") };
+      return { v6: false, prefix, size: 2 ** (32 - prefix) };
+    }
+    if (prefix > 128) return { err: tx("launch.err_mask6", "маска больше /128") };
+    if (!wide && prefix < 112)
+      return {
+        err: tx("launch.err_net_wide6", { prefix }, "слишком широкая сеть IPv6 /{prefix}, минимум /112"),
+      };
+    return { v6: true, prefix, size: 2 ** Math.min(128 - prefix, 53) };
+  }
   function parse(raw) {
     const text = raw.trim().replace(/\s+/g, " ");
     if (!text) return null;
-    const ok = (type, v, extra = "") => ({ type, v, extra, key: type + ":" + v.toLowerCase() });
+    const ok = (type, v, extra = "", key = v.toLowerCase()) => ({ type, v, extra, key: type + ":" + key });
     const bad = (v, why) => ({ err: why, v });
     if (text.includes("@")) {
       const m = text.match(/^[^\s@]+@(([a-z0-9-]+\.)+[a-z]{2,})$/i);
@@ -113,7 +188,8 @@
         return bad(text, tx("launch.err_scheme", "поддерживаются только http и https"));
       try {
         const url = new URL(text);
-        if (!DOM.test(url.hostname) && ipParse(url.hostname).err) throw 0;
+        // A bracketed host was already validated as IPv6 by the URL parser (the core uses the same rules).
+        if (!DOM.test(url.hostname) && !url.hostname.startsWith("[") && ipParse(url.hostname).err) throw 0;
         return ok("url", text);
       } catch (e) {
         return bad(text, tx("launch.err_url", "некорректный URL"));
@@ -121,48 +197,80 @@
     }
     if (/^as[\s-]?\d+$/i.test(text))
       return bad(text, tx("launch.err_asn", "ASN не поддерживается как цель. Укажите домен, IP или CIDR"));
-    let match = text.match(/^([\d.]+)\s?[-\u2013\u2014]\s?([\d.]+)$/);
-    if (match) {
-      let rangeEnd = match[2];
-      if (/^\d{1,3}$/.test(rangeEnd)) rangeEnd = match[1].replace(/\d+$/, rangeEnd);
-      const start = ipParse(match[1]),
-        end = ipParse(rangeEnd);
+    if (/^\[[^\]]*\]:\d+$/.test(text))
+      return bad(
+        text,
+        tx(
+          "launch.err_ip_port",
+          "порт не указывается в цели: используйте URL вида https://[2001:db8::1]:8443/",
+        ),
+      );
+    let match = text.match(/^([\da-f.:[\]]+)\s?[-\u2013\u2014]\s?([\da-f.:[\]]+)$/i);
+    if (match && ((/^[\d.]+$/.test(match[1]) && /^[\d.]+$/.test(match[2])) || ipLike(match[1]))) {
+      const start = ipAny(match[1]);
       if (start.err)
         return bad(text, tx("launch.err_range_start", { err: start.err }, "начало диапазона: {err}"));
+      let end;
+      if (!start.v6 && /^\d{1,3}$/.test(match[2])) {
+        const last = +match[2];
+        if (last > 255)
+          return bad(
+            text,
+            tx(
+              "launch.err_range_end",
+              { err: tx("launch.err_octet", { n: last }, "октет {n} больше 255") },
+              "конец диапазона: {err}",
+            ),
+          );
+        const n = start.n - (start.n % 256) + last;
+        end = { v6: false, n, canon: start.canon.replace(/\d+$/, String(last)) };
+      } else end = ipAny(match[2]);
       if (end.err) return bad(text, tx("launch.err_range_end", { err: end.err }, "конец диапазона: {err}"));
-      if (end.n < start.n) return bad(text, tx("launch.err_range_order", "конец диапазона меньше начала"));
-      const n = end.n - start.n + 1;
-      if (n > 65536)
+      if (start.v6 !== end.v6)
+        return bad(
+          text,
+          tx("launch.err_range_family", "начало и конец диапазона из разных семейств адресов"),
+        );
+      const lo = BigInt(start.n),
+        hi = BigInt(end.n);
+      if (hi < lo) return bad(text, tx("launch.err_range_order", "конец диапазона меньше начала"));
+      const count = hi - lo + 1n;
+      if (count > BigInt(MAX_ADDRS))
         return bad(
           text,
           tx(
             "launch.err_range_big",
-            { n: pl(n, "launch.pl_address", "адрес|адреса|адресов") },
+            {
+              n:
+                count > 1000000000n
+                  ? count.toString()
+                  : pl(Number(count), "launch.pl_address", "адрес|адреса|адресов"),
+            },
             "слишком большой диапазон ({n}), максимум 65 536",
           ),
         );
-      return ok("range", `${match[1]}-${rangeEnd}`, pl(n, "launch.pl_address", "адрес|адреса|адресов"));
+      const n = Number(count);
+      const v = start.v6 || ipLike(match[1]) ? `${match[1]}-${match[2]}` : `${match[1]}-${end.canon}`;
+      return ok(
+        "range",
+        v,
+        pl(n, "launch.pl_address", "адрес|адреса|адресов"),
+        `${start.canon}-${end.canon}`,
+      );
     }
-    match = text.match(/^([\d.]+)\/(\d{1,2})$/);
-    if (match) {
-      const base = ipParse(match[1]);
-      if (base.err) return bad(text, base.err);
-      const prefix = +match[2];
-      if (prefix > 32) return bad(text, tx("launch.err_mask", "маска больше /32"));
-      if (prefix < 16)
-        return bad(
-          text,
-          tx("launch.err_net_wide", { prefix }, "слишком широкая сеть /{prefix}, минимум /16"),
-        );
+    match = text.match(/^([\da-f.:[\]]+)\/(\d{1,3})$/i);
+    if (match && (/^[\d.]+$/.test(match[1]) || ipLike(match[1]))) {
+      const net = netParse(match[1], match[2], false);
+      if (net.err) return bad(text, net.err);
       return ok(
         "cidr",
         text,
-        `/${prefix} = ${pl(2 ** (32 - prefix), "launch.pl_address", "адрес|адреса|адресов")}`,
+        `/${net.prefix} = ${pl(net.size, "launch.pl_address", "адрес|адреса|адресов")}`,
       );
     }
-    if (/^[\d.\s]+$/.test(text)) {
-      const addr = ipParse(text);
-      return addr.err ? bad(text, addr.err) : ok("ip", text);
+    if (/^[\d.\s]+$/.test(text) || ipLike(text) || (text.includes("%") && text.includes(":"))) {
+      const addr = ipAny(text);
+      return addr.err ? bad(text, addr.err) : ok("ip", text, "", addr.canon);
     }
     match = text.match(/^\*\.(.+)$/);
     if (match) {
@@ -1665,8 +1773,10 @@
   const parseExcl = raw => {
     const v = String(raw || "").trim();
     if (!v) return null;
-    const r =
-      /^[\d.]+\/([89]|1[0-5])$/.test(v) && !ipParse(v.split("/")[0]).err ? { type: "cidr", v } : parse(v);
+    const wide = v.match(/^([\d.]+|\[?[\da-f.:]*:[\da-f.:]*\]?)\/(\d{1,3})$/i);
+    const wideNet = wide && netParse(wide[1], wide[2], true);
+    // Exclusions may be wider than scan targets: IPv4 down to /8, IPv6 any prefix.
+    const r = wideNet && !wideNet.err && (wideNet.v6 || wideNet.prefix >= 8) ? { type: "cidr", v } : parse(v);
     if (!r || r.err || !NET.includes(r.type)) {
       F.snack(
         r && r.err

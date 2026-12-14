@@ -49,7 +49,7 @@ const ok = (group, cond, msg) => {
 
 // Polls `cond` until it holds (true) or `ms` pass (false): waits for a state, not for a fixed time.
 const waitFor = async (cond, ms = 30000, step = 50) => {
-  for (const end = Date.now() + ms; Date.now() < end; ) {
+  for (const end = Date.now() + ms; Date.now() < end;) {
     if (cond()) return true;
     await new Promise(r => setTimeout(r, step));
   }
@@ -1905,9 +1905,7 @@ for (const id of S.order) {
     "timeline: three lanes; software labels are project software; years within the document years",
     ["documents", "software", "certificates"].every(l => I.timeline.some(t => t.lane === l)) &&
       I.timeline.filter(t => t.lane === "software").every(t => snap.software.some(s => s.name === t.label)) &&
-      I.timeline
-        .filter(t => t.lane !== "certificates")
-        .every(t => docYears.size > 0 && docYears.has(t.year)),
+      I.timeline.filter(t => t.lane !== "certificates").every(t => docYears.size > 0 && docYears.has(t.year)),
     `${P} ${JSON.stringify(I.timeline.filter(t => t.lane !== "certificates" && !docYears.has(t.year)).slice(0, 3))}`,
   );
   const kevF = snap.findings.filter(f => (f.provenance || {}).rule === "sw.kev");
@@ -2214,6 +2212,68 @@ for (const id of S.order) {
       pt("203.0.113.0/24")?.type === "cidr" &&
       pt("203.0.113.1-203.0.113.5")?.type === "range",
     "parseTarget valid types",
+  );
+  // IP literals follow the core's `Target::parse` (Rust `IpAddr::from_str` + ipnet): compressed IPv6,
+  // brackets, embedded IPv4, IPv4-mapped addresses folded into IPv4; no zone index, no bare port.
+  const v6ok = {
+    "::1": "ip",
+    "::": "ip",
+    "[::1]": "ip",
+    "2001:db8::1": "ip",
+    "2001:DB8:0:0:0:0:0:1": "ip",
+    "1:2:3:4:5:6:7::": "ip",
+    "::2:3:4:5:6:7:8": "ip",
+    "64:ff9b::192.0.2.1": "ip",
+    "1:2:3:4:5:6:1.2.3.4": "ip",
+    "::ffff:192.0.2.5": "ip",
+    "[192.0.2.5]": "ip",
+    "2001:db8::/112": "cidr",
+    "[2001:db8::]/120": "cidr",
+    "2001:db8::1/128": "cidr",
+    "::ffff:10.0.0.0/112": "cidr",
+    "2001:db8::1-2001:db8::ff": "range",
+    "2001:db8::1 - 2001:db8::ff": "range",
+    "::ffff:10.0.0.1-50": "range",
+    "http://[2001:db8::1]:8080/": "url",
+    "1-2.de": "domain",
+    "ab-cd.de": "domain",
+  };
+  const v6bad = [
+    "fe80::1%eth0",
+    "[fe80::1%25eth0]",
+    "[2001:db8::1]:443",
+    "1:2:3:4:5:6:7::8",
+    "1::2::3",
+    "12345::1",
+    "::g",
+    "1:2:3:4:5:6:7",
+    "1:2:3:4:5:6:7:8:9",
+    "1.2.3.4::1",
+    "::1.2.3.4:5",
+    "::ffff:1.2.3.04",
+    "010.0.0.1",
+    "2001:db8::/32",
+    "2001:db8::/129",
+    "::ffff:10.0.0.0/104",
+    "::1-10.0.0.1",
+    "2001:db8::1-2001:db9::1",
+    "2001:db8::9-2001:db8::1",
+  ];
+  const v6res = Object.entries(v6ok).filter(([k, type]) => pt(k)?.err || pt(k)?.type !== type);
+  const v6acc = v6bad.filter(k => !pt(k)?.err);
+  ok(
+    "targets: IPv6 literals, CIDR and ranges match the core parser (valid and invalid forms)",
+    !v6res.length && !v6acc.length,
+    JSON.stringify({ rejected: v6res.map(([k]) => [k, pt(k)]), accepted: v6acc }),
+  );
+  const split6 = laCtx.FOCA.launchTargets.split("2001:db8::1 - 2001:db8::9\nexample.com 2001:db8::5");
+  ok(
+    "targets: IPv4-mapped IPv6 dedups with IPv4, IPv6 key is canonical, spaced IPv6 range stays one line",
+    pt("::ffff:192.0.2.5").key === pt("192.0.2.5").key &&
+      pt("2001:DB8::1").key === pt("2001:db8:0:0:0:0:0:1").key &&
+      pt("[2001:db8::1]").key === pt("2001:db8::1").key &&
+      JSON.stringify(split6) === JSON.stringify(["2001:db8::1 - 2001:db8::9", "example.com", "2001:db8::5"]),
+    JSON.stringify([pt("::ffff:192.0.2.5"), pt("2001:DB8::1"), split6]),
   );
   const em = pt("user@example.com");
   ok(
