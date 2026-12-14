@@ -21,6 +21,33 @@ pub const K_ALERT_SNAP: &str = "engine.alert_snap";
 pub const K_ALERT_FIRED: &str = "engine.alert_fired";
 pub const K_ALERT_LOG: &str = "engine.alert_log";
 pub const K_ALERT_CFG: &str = "engine.alert_cfg";
+/// Earlier finding id -> the finding that took it over (PII groups, product merges).
+pub const K_ALIASES: &str = "engine.finding_aliases";
+
+/// Keeps the takeover links of an analysis across runs: chains resolve to the current finding,
+/// and an id that stands on its own again stops being an alias.
+pub fn record_aliases(db: &ProjectDb, a: &foca_analysis::Analysis) -> Result<(), CmdError> {
+    let mut m: BTreeMap<u64, u64> = get(db, K_ALIASES);
+    let before = m.clone();
+    for (old, new) in &a.aliases {
+        m.insert(*old, *new);
+    }
+    let links = m.clone();
+    for target in m.values_mut() {
+        for _ in 0..16 {
+            match links.get(target) {
+                Some(next) if next != target => *target = *next,
+                _ => break,
+            }
+        }
+    }
+    let live: std::collections::BTreeSet<u64> = a.findings.iter().map(|f| f.id).collect();
+    m.retain(|old, new| old != new && !live.contains(old));
+    if m != before {
+        put(db, K_ALIASES, &m)?;
+    }
+    Ok(())
+}
 
 pub fn scan_key(id: &str) -> String {
     format!("engine.scan.{id}")
@@ -383,6 +410,36 @@ pub(crate) fn merge_recon_contacts(a: &mut Analysis, recon_json: &serde_json::Va
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finding_aliases_follow_chains_and_drop_revived_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = foca_store::Store::open(dir.path()).unwrap();
+        let p = st
+            .create_project(&foca_store::NewProject {
+                name: "aliases.example".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let db = st.open_project(&p.id).unwrap();
+        let a = Analysis {
+            aliases: vec![(1, 2), (3, 2)],
+            ..Default::default()
+        };
+        record_aliases(&db, &a).unwrap();
+        // the group itself is joined into a later summary; 3 comes back on its own
+        let b = Analysis {
+            aliases: vec![(2, 9)],
+            findings: vec![foca_core::api::Finding {
+                id: 3,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        record_aliases(&db, &b).unwrap();
+        let m: BTreeMap<u64, u64> = get(&db, K_ALIASES);
+        assert_eq!(m, BTreeMap::from([(1, 9), (2, 9)]));
+    }
 
     #[test]
     fn email_intel_addresses_join_with_their_sources() {

@@ -188,6 +188,7 @@ pub fn reanalyze(db: &ProjectDb, scan_id: Option<&str>) -> Result<Vec<u64>, CmdE
     let now_iso = crate::util::iso(now);
     apply(&mut a, &ins, &prev, &now_iso);
     db.apply_analysis(&a, scan_id)?;
+    facts::record_aliases(db, &a)?;
     let oos_dec: BTreeMap<String, String> = facts::get(db, facts::K_OOS);
     sync_oos_noted_finding(db, &oos_dec, &now_iso)?;
     facts::assign_fids(db)?;
@@ -235,6 +236,7 @@ pub fn reanalyze_cancellable(
     let now_iso = crate::util::iso(now);
     apply(&mut a, &ins, &prev, &now_iso);
     g.apply_analysis(&a, scan_id)?;
+    facts::record_aliases(&g, &a)?;
     let oos_dec: BTreeMap<String, String> = facts::get(&g, facts::K_OOS);
     sync_oos_noted_finding(&g, &oos_dec, &now_iso)?;
     facts::assign_fids(&g)?;

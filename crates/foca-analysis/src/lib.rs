@@ -160,6 +160,10 @@ pub struct Analysis {
     /// instead of marking them fixed.
     #[serde(skip)]
     pub dropped: Vec<u64>,
+    /// `(earlier id, id that took it over)` for findings joined into another one (PII groups,
+    /// product merges): links to the earlier id can be redirected exactly.
+    #[serde(skip)]
+    pub aliases: Vec<(u64, u64)>,
     /// Per-document facts, kept for the derived analytics ([`insights`]); not serialized.
     #[serde(skip)]
     pub facts: Vec<DocFacts>,
@@ -1310,7 +1314,7 @@ pub fn analyze_with_hooks(
         now: &now_s,
         prev,
     };
-    let (findings_list, replaced) = findings::build(&fctx);
+    let (findings_list, replaced, aliases) = findings::build(&fctx);
     let fids: BTreeSet<u64> = findings_list.iter().map(|f| f.id).collect();
     let key_of: BTreeMap<u64, &str> = facts.iter().map(|f| (f.id, f.key.as_str())).collect();
     let mut secrets_out: Vec<Secret> = secret_recs
@@ -1506,6 +1510,7 @@ pub fn analyze_with_hooks(
         risk,
         resolved: resolved_ids,
         dropped: replaced,
+        aliases,
         facts,
     })
 }

@@ -210,7 +210,7 @@ const SENSITIVE_SHEETS: &[&str] = &[
 
 /// Builds the findings. Also returns the ids of stored findings that a joined finding replaced
 /// (see [`Draft::legacy`]): the store deletes them instead of marking them fixed.
-pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
+pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>, Vec<(u64, u64)>) {
     let an: Vec<&DocFacts> = ctx.docs.iter().filter(|d| d.analyzed).collect();
     let by_id: BTreeMap<u64, &DocFacts> = an.iter().map(|d| (d.id, *d)).collect();
     let mut drafts: Vec<Draft> = Vec::new();
@@ -884,9 +884,10 @@ fn finalize(
     drafts: Vec<Draft>,
     ctx: &Ctx,
     by_id: &BTreeMap<u64, &DocFacts>,
-) -> (Vec<Finding>, Vec<u64>) {
+) -> (Vec<Finding>, Vec<u64>, Vec<(u64, u64)>) {
     let mut out: Vec<Finding> = Vec::new();
     let mut replaced: Vec<u64> = Vec::new();
+    let mut aliases: Vec<(u64, u64)> = Vec::new();
     for d in drafts {
         let id = finding_id(d.rule, &d.key);
         if out.iter().any(|f| f.id == id) {
@@ -905,6 +906,9 @@ fn finalize(
             merged_triage(stored.iter().filter_map(|l| ctx.prev.findings.get(l)))
         };
         for l in stored {
+            if !aliases.iter().any(|(old, _)| *old == l) {
+                aliases.push((l, id));
+            }
             if !replaced.contains(&l) {
                 replaced.push(l);
             }
@@ -1002,7 +1006,8 @@ fn finalize(
     out.sort_by(|a, b| a.sev.cmp(&b.sev).then(a.title.cmp(&b.title)));
     // a predecessor that is itself produced again (same id) is not replaced
     replaced.retain(|l| !out.iter().any(|f| f.id == *l));
-    (out, replaced)
+    aliases.retain(|(l, _)| replaced.contains(l));
+    (out, replaced, aliases)
 }
 
 /// Triage of several predecessors joined into one finding: notes, photos and tags are kept

@@ -352,13 +352,27 @@ impl Engine {
                     .collect()
             })
             .unwrap_or_default();
+        let seq_hash: BTreeMap<u64, u64> = fids.map.iter().map(|(h, s)| (*s, *h)).collect();
+        let aliases: BTreeMap<u64, u64> = facts::get(&db, facts::K_ALIASES);
         if let Some(arr) = v["findings"].as_array_mut() {
             for f in arr {
                 if matches!(f["host"].as_str().map(str::trim), None | Some("")) {
                     f["host"] = json!("-");
                 }
-                let hash = f["id"].as_u64().and_then(|seq| fids.hash_of(seq));
+                let hash = f["id"].as_u64().and_then(|seq| seq_hash.get(&seq).copied());
                 finding_extras(f, hash.is_some_and(|h| overridden.contains(&h)));
+                // earlier numbers this finding took over (exact redirects for old links)
+                let mut taken: Vec<u64> = hash
+                    .map(|h| {
+                        aliases
+                            .iter()
+                            .filter(|(_, new)| **new == h)
+                            .filter_map(|(old, _)| fids.map.get(old).copied())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                taken.sort_unstable();
+                f["aliases"] = json!(taken);
                 if f["category"] == "software" {
                     f["category"] = json!("sw");
                 }

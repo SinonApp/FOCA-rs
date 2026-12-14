@@ -67,6 +67,13 @@ pub(crate) fn cve_id(m: &CveMatch) -> u64 {
     )
 }
 
+/// Records that `into` took over the earlier finding `old` (links to `old` redirect to it).
+fn alias(a: &mut Analysis, old: u64, into: u64) {
+    if old != into && !a.aliases.iter().any(|(o, _)| *o == old) {
+        a.aliases.push((old, into));
+    }
+}
+
 /// Removes a finding that another one absorbed: the store deletes its row instead of marking
 /// it fixed.
 fn take(a: &mut Analysis, prev: &PrevState, id: u64) -> Option<api::Finding> {
@@ -346,6 +353,9 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
         f.tags.push("kev".into());
     }
     restore_triage(&mut f, prev);
+    for id in &comp {
+        alias(a, *id, f.id);
+    }
     a.resolved.retain(|x| *x != f.id);
     a.findings.retain(|x| x.id != f.id);
     a.findings.push(f);
@@ -475,6 +485,9 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
             continue;
         };
         let absorbed: Vec<api::Finding> = rest.iter().filter_map(|i| take(a, prev, *i)).collect();
+        for x in &absorbed {
+            alias(a, x.id, head);
+        }
         if let Some(f) = a.findings.iter_mut().find(|f| f.id == head) {
             for x in &absorbed {
                 absorb(f, x);
@@ -518,6 +531,7 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
         {
             if os_fid != *sw_fid && a.findings.iter().any(|f| f.id == os_fid) {
                 if let Some(os_f) = take(a, prev, os_fid) {
+                    alias(a, os_fid, *sw_fid);
                     if let Some(sw_f) = a.findings.iter_mut().find(|f| f.id == *sw_fid) {
                         absorb(sw_f, &os_f);
                     }
@@ -677,6 +691,9 @@ fn group_ct_abandoned(a: &mut Analysis, prev: &PrevState, now: &str) {
     summary.surface = foca_core::FindingSurface::Dns;
     summary.tags = tags;
     restore_triage(&mut summary, prev);
+    for id in &legacy {
+        alias(a, *id, summary.id);
+    }
     if !prev.findings.contains_key(&summary.id) {
         if let Some(old) = legacy.iter().find_map(|id| prev.findings.get(id)) {
             if old.status != foca_core::FindingStatus::New {
@@ -1343,6 +1360,7 @@ mod tests {
         );
         let mut f = eol_finding(&a.software, "word2010", Severity::High);
         f.id = kev_id(&k);
+        let kev_fid = f.id;
         f.tags.push("kev".into());
         f.cve = vec![
             "CVE-2021-44228".into(),
@@ -1366,6 +1384,11 @@ mod tests {
                 .contains("эксплуатируемые уязвимости этих продуктов: 1."),
             "{}",
             office.description
+        );
+        assert!(
+            a.aliases.contains(&(kev_fid, office.id)),
+            "links to the absorbed KEV finding redirect to the summary: {:?}",
+            a.aliases
         );
     }
 
