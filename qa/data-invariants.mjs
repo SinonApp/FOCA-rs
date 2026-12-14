@@ -2528,6 +2528,19 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     );
   }
 
+  {
+    const rxSrc = SRC("screens/reextract.js");
+    const noJob = await F.api.reextract_cancel({ project: "contoso" });
+    ok(
+      G,
+      noJob.cancelled === false &&
+        /r\.cancelled === false/.test(rxSrc) &&
+        /function loadSheetStatus[\s\S]{0,600}sh\.running === staleRun\) sh\.running = null/.test(rxSrc) &&
+        /\["done", "stopped", "error"\]\.includes\(ev\.type\)/.test(rxSrc),
+      "reextract.js: cancel without a job, stale running or stale scan_running must not leave a spinner",
+    );
+  }
+
   // DNS contract: the screen's choice also writes net.dns_mode; the kill switch action is selectable.
   const SV = F.state.settings.net;
   SV.dns = "custom";

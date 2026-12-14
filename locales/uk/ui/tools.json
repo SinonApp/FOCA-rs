@@ -640,5 +640,6 @@
   "reextract.open": "Підсумок",
   "reextract.snack_yield": "Повторний аналіз призупинено: почалося сканування. Продовжте після нього.",
   "reextract.bulk": "Переаналізувати",
-  "docs.unknown_author": "невідомо"
+  "docs.unknown_author": "невідомо",
+  "reextract.status_fail": "Не вдалося отримати стан повторного аналізу"
 }

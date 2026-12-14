@@ -401,14 +401,34 @@
       },
     });
     ST.sheet.el = el;
-    refresh(id, false).then(st => {
-      if (!ST.sheet || ST.sheet.project !== id) return;
-      ST.sheet.status = st;
-      if (st && st.running) ST.sheet.running = st.running;
+    const sh = ST.sheet;
+    loadSheetStatus(sh, running);
+  }
+  // Fresh status for an open sheet. The core is the authority on a run: a remembered `running` that the
+  // core no longer reports is dropped (unless the sheet started a new run meanwhile); a failed request
+  // shows an error instead of an endless spinner.
+  function loadSheetStatus(sh, staleRun) {
+    return refresh(sh.project, false).then(st => {
+      if (ST.sheet !== sh) return;
+      if (!st) {
+        if (!sh.running)
+          sh.error = F.t("reextract.status_fail", "Не удалось получить состояние повторного анализа");
+      } else {
+        sh.status = st;
+        if (st.running) sh.running = st.running;
+        else if (sh.running && sh.running === staleRun) sh.running = null;
+      }
       paint();
+      syncOverview();
     });
   }
   F.on("scan", ev => {
+    // A scan that ended frees re-extraction: an open sheet must not keep a disabled Start.
+    if (ev && ["done", "stopped", "error"].includes(ev.type)) {
+      const sh = ST.sheet;
+      if (sh && sh.el && !sh.running && sh.status && sh.status.scan_running) loadSheetStatus(sh, null);
+      return;
+    }
     if (!ev || ev.type !== "reextract") return;
     const sh = ST.sheet;
     const prevRun =
@@ -435,12 +455,7 @@
         else if (ev.stage === "error") sh.error = F.coreMsg ? F.coreMsg(ev.error, ev.error_msg) : ev.error;
         else {
           sh.status = null;
-          refresh(ev.project, false).then(s => {
-            if (ST.sheet === sh) {
-              sh.status = s;
-              paint();
-            }
-          });
+          loadSheetStatus(sh, null);
         }
       }
       paint();
@@ -529,12 +544,24 @@
       sh.running.cancelling = true;
       paint();
       syncOverview();
-      F.api.reextract_cancel({ project: sh.project }).catch(e => {
-        if (sh.running) sh.running.cancelling = false;
-        paint();
-        syncOverview();
-        F.snack((e && e.message) || String(e));
-      });
+      const run = sh.running;
+      F.api.reextract_cancel({ project: sh.project }).then(
+        r => {
+          // Nothing was running in the core (finished meanwhile, or lost with a restart): no event will
+          // come, so the sheet re-reads the status instead of spinning.
+          if (r && r.cancelled === false && ST.sheet === sh) {
+            if (ST.status[sh.project]) ST.status[sh.project].running = null;
+            sh.status = null;
+            loadSheetStatus(sh, run);
+          }
+        },
+        e => {
+          if (sh.running) sh.running.cancelling = false;
+          paint();
+          syncOverview();
+          F.snack((e && e.message) || String(e));
+        },
+      );
     },
     "rx-findings": () => {
       const sh = ST.sheet;

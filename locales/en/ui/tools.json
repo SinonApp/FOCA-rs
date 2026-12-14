@@ -640,5 +640,6 @@
   "reextract.open": "Result",
   "reextract.snack_yield": "Re-analysis paused: a scan started. Continue after it.",
   "reextract.bulk": "Re-analyse",
-  "docs.unknown_author": "unknown"
+  "docs.unknown_author": "unknown",
+  "reextract.status_fail": "Could not read the re-analysis status"
 }

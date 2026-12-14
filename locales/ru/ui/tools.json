@@ -640,5 +640,6 @@
   "reextract.open": "Итог",
   "reextract.snack_yield": "Повторный анализ приостановлен: начался скан. Продолжите после него.",
   "reextract.bulk": "Переанализировать",
-  "docs.unknown_author": "неизвестно"
+  "docs.unknown_author": "неизвестно",
+  "reextract.status_fail": "Не удалось получить состояние повторного анализа"
 }
