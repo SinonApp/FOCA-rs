@@ -1208,7 +1208,7 @@
   "data.sig_implied": "випливає з іншої",
   "data.signal_source": "Джерело ознаки",
   "data.cms_parts": "{cms}: плагіни, теми та модулі · {host}",
-  "data.cve_known_no_version": "{n} відомих CVE, версію не визначено",
+  "data.cve_known_no_version": "{n} відома CVE, версію не визначено|{n} відомі CVE, версію не визначено|{n} відомих CVE, версію не визначено",
   "data.cve_none_for_version": "Відомих CVE для версії немає",
   "data.cve_critical_n": "критичних: {n}",
   "data.cve_high_n": "високих: {n}",
@@ -1322,5 +1322,6 @@
   "data.timezone": "Часовий пояс",
   "data.locale": "Локаль / кодова сторінка",
   "graph.from_text_n": "З тексту ({n})",
-  "graph.square_printers": "Квадрат: мережеві та локальні принтери"
+  "graph.square_printers": "Квадрат: мережеві та локальні принтери",
+  "data.cve_no_product": "Продукт для списку CVE не визначено"
 }

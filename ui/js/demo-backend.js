@@ -281,36 +281,80 @@
   }
   // One page of a demo product's CVE list, shaped like the core's `cve_list`.
   const DEMO_CWE = [79, 787, 20, 416, 94, 122];
-  function demoCveList({ product, version, offset = 0, limit = 50 }) {
-    const sw = SOFTWARE.find(
-      x => x.cves && demoCveSum(x).product === product && (!version || x.ver === version),
-    );
-    if (!sw) throw apiErr("not_found", "продукт не найден в базе NVD");
-    const sum = demoCveSum(sw);
-    const band = v => (v >= 9 ? "critical" : v >= 7 ? "high" : v >= 4 ? "medium" : "low");
-    const rows = sum.cves.map((c, i) => ({
-      id: c.id,
-      cvss: c.cvss,
-      severity: band(c.cvss),
-      kev: c.kev,
-      epss: c.epss,
-      cwe: [DEMO_CWE[i % DEMO_CWE.length]],
-      year: Number(c.id.split("-")[1]),
-      range: sw.kind === "office" ? "=2013" : `[,${sw.ver})`,
+  // Technologies (`demo:<name>`): a versioned query lists the CVEs below the demo "current" branch, an
+  // unversioned one lists every known CVE of the product (not version specific), like the core does.
+  const DEMO_TECH_CVES = [
+    ["CVE-2099-1001", 7.5, 0.12],
+    ["CVE-2099-1002", 5.3, null],
+    ["CVE-2021-23017", 7.7, 0.08],
+    ["CVE-2019-20372", 5.3, null],
+    ["CVE-2018-16845", 6.1, null],
+    ["CVE-2018-16844", 7.5, null],
+    ["CVE-2018-16843", 7.5, null],
+    ["CVE-2017-7529", 7.5, 0.31],
+    ["CVE-2016-4450", 7.5, null],
+    ["CVE-2016-0747", 5.3, null],
+    ["CVE-2014-3616", 4.3, null],
+    ["CVE-2013-2028", 7.5, 0.52],
+  ];
+  function demoTechCveRows(version) {
+    return (version ? DEMO_TECH_CVES.slice(0, 2) : DEMO_TECH_CVES).map(([id, cvss, epss]) => ({
+      id,
+      cvss,
+      kev: false,
+      epss,
     }));
+  }
+  function demoCveList({ product, version, until_year, offset = 0, limit = 50 }) {
+    const band = v => (v >= 9 ? "critical" : v >= 7 ? "high" : v >= 4 ? "medium" : "low");
+    let cves,
+      range,
+      ver,
+      sum = null;
+    if (String(product || "").startsWith("demo:")) {
+      cves = demoTechCveRows(version);
+      range = version ? `[,${version}]` : "";
+      ver = version || "";
+    } else {
+      const sw = SOFTWARE.find(
+        x => x.cves && demoCveSum(x).product === product && (!version || x.ver === version),
+      );
+      if (!sw) throw apiErr("not_found", "продукт не найден в базе NVD");
+      sum = demoCveSum(sw);
+      cves = sum.cves;
+      range = sw.kind === "office" ? "=2013" : `[,${sw.ver})`;
+      ver = sw.ver;
+    }
+    // The core counts only CVEs published up to the document's year when `until_year` is set.
+    const year = id => Number(String(id).split("-")[1]);
+    const lim = Number(until_year) || 0;
+    const rows = cves
+      .filter(c => !lim || year(c.id) <= lim)
+      .map((c, i) => ({
+        id: c.id,
+        cvss: c.cvss,
+        severity: band(c.cvss),
+        kev: c.kev,
+        epss: c.epss,
+        cwe: [DEMO_CWE[i % DEMO_CWE.length]],
+        year: year(c.id),
+        ...(range ? { range } : { unbounded: true }),
+      }));
+    const cnt = { critical: 0, high: 0, medium: 0, low: 0 };
+    rows.forEach(r => cnt[r.severity]++);
+    // Without a year limit the software counters stay those of the card summary (unlisted CVEs included).
+    if (sum && !lim) Object.keys(cnt).forEach(k => (cnt[k] = sum[k]));
+    const epss = rows.map(r => r.epss).filter(v => v != null);
     return {
-      product: sum.product,
-      version: sum.version,
-      version_specific: true,
+      product,
+      version: ver,
+      version_specific: !!version,
       total: rows.length,
       offset,
-      critical: sum.critical,
-      high: sum.high,
-      medium: sum.medium,
-      low: sum.low,
-      kev: sum.kev,
-      unbounded: 0,
-      max_epss: sum.max_epss,
+      ...cnt,
+      kev: rows.filter(r => r.kev).length,
+      unbounded: rows.filter(r => r.unbounded).length,
+      max_epss: epss.length ? Math.max(...epss) : null,
       items: rows.slice(offset, offset + limit),
     };
   }

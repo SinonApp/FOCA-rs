@@ -755,7 +755,7 @@
     if (!c) return "";
     if (!c.version_known)
       return c.known
-        ? `<span class="pill mute">${ic("bug")}${esc(F.t("data.cve_known_no_version", { n: c.known }, "{n} известных CVE, версия не определена"))}</span>`
+        ? `<span class="pill mute">${ic("bug")}${esc(F.tp("data.cve_known_no_version", c.known, { n: c.known }, "{n} известная CVE, версия не определена|{n} известные CVE, версия не определена|{n} известных CVE, версия не определена"))}</span>`
         : "";
     if (!c.matched)
       return `<span class="pill ok">${ic("check")}${esc(F.t("data.cve_none_for_version", "Известных CVE для версии нет"))}</span>`;
@@ -807,12 +807,24 @@
   }
   // Remembers what the full list of a summary asks the core for (`cve_list`).
   function cveKey(c, key, name) {
-    CVE_SHEETS[key] = {
-      q: { product: c.product, version: c.version, ...(c.until_year ? { until_year: c.until_year } : {}) },
-      name: name || c.product,
-      version: c.version_known ? c.version : "",
-    };
+    CVE_SHEETS[key] = cveSheet(c, name);
     return key;
+  }
+  // Query of the full list: accepts a ready sheet ({q, name, version}) or a raw summary ({product, version, ...}).
+  function cveSheet(c, name) {
+    if (c && c.q && c.q.product)
+      return { q: c.q, name: c.name || name || c.q.product, version: c.version || "" };
+    const src = c || {};
+    const known = src.version_known !== false && !!src.version;
+    return {
+      q: {
+        product: src.product,
+        ...(known ? { version: src.version } : {}),
+        ...(src.until_year ? { until_year: src.until_year } : {}),
+      },
+      name: name || src.product || "",
+      version: known ? src.version : "",
+    };
   }
   // Short localized names of common CWEs; any other one shows its id only.
   const CWE_COMMON = [
@@ -879,7 +891,7 @@
             "Обновите до {v}: эта версия вне всех найденных диапазонов.",
           )
         : "",
-      sh.q.until_year
+      sh.q && sh.q.until_year
         ? F.t(
             "data.cve_until_year",
             { year: sh.q.until_year },
@@ -896,7 +908,10 @@
       ? `<button class="btn block cvl-more" data-act="cvl-more">${esc(F.t("data.cve_more", { n: CVL.total - CVL.items.length }, "Показать ещё ({n})"))}</button>`
       : "";
   // The full CVE list of a product version, loaded from the core page by page.
-  function cveOpen(sh) {
+  function cveOpen(raw) {
+    const sh = cveSheet(raw);
+    if (!sh.q.product)
+      return Promise.resolve(F.snack(F.t("data.cve_no_product", "Продукт для списка CVE не определён")));
     return F.api.cve_list(sh.q, 0, 50).then(
       pg => {
         CVL = { sh, items: pg.items, total: pg.total };
@@ -1258,11 +1273,10 @@
     return ui.row({
       lead: ui.leadIcon(t.plugin_of ? "path" : "app", t.outdated ? "var(--warn)" : ""),
       title: esc(t.name) + (t.version ? ` <span class="mono">${esc(t.version)}</span>` : ""),
-      sub: `${esc(techCat(t.category))} · ${esc(t.host)}<div class="dt-tags">${t.cve && t.cve.known ? `<button class="cvl-tap" data-act="cvl:${esc(cveKey(t.cve, "tech:" + t.host + ":" + t.name, t.name))}" aria-label="${esc(F.t("data.cve_show_list", "Список уязвимостей"))}">${cvePills(t.cve)}</button>` : ""}${t.outdated ? `<span class="pill warn">${ic("alert")}${esc(F.t("data.outdated_2", "Устарело"))}</span><span class="muted">${esc(F.ftext ? F.ftext.field(t.outdated, "recon.outdated_tech") : t.outdated)}</span>` : t.version ? `<span class="pill ok">${ic("check")}${esc(F.t("data.current_branch", "Актуальная ветка"))}</span>` : `<span class="pill mute">${esc(F.t("data.version_unknown", "Версия не определена"))}</span>`}${sigs.map(s => `<span class="pill mute" title="${esc(F.t("data.signal_source", "Источник признака"))}">${esc(sigLabel(s))}</span>`).join("")}</div>${ev ? `<small class="muted mono dt-path">${esc(ev)}</small>` : ""}`,
+      sub: `${esc(techCat(t.category))} · ${esc(t.host)}<div class="dt-tags">${t.cve && t.cve.known ? `<button class="cvl-tap" data-act="cvl:${esc(cveKey(t.cve, "tech:" + t.host + ":" + t.name, t.name))}" aria-label="${esc(F.t("data.cve_show_list", "Список уязвимостей"))}">${cvePills(t.cve)}</button>` : ""}${t.outdated ? `<span class="pill warn">${ic("alert")}${esc(F.t("data.outdated_2", "Устарело"))}</span><span class="muted">${esc(F.ftext ? F.ftext.field(t.outdated, "recon.outdated_tech") : t.outdated)}</span>` : t.version ? `<span class="pill ok">${ic("check")}${esc(F.t("data.current_branch", "Актуальная ветка"))}</span>` : t.cve && t.cve.known && !t.cve.version_known ? "" : `<span class="pill mute">${esc(F.t("data.version_unknown", "Версия не определена"))}</span>`}${sigs.map(s => `<span class="pill mute" title="${esc(F.t("data.signal_source", "Источник признака"))}">${esc(sigLabel(s))}</span>`).join("")}</div>${ev ? `<small class="muted mono dt-path">${esc(ev)}</small>` : ""}`,
       tail:
         t.cve && t.cve.version_known && t.cve.matched
-          ? ((CVE_SHEETS["tech:" + t.host + ":" + t.name] = t.cve),
-            `<button class="ib" data-act="dt-cves:${esc("tech:" + t.host + ":" + t.name)}" aria-label="${esc(F.t("data.cve_show_all", { n: t.cve.cves.length }, "Показать все CVE ({n})"))}">${ic("bug")}</button>`)
+          ? `<button class="ib" data-act="dt-cves:${esc(cveKey(t.cve, "tech:" + t.host + ":" + t.name, t.name))}" aria-label="${esc(F.t("data.cve_show_all", { n: t.cve.matched }, "Показать все CVE ({n})"))}">${ic("bug")}</button>`
           : "",
     });
   }

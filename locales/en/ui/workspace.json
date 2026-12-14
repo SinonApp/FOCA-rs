@@ -1208,7 +1208,7 @@
   "data.sig_implied": "implied",
   "data.signal_source": "Signal source",
   "data.cms_parts": "{cms}: plugins, themes and modules · {host}",
-  "data.cve_known_no_version": "{n} known CVEs, version not determined",
+  "data.cve_known_no_version": "{n} known CVE, version not determined|{n} known CVEs, version not determined",
   "data.cve_none_for_version": "No known CVEs for this version",
   "data.cve_critical_n": "critical: {n}",
   "data.cve_high_n": "high: {n}",
@@ -1322,5 +1322,6 @@
   "data.timezone": "Timezone",
   "data.locale": "Locale / codepage",
   "graph.from_text_n": "From text ({n})",
-  "graph.square_printers": "Square: network and local printers"
+  "graph.square_printers": "Square: network and local printers",
+  "data.cve_no_product": "No product to list CVEs for"
 }

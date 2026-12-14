@@ -2324,6 +2324,33 @@ for (const id of S.order) {
   );
 }
 
+// UI regressions: demo contract drift and screen code paths that broke before.
+const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta.url)), "utf8");
+{
+  const G = "ui regressions";
+  // CVE sheets: the core-shaped list must exist for technology products and honour until_year.
+  const techV = await F.api.cve_list({ product: "demo:nginx", version: "1.18.0" }, 0, 50);
+  const techAll = await F.api.cve_list({ product: "demo:nginx" }, 0, 50);
+  const techOld = await F.api.cve_list({ product: "demo:nginx", until_year: 2016 }, 0, 50);
+  ok(
+    G,
+    techV.version_specific === true && techV.total > 0 && techAll.version_specific === false,
+    "cve_list: technology products must be listed with and without a version",
+  );
+  ok(
+    G,
+    techOld.total > 0 && techOld.total < techAll.total && techOld.items.every(r => r.year <= 2016),
+    "cve_list: until_year is ignored " + JSON.stringify({ old: techOld.total, all: techAll.total }),
+  );
+  const data = SRC("screens/data.js");
+  ok(
+    G,
+    !/CVE_SHEETS\[[^\]]+\]\s*=\s*t\.cve/.test(data) &&
+      /function cveOpen\(raw\)[\s\S]{0,80}cveSheet\(raw\)/.test(data),
+    "data.js: technology CVE sheet must be registered through cveKey/cveSheet, not the raw summary",
+  );
+}
+
 // Summary.
 for (const [g, r] of Object.entries(groups))
   console.log(

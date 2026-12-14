@@ -1208,7 +1208,7 @@
   "data.sig_implied": "следует из другой",
   "data.signal_source": "Источник признака",
   "data.cms_parts": "{cms}: плагины, темы и модули · {host}",
-  "data.cve_known_no_version": "{n} известных CVE, версия не определена",
+  "data.cve_known_no_version": "{n} известная CVE, версия не определена|{n} известные CVE, версия не определена|{n} известных CVE, версия не определена",
   "data.cve_none_for_version": "Известных CVE для версии нет",
   "data.cve_critical_n": "критических: {n}",
   "data.cve_high_n": "высоких: {n}",
@@ -1322,5 +1322,6 @@
   "data.timezone": "Таймзона",
   "data.locale": "Локаль / кодовая страница",
   "graph.from_text_n": "Из текста ({n})",
-  "graph.square_printers": "Квадрат: сетевые и локальные принтеры"
+  "graph.square_printers": "Квадрат: сетевые и локальные принтеры",
+  "data.cve_no_product": "Продукт для списка CVE не определён"
 }
