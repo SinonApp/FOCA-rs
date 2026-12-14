@@ -1339,6 +1339,8 @@ pub(crate) struct TargetScopeFilter {
     scope: foca_core::Scope,
     has_targets: bool,
     blocked_hosts: BTreeSet<String>,
+    /// Explicitly excluded names: their subdomains are excluded too.
+    excluded_trees: BTreeSet<String>,
     /// Hosts the scan marked in scope: the allow list of a project without scope targets.
     known_in_scope: BTreeSet<String>,
 }
@@ -1353,6 +1355,15 @@ impl TargetScopeFilter {
             .filter(|h| h.internal || is_oos_scope(&h.scope))
             .filter_map(|h| clean_target_host(&h.name))
             .collect();
+        let excluded_trees = snap
+            .hosts
+            .iter()
+            .filter(|h| h.scope == "excluded")
+            .map(|h| h.name.as_str())
+            .chain(snap.scope.excl.iter().map(String::as_str))
+            .filter_map(clean_target_host)
+            .filter(|h| h.contains('.'))
+            .collect();
         let known_in_scope = snap
             .hosts
             .iter()
@@ -1363,6 +1374,7 @@ impl TargetScopeFilter {
             scope,
             has_targets,
             blocked_hosts,
+            excluded_trees,
             known_in_scope,
         }
     }
@@ -1371,7 +1383,9 @@ impl TargetScopeFilter {
         let Some(clean) = clean_target_host(host) else {
             return false;
         };
-        if self.blocked_hosts.iter().any(|b| same_or_sub(&clean, b)) {
+        if self.blocked_hosts.contains(&clean)
+            || self.excluded_trees.iter().any(|b| same_or_sub(&clean, b))
+        {
             return false;
         }
         if self.has_targets {
