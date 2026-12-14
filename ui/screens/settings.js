@@ -177,6 +177,32 @@
       data-act="st-t:${path}">${lead}<div class="body"><div class="t">${title}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div><div class="tail">${ui.toggle(get(path), "st-t:" + path, `aria-label="${esc(title.replace(/<[^>]+>/g, ""))}"`)}</div></div>`;
   // "Block screenshots" is opt-in and lives straight in core settings (sec.block_shots, missing = off):
   // the legacy sec.hide flag defaulted to on, so it is not reused.
+  // What Android's Private DNS really affects for the chosen resolver (engine: settings.net, dns_choice).
+  const dnsBannerText = n => {
+    const how =
+      n.dns === "custom"
+        ? F.t(
+            "settings.pdns_custom",
+            ", он не используется: имена разрешают указанные вами серверы (при включённом прокси: по TCP через прокси).",
+          )
+        : n.proxyOn
+          ? F.t(
+              "settings.pdns_proxy",
+              ", он не используется, пока включён прокси: имена разрешаются через DNS-over-HTTPS внутри прокси, чтобы запросы не шли мимо него.",
+            )
+          : F.t(
+              "settings.pdns_system",
+              ", обычные запросы имён идут через него: без прокси сканер использует системный резолвер Android.",
+            );
+    return (
+      how +
+      " " +
+      F.t(
+        "settings.pdns_axfr",
+        "Перенос зоны (AXFR) и запросы к NS цели сканер делает своим DNS-клиентом напрямую, по TCP/UDP 53. Такие запросы может блокировать мобильный оператор, публичный Wi-Fi или VPN: если AXFR не проходит, проверьте сеть или туннель.",
+      )
+    );
+  };
   const shotsOn = () => ((F.db.settings || {}).sec || {}).block_shots === true;
   let shotsBusy = false;
   const shotsRow = () => {
@@ -1023,8 +1049,20 @@
         </div>`
             : ""
         }
-        ${tRow("net.kill", F.t("settings.kill_title", "Защита от утечки IP"), (F.db.settings.net || {}).kill_action === "pause" ? F.t("settings.kill_pause", "Если VPN или прокси отвалился, скан встаёт на паузу, чтобы не засветить реальный IP") : F.t("settings.kill_stop", "Если VPN или прокси отвалился, скан останавливается, продолжить можно после восстановления туннеля"), ui.leadIcon("stop", n.kill ? "var(--crit)" : ""))}
+        ${tRow("net.kill", F.t("settings.kill_title", "Защита от утечки IP"), n.killAction === "pause" ? F.t("settings.kill_pause", "Если VPN или прокси отвалился, скан встаёт на паузу, чтобы не засветить реальный IP") : F.t("settings.kill_stop", "Если VPN или прокси отвалился, скан останавливается, продолжить можно после восстановления туннеля"), ui.leadIcon("stop", n.kill ? "var(--crit)" : ""))}
       </div>
+      ${
+        n.kill
+          ? `<div class="st-pad"><div class="s">${esc(F.t("settings.kill_action", "Когда туннель отвалился"))}</div></div>${seg(
+              "net.killAction",
+              [
+                ["stop", F.t("settings.kill_action_stop", "Остановить скан")],
+                ["pause", F.t("settings.kill_action_pause", "Поставить на паузу")],
+              ],
+              F.t("settings.kill_action", "Когда туннель отвалился"),
+            )}<p class="fhint st-hint">${ic("info")}${esc(F.t("settings.kill_action_note", "Активный скан при обрыве туннеля всегда останавливается."))}</p>`
+          : ""
+      }
 
       ${h3("User-Agent")}
       <div class="list st-radios" role="radiogroup" id="st-ualist">${UA_IDS.map(id => {
@@ -1058,9 +1096,9 @@
 
       ${h3("DNS")}
       <div class="kv">
-        <div class="kvr"><div class="k">${esc(F.t("settings.resolver", "Резолвер"))}</div><div class="v">${n.dns === "custom" && n.dnsCustom ? `<span class="mono">${esc(n.dnsCustom)}</span>` : F.t("settings.resolver_sys", "Системный резолвер Android")}</div></div>
+        <div class="kvr"><div class="k">${esc(F.t("settings.resolver", "Резолвер"))}</div><div class="v">${n.dns === "custom" && n.dnsCustom ? `<span class="mono">${esc(n.dnsCustom)}</span>` : n.proxyOn ? esc(F.t("settings.resolver_doh_proxy", "DNS-over-HTTPS через прокси")) : esc(F.t("settings.resolver_sys", "Системный резолвер Android"))}</div></div>
       </div>
-      <div class="banner info st-dnsw">${ic("info")}<div><b>${esc(F.t("settings.pdns_b", "Если включён «Частный DNS» Android"))}</b>${esc(F.t("settings.pdns_text", ", он влияет только на системный резолвер (обычные запросы имён через DNS-over-TLS). Перенос зоны (AXFR) и запросы к NS цели сканер делает своим DNS-клиентом напрямую. По TCP/UDP 53, мимо «Частного DNS». Такие запросы может блокировать мобильный оператор, публичный Wi-Fi или VPN: если AXFR не проходит, проверьте сеть или туннель."))}</div></div>
+      <div class="banner info st-dnsw">${ic("info")}<div><b>${esc(F.t("settings.pdns_b", "Если включён «Частный DNS» Android"))}</b>${esc(dnsBannerText(n))}</div></div>
       ${seg(
         "net.dns",
         [

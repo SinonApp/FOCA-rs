@@ -179,7 +179,6 @@
   "settings.resolver": "Resolver",
   "settings.resolver_sys": "Android system resolver",
   "settings.pdns_b": "If Android “Private DNS” is on",
-  "settings.pdns_text": ", it only affects the system resolver (regular name lookups over DNS-over-TLS). Zone transfers (AXFR) and queries to the target’s NS are sent by the scanner’s own DNS client directly over TCP/UDP 53, bypassing “Private DNS”. Mobile carriers, public Wi-Fi or a VPN may block such queries: if AXFR fails, check the network or tunnel.",
   "settings.sys": "System",
   "settings.custom_resolver": "Custom resolver",
   "settings.resolver_ip_ph": "Resolver IP",
@@ -1069,5 +1068,14 @@
   "reports.fld_evidence_secrets": "Evidence and secrets",
   "reports.delete_fail": "Could not delete the report: ",
   "reports.fld_15": "Breaches",
-  "reports.fld_22": "Risk"
+  "reports.fld_22": "Risk",
+  "settings.resolver_doh_proxy": "DNS-over-HTTPS through the proxy",
+  "settings.pdns_custom": ", it is not used: names are resolved by the servers you set (with the proxy on: over TCP through the proxy).",
+  "settings.pdns_proxy": ", it is not used while the proxy is on: names are resolved over DNS-over-HTTPS inside the proxy so lookups never bypass it.",
+  "settings.pdns_system": ", regular name lookups go through it: without a proxy the scanner uses the Android system resolver.",
+  "settings.pdns_axfr": "Zone transfers (AXFR) and queries to the target’s NS are sent by the scanner’s own DNS client directly over TCP/UDP 53. Mobile carriers, public Wi-Fi or a VPN may block such queries: if AXFR fails, check the network or tunnel.",
+  "settings.kill_action": "When the tunnel drops",
+  "settings.kill_action_stop": "Stop the scan",
+  "settings.kill_action_pause": "Pause the scan",
+  "settings.kill_action_note": "An active scan always stops when the tunnel drops."
 }

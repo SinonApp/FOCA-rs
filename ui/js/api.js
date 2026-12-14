@@ -312,6 +312,13 @@
   // truth.
   const KEY_ST = { ok: "ok", none: "none", error: "err" };
   const KEY_ST_BACK = { ok: "ok", none: "none", err: "error" };
+  // `net.dns_mode` for a `net.dns` choice of the settings screen: system, custom, auto, doh or a DoH URL.
+  const dnsModeOf = v => {
+    const s = String(v == null ? "" : v).trim();
+    const low = s.toLowerCase();
+    if (["system", "custom", "auto", "doh"].includes(low)) return low;
+    return /^https:\/\//i.test(s) ? s : "auto";
+  };
   function bindView(view, src, map) {
     Object.keys(view).forEach(k => delete view[k]);
     Object.entries(map).forEach(([k, path]) => {
@@ -430,6 +437,26 @@
       dnsCustom: "dns_custom",
       outIp: "out_ip",
       label: "label",
+    });
+    // DNS: the engine reads `net.dns_mode`; it is written together with the UI choice (`net.dns`), so the
+    // two never disagree. Older saved settings without `dns_mode` are derived by the engine from `net.dns`.
+    Object.defineProperty(view.net, "dns", {
+      enumerable: true,
+      configurable: true,
+      get: () => net.dns,
+      set: v => {
+        net.dns = v;
+        net.dns_mode = dnsModeOf(v);
+      },
+    });
+    // What the kill switch does when the tunnel drops: "stop" (default) or "pause".
+    Object.defineProperty(view.net, "killAction", {
+      enumerable: true,
+      configurable: true,
+      get: () => (net.kill_action === "pause" ? "pause" : "stop"),
+      set: v => {
+        net.kill_action = v === "pause" ? "pause" : "stop";
+      },
     });
     view.power = bindView({}, pw, {
       wifiOnly: "wifi_only",

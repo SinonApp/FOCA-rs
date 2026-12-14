@@ -2480,6 +2480,27 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     ]) === true,
     "analyzedScans: ScanSnapshot.findings map must count",
   );
+  // DNS contract: the screen's choice also writes net.dns_mode; the kill switch action is selectable.
+  const SV = F.state.settings.net;
+  SV.dns = "custom";
+  SV.killAction = "pause";
+  await F.api.settings_set({ net: JSON.parse(JSON.stringify(F.db.settings.net)) });
+  const stNet = (await F.api.settings_get()).net || {};
+  ok(
+    G,
+    stNet.dns === "custom" && stNet.dns_mode === "custom" && stNet.kill_action === "pause",
+    "settings: net.dns_mode / net.kill_action not persisted " +
+      JSON.stringify({ dns: stNet.dns, mode: stNet.dns_mode, ka: stNet.kill_action }),
+  );
+  F.state.settings.net.dns = "system";
+  F.state.settings.net.killAction = "stop";
+  await F.api.settings_set({ net: JSON.parse(JSON.stringify(F.db.settings.net)) });
+  ok(
+    G,
+    F.db.settings.net.dns_mode === "system" && F.db.settings.net.kill_action === "stop",
+    "settings: DNS mode not mirrored",
+  );
+
   // Snapshot ordering under the async (Tauri) transport: responses computed earlier but delivered later
   // must not overwrite newer data.
   const T = await tauriHarness();
