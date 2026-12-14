@@ -296,3 +296,5 @@ if (!has("no-banner") && LANGS.includes("en")) {
 
 console.log(JSON.stringify({ errors, made }, null, 1));
 await b.close();
+// Page/console errors or a missing banner fail the run (the JSON above lists them).
+process.exitCode = errors.length ? 1 : 0;

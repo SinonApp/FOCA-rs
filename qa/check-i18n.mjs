@@ -3,8 +3,10 @@
 //   dictionary arrives after the scripts ran on Android and the language can change in the app, so such
 //   texts freeze in the fallback language. Wrap them in a function instead.
 // - every literal key of F.t("key", …) exists in the merged ru/en/uk dictionaries (locales/<lang>/ui.json +
-//   locales/<lang>/ui/*.json). Dynamic keys (template literals such as `sev.${id}`) must have at least one
-//   dictionary key with their static prefix; keys held in variables are not checked.
+//   locales/<lang>/ui/*.json) with a non-empty text. Dynamic keys (template literals such as `sev.${id}`) must
+//   match at least one key in every language by their whole template (static prefix, middle parts and suffix),
+//   the matching key families must be the same in every language and none of their texts may be empty; keys
+//   held in variables are not checked.
 import fs from "fs";
 import { fileURLToPath } from "url";
 import * as acorn from "acorn";
@@ -74,7 +76,8 @@ for (const l of LANGS) {
   for (const f of files) Object.assign(dict[l], JSON.parse(fs.readFileSync(ROOT + f, "utf8")));
 }
 const used = new Map(); // key -> first "file:line"
-const prefixes = new Map(); // static prefix of a dynamic key -> first "file:line"
+const templates = new Map(); // anchored pattern of a dynamic key -> first "file:line"
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 for (const f of scripts)
   walk(parsed[f], 0, n => {
     if (!isTr(n) || !n.arguments.length) return;
@@ -86,24 +89,46 @@ for (const f of scripts)
       const pre = a.quasis[0].value.cooked;
       if (a.expressions.length === 0) {
         if (!used.has(pre)) used.set(pre, at);
-      } else if (pre && !prefixes.has(pre)) prefixes.set(pre, at); // `${key}.l` in table helpers: fully dynamic.
+      } else if (a.quasis.some(q => q.value.cooked)) {
+        // `${key}.l` in table helpers has a static part too; only a bare `${key}` is fully dynamic.
+        const src = "^" + a.quasis.map(q => reEsc(q.value.cooked)).join(".+?") + "$";
+        if (!templates.has(src)) templates.set(src, at);
+      }
     }
   });
+const blank = v => String(v ?? "").trim() === "";
 let missing = 0;
 for (const [k, at] of used)
   for (const l of LANGS)
     if (!(k in dict[l])) {
       missing++;
       fail(`${at} key "${k}" missing in ${l}`);
-    }
-for (const [pre, at] of prefixes)
-  for (const l of LANGS)
-    if (!Object.keys(dict[l]).some(k => k.startsWith(pre))) {
+    } else if (blank(dict[l][k])) {
       missing++;
-      fail(`${at} dynamic key prefix "${pre}" matches no ${l} key`);
+      fail(`${at} key "${k}" is empty in ${l}`);
     }
+for (const [src, at] of templates) {
+  const re = new RegExp(src);
+  const fam = Object.fromEntries(LANGS.map(l => [l, Object.keys(dict[l]).filter(k => re.test(k)).sort()]));
+  for (const l of LANGS) {
+    if (!fam[l].length) {
+      missing++;
+      fail(`${at} dynamic key ${src} matches no ${l} key`);
+      continue;
+    }
+    for (const k of fam[l].filter(k => blank(dict[l][k]))) {
+      missing++;
+      fail(`${at} key "${k}" (dynamic ${src}) is empty in ${l}`);
+    }
+    const lack = fam.ru.filter(k => !fam[l].includes(k)).concat(fam[l].filter(k => !fam.ru.includes(k)));
+    if (lack.length) {
+      missing++;
+      fail(`${at} dynamic key ${src}: ${l} and ru differ in ${lack.slice(0, 5).join(", ")}`);
+    }
+  }
+}
 console.log(
-  `${missing ? "FAIL" : "ok  "} keys: ${used.size} literal, ${prefixes.size} dynamic prefixes, ${missing} missing`,
+  `${missing ? "FAIL" : "ok  "} keys: ${used.size} literal, ${templates.size} dynamic templates, ${missing} missing`,
 );
 
 // ---- core message codes: every `{ code: "…" }` the demo backend sends in `*_msg` exists in core.json

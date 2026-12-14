@@ -10,7 +10,10 @@ Checks [text](path), [text](path#anchor), [text](#anchor), reference definitions
 and <a href>/<img src> inside .md. External links (http/https/mailto) are not checked. Anchors
 follow GitHub rules (lowercase, space → "-", punctuation removed, duplicates → -1, -2, …), plus
 explicit <a id="…"> / <a name="…"> and id="…" in HTML. Code in ``` blocks and `…` is skipped.
-Exit code: 0 if nothing is broken, 1 otherwise (prints "file:line: link: reason" for each).
+A path starting with "/" is resolved from the repository root (as GitHub renders it), and a link
+may not point outside the repository.
+Exit code: 0 if nothing is broken, 1 otherwise (prints "file:line: link: reason" for each); also 1
+when no .md file was found at all (a wrong --root must not pass as green).
 """
 import os
 import re
@@ -22,7 +25,8 @@ SKIP_DIRS = {".git", "node_modules", "target", "build", ".gradle", "dist", "shot
 SKIP_PREFIXES = ("qa/out/", "tests/corpus/real/", "src-tauri/gen/android/app/build/")
 
 LINK_RE = re.compile(r"(!?)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
-REFDEF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$")
+# `[^1]: text` is a footnote, not a reference definition.
+REFDEF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$")
 HTML_RE = re.compile(r"<(?:a|img)\b[^>]*?\s(?:href|src)=\"([^\"]+)\"", re.I)
 ID_RE = re.compile(r"<[^>]+\s(?:id|name)=\"([^\"]+)\"", re.I)
 HEAD_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -117,7 +121,10 @@ def md_files(root, all_files=False):
 
 def check(root, all_files=False):
     bad, total = [], 0
-    for f in sorted(md_files(root, all_files)):
+    files = sorted(md_files(root, all_files))
+    if not files:
+        return [f"{root}: no .md files found"], 0
+    for f in files:
         lines = open(f, encoding="utf-8", errors="replace").read().split("\n")
         for no, ln in enumerate(strip_code(lines), 1):
             targets = [m.group(3) for m in LINK_RE.finditer(ln)]
@@ -133,8 +140,16 @@ def check(root, all_files=False):
                 path = re.sub(r"\?.*$", "", path)
                 from urllib.parse import unquote
                 path, frag = unquote(path), unquote(frag)
-                dest = f if not path else os.path.normpath(os.path.join(os.path.dirname(f), path))
+                if not path:
+                    dest = f
+                elif path.startswith("/"):
+                    dest = os.path.normpath(os.path.join(root, path.lstrip("/")))
+                else:
+                    dest = os.path.normpath(os.path.join(os.path.dirname(f), path))
                 rel = os.path.relpath(f, root)
+                if os.path.commonpath([root, os.path.abspath(dest)]) != root:
+                    bad.append(f"{rel}:{no}: {t}: points outside the repository")
+                    continue
                 if not os.path.exists(dest):
                     bad.append(f"{rel}:{no}: {t}: file not found")
                     continue

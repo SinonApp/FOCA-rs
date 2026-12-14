@@ -2,7 +2,9 @@
 // reports layout defects: horizontal page overflow, clipped text without an ellipsis, input text
 // wider than its field, elements cut at a clipping container's edge or sticking out of their parent,
 // and overlapping sibling controls/labels.
-//   Also finds Russian text (ы э ъ ё) on EN/UK screens ("ru-text"); cases not in qa/layout-sweep-ru.txt fail.
+//   Also finds Russian text on EN/UK screens ("ru-text"): letters only Russian uses (ы э ъ ё) and any visible
+//   text equal to a Russian UI string that the screen's language translates differently (catches Russian
+//   words without those letters, e.g. "Настройки"); cases not in qa/layout-sweep-ru.txt fail.
 //   node qa/layout-sweep.mjs [--langs uk,en] [--widths 360,393] [--fs 1,2] [--routes /a,/b] [--out qa/out/layout-sweep]
 // Writes report.json and report.md to the output dir; exits 1 when an issue is not in the allow-list.
 // Playwright: PW_CORE (path to playwright-core/index.js, see qa/local.env) or the package from node_modules.
@@ -73,11 +75,28 @@ for (const l of ["en", "ru", "uk"]) {
       Object.assign(ui[l], JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")));
 }
 const findingsCat = demoFindings(ROOT);
+const RU_ONLY = {};
+// Russian UI strings that must not appear on a screen in language `l`: the Russian text of a key whose `l`
+// text differs, unless the same text is also a legitimate `l` string. Templates with placeholders are skipped.
+const ruOnly = l => {
+  const own = new Set(Object.values(ui[l]).map(v => String(v).trim()));
+  return [
+    ...new Set(
+      Object.entries(ui.ru)
+        .filter(([k, v]) => typeof v === "string" && ui[l][k] !== v)
+        .map(([, v]) => v.trim())
+        .filter(v => v.length >= 4 && /[а-яё]/i.test(v) && !/[{|<]/.test(v) && !own.has(v)),
+    ),
+  ];
+};
+for (const l of LANGS) if (l !== "ru") RU_ONLY[l] = ruOnly(l);
 
 // Russian text on EN/UK screens: letters only Russian uses (ы э ъ ё) in visible text and in placeholder, title and
 // aria-label. Reported as info (kind "ru-text") once per language, at the first width and font scale.
-function detectRussian() {
+function detectRussian(ruStrings) {
   const RU = /[ыэъёЫЭЪЁ]/;
+  const RU_UI = new Set(ruStrings || []);
+  const isRu = s => RU.test(s) || RU_UI.has(String(s).replace(/\s+/g, " ").trim());
   const out = [];
   const seen = new Set();
   const path = e => {
@@ -113,7 +132,7 @@ function detectRussian() {
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode())
     if (
-      RU.test(n.nodeValue) &&
+      isRu(n.nodeValue) &&
       n.parentElement &&
       !/^(SCRIPT|STYLE)$/.test(n.parentElement.tagName) &&
       shown(n.parentElement)
@@ -122,7 +141,7 @@ function detectRussian() {
   for (const e of document.querySelectorAll("[placeholder],[title],[aria-label]"))
     for (const a of ["placeholder", "title", "aria-label"]) {
       const v = e.getAttribute(a);
-      if (v && RU.test(v) && shown(e)) add(e, `${a}: ${v}`);
+      if (v && isRu(v) && shown(e)) add(e, `${a}: ${v}`);
     }
   return out;
 }
@@ -407,7 +426,12 @@ for (const W of WIDTHS) {
           return [];
         });
         if (lang !== "ru" && W === WIDTHS[0] && fsc === FSS[0])
-          found.push(...(await p.evaluate(detectRussian).catch(() => [])));
+          found.push(
+            ...(await p.evaluate(detectRussian, RU_ONLY[lang]).catch(e => {
+              errors.push(`${cfg} ${r} ru-text: ${e.message}`);
+              return [];
+            })),
+          );
         const cur = await p.evaluate(() => (FOCA.cur && FOCA.cur.path) || location.hash.slice(1));
         for (const it of found) issues.push({ ...it, route: r, at: cur, cfg, lang, W, fs: fsc });
       }

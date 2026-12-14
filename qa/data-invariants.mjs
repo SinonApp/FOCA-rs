@@ -47,6 +47,15 @@ const ok = (group, cond, msg) => {
   }
 };
 
+// Polls `cond` until it holds (true) or `ms` pass (false): waits for a state, not for a fixed time.
+const waitFor = async (cond, ms = 30000, step = 50) => {
+  for (const end = Date.now() + ms; Date.now() < end; ) {
+    if (cond()) return true;
+    await new Promise(r => setTimeout(r, step));
+  }
+  return cond();
+};
+
 const SWD = Object.fromEntries(B.SOFTWARE.map(s => [s.id, s]));
 const PROFILES = ["Пассивный", "Стандартный", "Полный", "Свой"];
 const S = B._state();
@@ -507,8 +516,9 @@ await F.api.project_open(created.id);
 const events = [];
 const off = F.on("scan", e => events.push(e.type));
 await F.api.scan_start({ profile: "std", active: false });
-await new Promise(r => setTimeout(r, 8000));
+const scanFinished = await waitFor(() => events.includes("done"));
 off();
+ok("scan_start: the demo scan of a new project finishes", scanFinished, JSON.stringify([...new Set(events)]));
 const N2 = F.sel.counts();
 ok(
   "scan_start fills the new project stage by stage",
@@ -830,7 +840,7 @@ for (const id of S.order) {
                     f.evidence.includes(t.openid.tenant_id) &&
                     f.evidence.includes(t.federation_host))),
             )
-          : true;
+          : false; // a code this check does not know is not backed by anything it can verify
     ok("infra: every infra.* finding is backed by an infra record", backed, `${P} ${f.id} ${code}`);
     ok(
       "infra: infra.* finding category is tls|dns|cloud|hosts|mail",
@@ -1050,7 +1060,9 @@ for (const id of S.order) {
   const got = fx.cases.map(c => [c.name, R.riskScore(c.findings), c.score]);
   ok(
     "risk contract fixture: UI score = core score",
-    got.every(([, a, b]) => a === b),
+    got.length > 0 &&
+      fx.cases.every(c => Array.isArray(c.findings) && c.findings.length > 0 && Number.isFinite(c.score)) &&
+      got.every(([, a, b]) => a === b),
     got,
   );
   B.invokeSync("demo_reset");
@@ -1813,6 +1825,13 @@ for (const id of S.order) {
     I = B.invokeSync("insights_get", { project: "contoso" }),
     snap = B.invokeSync("project_snapshot", { id: "contoso" });
   const doc = id => snap.docs.find(d => d.id === id && !d.deleted);
+  const docYears = new Set(
+    snap.docs
+      .filter(d => !d.deleted)
+      .map(d => (d.created_at || d.modified_at || "").match(/^(\d{4})-/))
+      .filter(Boolean)
+      .map(m => +m[1]),
+  );
   const ver = d => +(d.name.match(/_v(\d+)\.[^.]+$/) || [0, 1])[1];
   ok(
     "insights: anomalies reference live analyzed documents; PDF/XMP date mismatch only in PDFs",
@@ -1885,8 +1904,11 @@ for (const id of S.order) {
   ok(
     "timeline: three lanes; software labels are project software; years within the document years",
     ["documents", "software", "certificates"].every(l => I.timeline.some(t => t.lane === l)) &&
-      I.timeline.filter(t => t.lane === "software").every(t => snap.software.some(s => s.name === t.label)),
-    P,
+      I.timeline.filter(t => t.lane === "software").every(t => snap.software.some(s => s.name === t.label)) &&
+      I.timeline
+        .filter(t => t.lane !== "certificates")
+        .every(t => docYears.size > 0 && docYears.has(t.year)),
+    `${P} ${JSON.stringify(I.timeline.filter(t => t.lane !== "certificates" && !docYears.has(t.year)).slice(0, 3))}`,
   );
   const kevF = snap.findings.filter(f => (f.provenance || {}).rule === "sw.kev");
   ok(

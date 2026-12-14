@@ -58,6 +58,8 @@ const checkText = async (label) => {
 };
 const go = async r => { await p.goto('about:blank'); await p.goto(BASE + r); await ready(); await p.waitForTimeout(real ? 400 : 250); await prep(); await p.waitForTimeout(350); };
 const report = [];
+// Any error (console, page, a failed route or step module) is reported in the JSON and in the exit code.
+try {
 for (const r of routes) {
   await go(r);
   const ov = await p.evaluate(() => { const pg = document.querySelector('.page'); const wide = [...document.querySelectorAll('.page *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 5).map(e => e.tagName + '.' + e.className); return { sw: pg ? pg.scrollWidth - pg.clientWidth : 0, docw: document.documentElement.scrollWidth - innerWidth, wide }; });
@@ -71,5 +73,9 @@ for (const r of routes) {
 }
 const steps = arg('steps');
 if (steps) { const mod = await import(steps); await mod.default(p, { out, W, fsc, theme, prep, real, base: BASE, go, ready, checkText, errs }); }
+} catch (e) {
+  errs.push('SHOOT ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e)));
+}
 console.log(JSON.stringify({ errors: errs, report }, null, 1));
 await b.close();
+process.exitCode = errs.length ? 1 : 0;
