@@ -5,6 +5,10 @@ use crate::common::*;
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn report_export_doc_and_photo_files_live_in_data_dir() {
     let e = env(0).await;
     let id = e.project("example.test").await;

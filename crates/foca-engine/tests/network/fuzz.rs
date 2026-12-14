@@ -145,6 +145,10 @@ fn fuzz_findings(s: &Value) -> Vec<Value> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn full_scan_fuzz_finds_documents_and_they_are_parsed() {
     let e = fuzz_env().await;
     let id = e.project("example.test").await;

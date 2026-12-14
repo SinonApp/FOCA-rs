@@ -59,6 +59,10 @@ async fn report_md(e: &Env, id: &str) -> String {
 /// the report. Findings that still exist keep their triage, and a later scan neither brings the
 /// retired finding back nor marks it fixed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn reextract_retires_findings_the_current_parsers_no_longer_produce() {
     let e = env(0).await;
     let id = e.project("example.test").await;

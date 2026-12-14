@@ -609,6 +609,10 @@ async fn pin_lockout_and_wipe_clears_auxiliary_dirs() {
 
 /// net_check, AI (preview with replacements, stale_preview, no_key), doc_clean, report and export.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn beta_commands() {
     let e = env(0).await;
     let id = e.project("example.test").await;

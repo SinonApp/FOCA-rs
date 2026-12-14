@@ -108,6 +108,10 @@ fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn offline_zip_import_without_network() {
     let e = env(0).await;
     let mut files: Vec<(String, Vec<u8>)> = DOCS
@@ -313,6 +317,10 @@ fn reveal_docx() -> Vec<u8> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn full_values_in_app_masked_in_logs_ai_and_report_option() {
     let e = env(0).await;
     let id = e.project("example.test").await;

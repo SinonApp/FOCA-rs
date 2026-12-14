@@ -282,6 +282,12 @@ async fn cancel_then_resume_continues() {
     );
 }
 
+/// Makes the skip visible: without the feature the foca-store queue tests below do not build.
+#[cfg(not(feature = "store"))]
+#[test]
+#[ignore = "the foca-store queue tests need `--features store`"]
+fn store_queue_tests_need_the_store_feature() {}
+
 #[cfg(feature = "store")]
 mod store {
     use super::*;

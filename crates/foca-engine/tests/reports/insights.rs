@@ -16,6 +16,10 @@ const WEB_MODULES: &[&str] = &[
 ];
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn passive_web_audit_insights_chain_and_report_diagrams() {
     let e = env(0).await;
     let id = e.project("example.test").await;

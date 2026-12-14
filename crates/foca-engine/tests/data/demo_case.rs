@@ -7,6 +7,10 @@ use crate::common::*;
 use serde_json::{json, Value};
 
 #[tokio::test]
+#[cfg_attr(
+    not(feature = "report"),
+    ignore = "builds reports: needs the `report` feature"
+)]
 async fn demo_case_imports_offline_with_all_features() {
     let e = env(0).await;
     // language left at "auto" on a Ukrainian device: the default name follows the UI language
