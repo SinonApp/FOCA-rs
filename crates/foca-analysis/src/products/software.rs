@@ -535,6 +535,54 @@ mod tests {
     }
 
     #[test]
+    fn table_has_no_conflicting_ids_or_dead_cpe_templates() {
+        let s = Signatures::parse(BUILTIN_TOML).unwrap();
+        for (section, sigs) in [("software", &s.software), ("os", &s.os)] {
+            for (i, a) in sigs.iter().enumerate() {
+                for b in &sigs[i + 1..] {
+                    if a.def.id != b.def.id {
+                        continue;
+                    }
+                    // A repeated id is only an alternative pattern of the same product.
+                    assert_eq!(
+                        (&a.def.name, &a.def.cpe, &a.def.kind),
+                        (&b.def.name, &b.def.cpe, &b.def.kind),
+                        "{section}: id {} names two products",
+                        a.def.id
+                    );
+                    assert_ne!(
+                        a.def.re, b.def.re,
+                        "{section}: duplicate entry {}",
+                        a.def.id
+                    );
+                }
+                // Every CPE template resolves: `{key}` needs a versions table.
+                for c in a.def.cpe.as_deref().unwrap_or("").split_whitespace() {
+                    let rest = c.replace("{app_lc}", "x");
+                    let rest = if a.def.versions.is_empty() {
+                        rest
+                    } else {
+                        rest.replace("{key}", "x")
+                    };
+                    assert!(
+                        !rest.contains('{'),
+                        "{section}: {} has dead CPE {c}",
+                        a.def.id
+                    );
+                }
+            }
+        }
+        // The Quartz generator is one entry with an optional version.
+        assert_eq!(
+            s.software.iter().filter(|x| x.def.id == "quartz").count(),
+            1
+        );
+        let q = sw("Mac OS X 10.15.7 Quartz PDFContext");
+        assert_eq!((q.id.as_str(), q.ver.as_str()), ("quartz", "10.15.7"));
+        assert_eq!(sw("Quartz PDFContext").id, "quartz");
+    }
+
+    #[test]
     fn table_parses() {
         let s = Signatures::parse(BUILTIN_TOML).unwrap();
         let (a, b) = s.len();

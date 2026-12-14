@@ -90,6 +90,40 @@ def service(rule_id: str) -> str:
     return " ".join(w.capitalize() for w in keep)
 
 
+def base_title(rule_id: str) -> str:
+    return TITLES.get(rule_id) or "Ключ или токен " + service(rule_id)
+
+
+def titles(rule_ids: list) -> dict:
+    """Rule id -> title; key rules of one service that would share a title get the rest of their
+    id after the service name (`Ключ или токен Adobe client secret`), so the titles differ and
+    still fit the translated `Ключ или токен {}` template. Fixed titles (`TITLES`) stay as they
+    are: they name one kind of finding on purpose."""
+    base = {i: base_title(i) for i in rule_ids}
+    count = {}
+    for t in base.values():
+        count[t] = count.get(t, 0) + 1
+    out = {}
+    for i, t in base.items():
+        if count[t] > 1 and i not in TITLES:
+            words = i.split("-")
+            rest = " ".join(words[service_words(i):])
+            if rest:
+                t = f"{t} {rest}"
+        out[i] = t
+    return out
+
+
+def service_words(rule_id: str) -> int:
+    """How many leading words of a rule id `service` turns into the service name."""
+    keep = []
+    for w in rule_id.split("-"):
+        if w in GENERIC and keep:
+            break
+        keep.append(w)
+    return len(keep)
+
+
 def name_group(rx: str, n: int) -> str:
     """Turns the n-th capturing group of `rx` into `(?P<s>...)`."""
     i, k, in_class = 0, 0, False
@@ -198,6 +232,7 @@ def main() -> None:
         "",
     ]
     kept = 0
+    title_of = titles([r["id"] for (r, *_), err in zip(cand, errs) if not err])
     for (r, rx, allow, allow_line, stop), err in zip(cand, errs):
         if err:
             skipped["regex"] += 1
@@ -206,7 +241,7 @@ def main() -> None:
         lines += [
             "[[rule]]",
             f'id = "gl-{r["id"]}"',
-            f'title = "{TITLES.get(r["id"]) or "Ключ или токен " + service(r["id"])}"',
+            f'title = "{title_of[r["id"]]}"',
             'type = "api"',
             'sev = "high"',
             f"re = {toml_str(rx)}",

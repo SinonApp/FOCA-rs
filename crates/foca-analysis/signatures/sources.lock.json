@@ -109,8 +109,8 @@
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/secrets_gitleaks.toml",
-     "bytes": 60829,
-     "sha256": "6a07415b2a72c1c47f2aa23c0c94f9d94614efbdf635ed8afd66531c334788f2"
+     "bytes": 62375,
+     "sha256": "f08daa1c3c1cea55e5061be5345e9369a217ac7b30efd330c43dc19b76e67074"
     }
    ],
    "stats": {

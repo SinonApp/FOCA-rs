@@ -122,10 +122,16 @@ def software_cpes(toml_text: str) -> dict:
     out = {}
     for section, group in (("software", "d"), ("os", "o")):
         for sig in data.get(section, []):
+            # `{key}` / `{ver_id}`: the version keys of the entry without dots, as the analysis
+            # substitutes them (`microsoft:windows_server_{key}` -> `..._2008`, `..._2012`).
+            vkeys = ["".join(ch for ch in str(v.get("v", "")) if ch.isalnum()) for v in sig.get("versions", [])]
             for c in str(sig.get("cpe", "")).split():
                 keys = [c.replace("{app_lc}", a) for a in OFFICE_APPS] if "{app_lc}" in c else [c]
+                keys = [k.replace("{key}", v).replace("{ver_id}", v) for k in keys for v in vkeys if v] \
+                    if any(t in c for t in ("{key}", "{ver_id}")) else keys
                 for k in keys:
-                    out.setdefault(k.lower(), set()).add(group)
+                    if "{" not in k:
+                        out.setdefault(k.lower(), set()).add(group)
     return out
 
 

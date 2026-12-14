@@ -92,6 +92,14 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(got["microsoft:word"], {"d"})
         self.assertEqual(got["microsoft:windows_7"], {"o"})
 
+    def test_software_cpes_expand_version_keys(self):
+        got = u.software_cpes(TOML + '\n[[os]]\nid="winserver{key}"\nname="x"\nre="x"\n'
+                              'cpe="microsoft:windows_server_{key}"\n'
+                              'versions=[{v="2008"},{v="2012 R2"}]\n')
+        self.assertEqual(got["microsoft:windows_server_2008"], {"o"})
+        self.assertEqual(got["microsoft:windows_server_2012r2"], {"o"})
+        self.assertFalse(any("{" in k for k in got))
+
     def test_build_keeps_only_wanted_products(self):
         wanted = u.wanted_products([{"n": "Nginx", "cpe": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"}],
                                    TOML + '\n[[software]]\nid="o365"\nname="x"\ncpe="microsoft:365_apps"\nre="x"\n',

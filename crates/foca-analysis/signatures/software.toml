@@ -287,15 +287,7 @@ cpe = "apple:macos apple:mac_os_x"
 side = "workstation"
 name = "macOS Quartz PDFContext"
 kind = "pdf"
-re = '(?i)(?:Mac\s+OS\s+X|macOS)\s*(?:Version\s*)?(?P<v>\d+(?:\.\d+)*).*Quartz\s+PDFContext'
-
-[[software]]
-id = "quartz"
-cpe = "apple:macos apple:mac_os_x"
-side = "workstation"
-name = "macOS Quartz PDFContext"
-kind = "pdf"
-re = '(?i)Quartz\s+PDFContext'
+re = '(?i)(?:(?:Mac\s+OS\s+X|macOS)\s*(?:Version\s*)?(?P<v>\d+(?:\.\d+)*).*)?Quartz\s+PDFContext'
 
 [[software]]
 id = "pdfcreator"

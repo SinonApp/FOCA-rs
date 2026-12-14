@@ -25,6 +25,7 @@ REPO = "rapid7/recog"
 COMMIT = "f1191e24332c51d6a3d98457f64fba8dec340784"
 OUT_BANNERS = sigsrc.REPO / "crates/foca-net/data/recog.tsv.gz"
 OUT_FAVICONS = sigsrc.REPO / "crates/foca-recon/data/favicons_md5.tsv"
+EMPTY_MD5 = "d41d8cd98f00b204e9800998ecf8427e"
 BANNERS = {
     "xml/ssh_banners.xml": "ssh", "xml/ftp_banners.xml": "ftp", "xml/smtp_banners.xml": "smtp",
     "xml/pop_banners.xml": "pop3", "xml/imap_banners.xml": "imap",
@@ -105,6 +106,11 @@ def main() -> None:
             p.get("hw.vendor", ""), p.get("hw.product", "")) or clean(fp.findtext("description"))
         cpe = p.get("service.cpe23", "") or p.get("hw.cpe23", "")
         for h in m.group(1).split("|"):
+            # The MD5 of an empty body matches every server that answers /favicon.ico with
+            # nothing: it identifies no product.
+            if h == EMPTY_MD5:
+                skipped["empty_body"] = skipped.get("empty_body", 0) + 1
+                continue
             fav.append(f"{h}\t{label}\t{cpe}")
     fav = sorted(set(fav))
     OUT_FAVICONS.write_text(f"# recog favicons.xml commit={COMMIT[:12]} hashes={len(fav)}\n"

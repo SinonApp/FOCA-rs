@@ -659,6 +659,23 @@ mod tests {
     }
 
     #[test]
+    fn gitleaks_rule_titles_are_distinct() {
+        let g = Rules::parse(GITLEAKS_TOML).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        for r in &g.0 {
+            // Both curl rules report one kind of finding (credentials in a curl command).
+            if r.def.title == "Учётные данные в команде curl" {
+                continue;
+            }
+            assert!(
+                seen.insert(r.def.title.clone()),
+                "duplicate title {}",
+                r.def.title
+            );
+        }
+    }
+
+    #[test]
     fn reinstalling_gitleaks_rules_frees_the_previous_table() {
         // The embedded table itself: other tests keep seeing the same rules.
         install_gitleaks(GITLEAKS_TOML).unwrap();
@@ -701,7 +718,7 @@ mod tests {
         let h = scan(&format!("ANTHROPIC_API_KEY={key}\n"));
         assert_eq!(h.len(), 1, "{h:?}");
         assert_eq!(h[0].rule, "gl-anthropic-api-key");
-        assert_eq!(h[0].title, "Ключ или токен Anthropic");
+        assert_eq!(h[0].title, "Ключ или токен Anthropic api key");
         assert_eq!(h[0].value.expose(), key);
         // Our tuned rule wins for a service both sets know.
         assert_eq!(
