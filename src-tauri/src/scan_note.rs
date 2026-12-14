@@ -4,10 +4,20 @@
 use foca_core::Lang;
 use serde_json::{json, Value};
 
+/// Background job the foreground service notification describes.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Job {
+    #[default]
+    Scan,
+    /// Re-analysis of stored documents (`project_reextract`); its stage is the event stage id.
+    Reextract,
+}
+
 /// Scan notification summary.
 #[derive(Default)]
 pub struct ServiceState {
     running: bool,
+    pub job: Job,
     pub title: String,
     pub stage: String,
     pub progress: u8,
@@ -26,6 +36,7 @@ impl ServiceState {
         let first = !self.running;
         *self = ServiceState {
             running: true,
+            job: Job::Scan,
             title,
             stage: "Поиск".into(),
             progress: 0,
@@ -33,6 +44,32 @@ impl ServiceState {
             files: None,
         };
         first
+    }
+
+    /// Like [`Self::claim_start`] for a re-analysis of stored documents: its own title, stage
+    /// and route. Returns `true` when the caller must start the service.
+    pub fn claim_reextract(&mut self, title: String) -> bool {
+        let first = !self.running;
+        *self = ServiceState {
+            running: true,
+            job: Job::Reextract,
+            title,
+            stage: "start".into(),
+            progress: 0,
+            paused: None,
+            files: None,
+        };
+        first
+    }
+
+    /// Stores a re-analysis stage id (`start`, `file`, `download`, `analysis`); returns true
+    /// when it changed.
+    pub fn set_reextract_stage(&mut self, stage: &str) -> bool {
+        if self.job != Job::Reextract || stage.is_empty() || self.stage == stage {
+            return false;
+        }
+        self.stage = stage.to_string();
+        true
     }
 
     /// Re-claims a foreground service start after an Android timeout without resetting title/stage/progress.
@@ -90,6 +127,23 @@ impl ServiceState {
     /// Builds the `scan_service_start`/`scan_service_update` arguments in the UI language.
     pub fn payload(&self, lang: Lang) -> Value {
         use foca_engine::i18n::{core_text, localize};
+        let stage = match self.job {
+            Job::Scan => localize(lang, &self.stage),
+            Job::Reextract => {
+                let key = format!("notify.reextract_stage.{}", self.stage);
+                let t = core_text(lang, &key, &json!({}));
+                if t == key || t.is_empty() {
+                    self.stage.clone()
+                } else {
+                    t
+                }
+            }
+        };
+        let (title_key, route) = match self.job {
+            Job::Scan => ("notify.running_title", "/p/scan"),
+            // the re-analysis banner and its sheet live on the project overview
+            Job::Reextract => ("notify.reextract_title", "/p/overview"),
+        };
         let text = match &self.paused {
             Some(r) => core_text(
                 lang,
@@ -100,21 +154,21 @@ impl ServiceState {
                 Some((done, total)) => core_text(
                     lang,
                     "notify.stage_files_text",
-                    &json!({ "stage": localize(lang, &self.stage), "done": done, "total": total, "progress": self.progress }),
+                    &json!({ "stage": stage, "done": done, "total": total, "progress": self.progress }),
                 ),
                 None => core_text(
                     lang,
                     "notify.stage_text",
-                    &json!({ "stage": localize(lang, &self.stage), "progress": self.progress }),
+                    &json!({ "stage": stage, "progress": self.progress }),
                 ),
             },
         };
         json!({
-            "title": core_text(lang, "notify.running_title", &json!({ "title": self.title })),
+            "title": core_text(lang, title_key, &json!({ "title": self.title })),
             "text": text,
             "progress": self.progress,
             "paused": self.paused.is_some(),
-            "route": "/p/scan",
+            "route": route,
         })
     }
 }
@@ -167,6 +221,7 @@ mod tests {
     fn paused_notification_names_mobile_cap() {
         let s = ServiceState {
             running: true,
+            job: Job::Scan,
             title: "Contoso".into(),
             stage: "Поиск".into(),
             progress: 40,
@@ -198,5 +253,31 @@ mod tests {
         // Other stages drop the pair.
         s.set_stage("Метаданные");
         assert!(!s.payload(Lang::En)["text"].as_str().unwrap().contains('/'));
+    }
+
+    #[test]
+    fn reextract_notification_has_its_own_title_stage_and_route() {
+        let mut s = ServiceState::default();
+        assert!(s.claim_reextract("Contoso".into()));
+        assert!(s.set_reextract_stage("analysis"));
+        assert!(!s.set_reextract_stage("analysis"));
+        s.apply_progress(&json!({ "progress": 40, "stage": "analysis", "done": 4, "total": 10 }));
+        let p = s.payload(Lang::En);
+        assert_eq!(p["route"], "/p/overview");
+        let title = p["title"].as_str().unwrap();
+        assert!(
+            title.contains("Contoso") && !title.contains("Scanning"),
+            "{title}"
+        );
+        let text = p["text"].as_str().unwrap();
+        assert!(text.contains("4/10") && !text.contains("Search"), "{text}");
+        assert!(!text.contains("reextract_stage"), "{text}");
+        // a scan taking over the service gets the scan notification back
+        assert!(!s.claim_start("Contoso".into()));
+        assert_eq!(s.payload(Lang::En)["route"], "/p/scan");
+        assert!(
+            !s.set_reextract_stage("file"),
+            "scan stages are not re-analysis stages"
+        );
     }
 }

@@ -34,7 +34,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use crate::native::{Native, NoNative};
 use crate::policy::{Action, Env, Policy, PolicySettings};
 use crate::recovery::{self, ResumeDecision};
-use crate::scan_note::{reason_label, ServiceState};
+use crate::scan_note::{reason_label, Job, ServiceState};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -193,6 +193,10 @@ async fn resolve_webview_proxy_async(
         let url = bridge.http_url();
         *lock(slot) = Some(bridge);
         return Ok(url);
+    }
+    if lower.starts_with("https://") {
+        *lock(slot) = None;
+        return Err(foca_net::client::HTTPS_PROXY_UNSUPPORTED.to_string());
     }
     *lock(slot) = None;
     Ok(trimmed.to_string())
@@ -738,7 +742,7 @@ impl Bridge {
                 let r = tauri::async_runtime::block_on(engine.invoke(cmd, args));
                 if r.is_ok() && !project.is_empty() {
                     *lock(&self.reextract_project) = Some(project.clone());
-                    self.service_begin(&project);
+                    self.reextract_begin(&project);
                 }
                 r
             }
@@ -746,21 +750,48 @@ impl Bridge {
         }
     }
 
-    /// Starts the scan service with the project title (safe to call repeatedly).
+    /// Starts the scan service with the project title (safe to call repeatedly). A service
+    /// running for a re-analysis is taken over: the notification switches to the scan.
     fn service_begin(&self, project: &str) {
+        {
+            let s = lock(&self.svc);
+            if s.is_running() && s.job == Job::Scan {
+                return;
+            }
+        }
+        let title = self
+            .project_name(project)
+            .unwrap_or_else(|| project.to_string());
+        let start = {
+            let mut s = lock(&self.svc);
+            if s.is_running() && s.job == Job::Scan {
+                return; // already started by the worker on `started`
+            }
+            s.claim_start(title)
+        };
+        if start {
+            self.service_start();
+        } else {
+            self.service_update();
+        }
+    }
+
+    /// Starts the service for a re-analysis of stored documents with its own title, stage and
+    /// route; a running scan keeps the notification.
+    fn reextract_begin(&self, project: &str) {
         if lock(&self.svc).is_running() {
             return;
         }
         let title = self
             .project_name(project)
             .unwrap_or_else(|| project.to_string());
-        {
+        let start = {
             let mut s = lock(&self.svc);
-            if s.is_running() || !s.claim_start(title) {
-                return; // already started by the worker on `started`
-            }
+            !s.is_running() && s.claim_reextract(title)
+        };
+        if start {
+            self.service_start();
         }
-        self.service_start();
     }
 
     fn user_pause(self: &Arc<Self>, cmd: &str, args: &Value) -> Result<Value, CmdError> {
@@ -1009,7 +1040,7 @@ impl Bridge {
         let export_dir = engine.config().export_dir.clone();
         let mut raw = a.get("path").and_then(Value::as_str).map(str::to_string);
         if raw.is_none() {
-            if let Some(rid) = a.get("report") {
+            if let Some(rid) = a.get("report").filter(|v| !v.is_null()) {
                 let list = tauri::async_runtime::block_on(engine.invoke(
                     "report_list",
                     json!({ "project": a.get("project").cloned().unwrap_or(Value::Null) }),
@@ -1029,9 +1060,16 @@ impl Bridge {
                             .and_then(Value::as_str)
                             .map(|n| format!("reports/{project}/{n}"))
                     });
+            } else if let Some(doc) = a.get("doc").filter(|v| !v.is_null()) {
+                // the stored document file, as `foca serve` resolves it
+                let f = tauri::async_runtime::block_on(engine.invoke(
+                    "doc_file",
+                    json!({ "project": a.get("project").cloned().unwrap_or(Value::Null), "id": doc }),
+                ))?;
+                raw = f.get("path").and_then(Value::as_str).map(str::to_string);
             }
         }
-        let raw = raw.ok_or_else(|| err("bad_args", "нужен path или report"))?;
+        let raw = raw.ok_or_else(|| err("bad_args", "нужен path, report или doc"))?;
         let path = find_file(&raw, &data_dir, &export_dir)
             .ok_or_else(|| err("not_found", format!("файл не найден: {raw}")))?;
         let name = a
@@ -1144,8 +1182,9 @@ impl Bridge {
                 } else {
                     if !project.is_empty() {
                         *lock(&self.reextract_project) = Some(project.to_string());
-                        self.service_begin(project);
+                        self.reextract_begin(project);
                     }
+                    let stage_changed = lock(&self.svc).set_reextract_stage(stage);
                     let done = ev["done"].as_u64().unwrap_or(0);
                     let total = ev["total"].as_u64().unwrap_or(0);
                     let pct = (done.min(total) * 100)
@@ -1158,7 +1197,11 @@ impl Bridge {
                         "done": done,
                         "total": total,
                     });
-                    if lock(&self.svc).apply_progress(&prog_ev) {
+                    let refresh = {
+                        let mut svc = lock(&self.svc);
+                        svc.job == Job::Reextract && (svc.apply_progress(&prog_ev) || stage_changed)
+                    };
+                    if refresh {
                         self.service_update();
                     }
                 }
@@ -1355,7 +1398,8 @@ impl Bridge {
                     addr.to_string()
                 } else {
                     match n.get("type").and_then(Value::as_str).unwrap_or("socks5") {
-                        "http" | "https" => format!("http://{addr}"),
+                        "http" => format!("http://{addr}"),
+                        "https" => format!("https://{addr}"),
                         _ => format!("socks5h://{addr}"),
                     }
                 }
@@ -1849,5 +1893,19 @@ mod open_url_tests {
         ] {
             assert!(super::checked_http_url(bad).is_err(), "{bad}");
         }
+    }
+}
+
+#[cfg(test)]
+mod webview_proxy_tests {
+    #[test]
+    fn https_proxy_is_refused_not_downgraded() {
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let err = super::resolve_webview_proxy(&slot, "https://127.0.0.1:8443").unwrap_err();
+        assert_eq!(err, foca_net::client::HTTPS_PROXY_UNSUPPORTED);
+        assert_eq!(
+            super::resolve_webview_proxy(&slot, "http://127.0.0.1:8080").unwrap(),
+            "http://127.0.0.1:8080"
+        );
     }
 }

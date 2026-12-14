@@ -16,7 +16,12 @@ use serde_json::{json, Value};
 // `<field>_msg` next to the text so the UI can render it in its language.
 
 /// Key prefixes of `core.json` that are rendered by key and never matched against texts.
-const NOT_TEMPLATES: &[&str] = &["core.wordlist.", "core.device.", "core.plural."];
+const NOT_TEMPLATES: &[&str] = &[
+    "core.wordlist.",
+    "core.device.",
+    "core.plural.",
+    "core.notify.reextract_stage.",
+];
 
 struct Template {
     code: String,
