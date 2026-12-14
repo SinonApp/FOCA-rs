@@ -1213,3 +1213,111 @@ mod incomplete_tests {
         assert_eq!(incomplete_source_ids(&failed, &[]), [plugins::SOURCE]);
     }
 }
+
+#[cfg(test)]
+mod reanalyze_tests {
+    use super::*;
+    use crate::{EngineConfig, MemoryEvents, MemoryKeys};
+
+    /// A scan context on a fresh project, as `scan_start` builds it, with the run handle that
+    /// drives its Stop, pause and skip controls.
+    async fn scan_ctx(dir: &std::path::Path, stage: usize) -> (Engine, Run, Ctx) {
+        let e = Engine::open(
+            EngineConfig::new(dir),
+            Arc::new(MemoryKeys::new()),
+            Arc::new(MemoryEvents::default()),
+        )
+        .unwrap();
+        let p = e
+            .invoke(
+                "project_create",
+                json!({ "name": "reanalysis", "targets": [{ "v": "example.test", "type": "domain" }] }),
+            )
+            .await
+            .unwrap();
+        let db = e.inner.db(p["id"].as_str().unwrap()).unwrap();
+        let sink: Arc<dyn foca_net::RequestSink> = Arc::new(foca_net::NullSink);
+        let (pause, _) = watch::channel(None);
+        let run = Run {
+            st: Arc::new(Mutex::new(RunState {
+                scan_id: "s-reanalysis".into(),
+                stage,
+                ..Default::default()
+            })),
+            skip: Default::default(),
+            cancel: CancellationToken::new(),
+            pause,
+            handle: None,
+            net: Some(e.net_client(Scope::default(), sink).unwrap()),
+        };
+        let c = Ctx::new(
+            e.inner.clone(),
+            &run,
+            db,
+            ScopeDto::default(),
+            &[],
+            stage,
+            "external",
+        );
+        (e, run, c)
+    }
+
+    fn outcome(r: &Result<Vec<u64>, Stop>) -> String {
+        match r {
+            Ok(ids) => format!("ok({})", ids.len()),
+            Err(Stop::Cancelled) => "cancelled".into(),
+            Err(Stop::SkipStage) => "skip".into(),
+            Err(Stop::RestartStage) => "restart".into(),
+            Err(Stop::Error(e)) => format!("error: {e}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn skipping_the_stage_ends_the_reanalysis_with_a_skip() {
+        let dir = tempfile::tempdir().unwrap();
+        let stage = STAGES.iter().position(|s| s.0 == "ports").unwrap();
+        let (_e, run, c) = scan_ctx(dir.path(), stage).await;
+        lock(&run.skip).insert(format!("{}{}", control::SKIP_STAGE, STAGES[stage].0));
+        let res = reanalyze_bg(&c).await;
+        assert_eq!(outcome(&res), "skip");
+    }
+
+    #[tokio::test]
+    async fn paused_reanalysis_waits_without_the_project_lock_and_stops_on_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_e, run, c) = scan_ctx(dir.path(), 0).await;
+        let db = c.db.clone();
+
+        // resume: the paused re-analysis holds, then finishes
+        run.pause.send_replace(Some("test".into()));
+        let task = tokio::spawn(async move { reanalyze_bg(&c).await });
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(
+            !task.is_finished(),
+            "re-analysis must wait while the scan is paused"
+        );
+        assert!(
+            db.try_lock().is_ok(),
+            "a paused re-analysis must not hold the project lock"
+        );
+        run.pause.send_replace(None);
+        let res = tokio::time::timeout(Duration::from_secs(30), task)
+            .await
+            .expect("re-analysis finishes after resume")
+            .unwrap();
+        assert!(outcome(&res).starts_with("ok"), "{}", outcome(&res));
+
+        // Stop during the pause ends it as cancelled
+        let (_e2, run2, c2) = scan_ctx(&dir.path().join("second"), 0).await;
+        run2.pause.send_replace(Some("test".into()));
+        let task = tokio::spawn(async move { reanalyze_bg(&c2).await });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!task.is_finished());
+        run2.cancel.cancel();
+        let res = tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .expect("Stop ends a paused re-analysis")
+            .unwrap();
+        assert_eq!(outcome(&res), "cancelled");
+    }
+}
