@@ -200,3 +200,21 @@ async fn wizard_doc_types_and_limits_apply() {
     let after = doc_names(&e.snap(&id).await).len();
     assert!(after > before && after - before <= 2, "{before} → {after}");
 }
+
+/// A custom profile without modules is refused instead of running a standard module set.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn custom_profile_without_modules_is_refused() {
+    let e = env(0).await;
+    let id = e.project("example.test").await;
+    for args in [
+        json!({ "project": id, "profile": "custom", "modules": [] }),
+        json!({ "project": id, "profile": "custom" }),
+    ] {
+        let err = e.err("scan_start", args).await;
+        assert_eq!(err.code, "bad_args");
+    }
+    assert!(
+        e.snap(&id).await["scans"].as_array().unwrap().is_empty(),
+        "no scan record"
+    );
+}

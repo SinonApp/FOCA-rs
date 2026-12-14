@@ -215,6 +215,14 @@ impl Engine {
                     .collect()
             })
             .unwrap_or_default();
+        // A custom profile is exactly its module list: with none there is nothing to run, and
+        // falling back to a standard set would record one scope and execute another.
+        if prof == "custom" && mods.is_empty() && a.get("resume_from").is_none_or(Value::is_null) {
+            return Err(CmdError::new(
+                "bad_args",
+                "Свой профиль: выберите хотя бы один модуль",
+            ));
+        }
         let active = a.get("active").and_then(Value::as_bool).unwrap_or(false)
             || prof == "full"
             || mods.iter().any(|m| ACTIVE_MODULES.contains(&m.as_str()));

@@ -151,8 +151,13 @@ async fn search(c: &Ctx) -> Result<Option<cc_lane::CcLane>, Stop> {
         list.push(Box::new(cr));
     }
     let mut crawl_extra: Vec<(FoundUrl, foca_core::api::DocProvenance)> = Vec::new();
-    // wizard document types filter sources, dorks (filetype:) and the download queue
-    let ext_filter = (!exts.is_empty()).then(|| foca_search::filter::ExtFilter::new(&exts));
+    // wizard document types filter sources, dorks (filetype:) and the download queue; no
+    // choice means the default document types, as in the crawler
+    let ext_filter = Some(if exts.is_empty() {
+        foca_search::filter::ExtFilter::default()
+    } else {
+        foca_search::filter::ExtFilter::new(&exts)
+    });
     let enq = Enqueuer::new(c, ext_filter.clone(), limit);
     let mut ct_hosts: BTreeSet<String> = BTreeSet::new();
     let mut found: Vec<foca_search::FoundUrl> = Vec::new();
