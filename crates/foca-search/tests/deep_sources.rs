@@ -149,6 +149,69 @@ async fn deep_sweep_paces_retries_dedupes_and_resumes() {
     assert_eq!(srv.hits("/E-index"), 6);
 }
 
+/// Two snapshots that announce more pages than they serve: X answers its second page with an
+/// empty body, Y with "no captures" (404).
+async fn short_page_index() -> TestServer {
+    let base = Arc::new(OnceLock::<String>::new());
+    let b2 = base.clone();
+    let srv = TestServer::start(move |r| {
+        let b = b2.get().unwrap();
+        let num = r.query("showNumPages").is_some();
+        let page = r.query("page");
+        match (r.path(), num, page.as_deref()) {
+            ("/collinfo.json", ..) => TestResponse::ok(format!(
+                r#"[{{"id":"CC-MAIN-2026-43","cdx-api":"{b}/X-index"}},
+                    {{"id":"CC-MAIN-2026-30","cdx-api":"{b}/Y-index"}}]"#
+            )),
+            ("/X-index", true, _) => TestResponse::ok(r#"{"pages": 3}"#),
+            ("/X-index", false, Some("0")) => {
+                TestResponse::ok(row("https://www.example.com/x.pdf", "20261010000000"))
+            }
+            ("/X-index", false, _) => TestResponse::ok(""),
+            ("/Y-index", true, _) => TestResponse::ok(r#"{"pages": 2}"#),
+            ("/Y-index", false, Some("0")) => {
+                TestResponse::ok(row("https://www.example.com/y.pdf", "20260710000000"))
+            }
+            ("/Y-index", false, _) => TestResponse::status(404),
+            _ => TestResponse::status(500),
+        }
+    })
+    .await;
+    base.set(srv.url()).unwrap();
+    srv
+}
+
+#[tokio::test]
+async fn short_or_empty_page_does_not_mark_the_snapshot_fully_read() {
+    let srv = short_page_index().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cc = CommonCrawl {
+        cache_dir: Some(dir.path().to_path_buf()),
+        ..CommonCrawl::with_collinfo(&format!("{}/collinfo.json?short", srv.url()))
+    }
+    .with_depth(CcDepth::All);
+    let c = ctx();
+    let f = cc.find(&c, "example.com").await.unwrap();
+    assert_eq!(f.urls.len(), 2, "rows of the pages that answered are kept");
+    let st = cc.load_state("example.com", &c.filter);
+    assert!(
+        !st.done.contains_key("CC-MAIN-2026-43"),
+        "an empty page inside the page count is not the end of the snapshot"
+    );
+    assert!(
+        !st.done.contains_key("CC-MAIN-2026-30"),
+        "a 404 page inside the page count is not the end of the snapshot"
+    );
+    assert_eq!(st.done.len(), 0);
+
+    // the next scan reads both snapshots again
+    let (x, y) = (srv.hits("/X-index"), srv.hits("/Y-index"));
+    let f2 = cc.find(&c, "example.com").await.unwrap();
+    assert_eq!(f2.urls.len(), 2);
+    assert!(srv.hits("/X-index") > x, "X is swept again");
+    assert!(srv.hits("/Y-index") > y, "Y is swept again");
+}
+
 #[tokio::test]
 async fn quick_mode_stops_after_latest_answers() {
     let (srv, _) = flaky_index().await;
