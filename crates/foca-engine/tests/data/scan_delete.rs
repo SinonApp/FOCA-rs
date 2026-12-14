@@ -154,6 +154,43 @@ async fn delete_scan_never_wipes_paths_outside_project_data() {
     assert_eq!(std::fs::read(&near).unwrap(), b"keep");
 }
 
+/// A process killed after the project file of a deleted scan was updated but before its files
+/// were wiped: the kept list finishes the wipe when the project is opened again, inside the
+/// project's own directories only.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn wipe_left_by_a_killed_delete_finishes_on_open() {
+    let e = env(0).await;
+    let id = e.project("example.test").await;
+    let dir = e.dir.path().join("files").join(&id);
+    std::fs::create_dir_all(&dir).unwrap();
+    let orphan = dir.join("orphan.pdf");
+    std::fs::write(&orphan, b"left behind").unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let victim = outside.path().join("victim.txt");
+    std::fs::write(&victim, b"keep").unwrap();
+    let list = json!([orphan.to_string_lossy(), victim.to_string_lossy()]);
+    e.engine.abandon().await;
+    foca_store::Store::open(e.dir.path())
+        .unwrap()
+        .open_project(&id)
+        .unwrap()
+        .set_setting("pending_wipe:gone-scan", &list)
+        .unwrap();
+    let (en, _, _) = open(e.dir.path(), &e.server.url(), e.keys.clone());
+    en.invoke("project_snapshot", json!({ "project": id }))
+        .await
+        .unwrap();
+    assert!(!orphan.exists(), "the file of the deleted scan is wiped");
+    assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
+    let left = foca_store::Store::open(e.dir.path())
+        .unwrap()
+        .open_project(&id)
+        .unwrap()
+        .setting("pending_wipe:gone-scan")
+        .unwrap();
+    assert!(left.is_none(), "{left:?}");
+}
+
 /// A paused running rescan is cancelled and erased: no history record, no run file, no
 /// auto-resume; the earlier scan and its documents stay.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

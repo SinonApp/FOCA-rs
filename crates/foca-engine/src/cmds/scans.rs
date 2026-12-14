@@ -104,6 +104,37 @@ fn added(snap: &ScanSnapshot, prev: &ScanSnapshot) -> Value {
     })
 }
 
+/// Wipes files of a project. The list comes from the project file: only files under this
+/// project's own data directories are ever wiped, whatever paths the database holds.
+fn wipe_project_files(data: &std::path::Path, project: &str, files: &[String]) -> usize {
+    let roots = [
+        data.join("files").join(project),
+        data.join("clean").join(project),
+    ];
+    files
+        .iter()
+        .filter(|f| {
+            matches!(
+                foca_store::wipe_file_within(std::path::Path::new(f), &roots),
+                Ok(true)
+            )
+        })
+        .count()
+}
+
+/// Finishes scan deletions a killed process left after the project file was updated but before
+/// the files were wiped (`ProjectDb::pending_wipes`). Runs when the project is opened.
+pub(crate) fn finish_pending_wipes(data: &std::path::Path, project: &str, db: &ProjectDb) {
+    let Ok(pending) = db.pending_wipes() else {
+        return;
+    };
+    for (sid, files) in pending {
+        let n = wipe_project_files(data, project, &files);
+        tracing::info!(target: "foca::engine", "удаление скана {sid}: дочищено файлов {n}");
+        let _ = db.clear_pending_wipe(&sid);
+    }
+}
+
 impl Engine {
     /// `scan_delete { project, scan_id, dry_run? }`: erases one scan and everything only it
     /// produced. A running or paused scan of the project is cancelled first (no history record,
@@ -143,19 +174,8 @@ impl Engine {
             let db = lock(&db_arc);
             self.erase_scan(&db, &sid)?
         };
-        // The list comes from the project file: only files under this project's own data
-        // directories are ever wiped, whatever paths the database holds.
-        let data = &self.inner.cfg.data_dir;
-        let roots = [
-            data.join("files").join(&project),
-            data.join("clean").join(&project),
-        ];
-        let mut wiped = 0;
-        for f in &files {
-            if let Ok(true) = foca_store::wipe_file_within(std::path::Path::new(f), &roots) {
-                wiped += 1;
-            }
-        }
+        let wiped = wipe_project_files(&self.inner.cfg.data_dir, &project, &files);
+        lock(&db_arc).clear_pending_wipe(&sid)?;
         let settings = self.store().settings_get().unwrap_or_default();
         if settings["monitor_status"][&project]["scan_id"] == json!(sid) {
             let mut ms = settings["monitor_status"].clone();

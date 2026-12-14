@@ -364,12 +364,61 @@ impl ProjectDb {
             )?;
         }
         conn.execute("DELETE FROM scans WHERE id = ?1", [scan_id])?;
-        conn.execute(
+        // `pending_wipe:<scan>` stays until the caller has wiped the files
+        // ([`Self::clear_pending_wipe`]): a kill in between leaves the list for
+        // [`Self::pending_wipes`] instead of orphaned files nothing points to.
+        tx.commit()?;
+        Ok(gone)
+    }
+
+    /// Files of finished scan deletions that may still be on disk: `(scan id, files)` for every
+    /// `pending_wipe:<scan>` list whose scan record is gone, without the files a document uses
+    /// again. The caller wipes them (inside the project's own directories) and then calls
+    /// [`Self::clear_pending_wipe`].
+    pub fn pending_wipes(&self) -> Result<Vec<(String, Vec<String>)>> {
+        let conn = self.conn();
+        let rows: Vec<(String, String)> = pairs(
+            conn,
+            "SELECT key, value_json FROM settings WHERE key LIKE 'pending\\_wipe:%' ESCAPE '\\'",
+            &[],
+        )?;
+        let mut out = Vec::new();
+        for (key, json) in rows {
+            let Some(sid) = key.strip_prefix("pending_wipe:") else {
+                continue;
+            };
+            let live: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM scans WHERE id = ?1)",
+                [sid],
+                |r| r.get(0),
+            )?;
+            if live {
+                // phase one only: a repeated `scan_delete` of that scan finishes it
+                continue;
+            }
+            let mut files = Vec::new();
+            for f in serde_json::from_str::<Vec<String>>(&json).unwrap_or_default() {
+                let used: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM documents WHERE local_path = ?1)",
+                    [&f],
+                    |r| r.get(0),
+                )?;
+                if !used {
+                    files.push(f);
+                }
+            }
+            out.push((sid.to_string(), files));
+        }
+        Ok(out)
+    }
+
+    /// Forgets the file list of a scan deletion once its files are wiped.
+    pub fn clear_pending_wipe(&self, scan_id: &str) -> Result<()> {
+        self.conn().execute(
             "DELETE FROM settings WHERE key = ?1",
             [format!("pending_wipe:{scan_id}")],
         )?;
-        tx.commit()?;
-        Ok(gone)
+        Ok(())
     }
 }
 

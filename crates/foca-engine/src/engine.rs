@@ -205,6 +205,7 @@ impl Core {
             return Ok(d.clone());
         }
         let db = self.store().open_project(id)?;
+        crate::cmds::scans::finish_pending_wipes(&self.cfg.data_dir, id, &db);
         let mut map = lock(&self.dbs);
         let d = map
             .entry(id.to_string())
