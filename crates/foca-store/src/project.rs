@@ -1105,6 +1105,13 @@ impl ProjectDb {
                     params![f.id as i64, json(&tags)?],
                 )?;
             }
+            // a finding the user took out of `fixed` that is seen again was not fixed in that
+            // scan: the old date must not come back with a later fix or a scan deletion
+            tx.execute(
+                "UPDATE findings SET fixed_scan = NULL
+                 WHERE id = ?1 AND status <> 'fixed' AND fixed_scan IS NOT NULL",
+                [f.id as i64],
+            )?;
         }
         if scan_id.is_some() && !was_fixed.is_empty() {
             let live_docs: BTreeSet<u64> = {
@@ -1157,6 +1164,34 @@ impl ProjectDb {
                      WHERE id = ?1 AND status NOT IN ('false', 'fixed')",
                     params![*id as i64, sid, now],
                 )?;
+            }
+            // A reopened fixed finding that is gone again is fixed in this scan: the analysis
+            // leaves already fixed findings out of `resolved`, so the store moves the date.
+            let produced: BTreeSet<u64> = a.findings.iter().map(|f| f.id).collect();
+            let again = was_fixed
+                .iter()
+                .filter(|id| was_live.contains(id) && !produced.contains(id))
+                .filter(|id| !by_deleted.contains(id));
+            for id in again {
+                // rows merged into another finding are already gone
+                let tags: Option<String> = tx
+                    .query_row(
+                        "SELECT tags_json FROM findings WHERE id = ?1",
+                        [*id as i64],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let old: Vec<String> = tags
+                    .and_then(|t| serde_json::from_str(&t).ok())
+                    .unwrap_or_default();
+                if old.iter().any(|t| t == REOPENED_TAG) {
+                    let kept: Vec<String> = old.into_iter().filter(|t| t != REOPENED_TAG).collect();
+                    tx.execute(
+                        "UPDATE findings SET fixed_scan = ?2, tags_json = ?3, updated_at = ?4
+                         WHERE id = ?1 AND status = 'fixed'",
+                        params![*id as i64, sid, json(&kept)?, now],
+                    )?;
+                }
             }
         }
         tx.commit()?;

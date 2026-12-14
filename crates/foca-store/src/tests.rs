@@ -1723,6 +1723,54 @@ fn scan_delete_keeps_shared_findings_and_drops_the_rest() {
 /// A finding fixed by the deleted (last) scan is no longer fixed; one fixed by a scan followed by
 /// another moves its fix to the next scan.
 #[test]
+fn fixed_scan_follows_a_finding_that_comes_back_and_goes_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let db = s.open_project(&new_project(&s).id).unwrap();
+    let m = meta("Андрій Бондар", "Microsoft Office Word 15.0000");
+    let add = |n: u64| add_analyzed(&db, n, &m, Some(SECRET_TEXT));
+    let drop_doc = |id: u64| {
+        db.conn()
+            .execute("DELETE FROM documents WHERE id = ?1", [id as i64])
+            .unwrap();
+    };
+    let d = add(1);
+    db.run_analysis(Some("s1")).unwrap();
+    let id = db
+        .findings()
+        .unwrap()
+        .into_iter()
+        .find(|f| f.provenance.rule == "secret")
+        .unwrap()
+        .id;
+    let reopened =
+        |f: &foca_core::api::Finding| f.tags.iter().any(|t| t == crate::project::REOPENED_TAG);
+    drop_doc(d);
+    db.run_analysis(Some("s2")).unwrap();
+    let f = db.finding(id).unwrap();
+    assert_eq!(
+        (f.status, f.fixed_scan.as_deref()),
+        (FindingStatus::Fixed, Some("s2"))
+    );
+    let d = add(1);
+    db.run_analysis(Some("s3")).unwrap();
+    assert!(reopened(&db.finding(id).unwrap()));
+    // gone again: fixed in this scan, no longer reopened
+    drop_doc(d);
+    db.run_analysis(Some("s4")).unwrap();
+    let f = db.finding(id).unwrap();
+    assert_eq!(f.fixed_scan.as_deref(), Some("s4"));
+    assert!(!reopened(&f), "{:?}", f.tags);
+    // the user takes it out of fixed and it is seen again: the old date goes
+    db.finding_set_status(id, "new").unwrap();
+    add(1);
+    db.run_analysis(Some("s5")).unwrap();
+    let f = db.finding(id).unwrap();
+    assert_eq!(f.status, FindingStatus::New);
+    assert_eq!(f.fixed_scan, None);
+}
+
+#[test]
 fn scan_delete_recomputes_fixed_scan() {
     let tmp = tempfile::tempdir().unwrap();
     let s = store(tmp.path());
