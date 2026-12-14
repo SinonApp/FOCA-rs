@@ -579,8 +579,75 @@ async fn platform(ctx: &Ctx, p: &str, a: &Value) -> Result<Value, CmdError> {
         "clipboard_clear" => {
             Ok(json!({ "ok": false, "unsupported": true, "cleared": false, "stub": true }))
         }
+        // Android-only system actions: the stand answers with `unsupported_on_desktop` (the
+        // shape of the other stand stubs) after checking the arguments like the bridge does.
+        "open_url" => {
+            let url = checked_http_url(a["url"].as_str().unwrap_or(""))?;
+            Ok(desktop_unsupported(json!({ "url": url })))
+        }
+        "pdf" | "print" => {
+            let (path, name) = resolve_file(ctx, a).await?;
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase)
+                .unwrap_or_default();
+            if p == "pdf" && ext != "html" && ext != "htm" {
+                return Err(CmdError::new(
+                    "bad_args",
+                    "PDF доступен только для HTML-отчёта",
+                ));
+            }
+            Ok(desktop_unsupported(json!({ "name": name })))
+        }
+        // No share sheet on the stand: nothing is ever waiting.
+        "shared_files" => {
+            Ok(json!({ "files": [], "skipped": 0, "truncated": false, "stub": true }))
+        }
+        // In-app updates install APKs through Android's PackageInstaller only.
+        "update_permission" => Ok(json!({
+            "enabled": false, "can_install": false, "opened": false,
+            "unsupported": true, "code": "unsupported_on_desktop", "stub": true })),
+        "update_install" => Ok(desktop_unsupported(json!({}))),
         _ => Err(CmdError::new("unknown_command", format!("platform_{p}"))),
     }
+}
+
+/// Merges the common "not on this platform" answer into `extra`.
+fn desktop_unsupported(mut extra: Value) -> Value {
+    if let Some(o) = extra.as_object_mut() {
+        o.insert("ok".into(), json!(false));
+        o.insert("unsupported".into(), json!(true));
+        o.insert("code".into(), json!("unsupported_on_desktop"));
+        o.insert(
+            "error".into(),
+            json!("Доступно только в приложении на телефоне"),
+        );
+        o.insert("stub".into(), json!(true));
+    }
+    extra
+}
+
+/// Validates a link for `platform_open_url` as the Android bridge does: an absolute `http`/`https`
+/// URL with a host, no credentials, no whitespace or control characters, at most 2048 bytes.
+fn checked_http_url(raw: &str) -> Result<String, CmdError> {
+    let bad = || CmdError::new("bad_args", "некорректная ссылка");
+    let raw = raw.trim();
+    if raw.is_empty()
+        || raw.len() > 2048
+        || raw.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(bad());
+    }
+    let u = url::Url::parse(raw).map_err(|_| bad())?;
+    if !matches!(u.scheme(), "http" | "https")
+        || u.host_str().is_none_or(str::is_empty)
+        || !u.username().is_empty()
+        || u.password().is_some()
+    {
+        return Err(bad());
+    }
+    Ok(u.to_string())
 }
 
 /// `platform_bg_status` / `platform_bg_set` on the stand (settings are not stored).
@@ -697,6 +764,24 @@ async fn resolve_file(ctx: &Ctx, a: &Value) -> Result<(PathBuf, String), CmdErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_url_checks_links_like_the_bridge() {
+        assert!(checked_http_url("https://example.com/a?x=1").is_ok());
+        for bad in [
+            "",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "https://user:pw@example.com/",
+            "https://exa mple.com/",
+        ] {
+            assert!(checked_http_url(bad).is_err(), "{bad}");
+        }
+        let v = desktop_unsupported(json!({ "url": "https://example.com/" }));
+        assert_eq!(v["code"], "unsupported_on_desktop");
+        assert_eq!(v["ok"], false);
+        assert_eq!(v["url"], "https://example.com/");
+    }
 
     #[test]
     fn bg_status_is_a_fixed_desktop_answer() {
