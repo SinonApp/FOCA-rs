@@ -18,7 +18,8 @@ import app.tauri.plugin.JSObject
 
 /**
  * Device monitor for the Rust pause policy: default network (up/down, Wi-Fi/cellular, VPN,
- * metered), battery level and charging, overheating (API 29+). Sends only changes to [FocaBus].
+ * metered), liveness of the user's proxy port ([ProxyProbe]), battery level and charging,
+ * overheating (API 29+). Sends only changes to [FocaBus].
  * Registered once per process; system failures are swallowed so the monitor never crashes the UI.
  */
 object DeviceMonitor {
@@ -48,6 +49,54 @@ object DeviceMonitor {
   fun resend() {
     lastNet?.let { FocaBus.send(JSObject(it)) }
     lastPower?.let { FocaBus.send(JSObject(it)) }
+    synchronized(proxyLock) { if (proxyTarget != null) proxySend(proxyState.alive) }
+  }
+
+  // Proxy liveness (kill switch while the VPN stays up).
+  private val proxyLock = Any()
+  private var proxyTarget: ProxyProbe.Target? = null
+  private val proxyState = ProxyProbe.State()
+  private var proxyThread: Thread? = null
+
+  /**
+   * The user's proxy changed ([proxy] empty = none): probes its port at an interval and reports
+   * `{ kind: "proxy", alive }` when it stops or starts accepting connections.
+   */
+  fun setProxy(proxy: String?) {
+    val t = ProxyProbe.target(proxy)
+    synchronized(proxyLock) {
+      if (t == proxyTarget) return
+      proxyTarget = t
+      // A cleared or replaced proxy is not dead: lift an earlier death report.
+      if (proxyState.reset()) proxySend(true)
+      if (t != null) FLog.i("proxy: проверка доступности ${t.host}:${t.port}")
+      if (t != null && proxyThread?.isAlive != true) {
+        proxyThread = Thread({ proxyLoop() }, "foca-proxy-probe").apply { isDaemon = true; start() }
+      }
+    }
+  }
+
+  private fun proxyLoop() {
+    while (true) {
+      val t = synchronized(proxyLock) { proxyTarget } ?: return
+      val ok = try {
+        java.net.Socket().use { it.connect(java.net.InetSocketAddress(t.host, t.port), ProxyProbe.CONNECT_TIMEOUT_MS) }
+        true
+      } catch (_: Exception) { false }
+      synchronized(proxyLock) {
+        if (proxyTarget == t) proxyState.record(ok)?.let { alive ->
+          FLog.w("proxy ${t.host}:${t.port}: ${if (alive) "снова доступен" else "не принимает соединения"}")
+          proxySend(alive)
+        }
+      }
+      try {
+        Thread.sleep(if (ScanService.running) ProxyProbe.SCAN_INTERVAL_MS else ProxyProbe.IDLE_INTERVAL_MS)
+      } catch (_: InterruptedException) { return }
+    }
+  }
+
+  private fun proxySend(alive: Boolean) {
+    FocaBus.send(JSObject().put("kind", "proxy").put("alive", alive))
   }
 
   // Network (VPN-aware, ADR-0013).

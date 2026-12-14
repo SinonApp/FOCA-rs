@@ -135,6 +135,8 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
   @Command
   fun webview_proxy_set(invoke: Invoke) {
     val proxy = invoke.getArgs().getString("proxy", null)?.trim() ?: ""
+    // The liveness probe watches the user's own proxy (`upstream`), not a loopback bridge in front of it.
+    DeviceMonitor.setProxy(invoke.getArgs().getString("upstream", null)?.trim() ?: proxy)
     val err = RenderFetcher.ensureProxy(proxy, System.currentTimeMillis() + 10_000L)
     if (err != null) {
       invoke.reject(err, "proxy")
