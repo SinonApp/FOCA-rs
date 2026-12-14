@@ -351,9 +351,14 @@ async fn killed_run_resumes_from_the_marks() {
     let sm = &r["summary"];
     assert_eq!(sm["processed"], 3, "{sm}");
     assert_eq!(sm["reparsed"], 3, "{sm}");
-    assert!(
-        sm["new_findings"].as_u64().unwrap() > 0,
-        "findings of the run: {sm}"
+    // the stale record knew no findings: those the project had at the resume came from
+    // elsewhere (the import here, a scan or the user in real life), not from this run
+    assert!(sm["before"]["findings_total"].as_u64().unwrap() > 0, "{sm}");
+    assert_eq!(sm["new_findings"], 0, "{sm}");
+    assert_eq!(sm["removed_findings"], 0, "{sm}");
+    assert_eq!(
+        sm["before"]["findings_total"], sm["after"]["findings_total"],
+        "{sm}"
     );
     // the document done before the kill was not parsed again
     let rv = revs(e.dir.path(), &id);

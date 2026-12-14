@@ -94,6 +94,20 @@ fn counts(db: &ProjectDb) -> Result<Value, CmdError> {
     }))
 }
 
+/// Moves the baseline of a resumed run to the project as it is now. Between the stop and the
+/// resume a scan or the user may have changed findings, people and documents; the summary must
+/// not credit those changes to the run. The run itself changes findings and entities only in its
+/// final analysis, which never ran for an unfinished run, so the current state is its true
+/// baseline, except for the text count its already processed documents changed (`text_delta`).
+fn rebase_before(run: &mut Value, now: Value) {
+    let delta = run["text_delta"].as_i64().unwrap_or(0);
+    let mut before = now;
+    if let Some(t) = before["text"].as_i64() {
+        before["text"] = json!(t.saturating_sub(delta).max(0));
+    }
+    run["before"] = before;
+}
+
 /// Documents a run may touch: not deleted, already stored (analysed or failed to parse), limited
 /// to `ids` when given.
 fn candidates(docs: Vec<StoredDoc>, ids: &[u64]) -> Vec<StoredDoc> {
@@ -256,7 +270,11 @@ impl Engine {
         let (run, resumed) = {
             let g = lock(&db);
             match g.setting(RUN_KEY)?.filter(|v| !v.is_null() && !restart) {
-                Some(r) => (r, true),
+                Some(mut r) => {
+                    rebase_before(&mut r, counts(&g)?);
+                    g.set_setting(RUN_KEY, &r)?;
+                    (r, true)
+                }
                 None => {
                     let total = candidates(g.documents(false)?, &ids).len();
                     let r = json!({
@@ -444,6 +462,8 @@ impl Engine {
         let mut done = run["done"].as_u64().unwrap_or(0);
         let mut tally: BTreeMap<String, u64> =
             serde_json::from_value(run["tally"].clone()).unwrap_or_default();
+        // documents of this run that gained (or lost) text, for the baseline of a resume
+        let mut text_delta = run["text_delta"].as_i64().unwrap_or(0);
         let mut net_block: Option<&'static str> = None;
         let mut dl: Option<Downloader> = None;
         tracing::info!(target: "foca::engine", "повторный анализ {project}: режим {mode}, документов {}, всего {total}", todo.len());
@@ -507,6 +527,9 @@ impl Engine {
                 match r {
                     Ok((m, t)) => {
                         g.set_analyzed(d.doc.id, &m, t.as_deref())?;
+                        let has = |t: Option<&str>| t.is_some_and(|t| !t.trim().is_empty());
+                        text_delta +=
+                            i64::from(has(t.as_deref())) - i64::from(has(d.text.as_deref()));
                         outcome = Some(outcome.unwrap_or(Outcome::Reparsed));
                     }
                     Err(e) => {
@@ -535,6 +558,7 @@ impl Engine {
                 // the run record follows every document: a killed process loses no accounting
                 run["done"] = json!(done);
                 run["tally"] = json!(tally);
+                run["text_delta"] = json!(text_delta);
                 g.set_setting(RUN_KEY, &run)?;
             }
             tokio::task::yield_now().await;
