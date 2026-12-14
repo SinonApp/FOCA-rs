@@ -1511,7 +1511,13 @@ mod tests {
         ));
 
         let httpx = String::from_utf8(
-            export(&snap, ExportKind::All, ExportFormat::Httpx, &ExportOptions::default()).bytes,
+            export(
+                &snap,
+                ExportKind::All,
+                ExportFormat::Httpx,
+                &ExportOptions::default(),
+            )
+            .bytes,
         )
         .unwrap();
         assert!(httpx.contains("app.contoso.example"));
@@ -1519,7 +1525,13 @@ mod tests {
         assert!(!httpx.contains("payments.contoso.example"));
 
         let nuclei = String::from_utf8(
-            export(&snap, ExportKind::All, ExportFormat::Nuclei, &ExportOptions::default()).bytes,
+            export(
+                &snap,
+                ExportKind::All,
+                ExportFormat::Nuclei,
+                &ExportOptions::default(),
+            )
+            .bytes,
         )
         .unwrap();
         assert!(nuclei.contains("https://app.contoso.example/report.pdf"));
@@ -1549,18 +1561,16 @@ mod tests {
             "lower": false,
             "items": ["Alpha", "Alpha", "Beta"]
         }));
-        let csv = String::from_utf8(
-            export(&snap, ExportKind::Findings, ExportFormat::Csv, &opts).bytes,
-        )
-        .unwrap();
+        let csv =
+            String::from_utf8(export(&snap, ExportKind::Findings, ExportFormat::Csv, &opts).bytes)
+                .unwrap();
         assert!(!csv.contains("evidence"));
         assert!(!csv.contains("SECRET_EVIDENCE_123"));
         assert!(csv.contains("Exposed key"));
 
-        let md = String::from_utf8(
-            export(&snap, ExportKind::Findings, ExportFormat::Md, &opts).bytes,
-        )
-        .unwrap();
+        let md =
+            String::from_utf8(export(&snap, ExportKind::Findings, ExportFormat::Md, &opts).bytes)
+                .unwrap();
         assert!(!md.starts_with("---\n"));
 
         let dict_out = String::from_utf8(

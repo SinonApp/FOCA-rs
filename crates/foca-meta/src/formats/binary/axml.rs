@@ -83,12 +83,7 @@ fn string_pool(c: &[u8]) -> Vec<Arc<str>> {
             continue;
         }
         let p = start.saturating_add(off as usize);
-        let decoded = if utf8 {
-            utf8_at(c, p)
-        } else {
-            utf16_at(c, p)
-        }
-        .unwrap_or_default();
+        let decoded = if utf8 { utf8_at(c, p) } else { utf16_at(c, p) }.unwrap_or_default();
         let entry = if decoded.is_empty() || decoded.len() > budget {
             Arc::clone(&empty)
         } else {
@@ -149,7 +144,12 @@ fn start_element(
     attr_budget: usize,
 ) -> Option<AxmlElement> {
     let empty: Arc<str> = Arc::from("");
-    let s = |i: u32| strings.get(i as usize).map(Arc::clone).unwrap_or_else(|| Arc::clone(&empty));
+    let s = |i: u32| {
+        strings
+            .get(i as usize)
+            .map(Arc::clone)
+            .unwrap_or_else(|| Arc::clone(&empty))
+    };
     let name = s(rd_u32le(c, 20)?);
     let attr_start = rd_u16le(c, 24)? as usize;
     let attr_size = (rd_u16le(c, 26)? as usize).max(20);

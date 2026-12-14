@@ -358,10 +358,7 @@ pub(crate) fn dns_resolver(
     let mut dcfg = foca_net::dns::DnsConfig::default();
     let dns_kind = n["dns"].as_str().unwrap_or("");
     if dns_kind != "system" {
-        if let Some(raw) = n["dns_custom"]
-            .as_str()
-            .or_else(|| n["dnsCustom"].as_str())
-        {
+        if let Some(raw) = n["dns_custom"].as_str().or_else(|| n["dnsCustom"].as_str()) {
             dcfg.servers = raw
                 .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
                 .filter_map(|tok| {
@@ -369,9 +366,9 @@ pub(crate) fn dns_resolver(
                     if t.is_empty() {
                         return None;
                     }
-                    t.parse::<std::net::IpAddr>().ok().or_else(|| {
-                        t.parse::<std::net::SocketAddr>().ok().map(|sa| sa.ip())
-                    })
+                    t.parse::<std::net::IpAddr>()
+                        .ok()
+                        .or_else(|| t.parse::<std::net::SocketAddr>().ok().map(|sa| sa.ip()))
                 })
                 .collect();
         }

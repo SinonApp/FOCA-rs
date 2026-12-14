@@ -176,13 +176,7 @@ pub const SOURCES: &[(&str, &str, Option<&str>, bool, bool)] = &[
     ),
     ("searx", "SearXNG", Some("searx"), false, false),
     ("vt", "VirusTotal (с ключом)", Some("vt"), true, false),
-    (
-        "st",
-        "SecurityTrails (с ключом)",
-        Some("st"),
-        true,
-        false,
-    ),
+    ("st", "SecurityTrails (с ключом)", Some("st"), true, false),
     (
         "github",
         "GitHub Code Search (с ключом)",

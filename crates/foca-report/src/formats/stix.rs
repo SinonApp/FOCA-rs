@@ -215,9 +215,7 @@ pub fn export_bundle_with_mask(snap: &Snapshot, pretty: bool, mask: bool) -> (Ve
 
     for h in &snap.hosts {
         let name = sanitize_line(&red, pii, &h.name).to_ascii_lowercase();
-        if name.is_empty()
-            || matches!(h.scope.as_str(), "excluded" | "out_of_scope" | "out")
-        {
+        if name.is_empty() || matches!(h.scope.as_str(), "excluded" | "out_of_scope" | "out") {
             continue;
         }
         let mut resolves_to = Vec::new();

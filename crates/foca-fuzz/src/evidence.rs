@@ -140,7 +140,11 @@ pub fn artifact_summary(path: &str, body: &[u8]) -> Option<ArtifactSummary> {
         }
     };
     for r in a.remotes.iter().take(5) {
-        push(format!("Git remote {}: {}", r.name, redact_url_userinfo(&r.url)));
+        push(format!(
+            "Git remote {}: {}",
+            r.name,
+            redact_url_userinfo(&r.url)
+        ));
     }
     for b in a.branches.iter().take(5) {
         push(format!("Ветка: {b}"));

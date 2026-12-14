@@ -433,7 +433,14 @@ impl Store {
         let prepared = ProjectDb::open(&dest, self.clock.clone()).and_then(|mut db| {
             // Validate core tables and scope JSON before publishing the imported project.
             let _ = db.scope_get()?;
-            for tbl in ["documents", "entities", "findings", "reports", "infra", "scans"] {
+            for tbl in [
+                "documents",
+                "entities",
+                "findings",
+                "reports",
+                "infra",
+                "scans",
+            ] {
                 let sql = format!("SELECT COUNT(*) FROM {tbl}");
                 let _: i64 = db.conn().query_row(&sql, [], |r| r.get(0))?;
             }

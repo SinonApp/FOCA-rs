@@ -252,7 +252,8 @@ impl Sample {
             return true;
         }
         let near = |pct: u64| {
-            u128::from(self.size.abs_diff(root.size)) * 100 <= u128::from(root.size) * u128::from(pct)
+            u128::from(self.size.abs_diff(root.size)) * 100
+                <= u128::from(root.size) * u128::from(pct)
         };
         let same_title = root.title.is_some() && self.title == root.title;
         let same_skel = root.tags >= 5 && self.skeleton == root.skeleton;

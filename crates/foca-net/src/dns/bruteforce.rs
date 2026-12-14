@@ -828,7 +828,8 @@ async fn resolve_many(
                     done(&queue, None);
                     return Err(e);
                 }
-                let Some(dns) = pool.get(turn.fetch_add(1, Ordering::Relaxed) % pool.len().max(1)) else {
+                let Some(dns) = pool.get(turn.fetch_add(1, Ordering::Relaxed) % pool.len().max(1))
+                else {
                     done(&queue, None);
                     return Err(NetError::Dns("empty DNS resolver pool".into()));
                 };

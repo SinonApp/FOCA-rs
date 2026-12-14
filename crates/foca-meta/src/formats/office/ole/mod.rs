@@ -232,7 +232,11 @@ fn value_size(b: &[u8], off: usize) -> usize {
         0x40 => 12,
         t @ (0x1E | 0x1F) => {
             let sz = string_size(b, off + 4, t);
-            if sz == 0 { 0 } else { 4 + sz }
+            if sz == 0 {
+                0
+            } else {
+                4 + sz
+            }
         }
         _ => 0,
     }

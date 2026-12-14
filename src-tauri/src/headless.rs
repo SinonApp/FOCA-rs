@@ -805,7 +805,8 @@ mod tests {
                 let live = lock(live_slot()).as_ref().map(|s| s.engine.clone());
                 if let Some(en) = live {
                     if let Ok(rt) = runtime() {
-                        let _ = rt.block_on(en.invoke("scan_stop", json!({ "reason": "test_cleanup" })));
+                        let _ = rt
+                            .block_on(en.invoke("scan_stop", json!({ "reason": "test_cleanup" })));
                     }
                 }
                 for _ in 0..200 {

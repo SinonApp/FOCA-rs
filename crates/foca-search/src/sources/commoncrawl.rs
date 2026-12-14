@@ -610,7 +610,12 @@ impl CommonCrawl {
             )
             .await?
         {
-            Got::NoCaptures => return Ok(Swept::Done { empty: true, complete: true }),
+            Got::NoCaptures => {
+                return Ok(Swept::Done {
+                    empty: true,
+                    complete: true,
+                })
+            }
             Got::Stop => return Ok(Swept::Stopped),
             Got::Failed(e) => return Ok(Swept::Failed(e)),
             Got::Unreachable(e) => return Ok(Swept::Unreachable(e)),
@@ -620,7 +625,10 @@ impl CommonCrawl {
                 .unwrap_or(1) as usize,
         };
         if pages == 0 {
-            return Ok(Swept::Done { empty: true, complete: true });
+            return Ok(Swept::Done {
+                empty: true,
+                complete: true,
+            });
         }
         let max_p = self.max_pages.max(1);
         let mut complete = pages <= max_p;
@@ -661,7 +669,10 @@ impl CommonCrawl {
                 st.add(url, ts, mime, len, &ext);
             }
         }
-        Ok(Swept::Done { empty: false, complete })
+        Ok(Swept::Done {
+            empty: false,
+            complete,
+        })
     }
 
     /// Runs the sweep for a domain and returns the found URLs with notes.

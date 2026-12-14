@@ -10,7 +10,7 @@ Besides collecting raw OSINT artifacts, FOCA-rs shows how documents relate to pe
 - [Internal Network Map](#internal-network-map)
 - [Timeline & Activity Heatmap](#timeline--activity-heatmap)
 - [Org Chart, Metadata Anomalies, CISA KEV & Document Lineage](#org-chart-metadata-anomalies-cisa-kev--document-lineage)
-- [Web Audit & Visual Screenshots](#web-audit--visual-screenshots)
+- [Web Audit](#web-audit)
 - [Document Hygiene & Sanitization](#document-hygiene--sanitization)
 - [Share to FOCA-rs](#share-to-foca-rs)
 - [Report Templates](#report-templates)

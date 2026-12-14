@@ -65,19 +65,19 @@ fn endoflife_index() -> Arc<EndoflifeIndex> {
         });
         RwLock::new(Arc::new(idx))
     });
-    lock.read()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
+    lock.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Replaces the active `endoflife.tsv.gz` table from a signature bundle.
 pub fn install_endoflife(gz: &[u8]) -> Result<usize, String> {
     let idx = parse_endoflife_gz(gz)?;
     let n = idx.cycles.len();
-    let lock = ENDOFLIFE_IDX.get_or_init(|| RwLock::new(Arc::new(EndoflifeIndex {
-        cycles: HashMap::new(),
-        aliases: Vec::new(),
-    })));
+    let lock = ENDOFLIFE_IDX.get_or_init(|| {
+        RwLock::new(Arc::new(EndoflifeIndex {
+            cycles: HashMap::new(),
+            aliases: Vec::new(),
+        }))
+    });
     *lock.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(idx);
     Ok(n)
 }

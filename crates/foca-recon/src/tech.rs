@@ -818,7 +818,11 @@ pub(crate) fn banner_versions(techs: &mut [Technology], scripts: &[(&str, &str)]
                 t.version = Some(v.clone());
                 if t.outdated.is_none() {
                     let cur_db = db();
-                    if let Some(c) = cur_db.by_name.get(&t.name).and_then(|&i| cur_db.techs.get(i)) {
+                    if let Some(c) = cur_db
+                        .by_name
+                        .get(&t.name)
+                        .and_then(|&i| cur_db.techs.get(i))
+                    {
                         let branch_eol = eol_branch_note(&c.rule.eol_branches, &v);
                         let cycle_eol = cur_db
                             .eol
