@@ -176,7 +176,7 @@ fn merge(id: u64, host: &str, mut group: Vec<(Finding, Option<u16>)>) -> Finding
 }
 
 /// Moves triage of earlier findings (`from`, first match wins) onto `f`.
-fn carry(f: &mut Finding, from: &[u64], prev: &BTreeMap<u64, PrevFinding>) {
+pub(crate) fn carry(f: &mut Finding, from: &[u64], prev: &BTreeMap<u64, PrevFinding>) {
     let olds: Vec<&PrevFinding> = from.iter().filter_map(|id| prev.get(id)).collect();
     let Some(lead) = olds
         .iter()

@@ -1286,18 +1286,20 @@ pub fn merge_docx_pdf_findings(
                 merged.title = format!("{} + {}", merged.title, all_names[1]);
             }
         }
-        if let Some(p) = member_ids
+        merged.first_scan = members.iter().filter_map(|f| f.first_scan.clone()).min();
+        if let Some(t) = members
             .iter()
-            .chain(std::iter::once(&merged.id))
-            .filter_map(|id| prev.get(id))
-            .find(|p| p.status != foca_core::FindingStatus::New)
-            .or_else(|| prev.get(&merged.id))
+            .map(|f| f.time.clone())
+            .filter(|t| !t.is_empty())
+            .min()
         {
-            merged.status = match p.status {
-                foca_core::FindingStatus::Fixed => foca_core::FindingStatus::New,
-                s => s,
-            };
+            merged.time = t;
         }
+        // triage of the pair and of every member (status, severity override, notes, photos,
+        // tags, first scan) moves onto the merged finding, as for per-port merges
+        let mut carry_from = vec![merged.id];
+        carry_from.extend(member_ids.iter().filter(|id| **id != merged.id));
+        super::portmerge::carry(&mut merged, &carry_from, prev);
         for id in member_ids {
             if id != merged.id && prev.contains_key(&id) && !absorbed.contains(&id) {
                 absorbed.push(id);
@@ -1329,6 +1331,89 @@ pub fn merge_docx_pdf_findings(
 mod tests {
     use super::*;
     use crate::forensic::Fx;
+
+    #[test]
+    fn docx_pdf_merge_keeps_triage_of_every_member() {
+        use foca_core::api::Note;
+        use foca_core::FindingStatus;
+        let member = |id: u64, doc: u64, name: &str| {
+            let mut f = crate::infra::finding(crate::infra::InfraFinding {
+                code: "tls_legacy_version",
+                sev: Severity::Medium,
+                host: "files.example",
+                object: name,
+                detail: "x",
+                evidence: format!("[{name}]"),
+                module: "doc",
+                active: false,
+                time: "2026-11-20T10:00:00",
+                scan: Some("s5"),
+                url: None,
+                tags: vec![],
+            });
+            f.id = id;
+            f.doc = Some(doc);
+            f.provenance.rule = "doc.bad_redaction".into();
+            f.provenance.docs = vec![doc];
+            f.rel.docs = vec![doc];
+            f.title = format!("Невидимый текст под белой заливкой ({name})");
+            f
+        };
+        let facts = [
+            DocFacts {
+                id: 1,
+                name: "notice.docx".into(),
+                analyzed: true,
+                ..Default::default()
+            },
+            DocFacts {
+                id: 2,
+                name: "notice.pdf".into(),
+                analyzed: true,
+                ..Default::default()
+            },
+        ];
+        let note = |t: &str| Note {
+            text: t.into(),
+            ..Default::default()
+        };
+        let prev = BTreeMap::from([
+            (
+                10,
+                crate::PrevFinding {
+                    notes: vec![note("docx note")],
+                    first_scan: Some("s3".into()),
+                    ..Default::default()
+                },
+            ),
+            (
+                11,
+                crate::PrevFinding {
+                    status: FindingStatus::Confirmed,
+                    sev: Some(Severity::Critical),
+                    notes: vec![note("pdf note")],
+                    photos: vec![foca_core::api::Photo::default()],
+                    first_scan: Some("s1".into()),
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let mut fs = vec![member(10, 1, "notice.docx"), member(11, 2, "notice.pdf")];
+        let absorbed = merge_docx_pdf_findings(&mut fs, &facts, &prev);
+        assert_eq!(fs.len(), 1, "{fs:#?}");
+        let f = &fs[0];
+        assert_eq!(f.provenance.docs, vec![1, 2]);
+        assert_eq!(f.status, FindingStatus::Confirmed);
+        assert_eq!(f.sev, Severity::Critical, "severity override moves over");
+        let mut texts: Vec<&str> = f.notes.iter().map(|n| n.text.as_str()).collect();
+        texts.sort_unstable();
+        assert_eq!(texts, vec!["docx note", "pdf note"]);
+        assert_eq!(f.photos.len(), 1);
+        assert_eq!(f.first_scan.as_deref(), Some("s1"), "earliest first scan");
+        let mut absorbed = absorbed;
+        absorbed.sort_unstable();
+        assert_eq!(absorbed, vec![10, 11]);
+    }
 
     fn doc(id: u64, fx: Fx) -> DocFacts {
         DocFacts {
