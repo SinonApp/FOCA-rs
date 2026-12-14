@@ -653,7 +653,8 @@ fn regions_for_lang(lang: &str) -> &'static [rlibphonenumber::Region] {
         "nl" => &[Region::NL, Region::BE],
         "pt" => &[Region::PT, Region::BR],
         "cs" => &[Region::CZ],
-        "en" | "und" => &[Region::US, Region::GB, Region::CA],
+        // English or undetected text is common in Ukrainian and German documents too.
+        "en" | "und" => &[Region::US, Region::GB, Region::CA, Region::UA, Region::DE],
         _ => &[Region::UA, Region::US, Region::GB, Region::DE],
     }
 }
@@ -765,6 +766,22 @@ pub fn national_phones(text: &str, lang: &str) -> Vec<PhoneMatch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn english_and_undetected_text_reads_ukrainian_and_german_numbers() {
+        for lang in ["en", "und"] {
+            assert_eq!(
+                parse_phone("044 123 45 67", lang).map(|x| x.1).as_deref(),
+                Some("UA"),
+                "{lang}"
+            );
+            assert_eq!(
+                parse_phone("0151 23456789", lang).map(|x| x.1).as_deref(),
+                Some("DE"),
+                "{lang}"
+            );
+        }
+    }
 
     fn kinds(t: &str) -> Vec<&'static str> {
         scan_ids(t).into_iter().map(|h| h.kind).collect()

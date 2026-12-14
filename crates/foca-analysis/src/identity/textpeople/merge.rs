@@ -97,7 +97,7 @@ pub fn attrs<'a>(
                 Attrs {
                     title: most_common(&a.titles),
                     unit: most_common(&a.units),
-                    phones: a.phones.into_iter().take(10).collect(),
+                    phones: a.phones.into_iter().collect(),
                     ids: a.ids.into_iter().collect(),
                     signatory: a.signatory,
                     cited: a.cited,
@@ -169,4 +169,38 @@ pub fn doc_counts(ts: &TextScan) -> (u32, u32) {
         .map(|(_, n)| *n)
         .sum();
     (names.len() as u32, contacts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::textpeople::Mention;
+
+    #[test]
+    fn every_phone_of_a_person_is_kept() {
+        let phones: Vec<String> = (0..14).map(|i| format!("+38044123450{i:02}")).collect();
+        let name = "Петренко Іван Васильович";
+        let scan = TextScan {
+            people: vec![Mention {
+                name: name.into(),
+                form: NameForm::Full,
+                lang: "uk",
+                line: 1,
+                title: None,
+                unit: None,
+                signatory: false,
+                cited: false,
+                phones: phones.clone(),
+                emails: vec![],
+                ids: vec![],
+            }],
+            ..Default::default()
+        };
+        let resolved = Resolved {
+            clusters: vec![],
+            by_key: [(people::ident_key(name), 0)].into_iter().collect(),
+        };
+        let got = attrs(std::iter::once((1, &scan)), &resolved);
+        assert_eq!(got[&0].phones.len(), phones.len());
+    }
 }

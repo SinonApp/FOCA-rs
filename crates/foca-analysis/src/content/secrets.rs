@@ -171,15 +171,24 @@ impl Rules {
 
     /// Our rules followed by the gitleaks rules (a signature bundle may replace the latter,
     /// see [`install_gitleaks`]).
-    pub fn builtin() -> &'static Rules {
-        if let Some(r) = *gitleaks_override()
+    pub fn builtin() -> std::sync::Arc<Rules> {
+        if let Some(r) = gitleaks_override()
             .read()
             .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
         {
-            return r;
+            return r.clone();
         }
-        static R: OnceLock<Rules> = OnceLock::new();
-        R.get_or_init(|| Rules::with_gitleaks(GITLEAKS_TOML).unwrap_or(Rules(Vec::new())))
+        static R: OnceLock<std::sync::Arc<Rules>> = OnceLock::new();
+        R.get_or_init(|| {
+            // A broken embedded gitleaks table must not switch secret detection off: our own
+            // rules still apply (both tables are checked by the tests below).
+            let rules = Rules::with_gitleaks(GITLEAKS_TOML)
+                .or_else(|_| Rules::parse(BUILTIN_TOML))
+                .expect("embedded secret rules are valid");
+            std::sync::Arc::new(rules)
+        })
+        .clone()
     }
 
     fn with_gitleaks(gitleaks: &str) -> Result<Rules, String> {
@@ -296,18 +305,17 @@ impl Rules {
     }
 }
 
-fn gitleaks_override() -> &'static std::sync::RwLock<Option<&'static Rules>> {
-    static O: std::sync::RwLock<Option<&'static Rules>> = std::sync::RwLock::new(None);
+fn gitleaks_override() -> &'static std::sync::RwLock<Option<std::sync::Arc<Rules>>> {
+    static O: std::sync::RwLock<Option<std::sync::Arc<Rules>>> = std::sync::RwLock::new(None);
     &O
 }
 
 /// Replaces the gitleaks part of [`Rules::builtin`] (a signed signature bundle); returns the
-/// gitleaks rule count. Every regex is compiled first, so a broken table changes nothing. The
-/// previous set is leaked on purpose: callers hold `&'static` references, and a bundle is
-/// installed a handful of times per process at most.
+/// gitleaks rule count. Every regex is compiled first, so a broken table changes nothing.
 pub fn install_gitleaks(toml: &str) -> Result<usize, String> {
     let n = Rules::parse(toml)?.len();
-    let all: &'static Rules = Box::leak(Box::new(Rules::with_gitleaks(toml)?));
+    // The previous table is freed once no running scan holds it.
+    let all = std::sync::Arc::new(Rules::with_gitleaks(toml)?);
     *gitleaks_override()
         .write()
         .unwrap_or_else(|e| e.into_inner()) = Some(all);
@@ -648,6 +656,30 @@ mod tests {
 
     fn rules(t: &str) -> Vec<String> {
         scan(t).into_iter().map(|h| h.rule).collect()
+    }
+
+    #[test]
+    fn reinstalling_gitleaks_rules_frees_the_previous_table() {
+        // The embedded table itself: other tests keep seeing the same rules.
+        install_gitleaks(GITLEAKS_TOML).unwrap();
+        let first = Rules::builtin();
+        assert!(
+            std::sync::Arc::strong_count(&first) >= 2,
+            "held by the override and this test"
+        );
+        install_gitleaks(GITLEAKS_TOML).unwrap();
+        assert_eq!(
+            std::sync::Arc::strong_count(&first),
+            1,
+            "the replaced table is not leaked"
+        );
+        assert_eq!(Rules::builtin().len(), first.len());
+        assert!(install_gitleaks("[[rules]]\nid = \"bad\"\nregex = \"(\"").is_err());
+        assert_eq!(
+            Rules::builtin().len(),
+            first.len(),
+            "a broken table changes nothing"
+        );
     }
 
     #[test]
