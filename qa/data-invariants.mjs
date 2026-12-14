@@ -2541,6 +2541,31 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     );
   }
 
+  // Low: double escaping in snackbars, break-all, author doc counts, locale nits.
+  {
+    const scr = ["data.js", "projects.js", "v2.js"].map(f => SRC("screens/" + f)).join("\n");
+    const css = ["data.css", "docs.css", "findings.css", "onboard.css"]
+      .map(f => SRC("screens/" + f))
+      .join("\n");
+    const loc = (l, f) =>
+      JSON.parse(fs.readFileSync(fileURLToPath(new URL(`../locales/${l}/${f}`, import.meta.url)), "utf8"));
+    ok(
+      G,
+      !/F\.snack\(\s*`\$\{esc\(/.test(scr) &&
+        !/word-break: break-all/.test(css) &&
+        !/"в тексте"\)\)\}<\/span>`,\s*path/.test(SRC("screens/data.js")),
+      "screens: escaped snack text, break-all or 'in text' for authors without documents regressed",
+    );
+    ok(
+      G,
+      /\{req\}/.test(loc("en", "ui/settings.json")["settings.key_avail"]) &&
+        !/,,/.test(loc("uk", "ui/analysis.json")["insights.code.sw.kev"]) &&
+        !/\.$/.test(loc("ru", "ui/settings.json")["settings.free_sw"]) &&
+        !/Форматы|откроется|индикатор/.test(JSON.stringify(loc("uk", "help.json"))),
+      "locales: key_avail {req}, uk double comma, URL followed by a dot or Russian words in uk help",
+    );
+  }
+
   // DNS contract: the screen's choice also writes net.dns_mode; the kill switch action is selectable.
   const SV = F.state.settings.net;
   SV.dns = "custom";

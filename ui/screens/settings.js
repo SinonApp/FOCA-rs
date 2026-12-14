@@ -807,7 +807,7 @@
         const k = state.keys[id] || {};
         res.innerHTML = bad
           ? `<span class="bad">${ic("alert")}${value.length < 12 ? F.t("settings.bad_format", "Неверный формат ключа") : esc(k.err || F.t("settings.revoked_demo", "401 Unauthorized: ключ отозван"))}</span>`
-          : `<span class="ok">${ic("check")}${esc(F.t("settings.key_works", "Ключ работает"))}${k.note ? " · " + esc(k.note) : k.lim ? esc(" · " + F.t("settings.key_avail", { left: fmtN(Math.max(0, k.lim - (k.used || 0))), lim: fmtN(k.lim), req: k.lim % 10 === 1 && k.lim % 100 !== 11 ? F.t("settings.req_gen_one", "запроса") : F.t("settings.req_gen_many", "запросов"), per: perL(k.per) }, "доступно {left} из {lim} {req} в {per}")) : ""}</span>`;
+          : `<span class="ok">${ic("check")}${esc(F.t("settings.key_works", "Ключ работает"))}${k.note ? " · " + esc(k.note) : k.lim ? esc(" · " + F.t("settings.key_avail", { left: fmtN(Math.max(0, k.lim - (k.used || 0))), lim: fmtN(k.lim), req: F.pluralIndex(k.lim) === 0 ? F.t("settings.req_gen_one", "запроса") : F.t("settings.req_gen_many", "запросов"), per: perL(k.per) }, "доступно {left} из {lim} {req} в {per}")) : ""}</span>`;
         el.disabled = false;
         el.innerHTML = `${ic("refresh")}${esc(F.t("settings.check_again", "Проверить ещё раз"))}`;
       }, 1300);
@@ -2801,7 +2801,7 @@
       </div>
       ${ui.secH(F.t("settings.whats_new", { v: CHANGES[0][0] }, "Что нового в {v}"))}
       <div class="card pad st-chg"><ul>${CHANGES[0][2].map((x, i) => `<li>${esc(chgL(CHANGES[0][0], i, x))}</li>`).join("")}</ul></div>
-      <p class="fhint st-hint st-copy">${esc(F.t("settings.free_sw", "FOCA-rs: свободное ПО (GNU GPL v3.0): github.com/SinonApp/FOCA-rs."))}</p>`;
+      <p class="fhint st-hint st-copy">${esc(F.t("settings.free_sw", "FOCA-rs: свободное ПО (GNU GPL v3.0), исходный код: github.com/SinonApp/FOCA-rs"))}</p>`;
   }
   F.route("/settings/about", {
     title: () => F.t("about.title", "О программе"),

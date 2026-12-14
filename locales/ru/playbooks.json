@@ -188,9 +188,7 @@
           "owner": "DevOps / SRE"
         }
       ],
-      "verify": [
-        "Убедиться, что `OPTIONS` и `TRACE` на {url} не возвращают 200 (ожидаемо 403/405)."
-      ]
+      "verify": ["Убедиться, что `OPTIONS` и `TRACE` на {url} не возвращают 200 (ожидаемо 403/405)."]
     },
     "web-exposure": {
       "key": "web-exposure",
@@ -206,7 +204,7 @@
         },
         {
           "title": "Провести ротацию секретов, если дампы или .git были открыты",
-          "action": "Если дамп БД или `.git` содержали пароли/ключи/ПДн, выполните ротацию секретов и проверьте журналы доступа к {url}.",
+          "action": "Если дамп БД или `.git` содержали пароли/ключи/ПДн, проверьте журналы доступа к {url} и выполните ротацию секретов.",
           "command": null,
           "owner": "SecOps / IAM"
         }
@@ -234,9 +232,7 @@
           "owner": "Mail / NetOps"
         }
       ],
-      "verify": [
-        "Убедиться, что `dig AXFR {domain}` отклонён (`Transfer failed`), а висячие CNAME удалены."
-      ]
+      "verify": ["Убедиться, что `dig AXFR {domain}` отклонён (`Transfer failed`), а висячие CNAME удалены."]
     },
     "sw-cve": {
       "key": "sw-cve",
@@ -280,9 +276,7 @@
           "owner": "NetOps / Cloud"
         }
       ],
-      "verify": [
-        "Прямая проверка порта {host}:{port} из внешней сети возвращает timeout/connection refused."
-      ]
+      "verify": ["Прямая проверка порта {host}:{port} из внешней сети возвращает timeout/connection refused."]
     },
     "internal-recon": {
       "key": "internal-recon",

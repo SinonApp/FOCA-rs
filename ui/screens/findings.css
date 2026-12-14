@@ -573,7 +573,7 @@ a.fd-cve {
 .fd-url,
 .fd-hash {
   font-size: 0.82rem;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .fd-text {
   line-height: 1.5;

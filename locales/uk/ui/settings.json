@@ -430,7 +430,7 @@
   "settings.terms": "Умови використання",
   "settings.terms_sub": "Відмова від відповідальності · лише читання",
   "settings.whats_new": "Що нового в {v}",
-  "settings.free_sw": "FOCA-rs: вільне ПЗ (GNU GPL v3.0): github.com/SinonApp/FOCA-rs.",
+  "settings.free_sw": "FOCA-rs: вільне ПЗ (GNU GPL v3.0), вихідний код: github.com/SinonApp/FOCA-rs",
   "settings.shown_first": "(показано перші {n}; уточніть пошук)",
   "settings.n_sigs": "{n} сигнатура|{n} сигнатури|{n} сигнатур",
   "settings.n_rules": "{n} правило|{n} правила|{n} правил",

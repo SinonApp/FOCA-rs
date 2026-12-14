@@ -89,7 +89,7 @@
 }
 .dt-path {
   font-size: 0.86em;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .dt-addr {
   overflow-wrap: anywhere;
@@ -238,7 +238,7 @@
   line-height: 1.5;
   letter-spacing: 0;
   overflow-wrap: anywhere;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   padding: 8px 0;
   color: var(--crit);
 }
@@ -460,7 +460,7 @@
 .dt-dns .t.mono {
   font-weight: 400;
   font-size: 0.86rem;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .dt-dns .ib {
   margin: -8px -8px -8px 0;

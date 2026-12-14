@@ -226,7 +226,7 @@
 .dbg-url {
   font-size: 0.76rem;
   overflow-wrap: anywhere;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   margin-top: 2px;
 }
 .dbg-meta {

@@ -383,7 +383,7 @@
       ];
       const bad = want.filter(x => !DOM.test(x));
       if (bad.length) {
-        F.snack(`${esc(F.t("projects.not_domain", "Не домен:"))} ${bad.join(", ")}`);
+        F.snack(`${F.t("projects.not_domain", "Не домен:")} ${bad.join(", ")}`);
         return;
       }
       const name = fieldValue("pp-name").trim() || byId(id).name;
@@ -509,7 +509,7 @@
           F.closeSheet();
           F.state.pjLastEnc = { path: res.path, name: res.name }; // The demo picker offers the last export.
           if (!F.isDemo && res.path) F.api.platform_share({ path: res.path, name: res.name });
-          F.snack(`${esc(F.t("projects.container_created", "Создан контейнер"))} ${res.name}`);
+          F.snack(`${F.t("projects.container_created", "Создан контейнер")} ${res.name}`);
         },
         e => F.snack(F.t("projects.export_error", "Ошибка экспорта: ") + (e.message || e)),
       );

@@ -483,9 +483,7 @@
             tail:
               p.src_kind === "text"
                 ? `<span class="pill mute">${esc(F.t("data.text", "в тексте"))}</span>`
-                : n
-                  ? `<span class="dt-num">${n}</span><span>${esc(F.t("data.docs", "док."))}</span>`
-                  : `<span class="pill mute">${esc(F.t("data.text", "в тексте"))}</span>`,
+                : `<span class="dt-num">${n || 0}</span><span>${esc(F.t("data.docs", "док."))}</span>`,
             path: F.dataEntityPath("person", p.login),
           }),
         )
@@ -629,7 +627,7 @@
     const t = emails.map(e => e.addr).join("\n");
     F.clipCopy(t);
     F.snack(
-      `${esc(F.t("data.copied", "Скопировано:"))} ${plural(emails.length, F.t("data.address", "адрес"), F.t("data.addresses_2", "адреса"), F.t("data.address_many", "адресов"))}${F.clipAutoClear() ? F.t("data.clipboard_clears_30_s", " · буфер очистится через 30 с") : ""}`,
+      `${F.t("data.copied", "Скопировано:")} ${plural(emails.length, F.t("data.address", "адрес"), F.t("data.addresses_2", "адреса"), F.t("data.address_many", "адресов"))}${F.clipAutoClear() ? F.t("data.clipboard_clears_30_s", " · буфер очистится через 30 с") : ""}`,
     );
   };
   F.actions["dt-mail-export"] = () => {
@@ -2619,7 +2617,7 @@
       .then(r => F.api.platform_share({ path: r.path, name: r.name, mime: "text/markdown" }))
       .then(
         r => {
-          if (r && r.ok) F.snack(`${esc(F.t("data.sharing", "Отправка:"))} ${r.name}`);
+          if (r && r.ok) F.snack(`${F.t("data.sharing", "Отправка:")} ${r.name}`);
         },
         e => F.snack(F.t("data.could_not_share", "Не удалось поделиться: ") + (e.message || e)),
       );

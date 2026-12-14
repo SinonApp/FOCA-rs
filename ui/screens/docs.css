@@ -157,7 +157,7 @@ body.dt-selecting .snack {
   min-width: 0;
   font-size: 0.8rem;
   color: var(--text-2);
-  word-break: break-all;
+  overflow-wrap: anywhere;
   padding: 6px 0;
   user-select: text;
 }
@@ -197,7 +197,7 @@ body.dt-selecting .snack {
 }
 
 .dt-kv .v .mono {
-  word-break: break-all;
+  overflow-wrap: anywhere;
   font-size: 0.85rem;
 }
 .dt-kv .dt-lchev {
@@ -228,7 +228,7 @@ body.dt-selecting .snack {
 }
 .dt-sha.full .dt-sha-v {
   white-space: normal;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   line-height: 1.55;
 }
 .dt-sha-b {

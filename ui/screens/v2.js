@@ -3537,13 +3537,13 @@
           _seq: reqSeq,
         };
         if (r.models && r.models.length && (!a.model || (refresh && !r.models.some(m => m.id === a.model)))) {
-          if (!quiet) F.snack(`${esc(F.t("ai.models_loaded", "Загружено моделей:"))} ${r.models.length}`);
+          if (!quiet) F.snack(`${F.t("ai.models_loaded", "Загружено моделей:")} ${r.models.length}`);
           aiSet({ model: r.models[0].id });
           return;
         }
         if (!quiet) {
           if (r.error) F.snack(F.coreMsg(r.error, r.error_msg));
-          else F.snack(`${esc(F.t("ai.models_loaded", "Загружено моделей:"))} ${(r.models || []).length}`);
+          else F.snack(`${F.t("ai.models_loaded", "Загружено моделей:")} ${(r.models || []).length}`);
         }
         F.render(true);
       },
@@ -4748,7 +4748,7 @@
           F.render(true);
           const man = r.cleaned.filter(c => c.manual.length).length;
           F.snack(
-            `${ids.length > 1 ? `${esc(F.t("preflight.copies_cleaned", "Очищено копий:"))} ${ids.length}` : F.t("preflight.cleaned_copy_saved", "Очищенная копия сохранена")}${man ? ` ${esc(F.t("preflight.manually", "· вручную:"))} ${man}` : ""}`,
+            `${ids.length > 1 ? `${F.t("preflight.copies_cleaned", "Очищено копий:")} ${ids.length}` : F.t("preflight.cleaned_copy_saved", "Очищенная копия сохранена")}${man ? ` ${F.t("preflight.manually", "· вручную:")} ${man}` : ""}`,
             {
               action: () => {
                 st.cleaned = st.cleaned.filter(x => !ids.includes(x));
@@ -4785,7 +4785,7 @@
         .then(() =>
           F.snack(
             n
-              ? `${esc(F.t("preflight.saved_downloads", "Сохранено в «Загрузки»:"))} ${n}`
+              ? `${F.t("preflight.saved_downloads", "Сохранено в «Загрузки»:")} ${n}`
               : F.t("preflight.nothing_save", "Нечего сохранять"),
           ),
         );
