@@ -584,6 +584,7 @@
   "reports.copy_file": "Скопіювати файл",
   "reports.save_dl": "Зберегти в «Завантаження»",
   "reports.share_demo": "Демо: у застосунку відкриється системне вікно Android «Поділитися».",
+  "reports.share_with": "Разом із: {files}",
   "reports.share_fail": "Не вдалося поділитися: ",
   "reports.saved_path": "Збережено: {path}",
   "reports.save_fail": "Не вдалося зберегти: ",

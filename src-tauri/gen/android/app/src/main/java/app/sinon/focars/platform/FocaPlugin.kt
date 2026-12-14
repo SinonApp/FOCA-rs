@@ -410,33 +410,48 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
     val a = invoke.getArgs()
     val src = srcFile(a) ?: run { invoke.reject("файл не найден", "not_found"); return }
     val maxShareBytes = 256L * 1024 * 1024
-    if (src.length() > maxShareBytes) {
+    val name = safeName(a.getString("name", null) ?: src.name)
+    val mime = a.getString("mime", null) ?: "application/octet-stream"
+    // Chain of Custody sidecars (`.sha256`, `.sig.json`) next to the file go along with it; only
+    // regular files in the same directory count (a symlink pointing elsewhere is ignored).
+    val dirOf = src.parentFile
+    val sibling = { n: String ->
+      try { File(dirOf, n).canonicalFile.takeIf { it.isFile && it.parentFile == dirOf } } catch (_: Throwable) { null }
+    }
+    val parts = ShareOutLogic.parts(src.name, name, mime) { sibling(it) != null }
+    val sources = parts.map { if (it.srcName == src.name) src else sibling(it.srcName) ?: src }
+    if (sources.sumOf { it.length() } > maxShareBytes) {
       invoke.reject("файл слишком большой для отправки", "too_large")
       return
     }
-    val name = safeName(a.getString("name", null) ?: src.name)
-    val mime = a.getString("mime", null) ?: "application/octet-stream"
     Thread({
       try {
         // Copy into cache/share: FileProvider exposes only this directory, not the app data.
         val dir = File(activity.cacheDir, "share")
         dir.mkdirs()
         dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 10 * 60_000) it.delete() }
-        val copy = File(dir, name)
-        src.inputStream().use { inp -> copy.outputStream().use { PickLogic.copyCapped(inp, it, maxShareBytes) } }
-        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", copy)
-        val send = Intent(Intent.ACTION_SEND)
-          .setType(mime)
-          .putExtra(Intent.EXTRA_STREAM, uri)
-          .putExtra(Intent.EXTRA_TITLE, name)
-          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(name, uri)
+        val uris = parts.zip(sources).map { (p, f) ->
+          val copy = File(dir, p.outName)
+          f.inputStream().use { inp -> copy.outputStream().use { PickLogic.copyCapped(inp, it, maxShareBytes) } }
+          FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", copy)
+        }
+        val send = if (uris.size == 1) {
+          Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else {
+          Intent(Intent.ACTION_SEND_MULTIPLE)
+            .setType(ShareOutLogic.commonMime(parts.map { it.mime }))
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        }
+        send.putExtra(Intent.EXTRA_TITLE, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(name, uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
         val chooser = Intent.createChooser(send, "Поделиться: $name")
           .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val files = app.tauri.plugin.JSArray()
+        parts.forEach { files.put(it.outName) }
         activity.runOnUiThread {
           try {
             activity.startActivity(chooser)
-            invoke.resolve(JSObject().put("ok", true).put("name", name))
+            invoke.resolve(JSObject().put("ok", true).put("name", name).put("files", files))
           } catch (e: Exception) {
             invoke.reject("Не удалось поделиться: ${e.message ?: e}", "platform")
           }

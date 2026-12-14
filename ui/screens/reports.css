@@ -157,6 +157,9 @@
   color: var(--text-3);
   font-size: 0.85rem;
 }
+.rp-shh-b .rp-share-with {
+  overflow-wrap: anywhere;
+}
 .rp-apps {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));

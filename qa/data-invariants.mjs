@@ -2141,6 +2141,37 @@ for (const id of S.order) {
       typeof verRep.custody.inputs_sha256 === "string",
     JSON.stringify(verRep),
   );
+  // Share sends a report together with its Chain of Custody sidecars; an export goes alone. The demo
+  // answers the same `files` list as Android `share_file`, and the history Share passes the report id.
+  const plainRep = B.invokeSync("report_build", { project: "contoso", opts: { fmt: "md", lang: "EN" } });
+  const shSigned = B.invokeSync("platform_share", {
+    project: "contoso",
+    report: docxRep.id,
+    name: docxRep.name,
+  });
+  const shPlain = B.invokeSync("platform_share", {
+    project: "contoso",
+    report: plainRep.id,
+    name: plainRep.name,
+  });
+  const shExp = B.invokeSync("platform_share", {
+    path: "/data/exports/contoso_hosts.csv",
+    name: "contoso_hosts.csv",
+  });
+  const repSrc = fs.readFileSync(fileURLToPath(new URL("../ui/screens/reports.js", import.meta.url)), "utf8");
+  const shareFn = (repSrc.match(/const shareReport = [\s\S]*?\n  };/) || [""])[0];
+  ok(
+    "platform_share: report goes with .sha256 (+ .sig.json when signed), export alone; history share passes report id",
+    JSON.stringify(shSigned.files) ===
+      JSON.stringify([docxRep.name, docxRep.name + ".sha256", docxRep.name + ".sig.json"]) &&
+      JSON.stringify(shPlain.files) === JSON.stringify([plainRep.name, plainRep.name + ".sha256"]) &&
+      JSON.stringify(shExp.files) === JSON.stringify(["contoso_hosts.csv"]) &&
+      /report: h\.id/.test(shareFn) &&
+      /nativeShare\(args\)/.test(shareFn) &&
+      /F\.api\s*\.platform_share\(args\)/.test(shareFn) &&
+      /r && r\.files/.test(shareFn),
+    JSON.stringify({ shSigned, shPlain, shExp, shareFn: shareFn.slice(0, 80) }),
+  );
   const stixExp = B.invokeSync("export_build", {
     project: "contoso",
     kind: "all",

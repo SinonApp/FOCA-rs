@@ -653,10 +653,17 @@
     ["Element", "#0DBD8B", "EL"],
     [F.t("reports.app_more", "Ещё"), "#3C4043", "··"],
   ];
-  F.shareSheet = (name, size) =>
-    F.sheet({
+  // `files`: every file of the share (platform_share `files`); the report goes together with its
+  // Chain of Custody sidecars (.sha256, .sig.json).
+  F.shareSheet = (name, size, files) => {
+    const extra = (files || []).filter(f => f !== name);
+    return F.sheet({
       cls: "rp-sheet rp-share",
-      html: `<div class="rp-shh">${extTag(name.split(".").pop())}<div class="rp-shh-b"><b>${esc(name)}</b><span>${esc(size || "")} · ${esc(F.t("reports.via_android", "Отправка через Android"))}</span></div></div>
+      html: `<div class="rp-shh">${extTag(name.split(".").pop())}<div class="rp-shh-b"><b>${esc(name)}</b><span>${esc(size || "")} · ${esc(F.t("reports.via_android", "Отправка через Android"))}</span>${
+        extra.length
+          ? `<span class="rp-share-with">${esc(F.t("reports.share_with", { files: extra.join(", ") }, "Вместе с: {files}"))}</span>`
+          : ""
+      }</div></div>
       <div class="rp-apps">${APPS()
         .map(
           ([n, c, a]) => `<button class="rp-app"
@@ -670,6 +677,7 @@
         data-act="rp-share-to:save">${ic("download")}<span class="lbl">${esc(F.t("reports.save_dl", "Сохранить в «Загрузки»"))}</span></div>
       <p class="fhint rp-hint">${ic("info")} ${esc(F.t("reports.share_demo", "Демо: в приложении откроется системное окно Android «Поделиться»."))}</p>`,
     });
+  };
 
   // In the app: system Share (ACTION_SEND via FileProvider) and "Save to files" (MediaStore
   // Download/FOCA-rs); the file is taken from the core's private folder (platform_share / platform_save,
@@ -690,8 +698,14 @@
   const shareReport = (h, pid) => {
     if (!h) return;
     if (pid && pid !== curPid()) return;
-    if (F.isTauri) nativeShare({ ...(pid ? { project: pid } : {}), report: h.id, name: h.name });
-    else F.shareSheet(h.name, sizeOf(h));
+    const args = { ...(pid ? { project: pid } : {}), report: h.id, name: h.name };
+    // Native Share sends the report with its sidecars; the demo backend answers the same `files` list.
+    if (F.isTauri) nativeShare(args);
+    else
+      F.api.platform_share(args).then(
+        r => F.shareSheet(h.name, sizeOf(h), r && r.files),
+        () => F.shareSheet(h.name, sizeOf(h)),
+      );
   };
   // Canonical kind ids of the core (`ExportKind::slug`); the screen keeps its short internal names.
   const KIND_API = { docs: "documents", log: "requests-log" };

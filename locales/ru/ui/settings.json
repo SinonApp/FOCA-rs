@@ -584,6 +584,7 @@
   "reports.copy_file": "Скопировать файл",
   "reports.save_dl": "Сохранить в «Загрузки»",
   "reports.share_demo": "Демо: в приложении откроется системное окно Android «Поделиться».",
+  "reports.share_with": "Вместе с: {files}",
   "reports.share_fail": "Не удалось поделиться: ",
   "reports.saved_path": "Сохранено: {path}",
   "reports.save_fail": "Не удалось сохранить: ",

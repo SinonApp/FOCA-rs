@@ -584,6 +584,7 @@
   "reports.copy_file": "Copy file",
   "reports.save_dl": "Save to Downloads",
   "reports.share_demo": "Demo: the app opens the Android system “Share” sheet.",
+  "reports.share_with": "Together with: {files}",
   "reports.share_fail": "Could not share: ",
   "reports.saved_path": "Saved: {path}",
   "reports.save_fail": "Could not save: ",

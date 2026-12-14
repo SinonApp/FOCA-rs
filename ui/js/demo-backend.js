@@ -13062,15 +13062,23 @@
     },
     // Android platform (docs/API.md, "Platform commands"): stubs in the demo; screens show their own demo
     // sheets.
-    platform_share: ({ name, path } = {}) => ({
-      ok: true,
-      demo: true,
-      name:
+    // `files` as on Android: a history report goes with its Chain of Custody sidecars (the core always
+    // writes `<name>.sha256`, `<name>.sig.json` when the report is signed); an export travels alone.
+    platform_share: ({ name, path, project, report } = {}) => {
+      const st = report != null ? P(project) : null;
+      const rec = st && st.reports.find(x => x.id === +report);
+      const main =
         name ||
+        (rec && rec.name) ||
         String(path || "")
           .split("/")
-          .pop(),
-    }),
+          .pop();
+      const meta = rec && st.reportMeta && st.reportMeta[rec.id];
+      const files = rec
+        ? [main, main + ".sha256", ...(meta && meta.custody ? [main + ".sig.json"] : [])]
+        : [main];
+      return { ok: true, demo: true, name: main, files };
+    },
     platform_save: ({ name, path } = {}) => ({
       ok: true,
       demo: true,
