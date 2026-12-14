@@ -54,7 +54,14 @@ impl Engine {
         v["id"] = json!(id);
         let ev = crate::dto::protect_evidence(&f.evidence, &crate::settings::secret_values(db));
         v["evidence"] = json!(ev);
-        v["standards"] = crate::dto::standards_json(&f.provenance.rule);
+        let aliases: std::collections::BTreeMap<u64, u64> = facts::get(db, facts::K_ALIASES);
+        crate::dto::finding_fields(
+            &mut v,
+            Some(f.id),
+            db.finding_sev_overridden(f.id)?,
+            &aliases,
+            map,
+        );
         Ok(v)
     }
 

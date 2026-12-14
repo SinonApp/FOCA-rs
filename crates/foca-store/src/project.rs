@@ -1321,6 +1321,19 @@ impl ProjectDb {
         )
     }
 
+    /// Whether the user overrode the severity of a finding (`finding_update` with `sev`).
+    pub fn finding_sev_overridden(&self, id: u64) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT sev_override IS NOT NULL FROM findings WHERE id = ?1",
+                [id as i64],
+                |r| r.get::<_, bool>(0),
+            )
+            .optional()?
+            .unwrap_or(false))
+    }
+
     /// Implements `finding_update`: user severity override, notes, tags, photos and status.
     pub fn finding_update(&self, id: u64, p: &FindingPatch) -> Result<Finding> {
         self.finding(id)?;

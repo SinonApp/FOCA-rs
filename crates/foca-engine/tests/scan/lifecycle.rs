@@ -197,6 +197,18 @@ async fn triage_and_delete_during_scan_survive() {
             "sev": "high", "tags": ["в отчёт"], "notes": [{ "text": "моя заметка", "who": "Вы", "time": "20.11" }] } }))
         .await;
     assert_eq!(upd["sev"], "high");
+    // a single-finding answer carries the same DTO fields as the snapshot
+    assert_eq!(upd["sev_overridden"], true, "{upd}");
+    for k in [
+        "cvss_estimated",
+        "cvss_version",
+        "kev_cves",
+        "aliases",
+        "standards",
+    ] {
+        assert!(upd.get(k).is_some(), "{k}: {upd}");
+    }
+    assert!(!upd["host"].as_str().unwrap().trim().is_empty(), "{upd}");
     assert_eq!(
         e.call("doc_delete", json!({ "project": id, "ids": [del_doc] }))
             .await["deleted"],

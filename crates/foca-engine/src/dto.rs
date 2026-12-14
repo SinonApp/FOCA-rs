@@ -122,6 +122,42 @@ pub fn finding_extras(f: &mut Value, sev_overridden: bool) {
     f["sev_overridden"] = json!(sev_overridden);
 }
 
+/// Fields every finding DTO carries, in the snapshot and in single-finding answers alike:
+/// `-` for a finding without a host (a scope target is not the host the finding was seen on),
+/// the CVSS/KEV contract fields and `sev_overridden` ([`finding_extras`]), `aliases` (earlier
+/// numbers the finding took over, for exact redirects of old links), category `sw` for software
+/// findings of older analyses, `standards` and `cve_query`. `hash` is the finding's stored id.
+pub fn finding_fields(
+    f: &mut Value,
+    hash: Option<u64>,
+    sev_overridden: bool,
+    aliases: &BTreeMap<u64, u64>,
+    fids: &FidMap,
+) {
+    if matches!(f["host"].as_str().map(str::trim), None | Some("")) {
+        f["host"] = json!("-");
+    }
+    finding_extras(f, sev_overridden);
+    let mut taken: Vec<u64> = hash
+        .map(|h| {
+            aliases
+                .iter()
+                .filter(|(_, new)| **new == h)
+                .filter_map(|(old, _)| fids.map.get(old).copied())
+                .collect()
+        })
+        .unwrap_or_default();
+    taken.sort_unstable();
+    f["aliases"] = json!(taken);
+    if f["category"] == "software" {
+        f["category"] = json!("sw");
+    }
+    f["standards"] = standards_json(f["provenance"]["rule"].as_str().unwrap_or(""));
+    if let Some(q) = cve_query(f) {
+        f["cve_query"] = q;
+    }
+}
+
 /// `match_note` of a software or OS card (`eol_coarse` | `version_coarse`, see
 /// [`foca_analysis::vercmp::match_note`]): only for products the CVE table tracks (a CPE key).
 pub fn add_match_note(x: &mut Value) {
@@ -372,30 +408,14 @@ impl Engine {
         let aliases: BTreeMap<u64, u64> = facts::get(&db, facts::K_ALIASES);
         if let Some(arr) = v["findings"].as_array_mut() {
             for f in arr {
-                if matches!(f["host"].as_str().map(str::trim), None | Some("")) {
-                    f["host"] = json!("-");
-                }
                 let hash = f["id"].as_u64().and_then(|seq| seq_hash.get(&seq).copied());
-                finding_extras(f, hash.is_some_and(|h| overridden.contains(&h)));
-                // earlier numbers this finding took over (exact redirects for old links)
-                let mut taken: Vec<u64> = hash
-                    .map(|h| {
-                        aliases
-                            .iter()
-                            .filter(|(_, new)| **new == h)
-                            .filter_map(|(old, _)| fids.map.get(old).copied())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                taken.sort_unstable();
-                f["aliases"] = json!(taken);
-                if f["category"] == "software" {
-                    f["category"] = json!("sw");
-                }
-                f["standards"] = standards_json(f["provenance"]["rule"].as_str().unwrap_or(""));
-                if let Some(q) = cve_query(f) {
-                    f["cve_query"] = q;
-                }
+                finding_fields(
+                    f,
+                    hash,
+                    hash.is_some_and(|h| overridden.contains(&h)),
+                    &aliases,
+                    &fids,
+                );
             }
         }
         // software and OS cards: say why a product with CVE data has no CVE match
