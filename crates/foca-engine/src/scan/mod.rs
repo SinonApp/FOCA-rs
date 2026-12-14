@@ -864,24 +864,51 @@ pub(crate) async fn pipeline(mut c: Ctx) -> Result<(), Stop> {
     Ok(())
 }
 
+/// Re-runs the project analysis for the scan. The document analysis (which may run ONNX NER)
+/// works without the project DB lock and checks between documents for Stop, a skip of the
+/// running stage and a pause (it waits while paused), so neither the controls nor `scan_stop`
+/// wait for the model. A skip ends the stage like any other skip.
 async fn reanalyze_bg(c: &Ctx) -> Result<Vec<u64>, Stop> {
     if c.cancel.is_cancelled() {
         return Err(Stop::Cancelled);
     }
     let db = c.db.clone();
     let sid = c.scan_id.clone();
-    let mut handle = tokio::task::spawn_blocking(move || {
-        crate::analysis::insights::reanalyze(&lock(&db), Some(&sid))
+    let cancel = c.cancel.clone();
+    let skip = c.skip.clone();
+    let pause = c.pause.clone();
+    let stage = STAGES[lock(&c.st).stage.min(STAGES.len() - 1)].0;
+    let skipped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let skipped2 = skipped.clone();
+    let handle = tokio::task::spawn_blocking(move || {
+        let stop = || loop {
+            if cancel.is_cancelled() {
+                return true;
+            }
+            let held = {
+                let sk = lock(&skip);
+                if sk.contains(&format!("{}{stage}", control::SKIP_STAGE)) {
+                    skipped2.store(true, std::sync::atomic::Ordering::SeqCst);
+                    return true;
+                }
+                sk.contains(&format!("{}stage:{stage}", control::PAUSE))
+            };
+            if !held && pause.borrow().is_none() {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        crate::analysis::insights::reanalyze_cancellable(&db, Some(&sid), &stop, &mut |_, _| {})
     });
-    tokio::select! {
-        biased;
-        _ = c.cancel.cancelled() => {
-            handle.abort();
-            Err(Stop::Cancelled)
-        }
-        res = &mut handle => res
-            .map_err(|e| Stop::Error(e.to_string()))?
-            .map_err(Stop::from),
+    let res = handle
+        .await
+        .map_err(|e| Stop::Error(e.to_string()))?
+        .map_err(Stop::from)?;
+    match res {
+        Some(ids) => Ok(ids),
+        None if c.cancel.is_cancelled() => Err(Stop::Cancelled),
+        None if skipped.load(std::sync::atomic::Ordering::SeqCst) => Err(Stop::SkipStage),
+        None => Err(Stop::Cancelled),
     }
 }
 

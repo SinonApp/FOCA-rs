@@ -6,9 +6,13 @@ use foca_core::Scope;
 use foca_net::Access;
 use serde_json::{json, Value};
 
+use crate::engine::lock;
 use crate::util::is_loopback_host;
 use crate::util::{arg_str, req_str};
 use crate::{CmdError, CmdResult, Engine};
+
+/// Serializes changes of the process-wide ONNX NER runtime (load, unload, model removal).
+static NER_SYNC: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Engine {
     /// Status JSON with `last_check.error_msg` for the UI language and `auto`: the automatic
@@ -306,7 +310,10 @@ impl Engine {
     }
 
     /// Loads or unloads the optional ONNX NER engine according to `settings.ner.enabled`.
+    /// Runtime changes are serialized ([`NER_SYNC`]) and the setting is read under that lock: a
+    /// slow model load can no longer finish after a later unload and bring the engine back.
     pub(crate) fn sync_ner_runtime(&self) {
+        let _serial = lock(&NER_SYNC);
         let enabled = self
             .store()
             .settings_get()
@@ -373,11 +380,15 @@ impl Engine {
     /// `ner_model_remove {}` → unloads and deletes the installed ONNX NER model pack.
     pub(crate) fn ner_model_remove(&self) -> CmdResult {
         use crate::services::ner_models::{self, NerModelError};
-        let _ = foca_analysis::textpeople::onnx_ner::configure(None);
+        {
+            // the setting goes first: a load waiting for the lock then sees it disabled
+            let _serial = lock(&NER_SYNC);
+            self.store()
+                .settings_set(&json!({ "ner": { "enabled": false } }))?;
+            let _ = foca_analysis::textpeople::onnx_ner::configure(None);
+        }
         ner_models::remove_all(&self.ner_dir())
             .map_err(|e: NerModelError| CmdError::new(e.code(), e.to_string()))?;
-        self.store()
-            .settings_set(&json!({ "ner": { "enabled": false } }))?;
         self.ner_status()
     }
 
