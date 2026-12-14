@@ -28,12 +28,13 @@ Upstream tables that live next to the module that uses them:
 | `crates/foca-net/data/recog.tsv.gz` | Rapid7 Recog (BSD-2-Clause) | `foca-net::recog`: banner product, version and OS in the port scan. |
 | `crates/foca-recon/data/favicons_md5.tsv` | Rapid7 Recog (BSD-2-Clause) | `foca-recon::favicon`: product of a favicon by MD5. |
 | `crates/foca-net/data/public_suffix_list.dat.gz` | Public Suffix List (MPL-2.0, unmodified) | `foca-net::dns::psl`: registrable domains for CT and PTR grouping. |
+| `crates/foca-net/data/cloud_ranges.txt.gz` | ProjectDiscovery cdncheck (MIT), read at the commit pinned in `update_cdncheck.py` | `foca-net::intel::cdn`: CDN, cloud and WAF address ranges (provider, kind, CIDR). |
 | `crates/foca-net/data/takeover.json` | can-i-take-over-xyz (CC-BY-4.0, fields reduced) | `foca-net::takeover`: dangling CNAME providers, claimability and the HTTP body fingerprints matched by the network stage. |
 
 ## Ingest scripts
 
 `crates/foca-analysis/signatures/tools/update_<source>.py` (Python 3.11+, PyYAML for
-endoflife.date) download one source at the version pinned in the script (`COMMIT`, `TAG`,
+endoflife.date and rigour) download one source at the version pinned in the script (`COMMIT`, `TAG`,
 `EPSS_DATE`), check the SHA-256 of every input against `sources.lock.json`, convert, and record the
 outcome in the lock file. A changed upstream file stops the script; `--repin` accepts new hashes
 after a deliberate version bump. Downloads are cached in `$FOCA_SIG_CACHE` (default
@@ -43,6 +44,24 @@ over the size limit) are skipped and counted in the lock file. Order: `update_we
 before `update_endoflife.py` (the join reads its output), `update_kev.py` before
 `update_kev_enrich.py`, `update_webappanalyzer.py` and `update_kev.py` before `update_nvd.py`.
 Then run `python3 qa/gen-licenses.py` and the tests.
+
+Install the Python dependencies from the hashed requirements file, as CI does:
+`python3 -m pip install --require-hashes -r crates/foca-analysis/signatures/tools/requirements.txt`
+(PyYAML pinned by version and SHA-256).
+
+Guards in the scripts (tests: `tools/test_sig_guards.py`):
+
+- **Atomic writes.** Every script writes its outputs, the download cache and `sources.lock.json`
+  through a temporary file and a rename. Outputs of one source and the live pin bump move together,
+  so an interrupted run leaves the previous state.
+- **NVD completeness.** `update_nvd.py` checks each yearly feed against the size in its `.meta`
+  file and refuses a snapshot with a missing year or more than 5% fewer CVEs than the previous pin.
+  Nothing is written in that case, so a partial download never becomes the new pin under `--repin`.
+- **EPSS coverage.** `update_kev_enrich.py` refuses an EPSS file that covers less than 95% of the
+  KEV entries.
+- **Pinned cdncheck.** `update_cdncheck.py` reads cdncheck at the commit in its `COMMIT` constant
+  and checks the input hash like every other pinned source; a newer upstream means editing
+  `COMMIT` and running with `--repin`.
 
 Not ingested: original Wappalyzer (proprietary), nmap-service-probes (NPSL), trufflehog (AGPL),
 secrets-patterns-db (mixed license), can-i-take-over-dns (no license), nuclei takeover templates
@@ -236,7 +255,11 @@ hex characters (mode 600).
    `dist/signatures.bundle` (v2, only the tables 2.0.0-beta.3 knows); `--schema v3` (default) or
    `--schema v2` writes one of them.
 
-   The script runs `cargo run -p foca-engine --release --example sig_bundle -- build …`. The bundle
+   The script runs `target/release/examples/sig_bundle build …` and then `verify`, compiling the
+   binary with `cargo build -p foca-engine --release --example sig_bundle` only when it is missing.
+   With `--no-build` as the first argument it never compiles: a missing binary is an error (exit 2)
+   and nothing is signed. Build the binary first and use `--no-build` whenever the seed file is on
+   disk, so no build script or compiler runs next to it (CI does this). The bundle
    holds every kept KEV entry of `kev.tsv.gz` plus the snapshot header (`kev_catalog`) and all data
    tables of the schema (the v3 bundle is about 2.4 MB of base64 with the CVE table); the version
    defaults to the KEV catalog version (`--version` overrides it). Built-in secret rules are not
@@ -255,7 +278,8 @@ hex characters (mode 600).
 `.github/workflows/signatures.yml` runs every Monday at 04:17 UTC and on demand
 (`workflow_dispatch`, inputs `publish` and `pinned`). Jobs:
 
-1. **refresh** (`contents: read`): checks out `main`, sets up Python 3.12 (PyYAML) and stable Rust,
+1. **refresh** (`contents: read`): checks out `main`, sets up Python 3.12 with PyYAML from the
+   hashed `tools/requirements.txt` and stable Rust,
    then moves the live feed pins with `tools/bump_live_pins.py` (newest published EPSS date in
    `update_kev_enrich.py` and `update_nvd.py`, today's NVD snapshot and feed year in
    `update_nvd.py`) and runs, in this order:
@@ -269,9 +293,9 @@ hex characters (mode 600).
    in a pull request (edit `COMMIT`/`TAG`, run the script with `--repin`, commit the outputs).
 2. **sign** (environment `signing`, `contents: write`; runs only when the repository variable
    `SIGNING_ENABLED` is `true`, and is skipped by a manual run with `publish: false`): applies the
-   patch, writes the secret `SIG_SEED` to a temporary file with
-   mode 600 (deleted on exit, never printed), runs
-   `scripts/build-sig-bundle.sh <seed> signatures-v3.bundle --schema both --version <YYYY.MM.DD> --released <YYYY-MM-DD>`,
+   patch, compiles `sig_bundle` before the secret is touched, writes the secret `SIG_SEED` to a
+   temporary file with mode 600 (deleted on exit, never printed), runs
+   `scripts/build-sig-bundle.sh --no-build <seed> signatures-v3.bundle --schema both --version <YYYY.MM.DD> --released <YYYY-MM-DD>`,
    verifies both bundles against the key built into the app and their schemas (no `nvd_cve` in the
    v2 bundle), then replaces the assets with `gh release upload signatures-v3 … --clobber` and
    `gh release upload signatures … --clobber`.
@@ -279,8 +303,9 @@ hex characters (mode 600).
    updates the pull request `signatures/data-refresh` with
    `peter-evans/create-pull-request`. Nothing is pushed to `main`.
 
-All third-party actions are pinned by commit SHA; the workflow has `permissions: {}` at the top
-and a `signature-data` concurrency group (runs queue, never cancel each other).
+All third-party actions are pinned by commit SHA, checkouts that never push drop the stored token
+(`persist-credentials: false`), and every job has a timeout. The workflow has `permissions: {}` at
+the top and a `signature-data` concurrency group (runs queue, never cancel each other).
 
 One-time setup by a maintainer with admin rights:
 
