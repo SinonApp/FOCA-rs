@@ -376,16 +376,58 @@
     stages: null,
   });
   F.scan = Object.assign(blank(), F.scan && F.scan.running ? F.scan : {});
+  // Paused time of the running scan survives a WebView/app restart (the core status carries no pause
+  // history): { scanId, pausedMs, pausedAt }.
+  const PAUSE_KEY = "foca.scan.pause";
+  const savePause = () => {
+    const s = F.scan;
+    try {
+      if (s.running && s.scanId)
+        localStorage.setItem(
+          PAUSE_KEY,
+          JSON.stringify({ scanId: s.scanId, pausedMs: s.pausedMs || 0, pausedAt: s.pausedAt || null }),
+        );
+      else localStorage.removeItem(PAUSE_KEY);
+    } catch (e) {}
+  };
+  const loadPause = scanId => {
+    try {
+      const p = JSON.parse(localStorage.getItem(PAUSE_KEY) || "null");
+      return p && p.scanId === scanId ? p : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const timeOf = v => {
+    const t = v ? Date.parse(v) : NaN; // Local time without a zone → device time.
+    return isNaN(t) ? null : Math.min(Date.now(), t);
+  };
   // The core is already scanning (UI restart under Tauri): restore from scan_status / the snapshot.
   function restoreFrom(cs) {
-    const idx = cs.stage_index != null ? cs.stage_index : STAGES.findIndex(x => x.id === cs.stage);
+    const idx =
+      cs.stage_index != null
+        ? cs.stage_index
+        : cs.stage_idx != null
+          ? cs.stage_idx
+          : STAGES.findIndex(x => x.id === cs.stage);
     const t0 = cs.started_at ? Date.parse(cs.started_at) : NaN; // Local time without a zone → device time.
+    // Paused time: the core's own counter when it sends one, else what this device recorded; a pause that
+    // ended while the UI was gone is counted up to now (the resume moment is unknown).
+    const kept = loadPause(cs.scan_id);
+    const pausedMs =
+      cs.paused_ms != null
+        ? +cs.paused_ms
+        : kept
+          ? (kept.pausedMs || 0) + (!cs.paused && kept.pausedAt ? Math.max(0, Date.now() - kept.pausedAt) : 0)
+          : 0;
+    const pausedAt = cs.paused ? timeOf(cs.paused_at) || (kept && kept.pausedAt) || Date.now() : null;
     const project = (F.projects || []).find(x => x.id === cs.project);
     Object.assign(F.scan, blank(), {
       running: true,
       paused: !!cs.paused,
       pauseReason: cs.paused ? cs.pause_reason || "user" : null,
-      pausedAt: cs.paused ? Date.now() : null,
+      pausedAt,
+      pausedMs,
       active: !!cs.active,
       progress: cs.progress || 0,
       stageIdx: idx,
@@ -399,7 +441,8 @@
       project: cs.project || curId(),
       projectName: project ? project.name : (F.db.project || {}).name || "",
       startedAt: isNaN(t0) ? Date.now() : Math.min(Date.now(), t0),
-      sources: (cs.sources || []).map(x => ({ id: x.id, name: x.name, status: x.status })),
+      // Every field of the core source (counters, deadlines, errors) is kept, not just id/name/status.
+      sources: (cs.sources || []).map(x => ({ ...x })),
       substep: cs.substep || null,
       crawl: cs.crawl || null,
       held: cs.held || [],
@@ -502,7 +545,8 @@
           scanId: ev.scan_id,
           project: ev.project,
           projectName: project ? project.name : (F.db.project || {}).name || "",
-          startedAt: Date.now(),
+          // The engine's start time when the event has it (a resumed scan keeps its clock), else now.
+          startedAt: timeOf(ev.started_at) || Date.now(),
           stageIdx: 0,
           targets: ev.targets || pend.targets || ((F.db.scope || {}).targets || []).map(t => t.v),
           modules: pend.modules || [],
@@ -593,12 +637,18 @@
               typeof st.paused === "boolean" &&
               (scan.paused !== st.paused || scan.pauseReason !== (st.pause_reason || null))
             ) {
+              if (st.paused && !scan.paused) scan.pausedAt = timeOf(st.paused_at) || Date.now();
+              if (!st.paused && scan.paused && scan.pausedAt) {
+                scan.pausedMs = (scan.pausedMs || 0) + Math.max(0, Date.now() - scan.pausedAt);
+                scan.pausedAt = null;
+              }
               scan.paused = st.paused;
               scan.pauseReason = st.paused ? st.pause_reason || "user" : null;
               changed = true;
             }
-            if (typeof st.stage_idx === "number" && st.stage_idx !== scan.stageIdx) {
-              scan.stageIdx = st.stage_idx;
+            const stIdx = typeof st.stage_index === "number" ? st.stage_index : st.stage_idx;
+            if (typeof stIdx === "number" && stIdx !== scan.stageIdx) {
+              scan.stageIdx = stIdx;
               if (st.stage_label) scan.stageLabel = st.stage_label;
               changed = true;
             }
@@ -609,7 +659,7 @@
             }
             if ((st.sources || []).length) {
               if (!scan.sources.length) {
-                scan.sources = st.sources.map(x => ({ id: x.id, name: x.name, status: x.status }));
+                scan.sources = st.sources.map(x => ({ ...x }));
                 changed = true;
               } else {
                 st.sources.forEach(x => {
@@ -841,6 +891,7 @@
     if (!document.hidden && onScan()) refresh();
   });
   function refresh() {
+    savePause();
     F.updateChrome();
     if (!onScan()) return;
     if (F.refreshBar) F.refreshBar();
@@ -2375,12 +2426,32 @@
       }
       return Promise.resolve();
     }
+    // Under the app the core's pause policy decides environment pauses (network, battery...): a hint from
+    // the WebView may be ignored, so the screen takes the state the core reports instead of assuming it.
+    const envHint = F.isTauri && reason && reason !== "user";
     return (on ? F.api.scan_pause() : F.api.scan_resume()).then(
       r => {
         if (r && r.ok === false) {
           if (r.message) F.snack(r.message);
           return;
         }
+        if (envHint)
+          return F.api.scan_status().then(
+            st => {
+              if (st && typeof st.paused === "boolean" && st.paused !== scan.paused) {
+                if (st.paused) scan.pausedAt = Date.now();
+                else if (scan.pausedAt) {
+                  scan.pausedMs += Date.now() - scan.pausedAt;
+                  scan.pausedAt = null;
+                }
+                scan.paused = st.paused;
+                scan.pauseReason = st.paused ? st.pause_reason || reason : null;
+              }
+              derive();
+              refresh();
+            },
+            () => {},
+          );
         if (on) {
           scan.paused = true;
           scan.pauseReason = reason || "user";
@@ -2421,7 +2492,9 @@
     if (!online) {
       if (!s.paused) setPause(true, "offline");
     } else if (s.paused && s.pauseReason === "offline")
-      setPause(false).then(() => F.snack(F.t("scan.back_online", "Сеть вернулась: скан продолжен")));
+      setPause(false, "offline").then(
+        () => !F.scan.paused && F.snack(F.t("scan.back_online", "Сеть вернулась: скан продолжен")),
+      );
   });
   F.actions["scan-vpn-lost"] = () => {
     const s = F.scan,

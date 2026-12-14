@@ -2501,6 +2501,33 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     "infra/toolbox/findings: tab counters, HIBP timeout or confidence/surface regressed",
   );
 
+  // Demo scan_status carries what the core sends; the scan screen keeps the engine's clock and sources.
+  {
+    await F.api.project_open("contoso");
+    await F.api.scan_start({ profile: "std", active: false });
+    await F.api.scan_pause();
+    const st = await F.api.scan_status();
+    await F.api.scan_stop("user");
+    ok(
+      G,
+      st.running &&
+        typeof st.stage_index === "number" &&
+        st.pause_reason === "user" &&
+        Array.isArray(st.sources) &&
+        Array.isArray(st.dorks),
+      "demo scan_status: pause_reason/stage_index/sources/dorks missing " + JSON.stringify(Object.keys(st)),
+    );
+    const scanSrc = SRC("screens/scan.js");
+    ok(
+      G,
+      !/\{ id: x\.id, name: x\.name, status: x\.status \}/.test(scanSrc) &&
+        /st\.stage_index/.test(scanSrc) &&
+        /timeOf\(ev\.started_at\)/.test(scanSrc) &&
+        /localStorage\.setItem\(\s*PAUSE_KEY/.test(scanSrc),
+      "scan.js: restore trims sources, reads stage_idx, ignores started_at or forgets paused time",
+    );
+  }
+
   // DNS contract: the screen's choice also writes net.dns_mode; the kill switch action is selectable.
   const SV = F.state.settings.net;
   SV.dns = "custom";

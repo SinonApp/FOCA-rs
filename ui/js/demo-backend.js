@@ -7916,7 +7916,9 @@
           level: RUN.level,
           progress: RUN.progress,
           stage: STAGES[RUN.stage].id,
+          stage_index: RUN.stage,
           paused: RUN.paused,
+          pause_reason: RUN.paused ? RUN.pauseReason || "user" : null,
           targets: RUN.targets,
           modules: RUN.modules,
           started_at: RUN.started,
@@ -7929,6 +7931,9 @@
           followup: RUN.followup || [],
           only: RUN.only || [],
           stages: RUN.sel ? RUN.sel.map(k => STAGES[k].id) : null,
+          // Like the core: source statuses for a reopened UI and the postponed dork groups.
+          sources: clone(RUN.sources || []),
+          dorks: clone((load().projects[RUN.project] || {}).dorks_pending || []),
         };
 
   // ================= commands (names = Tauri commands) =================
@@ -10996,13 +11001,17 @@
     scan_start: a => scanStart(a),
     scan_stop: ({ reason } = {}) => scanStop(reason),
     scan_delete: a => scanDelete(a),
-    scan_pause: () => {
-      if (RUN) RUN.paused = true;
+    scan_pause: ({ reason } = {}) => {
+      if (RUN) {
+        RUN.paused = true;
+        RUN.pauseReason = reason || "user";
+      }
       return { ok: !!RUN };
     },
     scan_resume: () => {
       if (RUN) {
         RUN.paused = false;
+        RUN.pauseReason = null;
         tick();
       }
       return { ok: !!RUN };
