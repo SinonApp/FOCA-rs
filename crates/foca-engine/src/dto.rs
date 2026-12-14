@@ -80,6 +80,48 @@ fn cve_query(f: &Value) -> Option<Value> {
 
 /// Standards of a finding rule for the UI (`foca_analysis::standards`), `null` when the rule is
 /// not mapped. Computed on every response, never stored.
+/// Finding fields derived from the CVE data, shared by every finding response:
+///
+/// * `cvss`: the real maximum CVSS of the finding's CVE data when any is known, with `cvss_version`
+///   (`3.1`, from the data); otherwise the stored rule estimate with `cvss_estimated: true`;
+/// * `kev_cves`: the subset of `cve` listed in CISA KEV (KEV counts use this list only);
+/// * `sev_overridden`: the severity is a manual override (it wins over calibration caps).
+pub fn finding_extras(f: &mut Value, sev_overridden: bool) {
+    let cves: Vec<String> = f["cve"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    match foca_analysis::cve::max_cvss(&cves) {
+        Some((score, ver)) => {
+            // The stored score of a CVE finding comes from the same data (the NVD summary may
+            // cover more CVEs than the listed ones), so the larger of the two is the real max.
+            let stored = f["cvss"].as_f64().unwrap_or(0.0);
+            let score = f64::from(score).max(stored);
+            f["cvss"] = json!((score * 10.0).round() / 10.0);
+            f["cvss_estimated"] = json!(false);
+            f["cvss_version"] = if ver.is_empty() {
+                Value::Null
+            } else {
+                json!(ver)
+            };
+        }
+        None => {
+            f["cvss_estimated"] = json!(f["cvss"].is_number());
+            f["cvss_version"] = Value::Null;
+        }
+    }
+    f["kev_cves"] = json!(cves
+        .iter()
+        .filter(|c| foca_analysis::kev::is_kev(c))
+        .collect::<Vec<_>>());
+    f["sev_overridden"] = json!(sev_overridden);
+}
+
 pub fn standards_json(rule: &str) -> Value {
     match foca_analysis::standards::Standards::builtin().for_rule(rule) {
         Some(r) if !r.is_empty() => json!({
@@ -225,7 +267,7 @@ impl Engine {
     }
 
     pub(crate) fn snapshot_json(&self, id: &str) -> CmdResult {
-        let (s, _) = self.core_snapshot(id)?;
+        let (s, fids) = self.core_snapshot(id)?;
         let db = self.db(id)?;
         let db = lock(&db);
         let mut v = serde_json::to_value(&s)?;
@@ -297,23 +339,26 @@ impl Engine {
                 }
             }
         }
-        // a finding without a host shows the first scope target (or n/a); software findings
-        // of older analyses wrote the category `software`, the UI and reports use `sw`
-        let target = v["scope"]["targets"]
-            .as_array()
-            .and_then(|t| {
-                t.iter()
-                    .filter_map(|x| x["v"].as_str())
-                    .map(str::trim)
-                    .find(|x| !x.is_empty())
+        // a finding without a host keeps `-` (as `finding_get` returns it): a scope target is not
+        // the host the finding was seen on; software findings of older analyses wrote the
+        // category `software`, the UI and reports use `sw`
+        let overridden: BTreeSet<u64> = db
+            .prev_state(None)
+            .map(|p| {
+                p.findings
+                    .into_iter()
+                    .filter(|(_, f)| f.sev.is_some())
+                    .map(|(id, _)| id)
+                    .collect()
             })
-            .unwrap_or("n/a")
-            .to_string();
+            .unwrap_or_default();
         if let Some(arr) = v["findings"].as_array_mut() {
             for f in arr {
-                if matches!(f["host"].as_str().map(str::trim), None | Some("" | "-")) {
-                    f["host"] = json!(target);
+                if matches!(f["host"].as_str().map(str::trim), None | Some("")) {
+                    f["host"] = json!("-");
                 }
+                let hash = f["id"].as_u64().and_then(|seq| fids.hash_of(seq));
+                finding_extras(f, hash.is_some_and(|h| overridden.contains(&h)));
                 if f["category"] == "software" {
                     f["category"] = json!("sw");
                 }
@@ -578,6 +623,25 @@ mod tests {
         assert!(s["owasp"].as_array().is_some_and(Vec::is_empty));
         assert!(standards_json("no.such.rule").is_null());
         assert!(standards_json("").is_null());
+    }
+
+    #[test]
+    fn finding_extras_follow_the_cvss_and_kev_contract() {
+        let mut f = json!({ "cve": ["CVE-2021-44228", "CVE-2099-0001"], "cvss": 5.3 });
+        finding_extras(&mut f, true);
+        assert_eq!(f["cvss"], json!(10.0));
+        assert_eq!(f["cvss_estimated"], json!(false));
+        assert!(f["cvss_version"].is_string());
+        assert_eq!(f["kev_cves"], json!(["CVE-2021-44228"]));
+        assert_eq!(f["sev_overridden"], json!(true));
+        let mut est = json!({ "cve": [], "cvss": 7.5 });
+        finding_extras(&mut est, false);
+        assert_eq!(est["cvss"], json!(7.5));
+        assert_eq!(est["cvss_estimated"], json!(true));
+        assert_eq!(est["kev_cves"], json!([]));
+        let mut none = json!({ "cve": [], "cvss": null });
+        finding_extras(&mut none, false);
+        assert_eq!(none["cvss_estimated"], json!(false));
     }
 
     #[test]

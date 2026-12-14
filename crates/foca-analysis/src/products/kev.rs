@@ -324,6 +324,31 @@ impl KevCatalog {
     pub fn products_for(&self, name: &str) -> Vec<&KevProduct> {
         self.products.iter().filter(|p| p.matches(name)).collect()
     }
+
+    /// The product group with this key.
+    pub fn product(&self, key: &str) -> Option<&KevProduct> {
+        self.products.iter().find(|p| p.key == key)
+    }
+
+    /// Whether the catalog lists the CVE as known exploited.
+    pub fn contains(&self, cve: &str) -> bool {
+        self.entries.iter().any(|e| e.cve.eq_ignore_ascii_case(cve))
+    }
+}
+
+/// Whether a CVE is in CISA KEV: the embedded catalog or the KEV flag of the offline NVD table
+/// (which also covers records the product mapping does not keep).
+pub fn is_kev(cve: &str) -> bool {
+    static IDS: OnceLock<std::collections::HashSet<String>> = OnceLock::new();
+    let ids = IDS.get_or_init(|| {
+        KevCatalog::builtin()
+            .entries
+            .iter()
+            .map(|e| e.cve.to_ascii_uppercase())
+            .collect()
+    });
+    let id = cve.trim().to_ascii_uppercase();
+    ids.contains(&id) || crate::cve::db().cve(&id).is_some_and(|r| r.kev)
 }
 
 pub use crate::cve::SubjectKind;

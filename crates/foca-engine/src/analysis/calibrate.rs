@@ -7,7 +7,9 @@
 //!   merged, capped at medium (reconnaissance about workstations, not a site vulnerability);
 //! * server-side generators: high only when their documents came from hosts in the scope;
 //! * out-of-scope context: info, tagged `context`;
-//! * a capped finding's CVSS follows its severity band; the project risk is recomputed.
+//! * a finding with CVE data keeps the real maximum CVSS of its CVEs even when its severity is
+//!   capped; only findings without CVE data carry a CVSS that follows the severity band;
+//! * a manual severity override wins over every cap; the project risk is recomputed.
 
 use std::collections::BTreeSet;
 
@@ -19,7 +21,7 @@ use foca_analysis::{Analysis, PrevState};
 use foca_core::api;
 use foca_core::Severity;
 
-use super::draft::{eol_id, finding, restore_triage, RULE_CVE, RULE_KEV};
+use super::draft::{eol_id_of, finding, restore_triage, software_entry, RULE_CVE, RULE_KEV};
 
 /// One finding for every outdated Microsoft Office version seen in documents.
 pub const RULE_OFFICE: &str = "sw.office_outdated";
@@ -116,6 +118,12 @@ fn absorb(into: &mut api::Finding, from: &api::Finding) {
             into.provenance.docs.push(*d);
         }
     }
+    // Provenance of the absorbed part (its CVE list query, matched fields) stays reachable.
+    for x in &from.provenance.fields {
+        if !into.provenance.fields.contains(x) {
+            into.provenance.fields.push(x.clone());
+        }
+    }
     for c in &from.cve {
         if !into.cve.contains(c) && into.cve.len() < 25 {
             into.cve.push(c.clone());
@@ -170,7 +178,11 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
         }
     };
     for s in a.software.iter().filter(|s| ids.contains(&s.id)) {
-        add(eol_id(&sw, SubjectKind::Software, &s.id), &s.id, &mut comp);
+        add(
+            eol_id_of(&sw, SubjectKind::Software, &s.id, &s.name, &s.ver),
+            &s.id,
+            &mut comp,
+        );
     }
     for k in ins
         .kev
@@ -285,7 +297,12 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
         .filter(|f| f.tags.iter().any(|t| t == "kev"))
         .collect();
     if !kev_parts.is_empty() {
-        let n: BTreeSet<&String> = kev_parts.iter().flat_map(|f| f.cve.iter()).collect();
+        // Only catalog entries count: a KEV part may already carry NVD CVEs merged into it.
+        let n: BTreeSet<&String> = kev_parts
+            .iter()
+            .flat_map(|f| f.cve.iter())
+            .filter(|c| foca_analysis::kev::is_kev(c))
+            .collect();
         d.push(format!(
             "Каталог CISA KEV называет эксплуатируемые уязвимости этих продуктов: {}.",
             n.len()
@@ -334,14 +351,20 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     a.findings.push(f);
 }
 
-fn major_branch(a: &Analysis, kind: SubjectKind, id: &str) -> String {
+/// A detected product version: subject id, display name and version.
+type Subject = (String, String, String);
+
+fn major_branch(a: &Analysis, kind: SubjectKind, sub: &Subject) -> String {
     if kind != SubjectKind::Software {
         return String::new();
     }
-    let Some(s) = a.software.iter().find(|s| s.id == id) else {
+    let Some(s) = software_entry(&a.software, &sub.0, &sub.1, &sub.2) else {
         return String::new();
     };
-    let ver = s.ver.trim().trim_start_matches(['m', 'M', 'v', 'V']);
+    // The version may only be part of the name (`Skia m142`).
+    let full =
+        foca_analysis::vercmp::extract_semver(&s.name, &s.ver).unwrap_or_else(|| s.ver.clone());
+    let ver = full.trim().trim_start_matches(['m', 'M', 'v', 'V']);
     if let Some(maj) = ver
         .split('.')
         .next()
@@ -356,31 +379,44 @@ fn major_branch(a: &Analysis, kind: SubjectKind, id: &str) -> String {
 /// release branches like Distiller 5.0 vs 11.0 stay separated), capped at medium for workstation.
 fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
     let office = office_ids(a);
-    // (kind, family eol id or subject id, major branch) -> subject ids
-    let mut groups: Vec<(SubjectKind, String, String, Vec<String>)> = Vec::new();
-    for (kind, id) in ins
+    // (kind, family eol id or subject id, major branch) -> subjects (id, name, version)
+    let mut groups: Vec<(SubjectKind, String, String, Vec<Subject>)> = Vec::new();
+    for (kind, sub) in ins
         .kev
         .iter()
-        .map(|k| (k.subject.kind, k.subject.id.clone()))
-        .chain(ins.cve.iter().map(|m| (m.kind, m.id.clone())))
+        .map(|k| {
+            (
+                k.subject.kind,
+                (
+                    k.subject.id.clone(),
+                    k.subject.name.clone(),
+                    k.subject.ver.clone(),
+                ),
+            )
+        })
+        .chain(
+            ins.cve
+                .iter()
+                .map(|m| (m.kind, (m.id.clone(), m.name.clone(), m.ver.clone()))),
+        )
     {
-        if kind == SubjectKind::Tech || office.contains(&id) {
+        if kind == SubjectKind::Tech || office.contains(&sub.0) {
             continue;
         }
-        let fam = eol_id(&a.software, kind, &id)
+        let fam = eol_id_of(&a.software, kind, &sub.0, &sub.1, &sub.2)
             .map(|x| x.to_string())
-            .unwrap_or_else(|| id.clone());
-        let branch = major_branch(a, kind, &id);
+            .unwrap_or_else(|| sub.0.clone());
+        let branch = major_branch(a, kind, &sub);
         match groups
             .iter_mut()
             .find(|g| g.0 == kind && g.1 == fam && g.2 == branch)
         {
             Some(g) => {
-                if !g.3.contains(&id) {
-                    g.3.push(id);
+                if !g.3.contains(&sub) {
+                    g.3.push(sub);
                 }
             }
-            None => groups.push((kind, fam, branch, vec![id])),
+            None => groups.push((kind, fam, branch, vec![sub])),
         }
     }
     let fam_counts: Vec<(SubjectKind, String)> = groups
@@ -394,30 +430,35 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
             .count()
             > 1;
         let server = kind == SubjectKind::Software
-            && a.software
-                .iter()
-                .any(|s| members.contains(&s.id) && s.side == "server");
+            && members.iter().any(|m| {
+                software_entry(&a.software, &m.0, &m.1, &m.2).is_some_and(|s| s.side == "server")
+            });
         // KEV first (the head keeps its id and triage, as before families), then the family
         // end-of-life finding (only when a single branch exists), then CVE findings.
         let mut ids: Vec<u64> = Vec::new();
-        for id in &members {
+        for (id, name, ver) in &members {
             ids.extend(
                 ins.kev
                     .iter()
-                    .filter(|k| k.subject.kind == kind && &k.subject.id == id)
+                    .filter(|k| {
+                        k.subject.kind == kind
+                            && &k.subject.id == id
+                            && &k.subject.name == name
+                            && &k.subject.ver == ver
+                    })
                     .map(kev_id),
             );
         }
         if !multi_branch {
-            for id in &members {
-                ids.extend(eol_id(&a.software, kind, id));
+            for (id, name, ver) in &members {
+                ids.extend(eol_id_of(&a.software, kind, id, name, ver));
             }
         }
-        for id in &members {
+        for (id, name, ver) in &members {
             ids.extend(
                 ins.cve
                     .iter()
-                    .filter(|m| m.kind == kind && &m.id == id)
+                    .filter(|m| m.kind == kind && &m.id == id && &m.name == name && &m.ver == ver)
                     .map(cve_id),
             );
         }
@@ -513,7 +554,7 @@ fn calibrate_servers(a: &mut Analysis, ins: &Insights) {
             }
         }
         let mut ids = vec![cve_id(m)];
-        ids.extend(eol_id(&a.software, m.kind, &m.id));
+        ids.extend(eol_id_of(&a.software, m.kind, &m.id, &m.name, &m.ver));
         ids.extend(
             ins.kev
                 .iter()
@@ -667,10 +708,21 @@ pub fn apply(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
                 f.tags.push(CONTEXT_TAG.into());
             }
         }
-        if let Some(c) = f.cvss {
-            if cvss_band(c).rank() > f.sev.rank() {
-                f.cvss = (f.sev != Severity::Info).then(|| band_cvss(f.sev));
+        let overridden = prev.findings.get(&f.id).and_then(|p| p.sev);
+        if f.cve.is_empty() {
+            // No CVE data: the score is the rule's estimate and follows the calibrated band (never
+            // a band derived from a manual override).
+            if let Some(c) = f.cvss {
+                if overridden.is_none() && cvss_band(c).rank() > f.sev.rank() {
+                    f.cvss = (f.sev != Severity::Info).then(|| band_cvss(f.sev));
+                }
             }
+        } else if let Some((real, _)) = foca_analysis::cve::max_cvss(&f.cve) {
+            f.cvss = Some(f.cvss.map_or(real, |c| c.max(real)));
+        }
+        // The analyst's decision wins over caps, merges and the out-of-scope downgrade.
+        if let Some(s) = overridden {
+            f.sev = s;
         }
     }
     let has_data = a.risk.score.is_some();
@@ -897,7 +949,7 @@ mod tests {
         let lo = a
             .findings
             .iter()
-            .find(|f| f.id == eol_id(&a.software, SubjectKind::Software, "lo6").unwrap())
+            .find(|f| f.id == eol_id_of(&a.software, SubjectKind::Software, "lo6", "", "").unwrap())
             .unwrap();
         assert_eq!(lo.sev, Severity::Medium);
         assert!(lo.tags.contains(&"workstation".to_string()));
@@ -914,7 +966,8 @@ mod tests {
         assert!(srv
             .description
             .contains("получены не с хостов в скоупе (drive.google.com)"));
-        assert_eq!(srv.cvss, Some(band_cvss(Severity::Medium)));
+        // Capped by the scope rule, yet the CVE data keeps its real score.
+        assert_eq!(srv.cvss, Some(9.8));
 
         // The same generator on the organisation's own host keeps its severity.
         let mut b = Analysis::default();
@@ -1142,5 +1195,225 @@ mod tests {
             .expect("in-scope KEV finding present");
         assert!(!kev_in.tags.iter().any(|t| t == OUT_OF_SCOPE_TAG));
         assert_eq!(kev_in.sev, Severity::High);
+    }
+
+    fn kev_match(
+        kind: SubjectKind,
+        id: &str,
+        name: &str,
+        ver: &str,
+        key: &str,
+        cve: &str,
+    ) -> KevMatch {
+        KevMatch {
+            subject: foca_analysis::kev::KevSubject {
+                kind,
+                id: id.into(),
+                name: name.into(),
+                ver: ver.into(),
+                eol: false,
+                eol_date: None,
+                docs: 0,
+                context: String::new(),
+            },
+            product_key: key.into(),
+            product_label: name.into(),
+            sev: Severity::High,
+            confidence: "likely".into(),
+            score: 80,
+            title: String::new(),
+            reason: String::new(),
+            total: 1,
+            ransomware: 0,
+            after_eol: 0,
+            cves: vec![foca_analysis::kev::KevRef {
+                cve: cve.into(),
+                name: name.into(),
+                date_added: "2021-12-01".into(),
+                ransomware: false,
+                enrich: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn capped_findings_keep_the_real_cvss_and_manual_overrides_win() {
+        let mut a = Analysis::default();
+        let mut kev = eol_finding(&[], "kev-like", Severity::Medium);
+        kev.cve = vec!["CVE-2021-44228".into(), "CVE-2099-0001".into()];
+        kev.cvss = Some(band_cvss(Severity::Medium));
+        let mut est = eol_finding(&[], "estimate", Severity::Medium);
+        est.cvss = Some(9.8);
+        let mut est_manual = eol_finding(&[], "estimate-manual", Severity::Medium);
+        est_manual.cvss = Some(9.8);
+        let ids = (kev.id, est.id, est_manual.id);
+        a.findings = vec![kev, est, est_manual];
+        let mut prev = PrevState::default();
+        for (id, sev) in [(ids.0, Severity::Critical), (ids.2, Severity::High)] {
+            prev.findings.insert(
+                id,
+                foca_analysis::PrevFinding {
+                    status: foca_core::FindingStatus::New,
+                    sev: Some(sev),
+                    notes: vec![],
+                    tags: vec![],
+                    photos: vec![],
+                    first_scan: None,
+                    fixed_scan: None,
+                    time: None,
+                },
+            );
+        }
+        apply(&mut a, &Insights::default(), &prev, NOW);
+        let get = |id: u64| a.findings.iter().find(|f| f.id == id).unwrap();
+        assert_eq!(get(ids.0).cvss, Some(10.0), "real maximum of the CVE data");
+        assert_eq!(get(ids.0).sev, Severity::Critical, "override wins");
+        assert_eq!(get(ids.1).cvss, Some(band_cvss(Severity::Medium)));
+        assert_eq!(
+            get(ids.2).cvss,
+            Some(9.8),
+            "no band from an overridden severity"
+        );
+        assert_eq!(get(ids.2).sev, Severity::High);
+    }
+
+    #[test]
+    fn versions_sharing_a_software_id_stay_separate() {
+        let mut a = Analysis::default();
+        let skia = |name: &str| Software {
+            id: "skia".into(),
+            name: name.into(),
+            side: "workstation".into(),
+            ..Default::default()
+        };
+        a.software = vec![skia("Skia m142"), skia("Skia m152")];
+        let with_cve = |ver: &str, cve: &str| {
+            let mut s = sum(ver, 8.8, 0);
+            s.cves[0].id = cve.into();
+            s
+        };
+        let ins = Insights {
+            cve: vec![
+                m(
+                    "skia",
+                    "Skia m142",
+                    "",
+                    "workstation",
+                    with_cve("142.0", "CVE-2099-1420"),
+                ),
+                m(
+                    "skia",
+                    "Skia m152",
+                    "",
+                    "workstation",
+                    with_cve("152.0", "CVE-2099-1520"),
+                ),
+            ],
+            ..Default::default()
+        };
+        run(&mut a, &ins);
+        let cve: Vec<&api::Finding> = a
+            .findings
+            .iter()
+            .filter(|f| f.provenance.rule == RULE_CVE)
+            .collect();
+        assert_eq!(cve.len(), 2, "{cve:#?}");
+        for f in cve {
+            assert_eq!(f.cve.len(), 1, "{:?}", f.cve);
+        }
+    }
+
+    #[test]
+    fn office_kev_count_ignores_merged_nvd_cves() {
+        let mut a = Analysis::default();
+        a.software = vec![office("word2010", "Word", "2010", Some("2020-10-13"), 3)];
+        a.facts = vec![doc(
+            7,
+            "word2010",
+            "https://www.example.com/a.docx",
+            "www.example.com",
+        )];
+        let k = kev_match(
+            SubjectKind::Software,
+            "word2010",
+            "Microsoft Office Word 2010",
+            "2010",
+            "microsoft:office",
+            "CVE-2021-44228",
+        );
+        let mut f = eol_finding(&a.software, "word2010", Severity::High);
+        f.id = kev_id(&k);
+        f.tags.push("kev".into());
+        f.cve = vec![
+            "CVE-2021-44228".into(),
+            "CVE-2099-0001".into(),
+            "CVE-2099-0002".into(),
+        ];
+        a.findings.push(f);
+        let ins = Insights {
+            kev: vec![k],
+            ..Default::default()
+        };
+        run(&mut a, &ins);
+        let office = a
+            .findings
+            .iter()
+            .find(|f| f.provenance.rule == RULE_OFFICE)
+            .unwrap();
+        assert!(
+            office
+                .description
+                .contains("эксплуатируемые уязвимости этих продуктов: 1."),
+            "{}",
+            office.description
+        );
+    }
+
+    #[test]
+    fn site_cves_join_the_kev_finding_of_the_same_product_under_another_name() {
+        let mut a = Analysis::default();
+        a.hosts.push(api::Host {
+            name: "www.example.com".into(),
+            scope: "in_scope".into(),
+            ..Default::default()
+        });
+        let k = kev_match(
+            SubjectKind::Tech,
+            "www.example.com",
+            "Http server 2.4.41",
+            "",
+            "apache_httpd",
+            "CVE-2021-40438",
+        );
+        let mut s = sum("2.4.41", 9.8, 1);
+        s.product = "apache:http_server".into();
+        s.cves[0].id = "CVE-2021-41773".into();
+        let mut cm = m("www.example.com", "Apache HTTP Server", "2.4.41", "site", s);
+        cm.kind = SubjectKind::Tech;
+        cm.hosts = vec!["www.example.com".into()];
+        let ins = Insights {
+            kev: vec![k],
+            cve: vec![cm],
+            ..Default::default()
+        };
+        let mut produced = crate::analysis::insights::findings(&a, &ins, NOW, None);
+        a.findings.append(&mut produced);
+        run(&mut a, &ins);
+        let rules: Vec<&str> = a
+            .findings
+            .iter()
+            .map(|f| f.provenance.rule.as_str())
+            .collect();
+        assert!(!rules.contains(&RULE_CVE), "{rules:?}");
+        let kev = a
+            .findings
+            .iter()
+            .find(|f| f.provenance.rule == RULE_KEV)
+            .unwrap();
+        assert!(
+            kev.cve.iter().any(|c| c == "CVE-2021-41773"),
+            "{:?}",
+            kev.cve
+        );
     }
 }

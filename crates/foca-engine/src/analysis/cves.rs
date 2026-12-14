@@ -12,7 +12,7 @@
 use foca_analysis::cve::{self, CveMatch};
 use foca_analysis::findings::finding_id;
 use foca_analysis::insights::Insights;
-use foca_analysis::kev::SubjectKind;
+use foca_analysis::kev::{KevMatch, SubjectKind};
 use foca_analysis::{Analysis, PrevState};
 use foca_core::api::{self, CveSummary};
 use foca_core::Severity;
@@ -68,19 +68,51 @@ fn kind_ord(k: SubjectKind) -> u8 {
     }
 }
 
+/// Whether a KEV match and an NVD match name the same product. Display names differ between
+/// sources (`Http server 2.4.41` from a banner, `Apache HTTP Server` from recon), so the product
+/// identity decides: the KEV group's CPE keys against the NVD product key, or shared CVEs.
+fn same_product(k: &KevMatch, m: &CveMatch) -> bool {
+    let product = m.summary.product.to_ascii_lowercase();
+    if !product.is_empty()
+        && foca_analysis::kev::KevCatalog::builtin()
+            .product(&k.product_key)
+            .is_some_and(|p| {
+                p.cpes.iter().any(|c| {
+                    foca_analysis::cve::cpe_key(c).unwrap_or_else(|| c.to_ascii_lowercase())
+                        == product
+                })
+            })
+    {
+        return true;
+    }
+    k.cves.iter().any(|r| {
+        m.summary
+            .cves
+            .iter()
+            .any(|c| c.id.eq_ignore_ascii_case(&r.cve))
+    }) || k
+        .subject
+        .name
+        .to_ascii_lowercase()
+        .contains(&m.name.to_ascii_lowercase())
+}
+
 /// Id of the KEV finding that covers the same subject, if `ins.kev` has one.
 fn kev_target(ins: &Insights, m: &CveMatch) -> Option<u64> {
-    let name = m.name.to_ascii_lowercase();
     ins.kev
         .iter()
         .find(|k| {
             k.subject.kind == m.kind
                 && match m.kind {
-                    SubjectKind::Tech => {
-                        m.hosts.contains(&k.subject.id)
-                            && k.subject.name.to_ascii_lowercase().contains(&name)
+                    SubjectKind::Tech => m.hosts.contains(&k.subject.id) && same_product(k, m),
+                    // Software ids are shared across versions of a product: the version too.
+                    _ => {
+                        k.subject.id == m.id
+                            && k.subject.name == m.name
+                            && (k.subject.ver.is_empty()
+                                || m.ver.is_empty()
+                                || k.subject.ver == m.ver)
                     }
-                    _ => k.subject.id == m.id,
                 }
         })
         .map(|k| {
@@ -350,7 +382,13 @@ pub fn apply(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
         let s = &m.summary;
         let target = kev_target(ins, m)
             .into_iter()
-            .chain(super::draft::eol_id(&a.software, m.kind, &m.id))
+            .chain(super::draft::eol_id_of(
+                &a.software,
+                m.kind,
+                &m.id,
+                &m.name,
+                &m.ver,
+            ))
             .chain(web_lib_target(a, m))
             .find(|id| a.findings.iter().any(|f| f.id == *id));
         if !s.version_known || s.matched == 0 {

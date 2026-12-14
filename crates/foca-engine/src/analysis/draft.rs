@@ -10,21 +10,47 @@ pub const RULE_KEV: &str = "sw.kev";
 /// Known CVEs of a detected product version (offline NVD table, [`super::cves`]).
 pub const RULE_CVE: &str = "sw.cve";
 
+/// The software entry of a detected product version. Signature ids are shared by every version
+/// of a product (`skia` for m142 and m152), so the display name and version pick the entry; the
+/// first entry with the id is the fallback for callers that only know the id.
+pub(crate) fn software_entry<'a>(
+    software: &'a [api::Software],
+    id: &str,
+    name: &str,
+    ver: &str,
+) -> Option<&'a api::Software> {
+    let same = |s: &&api::Software| s.id == id;
+    software
+        .iter()
+        .filter(same)
+        .find(|s| !name.is_empty() && s.name == name && s.ver == ver)
+        .or_else(|| {
+            software
+                .iter()
+                .filter(same)
+                .find(|s| !ver.is_empty() && s.ver == ver)
+        })
+        .or_else(|| software.iter().find(same))
+}
+
 /// Id of the end-of-life finding of a document software or OS subject: software shares one
 /// finding per product family ([`foca_analysis::findings::eol_software_key`]).
 ///
 /// Only returns an EOL finding id when the software entry itself is end-of-life (`s.eol`),
 /// so non-EOL versions of the same family (e.g. Excel 2016 / Word 2019 alongside Word 2010)
 /// keep their own CVE finding instead of merging into the EOL finding.
-pub(crate) fn eol_id(
+/// The version is picked by name and version (see [`software_entry`]).
+pub(crate) fn eol_id_of(
     software: &[api::Software],
     kind: foca_analysis::kev::SubjectKind,
     id: &str,
+    name: &str,
+    ver: &str,
 ) -> Option<u64> {
     use foca_analysis::kev::SubjectKind;
     match kind {
         SubjectKind::Software => {
-            let key = match software.iter().find(|s| s.id == id) {
+            let key = match software_entry(software, id, name, ver) {
                 Some(sw) if !sw.eol => return None,
                 Some(sw) => foca_analysis::findings::eol_software_key(sw),
                 None => id.to_string(),

@@ -103,6 +103,8 @@ pub struct CveDb {
     /// Products whose NVD entries use open-lower-bound ranges (`[,hi)`) across 3+ distinct major
     /// branches, detected automatically from the table itself (no hardcoded product list).
     major_branched: HashSet<String>,
+    /// `(id_year, id_num)` -> index in `cves`, built on the first lookup by id.
+    by_id: std::sync::OnceLock<HashMap<(u16, u32), usize>>,
 }
 
 /// What to look up: CPE `vendor:product` keys and/or a plugin slug, plus the version.
@@ -296,7 +298,21 @@ impl CveDb {
 
     /// A record of the table by id.
     pub fn cve(&self, id: &str) -> Option<&CveRec> {
-        self.cves.iter().find(|c| c.id() == id)
+        let rest = id.trim().get(4..).filter(|_| {
+            id.trim()
+                .get(..4)
+                .is_some_and(|p| p.eq_ignore_ascii_case("CVE-"))
+        })?;
+        let (y, n) = rest.split_once('-')?;
+        let key = (y.parse().ok()?, n.parse().ok()?);
+        let idx = self.by_id.get_or_init(|| {
+            self.cves
+                .iter()
+                .enumerate()
+                .map(|(i, c)| ((c.id_year, c.id_num), i))
+                .collect()
+        });
+        idx.get(&key).map(|i| &self.cves[*i])
     }
 
     /// Product keys a query resolves to (CPE keys present in the table plus plugin keys).
@@ -876,6 +892,44 @@ pub fn db() -> Arc<CveDb> {
     BUILTIN
         .get_or_init(|| Arc::new(CveDb::parse(NVD_GZ).unwrap_or_default()))
         .clone()
+}
+
+/// CVSS version label of a table record (`31` -> `3.1`).
+fn cvss_version_label(v: u8) -> &'static str {
+    match v {
+        40 => "4.0",
+        31 => "3.1",
+        30 => "3.0",
+        2 => "2.0",
+        _ => "",
+    }
+}
+
+/// The highest real CVSS base score among `ids` with its version label (`3.1`), from the NVD
+/// table or, for CVEs it lacks, the KEV enrichment. `None` when no CVE has a score.
+pub fn max_cvss<S: AsRef<str>>(ids: &[S]) -> Option<(f32, String)> {
+    let db = db();
+    let kev = crate::kev::KevCatalog::builtin();
+    let mut best: Option<(f32, String)> = None;
+    for id in ids {
+        let id = id.as_ref();
+        let hit = db
+            .cve(id)
+            .and_then(|r| {
+                r.cvss
+                    .map(|s| (s, cvss_version_label(r.cvss_ver).to_string()))
+            })
+            .or_else(|| {
+                kev.enrichment(id)
+                    .and_then(|e| e.cvss.map(|s| (s, e.cvss_ver.clone().unwrap_or_default())))
+            });
+        if let Some((s, v)) = hit {
+            if best.as_ref().is_none_or(|(b, _)| s > *b) {
+                best = Some((s, v));
+            }
+        }
+    }
+    best
 }
 
 /// Validates a bundle table and returns its CVE count.
