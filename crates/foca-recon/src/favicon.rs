@@ -39,12 +39,19 @@ fn md5_slot() -> &'static std::sync::RwLock<Option<std::sync::Arc<Md5Table>>> {
     &S
 }
 
+/// MD5 of zero bytes. Recog lists it as a "zero byte favicon", but an empty answer is not a
+/// fingerprint of any product: every server that returns an empty icon would match it.
+const EMPTY_MD5: &str = "d41d8cd98f00b204e9800998ecf8427e";
+
 fn parse_md5_table(tsv: &str) -> Md5Table {
     tsv.lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
         .filter_map(|l| {
             let mut f = l.split('\t');
-            let md5 = f.next()?.to_ascii_lowercase();
+            let md5 = f.next()?.trim().to_ascii_lowercase();
+            if md5 == EMPTY_MD5 {
+                return None;
+            }
             let label = f.next()?.to_string();
             Some((md5, (label, f.next().unwrap_or("").to_string())))
         })
@@ -206,6 +213,21 @@ mod tests {
         assert_eq!(label, "Apache Superset");
         assert!(cpe.contains("superset"));
         assert_eq!(favicon_hash(b"not a real icon").known, None);
+    }
+
+    #[test]
+    fn empty_body_is_never_a_known_icon() {
+        assert!(
+            FAVICONS_MD5_TSV.contains(EMPTY_MD5),
+            "the bundled table lists it"
+        );
+        assert_eq!(favicon_hash(b"").known, None);
+        assert_eq!(identify_md5(EMPTY_MD5), None);
+        let t = format!(
+            "{}\tZero\t\n0629ce6bd8a86ff6b5dbb2a24c040849\tApache Superset\t\n",
+            EMPTY_MD5.to_uppercase()
+        );
+        assert_eq!(check_md5_table(&t), 1);
     }
 
     #[test]
