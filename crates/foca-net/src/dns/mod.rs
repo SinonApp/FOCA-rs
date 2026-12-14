@@ -167,8 +167,9 @@ pub fn parse_resolv_conf(text: &str) -> Vec<IpAddr> {
 }
 
 impl DnsConfig {
-    /// Returns the effective server list.
-    pub fn effective_servers(&self) -> Vec<IpAddr> {
+    /// Explicit servers, else the name servers the operating system exposes in resolv.conf;
+    /// empty when only the public fallback is left.
+    pub fn system_servers(&self) -> Vec<IpAddr> {
         if !self.servers.is_empty() {
             return self.servers.clone();
         }
@@ -177,12 +178,20 @@ impl DnsConfig {
                 let mut v = parse_resolv_conf(&t);
                 let mut seen = std::collections::HashSet::new();
                 v.retain(|ip| seen.insert(*ip));
-                if !v.is_empty() {
-                    return v;
-                }
+                return v;
             }
         }
-        self.fallback.clone()
+        Vec::new()
+    }
+
+    /// Returns the effective server list.
+    pub fn effective_servers(&self) -> Vec<IpAddr> {
+        let v = self.system_servers();
+        if v.is_empty() {
+            self.fallback.clone()
+        } else {
+            v
+        }
     }
 }
 
@@ -386,6 +395,100 @@ impl DnsLookup for HickoryDns {
                     self.net.record(rec);
                     Err(NetError::Dns(format!("{name} {}: {e}", t.as_str())))
                 }
+            }
+        })
+    }
+}
+
+/// Resolver for the `system` setting without a proxy. When the operating system exposes its
+/// name servers (resolv.conf), every query goes to them. When it does not (Android), address
+/// lookups (A/AAAA) go through the OS resolver itself (`getaddrinfo`, which follows OS settings
+/// such as Android Private DNS) and only other record types use the fallback servers; see
+/// [`SystemDns::fallback_for_records`].
+pub struct SystemDns {
+    hickory: HickoryDns,
+    net: NetClient,
+    os_addresses: bool,
+}
+
+impl SystemDns {
+    pub fn new(cfg: &DnsConfig, net: &NetClient) -> Result<Self, NetError> {
+        Ok(SystemDns {
+            hickory: HickoryDns::new(cfg, net)?,
+            net: net.clone(),
+            os_addresses: cfg.system_servers().is_empty(),
+        })
+    }
+
+    /// `true` when the OS does not expose its name servers: addresses come from the OS
+    /// resolver, records such as MX/TXT/NS from the public fallback servers.
+    pub fn fallback_for_records(&self) -> bool {
+        self.os_addresses
+    }
+
+    async fn lookup_os(&self, name: &str, t: RType) -> Result<DnsAnswer, NetError> {
+        let n = norm_name(name);
+        let mut rec = self.net.draft(
+            "dns",
+            "DNS",
+            &format!("dns://{n}/{}", t.as_str()),
+            &n,
+            &Access::Passive,
+        );
+        if self.net.is_local_only() {
+            let err = NetError::Dns("blocked by local_only".into());
+            rec.error = Some(err.to_string());
+            self.net.record(rec);
+            return Err(err);
+        }
+        let r = self
+            .net
+            .cancellable(tokio::net::lookup_host((n.as_str(), 0)))
+            .await?;
+        match r {
+            Ok(it) => {
+                let mut seen = std::collections::HashSet::new();
+                let records: Vec<DnsRecord> = it
+                    .map(|a| a.ip())
+                    .filter(|ip| ip.is_ipv4() == (t == RType::A))
+                    .filter(|ip| seen.insert(*ip))
+                    .map(|ip| DnsRecord {
+                        name: n.clone(),
+                        rtype: t.as_str().into(),
+                        ttl: 0,
+                        value: ip.to_string(),
+                    })
+                    .collect();
+                rec.status = Some(0);
+                rec.bytes = records.len() as u64;
+                self.net.record(rec);
+                Ok(DnsAnswer {
+                    records,
+                    nxdomain: false,
+                })
+            }
+            // getaddrinfo does not tell NXDOMAIN from other failures: the name does not resolve
+            // on this system.
+            Err(e) => {
+                rec.status = Some(3);
+                rec.error = Some(e.to_string());
+                self.net.record(rec);
+                Ok(DnsAnswer {
+                    records: vec![],
+                    nxdomain: true,
+                })
+            }
+        }
+    }
+}
+
+impl DnsLookup for SystemDns {
+    fn lookup<'a>(&'a self, name: &'a str, t: RType) -> BoxFuture<'a, Result<DnsAnswer, NetError>> {
+        Box::pin(async move {
+            if self.os_addresses && !self.net.has_proxy() && matches!(t, RType::A | RType::AAAA) {
+                self.lookup_os(name, t).await
+            } else {
+                self.hickory.lookup(name, t).await
             }
         })
     }
@@ -719,5 +822,48 @@ mod tests {
         .unwrap();
         let err = dns.lookup("example.com", RType::A).await.unwrap_err();
         assert_eq!(err.code(), "dns");
+    }
+
+    #[tokio::test]
+    async fn system_dns_uses_the_os_resolver_when_no_servers_are_exposed() {
+        let sink = Arc::new(crate::sink::MemorySink::new());
+        let net = NetClient::new(
+            crate::NetConfig::default(),
+            foca_core::Scope::default(),
+            sink.clone(),
+        )
+        .unwrap();
+        let none = DnsConfig {
+            resolv_conf: Some("/nonexistent/resolv.conf".into()),
+            fallback: vec![IpAddr::from([192, 0, 2, 53])],
+            timeout: Duration::from_millis(200),
+            attempts: 1,
+            ..Default::default()
+        };
+        assert!(none.system_servers().is_empty());
+        assert_eq!(
+            none.effective_servers(),
+            vec![IpAddr::from([192, 0, 2, 53])]
+        );
+        let dns = SystemDns::new(&none, &net).unwrap();
+        assert!(dns.fallback_for_records());
+        // `localhost` resolves through the OS (hosts file) without asking the fallback server.
+        let a = dns.lookup("localhost", RType::A).await.unwrap();
+        assert_eq!(a.values(RType::A), vec!["127.0.0.1"]);
+
+        let conf = std::env::temp_dir().join(format!("foca-resolv-{}.conf", std::process::id()));
+        std::fs::write(&conf, "nameserver 192.0.2.10\n").unwrap();
+        let exposed = DnsConfig {
+            resolv_conf: Some(conf.to_string_lossy().into_owned()),
+            ..none
+        };
+        assert_eq!(
+            exposed.system_servers(),
+            vec![IpAddr::from([192, 0, 2, 10])]
+        );
+        assert!(!SystemDns::new(&exposed, &net)
+            .unwrap()
+            .fallback_for_records());
+        let _ = std::fs::remove_file(&conf);
     }
 }

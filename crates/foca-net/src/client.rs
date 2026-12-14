@@ -57,11 +57,21 @@ impl Access {
     }
 }
 
+/// Error text for `https://` proxies (TLS to the proxy itself). Raw TCP modules, DNS over TCP
+/// and the WebView bridge cannot speak it, so the type is refused everywhere instead of being
+/// silently downgraded to plain `http://`.
+pub const HTTPS_PROXY_UNSUPPORTED: &str =
+    "HTTPS proxies (TLS to the proxy) are not supported: use an HTTP (CONNECT) or SOCKS5 proxy";
+
 /// Normalizes a proxy URL so that `socks5://` always upgrades to `socks5h://`
-/// (remote DNS resolution on the proxy, RFC 1928 ATYP=0x03).
+/// (remote DNS resolution on the proxy, RFC 1928 ATYP=0x03). `https://` proxies are refused
+/// with [`HTTPS_PROXY_UNSUPPORTED`].
 pub fn normalize_proxy_url(raw: &str) -> Result<String, NetError> {
     let trimmed = raw.trim();
     let parsed = Url::parse(trimmed).map_err(|e| NetError::Proxy(e.to_string()))?;
+    if parsed.scheme().eq_ignore_ascii_case("https") {
+        return Err(NetError::Proxy(HTTPS_PROXY_UNSUPPORTED.into()));
+    }
     if parsed.scheme().eq_ignore_ascii_case("socks5") {
         let rest = &trimmed[parsed.scheme().len()..];
         Ok(format!("socks5h{rest}"))
@@ -944,10 +954,18 @@ impl NetClient {
             },
         };
         let scope = read_scope(&self.inner.scope);
-        if self.has_proxy() && ips.is_empty() && scope_has_ip_excludes(&scope) {
+        // Through a proxy an empty answer means "could not check", not "does not exist": the
+        // proxy may still reach the name (split DNS on the proxy side), so the request is refused
+        // instead of passing unchecked.
+        if self.has_proxy() && ips.is_empty() {
+            let reason = if scope_has_ip_excludes(&scope) {
+                "не удалось проверить исключения IP через прокси (DoH)"
+            } else {
+                "не удалось проверить адрес хоста через прокси (DoH): нет ответа"
+            };
             return Err(NetError::OutOfScope {
                 host: h,
-                reason: "не удалось проверить исключения IP через прокси (DoH)".into(),
+                reason: reason.into(),
             });
         }
         if let Some(ip) = ips.iter().find(|ip| ip_excluded(&scope, **ip)) {

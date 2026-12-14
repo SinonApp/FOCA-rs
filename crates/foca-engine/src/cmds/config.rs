@@ -241,8 +241,11 @@ impl Engine {
                 None => match arg_str(a, "addr").map(str::trim).filter(|x| !x.is_empty()) {
                     Some(addr) => {
                         let typ = arg_str(a, "type").unwrap_or("socks5");
+                        // `https` stays `https://`: the check then reports that the type
+                        // is unsupported instead of testing a different (plain HTTP) proxy.
                         Some(match typ {
-                            "http" | "https" => format!("http://{addr}"),
+                            "http" => format!("http://{addr}"),
+                            "https" => format!("https://{addr}"),
                             _ => format!("socks5h://{addr}"),
                         })
                     }

@@ -761,3 +761,56 @@ async fn redirect_to_a_sign_in_page_is_private_and_not_followed() {
         "login_required"
     );
 }
+
+/// Scope resolver of a proxied client that returns fixed answers.
+#[derive(Debug)]
+struct FixedResolver(Vec<std::net::IpAddr>);
+
+impl foca_net::client::ProxyResolver for FixedResolver {
+    fn resolve<'a>(
+        &'a self,
+        _net: &'a NetClient,
+        _host: &'a str,
+    ) -> foca_net::BoxFuture<'a, Vec<std::net::IpAddr>> {
+        Box::pin(async move { self.0.clone() })
+    }
+}
+
+fn proxied(answer: Vec<std::net::IpAddr>) -> NetClient {
+    let (scope, _) = Scope::from_lines("example.test", "");
+    let c = NetConfig {
+        proxy: Some("socks5://127.0.0.1:9".into()),
+        proxy_resolver: Some(Arc::new(FixedResolver(answer))),
+        ..cfg()
+    };
+    NetClient::new(c, scope, Arc::new(MemorySink::new())).unwrap()
+}
+
+#[tokio::test]
+async fn proxied_target_without_dns_answer_is_refused() {
+    let err = proxied(vec![])
+        .authorize("example.test", &Access::TouchesTarget)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, NetError::OutOfScope { .. }), "{err:?}");
+    let ok = proxied(vec!["192.0.2.7".parse().unwrap()])
+        .authorize("example.test", &Access::TouchesTarget)
+        .await
+        .unwrap();
+    assert_eq!(ok, vec!["192.0.2.7".parse::<std::net::IpAddr>().unwrap()]);
+}
+
+#[test]
+fn https_proxy_is_refused_with_a_clear_error() {
+    let c = NetConfig {
+        proxy: Some("https://127.0.0.1:8443".into()),
+        ..cfg()
+    };
+    let err = NetClient::new(c, Scope::default(), Arc::new(MemorySink::new())).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains(foca_net::client::HTTPS_PROXY_UNSUPPORTED),
+        "{err}"
+    );
+    assert!(foca_net::tcp::normalize_proxy_url("HTTPS://proxy.example:443").is_err());
+}

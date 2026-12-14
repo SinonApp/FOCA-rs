@@ -343,43 +343,158 @@ impl Core {
     }
 }
 
-/// Builds the scan/toolbox DNS resolver from `settings.net`:
-/// honours `net.dns_mode` (or `auto`), plus custom resolver IPs from `net.dns_custom` /
-/// `net.dnsCustom` when `net.dns == "custom"` (or when `net.dns` is unset and `dns_custom` is set).
+/// Resolver choice of `settings.net`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DnsChoice {
+    /// The operating system resolver (DoH through the proxy when one is set: the OS resolver
+    /// would bypass it).
+    System,
+    /// The user's own name servers (over TCP through the proxy when one is set).
+    Custom(Vec<std::net::IpAddr>),
+    /// DNS over HTTPS, optionally with the user's endpoint.
+    Doh(Option<String>),
+    /// DoH with a proxy, the system resolver without one.
+    Auto,
+}
+
+/// Reads the resolver choice: `net.dns_mode` when present, otherwise the UI key `net.dns`
+/// (`system`, `custom`, `auto`, `doh` or a DoH endpoint URL); with neither, `custom` when
+/// `net.dns_custom` is set, else `auto`. Custom servers come from `net.dns_custom` (or
+/// `net.dnsCustom`); an unusable entry is an error, never replaced by a public resolver.
+pub(crate) fn dns_choice(n: &Value) -> Result<DnsChoice, String> {
+    let custom = n["dns_custom"]
+        .as_str()
+        .or_else(|| n["dnsCustom"].as_str())
+        .unwrap_or("")
+        .trim();
+    let raw = [&n["dns_mode"], &n["dns"]]
+        .iter()
+        .find_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
+        .unwrap_or(if custom.is_empty() { "auto" } else { "custom" });
+    match raw.to_ascii_lowercase().as_str() {
+        "auto" => Ok(DnsChoice::Auto),
+        "system" | "udp" => Ok(DnsChoice::System),
+        "doh" | "https" => Ok(DnsChoice::Doh(None)),
+        "custom" => parse_dns_servers(custom).map(DnsChoice::Custom),
+        u if u.starts_with("https://") && url::Url::parse(raw).is_ok() => {
+            Ok(DnsChoice::Doh(Some(raw.to_string())))
+        }
+        _ => Err(format!("unknown DNS resolver mode \"{raw}\"")),
+    }
+}
+
+/// Parses custom name servers: IPs (optionally `ip:53` / `[ipv6]:53`) separated by commas,
+/// semicolons or spaces.
+fn parse_dns_servers(raw: &str) -> Result<Vec<std::net::IpAddr>, String> {
+    let mut out: Vec<std::net::IpAddr> = Vec::new();
+    for tok in raw
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+    {
+        let ip = match tok.parse::<std::net::IpAddr>() {
+            Ok(ip) => ip,
+            Err(_) => match tok.parse::<std::net::SocketAddr>() {
+                Ok(sa) if sa.port() == 53 => sa.ip(),
+                Ok(sa) => {
+                    return Err(format!(
+                        "custom DNS server {tok}: only port 53 is supported (got {})",
+                        sa.port()
+                    ))
+                }
+                Err(_) => return Err(format!("custom DNS server \"{tok}\" is not an IP address")),
+            },
+        };
+        if !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    if out.is_empty() {
+        return Err("custom DNS resolver selected, but no server address is set".into());
+    }
+    Ok(out)
+}
+
+/// Builds the scan/toolbox DNS resolver from `settings.net` ([`dns_choice`]).
 pub(crate) fn dns_resolver(
     settings: &Value,
     net: &NetClient,
 ) -> Result<Arc<dyn foca_net::dns::DnsLookup>, foca_net::NetError> {
-    let n = &settings["net"];
-    let mode = n["dns_mode"]
-        .as_str()
-        .map(foca_net::doh::DnsMode::parse)
-        .unwrap_or_default();
-    let mut dcfg = foca_net::dns::DnsConfig::default();
-    let dns_kind = n["dns"].as_str().unwrap_or("");
-    if dns_kind != "system" {
-        if let Some(raw) = n["dns_custom"].as_str().or_else(|| n["dnsCustom"].as_str()) {
-            dcfg.servers = raw
-                .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
-                .filter_map(|tok| {
-                    let t = tok.trim();
-                    if t.is_empty() {
-                        return None;
-                    }
-                    t.parse::<std::net::IpAddr>()
-                        .ok()
-                        .or_else(|| t.parse::<std::net::SocketAddr>().ok().map(|sa| sa.ip()))
-                })
-                .collect();
+    use foca_net::dns::{doh, DnsConfig, HickoryDns, SystemDns};
+    let choice = dns_choice(&settings["net"]).map_err(foca_net::NetError::Dns)?;
+    Ok(match choice {
+        DnsChoice::Custom(servers) => Arc::new(HickoryDns::new(
+            &DnsConfig {
+                servers,
+                ..DnsConfig::default()
+            },
+            net,
+        )?),
+        DnsChoice::Doh(Some(ep)) => Arc::new(doh::DohDns::with_endpoints(net, &[ep.as_str()])),
+        DnsChoice::Doh(None) => Arc::new(doh::DohDns::new(net)),
+        DnsChoice::System if !net.has_proxy() => {
+            Arc::new(SystemDns::new(&DnsConfig::default(), net)?)
         }
-    }
-    foca_net::doh::resolver(mode, &dcfg, net)
+        DnsChoice::System | DnsChoice::Auto => {
+            doh::resolver(doh::DnsMode::Auto, &DnsConfig::default(), net)?
+        }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Engine, EngineConfig, MemoryEvents, MemoryKeys};
+
+    #[test]
+    fn dns_choice_follows_ui_keys_and_reports_bad_servers() {
+        let c = |v: Value| dns_choice(&v);
+        assert_eq!(c(json!({})), Ok(DnsChoice::Auto));
+        assert_eq!(c(json!({ "dns": "system" })), Ok(DnsChoice::System));
+        assert_eq!(
+            c(json!({ "dns": "custom", "dnsCustom": "9.9.9.9, [2001:db8::1]:53 9.9.9.9" })),
+            Ok(DnsChoice::Custom(vec![
+                "9.9.9.9".parse().unwrap(),
+                "2001:db8::1".parse().unwrap()
+            ]))
+        );
+        // `dns_mode` wins over the UI key
+        assert_eq!(
+            c(json!({ "dns_mode": "system", "dns": "custom", "dns_custom": "9.9.9.9" })),
+            Ok(DnsChoice::System)
+        );
+        assert_eq!(
+            c(json!({ "dns_custom": "192.0.2.53" })),
+            Ok(DnsChoice::Custom(vec!["192.0.2.53".parse().unwrap()]))
+        );
+        assert_eq!(c(json!({ "dns": "doh" })), Ok(DnsChoice::Doh(None)));
+        assert_eq!(
+            c(json!({ "dns": "https://doh.example/dns-query" })),
+            Ok(DnsChoice::Doh(Some("https://doh.example/dns-query".into())))
+        );
+        for bad in [
+            json!({ "dns": "custom", "dns_custom": "9.9.9.9, dns.example" }),
+            json!({ "dns": "custom", "dns_custom": "9.9.9.9:5353" }),
+            json!({ "dns": "custom", "dns_custom": " " }),
+            json!({ "dns": "custm" }),
+        ] {
+            assert!(c(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_custom_dns_is_an_error_not_a_public_fallback() {
+        let net = NetClient::new(
+            foca_net::NetConfig::default(),
+            Scope::default(),
+            Arc::new(foca_net::NullSink),
+        )
+        .unwrap();
+        let st = json!({ "net": { "dns": "custom", "dns_custom": "resolver.example" } });
+        let err = dns_resolver(&st, &net).err().expect("bad server must fail");
+        assert!(err.to_string().contains("resolver.example"), "{err}");
+        let st = json!({ "net": { "dns": "custom", "dns_custom": "192.0.2.53" } });
+        assert!(dns_resolver(&st, &net).is_ok());
+    }
 
     #[tokio::test]
     async fn manual_net_values_reach_the_client_unclamped() {
