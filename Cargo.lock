@@ -1549,6 +1549,8 @@ dependencies = [
  "ab_glyph",
  "hayro",
  "image",
+ "sha2 0.11.3",
+ "tempfile",
  "thiserror 2.0.21",
  "zip",
 ]

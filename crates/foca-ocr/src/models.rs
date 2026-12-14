@@ -2,8 +2,9 @@
 //!
 //! Files are `tessdata_fast` models (Apache-2.0, tag 4.1.0) republished unchanged as assets of
 //! the `ocr-models-v1` GitHub release, next to a `SHA256SUMS` manifest and its Ed25519 signature
-//! (`SHA256SUMS.sig`, message = [`SIG_DOMAIN`] + manifest bytes). The app checks both the
-//! signature and the SHA-256 pinned here before a model is used.
+//! (`SHA256SUMS.sig`, message = [`SIG_DOMAIN`] + manifest bytes). The app checks the signature
+//! and the SHA-256 pinned here when it installs a model, and [`installed`] checks the SHA-256 of
+//! the file again before a model is used.
 
 use std::path::{Path, PathBuf};
 
@@ -64,14 +65,55 @@ pub fn path_in(dir: &Path, m: &Model) -> PathBuf {
     dir.join(m.file)
 }
 
-/// Models present in `dir` with the expected size (the hash is checked at install time).
+/// Models present in `dir` with the expected size and SHA-256. A file changed after install
+/// (corrupted, replaced) is never handed to Tesseract.
 pub fn installed(dir: &Path) -> Vec<&'static Model> {
-    MODELS
-        .iter()
-        .filter(|m| {
-            std::fs::metadata(path_in(dir, m)).is_ok_and(|md| md.is_file() && md.len() == m.bytes)
-        })
-        .collect()
+    MODELS.iter().filter(|m| usable(dir, m)).collect()
+}
+
+/// Whether the file of `m` in `dir` has the pinned size and SHA-256. The hash of a file is
+/// computed once per size and modification time, so status checks do not reread megabytes.
+fn usable(dir: &Path, m: &Model) -> bool {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::SystemTime;
+    type Seen = HashMap<PathBuf, (Option<SystemTime>, bool)>;
+    static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+    let path = path_in(dir, m);
+    let Ok(md) = std::fs::metadata(&path) else {
+        return false;
+    };
+    if !md.is_file() || md.len() != m.bytes {
+        return false;
+    }
+    let mtime = md.modified().ok();
+    let mut g = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = g.get_or_insert_with(HashMap::new);
+    if let Some((t, ok)) = seen.get(&path) {
+        if *t == mtime && mtime.is_some() {
+            return *ok;
+        }
+    }
+    let ok = file_sha256(&path).is_some_and(|h| h == m.sha256);
+    seen.insert(path, (mtime, ok));
+    ok
+}
+
+/// Lower-case hex SHA-256 of a file, read in chunks.
+fn file_sha256(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = f.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Some(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// `+`-joined language set of the installed models (`ukr+rus+eng`), empty when none.
@@ -96,6 +138,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_is_used_only_with_the_pinned_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = Model {
+            lang: "tst",
+            file: "tst.traineddata",
+            bytes: 5,
+            // SHA-256 of "hello"
+            sha256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        };
+        assert!(!usable(dir.path(), &m), "no file");
+        std::fs::write(path_in(dir.path(), &m), b"hellp").unwrap();
+        assert!(!usable(dir.path(), &m), "same size, other content");
+        let other = tempfile::tempdir().unwrap();
+        std::fs::write(path_in(other.path(), &m), b"hello").unwrap();
+        assert!(usable(other.path(), &m));
+        assert!(installed(dir.path()).is_empty());
+    }
+
+    #[test]
     fn catalog_and_manifest_lookup() {
         assert_eq!(find("rus").unwrap().file, "rus.traineddata");
         assert!(find("deu").is_none());
@@ -113,12 +174,12 @@ mod tests {
     }
 
     #[test]
-    fn installed_needs_exact_size() {
+    fn installed_needs_exact_size_and_hash() {
         let dir = std::env::temp_dir().join(format!("foca-ocr-models-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("eng.traineddata"), vec![0u8; 4_113_088]).unwrap();
         std::fs::write(dir.join("ukr.traineddata"), b"short").unwrap();
-        assert_eq!(installed_langs(&dir), "eng");
+        assert_eq!(installed_langs(&dir), "", "right size, wrong content");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

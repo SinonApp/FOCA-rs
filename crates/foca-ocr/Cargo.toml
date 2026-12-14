@@ -17,11 +17,14 @@ tesseract = []
 [dependencies]
 thiserror.workspace = true
 zip.workspace = true
+# SHA-256 of model files before Tesseract may load them.
+sha2.workspace = true
 # Pure-Rust PDF rasteriser (Apache-2.0 OR MIT), already pulls `image` with PNG.
 # No embedded fonts or CMaps: scanned pages are images, and they would add megabytes.
 hayro = { version = "0.9", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "webp", "bmp", "gif"] }
 
 [dev-dependencies]
+tempfile.workspace = true
 # Renders the synthetic test page from the bundled UI font.
 ab_glyph = "0.2"
