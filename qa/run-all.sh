@@ -17,6 +17,7 @@ case "$WHAT" in
   all|static|routes|steps) ;;
   *) echo "FAIL: unknown mode '$WHAT' (expected: all|static|routes|steps)" >&2; exit 2 ;;
 esac
+[ $# -le 1 ] || { echo "FAIL: unexpected arguments: ${*:2}" >&2; exit 2; }
 FAILS=0
 fail() { echo "FAIL: $*"; FAILS=$((FAILS+1)); }
 pass() { echo "ok:   $*"; }

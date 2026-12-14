@@ -15,6 +15,19 @@ case "$WHAT" in
   all|steps|routes) ;;
   *) echo "FAIL: unknown mode '$WHAT' (expected: all|steps|routes)" >&2; exit 2 ;;
 esac
+[ $# -le 1 ] || { echo "FAIL: unexpected arguments: ${*:2}" >&2; exit 2; }
+# The harness directory is wiped below: only a dedicated directory under /tmp or /workspace.
+E2E_DIR=$(realpath -m -- "$E2E_DIR")
+case "$E2E_DIR" in
+  /tmp/?* | /workspace/?*) ;;
+  *) echo "FAIL: E2E_DIR '$E2E_DIR' must be a directory under /tmp or /workspace" >&2; exit 2 ;;
+esac
+case "$(realpath -m -- "${HOME:-/}")/" in
+  "$E2E_DIR"/*) echo "FAIL: E2E_DIR '$E2E_DIR' contains \$HOME" >&2; exit 2 ;;
+esac
+case "$ROOT/" in
+  "$E2E_DIR"/*) echo "FAIL: E2E_DIR '$E2E_DIR' contains the repository" >&2; exit 2 ;;
+esac
 REAL=http://127.0.0.1:${E2E_PORT:-8787}
 FAILS=0
 fail() { echo "FAIL: $*"; FAILS=$((FAILS+1)); }

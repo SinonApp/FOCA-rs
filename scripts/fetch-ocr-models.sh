@@ -10,10 +10,19 @@ set -euo pipefail
 dir=${1:?usage: fetch-ocr-models.sh <dir>}
 base=https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0
 mkdir -p "$dir"
+# One fetcher per directory at a time; downloads land in unpredictable temp names and replace the
+# model only after the checksum matched.
+exec 9>"$dir/.fetch.lock"
+flock 9
+part=
+trap 'rm -f "$part"' EXIT
 while read -r sha file; do
   if [[ ! -f "$dir/$file" ]] || ! echo "$sha  $dir/$file" | sha256sum -c --quiet - 2>/dev/null; then
-    curl -fsSL --retry 3 -o "$dir/$file.part" "$base/$file"
-    mv "$dir/$file.part" "$dir/$file"
+    part=$(mktemp "$dir/.$file.XXXXXX")
+    curl -fsSL --retry 3 -o "$part" "$base/$file"
+    echo "$sha  $part" | sha256sum -c --quiet - || { echo "fetch-ocr-models: sha256 mismatch for $file" >&2; exit 1; }
+    mv -f "$part" "$dir/$file"
+    part=
   fi
   echo "$sha  $dir/$file" | sha256sum -c --quiet -
 done <<'EOF'

@@ -38,24 +38,37 @@ work="$prefix/work"
 src_cache=${FOCA_OCR_SRC_DIR:-$prefix/../src}
 mkdir -p "$work" "$src_cache" "$prefix/lib"
 
+# Parallel builds share the source cache: one downloader at a time, unpredictable temp names, and
+# an archive only gets its final name after the checksum matched.
+# A read-only offline cache (FOCA_OCR_SRC_DIR) cannot hold the lock file and needs no download.
+if { exec 9>"$src_cache/.fetch.lock"; } 2>/dev/null; then
+  flock 9
+fi
 fetch() { # url sha file
-  local url=$1 sha=$2 file="$src_cache/$3"
-  if [[ ! -f "$file" ]]; then
-    echo "build-tesseract: downloading $url"
-    curl -fsSL --retry 3 -o "$file.part" "$url"
-    mv "$file.part" "$file"
+  local url=$1 sha=$2 file="$src_cache/$3" part got
+  if [[ -f "$file" ]]; then
+    got=$(sha256sum "$file" | cut -d' ' -f1)
+    [[ "$got" == "$sha" ]] && return 0
+    echo "build-tesseract: cached $file has sha256 $got, downloading again" >&2
   fi
-  local got
-  got=$(sha256sum "$file" | cut -d' ' -f1)
-  if [[ "$got" != "$sha" ]]; then
-    echo "build-tesseract: sha256 mismatch for $file: $got" >&2
-    rm -f "$file"
+  echo "build-tesseract: downloading $url"
+  part=$(mktemp "$src_cache/.$3.XXXXXX")
+  if ! curl -fsSL --retry 3 -o "$part" "$url"; then
+    rm -f "$part"
     exit 1
   fi
+  got=$(sha256sum "$part" | cut -d' ' -f1)
+  if [[ "$got" != "$sha" ]]; then
+    echo "build-tesseract: sha256 mismatch for $url: $got" >&2
+    rm -f "$part"
+    exit 1
+  fi
+  mv -f "$part" "$file"
 }
 
 fetch "$TESS_URL" "$TESS_SHA" "tesseract-${TESS_VER}.tar.gz"
 fetch "$LEPT_URL" "$LEPT_SHA" "leptonica-${LEPT_VER}.tar.gz"
+exec 9>&-
 
 rm -rf "$work/src" && mkdir -p "$work/src"
 tar -xzf "$src_cache/tesseract-${TESS_VER}.tar.gz" -C "$work/src"

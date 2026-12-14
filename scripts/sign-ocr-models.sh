@@ -32,13 +32,31 @@ fi
 
 seed_file=${1:?usage: sign-ocr-models.sh <seed-hex-file> <dir>}
 dir=${2:?usage: sign-ocr-models.sh <seed-hex-file> <dir>}
-(cd "$dir" && sha256sum "${files[@]}") >"$dir/SHA256SUMS"
-seed=$(tr -d ' \n' <"$seed_file")
-hex_to_bin "302e020100300506032b657004220420$seed" "$tmp/key.der"
+die() {
+  echo "sign-ocr-models: $*" >&2
+  exit 1
+}
+# The public key compiled into the app (OFFICIAL_ED25519_PUBKEY in sigbundle.rs).
+embedded_pubkey() {
+  sed -n '/^const OFFICIAL_ED25519_PUBKEY/,/^];/p' "$(dirname "$0")/../crates/foca-engine/src/services/sigbundle.rs" |
+    grep -o '0x[0-9a-f][0-9a-f]' | sed 's/0x//' | tr -d '\n'
+}
+chmod 700 "$tmp"
+# Every check runs before the release directory is touched: a wrong or malformed seed must not
+# leave a fresh SHA256SUMS next to the old signature.
+[ -r "$seed_file" ] || die "seed file $seed_file is not readable"
+seed=$(tr -d ' \n\r' <"$seed_file")
+[[ $seed =~ ^[0-9a-fA-F]{64}$ ]] || die "$seed_file must hold 64 hex characters"
+(umask 077 && hex_to_bin "302e020100300506032b657004220420$seed" "$tmp/key.der")
 unset seed
-{ printf '%s' "$domain"; cat "$dir/SHA256SUMS"; } >"$tmp/msg"
-openssl pkeyutl -sign -keyform DER -inkey "$tmp/key.der" -rawin -in "$tmp/msg" -out "$tmp/sig"
-od -An -v -tx1 "$tmp/sig" | tr -d ' \n' >"$dir/SHA256SUMS.sig"
-echo >>"$dir/SHA256SUMS.sig"
 pub=$(openssl pkey -inform DER -in "$tmp/key.der" -pubout -outform DER | od -An -v -tx1 | tr -d ' \n' | tail -c 64)
+want=$(embedded_pubkey)
+[ ${#want} -eq 64 ] || die "could not read the public key built into the app"
+[ "$pub" = "$want" ] || die "the seed does not match the public key built into the app"
+(cd "$dir" && sha256sum "${files[@]}") >"$tmp/SHA256SUMS"
+{ printf '%s' "$domain"; cat "$tmp/SHA256SUMS"; } >"$tmp/msg"
+openssl pkeyutl -sign -keyform DER -inkey "$tmp/key.der" -rawin -in "$tmp/msg" -out "$tmp/sig"
+{ od -An -v -tx1 "$tmp/sig" | tr -d ' \n'; echo; } >"$tmp/SHA256SUMS.sig"
+mv -f "$tmp/SHA256SUMS" "$dir/SHA256SUMS"
+mv -f "$tmp/SHA256SUMS.sig" "$dir/SHA256SUMS.sig"
 echo "sign-ocr-models: signed $dir/SHA256SUMS with public key $pub"
