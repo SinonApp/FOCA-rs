@@ -135,8 +135,16 @@ impl ProjectDb {
         let sc: i64 = self
             .conn()
             .query_row("SELECT COUNT(*) FROM scans", [], |r| r.get(0))?;
+        // Sizes miss an in-place edit of the same length: the write counters do not. Rows changed
+        // through this connection, and commits of other connections (`data_version`); the
+        // connection's open time keeps a reopened database from repeating an old token.
+        let own = self.conn().total_changes();
+        let other: i64 = self
+            .conn()
+            .query_row("PRAGMA data_version", [], |r| r.get(0))?;
         Ok(format!(
-            "{pupd}:{sc_len}|{st_c}:{st_len}|{dc}:{dmax}:{ddel}:{dlen}|{eupd}|{fc}:{fupd}|{ic}:{ilen}:{sc}"
+            "{pupd}:{sc_len}|{st_c}:{st_len}|{dc}:{dmax}:{ddel}:{dlen}|{eupd}|{fc}:{fupd}|{ic}:{ilen}:{sc}|{}:{own}:{other}",
+            self.opened_nanos
         ))
     }
 

@@ -591,6 +591,8 @@ struct Collector {
     rep: WellKnownReport,
     seen_docs: BTreeSet<String>,
     seen_hidden: BTreeSet<String>,
+    /// `loc` values already in `rep.sitemap_urls` (set lookup instead of a scan per URL).
+    seen_sitemap: BTreeSet<String>,
 }
 
 impl Collector {
@@ -677,10 +679,12 @@ impl Collector {
                         children.push(u.loc);
                         continue;
                     }
-                    if is_document_url(&u.loc) && !self.rep.documents.contains(&u.loc) {
+                    // one document set for robots and sitemaps, so a link listed in both is
+                    // reported once
+                    if is_document_url(&u.loc) && self.seen_docs.insert(u.loc.clone()) {
                         self.rep.documents.push(u.loc.clone());
                     }
-                    if !self.rep.sitemap_urls.iter().any(|x| x.loc == u.loc) {
+                    if self.seen_sitemap.insert(u.loc.clone()) {
                         self.rep.sitemap_urls.push(u);
                     }
                 }
@@ -698,6 +702,26 @@ impl Collector {
 
 #[cfg(test)]
 mod tests {
+    use super::{report_from_bodies, WellKnownKind};
+
+    #[test]
+    fn documents_from_robots_and_sitemap_are_listed_once() {
+        let robots = "User-agent: *\nDisallow: /files/plan.pdf\n";
+        let sm = "<urlset><url><loc>https://a.test/files/plan.pdf</loc></url>\
+                  <url><loc>https://a.test/files/plan.pdf</loc></url>\
+                  <url><loc>https://a.test/x.docx</loc></url></urlset>";
+        let r = report_from_bodies([
+            (WellKnownKind::Robots, "https://a.test/robots.txt", robots),
+            (WellKnownKind::Sitemap, "https://a.test/sitemap.xml", sm),
+            (WellKnownKind::Sitemap, "https://a.test/sitemap2.xml", sm),
+        ]);
+        let mut docs = r.documents.clone();
+        docs.sort();
+        docs.dedup();
+        assert_eq!(docs.len(), r.documents.len(), "{:?}", r.documents);
+        assert_eq!(r.sitemap_urls.len(), 2);
+    }
+
     /// A multi-byte character at byte 4096 must not panic.
     #[test]
     fn sitemap_head_cut_on_char_boundary() {

@@ -362,6 +362,15 @@ pub struct ProjectDb {
     path: PathBuf,
     id: String,
     clock: Arc<dyn Clock>,
+    /// Wall-clock open time of this connection, part of [`ProjectDb::cache_token`].
+    pub(crate) opened_nanos: u128,
+}
+
+fn opened_now() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
 }
 
 impl ProjectDb {
@@ -392,6 +401,7 @@ impl ProjectDb {
             path: path.to_path_buf(),
             id: id.to_string(),
             clock,
+            opened_nanos: opened_now(),
         })
     }
 
@@ -409,6 +419,7 @@ impl ProjectDb {
             path: path.to_path_buf(),
             id,
             clock,
+            opened_nanos: opened_now(),
         })
     }
 

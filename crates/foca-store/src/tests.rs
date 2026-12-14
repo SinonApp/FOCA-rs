@@ -2074,3 +2074,23 @@ fn confined_wipe_refuses_paths_outside_roots() {
     assert!(!inside.exists());
     assert!(!wipe_file_within(&inside, &roots).unwrap(), "missing file");
 }
+
+#[test]
+fn cache_token_changes_on_same_length_edits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let p = new_project(&s);
+    let db = s.open_project(&p.id).unwrap();
+    db.set_setting("note", &serde_json::json!("aaaa")).unwrap();
+    let t1 = db.cache_token().unwrap();
+    assert_eq!(db.cache_token().unwrap(), t1, "stable without writes");
+    db.set_setting("note", &serde_json::json!("bbbb")).unwrap();
+    assert_ne!(db.cache_token().unwrap(), t1);
+    // a write through another connection counts as well
+    let t2 = db.cache_token().unwrap();
+    let other = s.open_project(&p.id).unwrap();
+    other
+        .set_setting("note", &serde_json::json!("cccc"))
+        .unwrap();
+    assert_ne!(db.cache_token().unwrap(), t2);
+}
