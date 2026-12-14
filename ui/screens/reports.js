@@ -2297,6 +2297,7 @@
         });
       },
       e => {
+        if (e && e.code === "unsupported_on_desktop") return F.snack(e.message, { ms: 6000 });
         F.snack(F.t("report.pdf.failed", "Не удалось создать PDF открываем печать: ") + (e.message || e), {
           ms: 6000,
         });
@@ -2328,7 +2329,12 @@
       }
       F.api.platform_print({ report: h.id, name: h.name }).then(
         () => F.snack(F.t("reports.pick_printer", "Выберите принтер «Сохранить как PDF»")),
-        e => F.snack(F.t("reports.print_fail", "Не удалось открыть печать: ") + e.message),
+        e =>
+          F.snack(
+            e && e.code === "unsupported_on_desktop"
+              ? e.message
+              : F.t("reports.print_fail", "Не удалось открыть печать: ") + e.message,
+          ),
       );
     }
   }

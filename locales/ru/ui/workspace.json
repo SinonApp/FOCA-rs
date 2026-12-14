@@ -105,6 +105,7 @@
   "api.doc_status_parse_error": "Ошибка разбора",
   "api.no_metadata": "Нет метаданных",
   "api.built_into_app": "встроены в приложение",
+  "api.unsupported_on_desktop": "Доступно только в приложении на телефоне",
   "api.core_error": "Ошибка ядра",
   "api.only_http_https_links_can_opened": "открываются только ссылки http/https",
   "api.demo_reset_available_demo_mode": "demo_reset доступен только в демо",

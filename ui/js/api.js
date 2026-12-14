@@ -589,11 +589,22 @@
     if (o.targets) er.targets = o.targets;
     return er;
   };
+  // Android-only platform_* actions answer `{ ok: false, code: "unsupported_on_desktop" }` on the desktop
+  // stand: that is a refusal, not a result, so it becomes an error with a localized message.
+  const unsupported = (cmd, r) => {
+    if (!String(cmd).startsWith("platform_") || !r || r.code !== "unsupported_on_desktop") return r;
+    const er = new Error(tr("api.unsupported_on_desktop", "Доступно только в приложении на телефоне"));
+    er.code = "unsupported_on_desktop";
+    throw er;
+  };
   const call = (cmd, args) =>
     TAURI
-      ? window.__TAURI__.core.invoke("foca", { cmd, args: args || {} }).catch(e => {
-          throw toErr(e);
-        })
+      ? window.__TAURI__.core.invoke("foca", { cmd, args: args || {} }).then(
+          r => unsupported(cmd, r),
+          e => {
+            throw toErr(e);
+          },
+        )
       : demoBackend.invoke(cmd, args || {});
   // In demo mode commands run synchronously, so a screen may re-render right after the call.
   function run(cmd, args, apply) {
