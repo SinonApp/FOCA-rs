@@ -63,16 +63,19 @@ fn golden() {
             Err(e) => serde_json::json!({ "error": e.to_string() }),
         };
         let exp_path = PathBuf::from(format!("{}.expected.json", f.display()));
-        if update || !exp_path.exists() {
+        // Only an explicit UPDATE_GOLDEN=1 writes expected files: a missing golden fails and
+        // stays missing, so a rerun cannot pass against output it wrote itself.
+        if update {
             let mut s = serde_json::to_string_pretty(&got).unwrap();
             s.push('\n');
             std::fs::write(&exp_path, s).unwrap();
-            if !update {
-                failures.push(format!(
-                    "{}: эталон отсутствовал, создан, проверьте его",
-                    rel(f)
-                ));
-            }
+            continue;
+        }
+        if !exp_path.exists() {
+            failures.push(format!(
+                "{}: golden file is missing; create it with UPDATE_GOLDEN=1 cargo test -p foca-meta --test golden",
+                rel(f)
+            ));
             continue;
         }
         let exp: serde_json::Value =

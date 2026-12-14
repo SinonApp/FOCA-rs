@@ -111,15 +111,17 @@ fn output_is_deterministic_and_matches_golden() {
         // One element per line keeps golden diffs readable.
         let got = f.svg.replace("><", ">\n<") + "\n";
         let path = dir.join(format!("viz-{name}.svg"));
-        if update || !path.exists() {
+        // Only an explicit UPDATE_GOLDEN=1 writes goldens: a missing one fails and stays missing.
+        if update {
             std::fs::write(&path, &got).unwrap();
-            assert!(
-                update,
-                "golden {name} was missing and has been created; review it"
-            );
             continue;
         }
-        let exp = std::fs::read_to_string(&path).unwrap();
+        let exp = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!(
+                "golden viz-{name}.svg is missing ({e}); \
+                 create it with UPDATE_GOLDEN=1 cargo test -p foca-report --test svg"
+            )
+        });
         if exp != got {
             let line = exp
                 .lines()

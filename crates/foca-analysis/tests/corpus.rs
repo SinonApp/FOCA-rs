@@ -110,18 +110,21 @@ fn corpus_golden() {
     let got: serde_json::Value = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
     let exp_path = corpus_dir().join("analysis.expected.json");
     let update = std::env::var("UPDATE_GOLDEN").is_ok_and(|v| v == "1");
-    if update || !exp_path.exists() {
+    // Only an explicit UPDATE_GOLDEN=1 writes the golden: a missing one fails and stays missing.
+    if update {
         let mut s = serde_json::to_string_pretty(&got).unwrap();
         s.push('\n');
         std::fs::write(&exp_path, s).unwrap();
-        assert!(
-            update,
-            "golden file was missing and has been created; review it"
-        );
         return;
     }
-    let exp: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&exp_path).unwrap()).unwrap();
+    let raw = std::fs::read_to_string(&exp_path).unwrap_or_else(|e| {
+        panic!(
+            "golden {} is missing ({e}); \
+             create it with UPDATE_GOLDEN=1 cargo test -p foca-analysis --test corpus",
+            exp_path.display()
+        )
+    });
+    let exp: serde_json::Value = serde_json::from_str(&raw).unwrap();
     if exp != got {
         // Short diff by top-level key.
         let mut diff = Vec::new();
