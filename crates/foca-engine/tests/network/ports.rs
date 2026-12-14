@@ -99,6 +99,7 @@ async fn passive_and_std_make_no_port_connections() {
         .iter()
         .filter(|x| x["type"] == "source" && x["id"] == "ports")
         .collect();
+    assert!(!src.is_empty(), "the ports source reports its state");
     assert!(
         src.iter().all(|x| x["status"] == "off"),
         "the ports source is off outside the active profile: {src:?}"

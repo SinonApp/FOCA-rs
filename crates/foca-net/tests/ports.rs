@@ -179,6 +179,7 @@ async fn out_of_scope_and_excluded_make_zero_connections() {
         .await
         .unwrap_err();
     assert!(e.is_scope_denial(), "{e:?}");
+    assert!(!sink.records().is_empty(), "the refused attempt is logged");
     assert!(
         sink.records().iter().all(|r| r.blocked),
         "{:?}",

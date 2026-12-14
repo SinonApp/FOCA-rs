@@ -164,6 +164,7 @@ async fn full_run(soft404: bool) {
         })
         .collect();
     assert!(bad.is_empty(), "{bad:?}");
+    assert!(!log.is_empty(), "the run is logged");
     assert!(log
         .iter()
         .all(|r| r.module == foca_fuzz::LOG_MODULE && r.access == "active"));

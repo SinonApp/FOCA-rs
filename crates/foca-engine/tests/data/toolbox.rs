@@ -464,12 +464,12 @@ async fn host_tool_stays_on_the_host_and_times_out() {
     .await;
     assert_eq!(v["steps"]["page"]["status"], "error", "{v}");
     let reqs = v["requests"].as_array().unwrap();
-    assert!(
-        reqs.iter()
-            .filter(|r| r["host"] == "elsewhere.test")
-            .all(|r| r["blocked"] == true),
-        "{reqs:?}"
-    );
+    let away: Vec<_> = reqs
+        .iter()
+        .filter(|r| r["host"] == "elsewhere.test")
+        .collect();
+    assert!(!away.is_empty(), "the refused hop is logged: {reqs:?}");
+    assert!(away.iter().all(|r| r["blocked"] == true), "{reqs:?}");
     // a hung page: the budget ends the call with a partial result
     let t0 = Instant::now();
     let v = e

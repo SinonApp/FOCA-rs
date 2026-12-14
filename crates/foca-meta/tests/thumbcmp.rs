@@ -43,9 +43,9 @@ fn garbage_is_none() {
 #[test]
 #[ignore]
 fn real_photos_report() {
-    let Ok(dir) = std::env::var("FOCA_PHOTOS") else {
-        return;
-    };
+    let dir = std::env::var("FOCA_PHOTOS")
+        .expect("set FOCA_PHOTOS to a directory of Photoshop-saved JPEG photos");
+    let mut checked = 0;
     for e in std::fs::read_dir(dir).unwrap().flatten() {
         let p = e.path();
         if p.extension().and_then(|x| x.to_str()) != Some("jpg") {
@@ -60,11 +60,17 @@ fn real_photos_report() {
         .unwrap();
         let t = m.thumbnail.as_ref();
         println!(
-            "{}: миниатюра {} differs={:?} dist={:?}",
+            "{}: thumbnail {} differs={:?} dist={:?}",
             p.display(),
             t.is_some(),
             t.and_then(|t| t.differs),
             t.and_then(|t| thumbnail_distance(&b, &t.data))
         );
+        // These photos carry a thumbnail of the same picture: any "differs" is a false positive.
+        if let Some(t) = t {
+            assert_ne!(t.differs, Some(true), "{}", p.display());
+            checked += 1;
+        }
     }
+    assert!(checked > 0, "no JPEG with an EXIF thumbnail in FOCA_PHOTOS");
 }

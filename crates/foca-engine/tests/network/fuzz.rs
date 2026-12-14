@@ -428,6 +428,7 @@ async fn standard_profile_means_zero_fuzz_requests() {
         "no brute-force requests without the active stage"
     );
     let fe = fuzz_events(&e);
+    assert!(!fe.is_empty(), "the fuzz source reports its state");
     assert!(fe.iter().all(|x| x["status"] == "off"), "{fe:#?}");
     assert!(fuzz_findings(&e.snap(&id).await).is_empty());
 }

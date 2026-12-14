@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get install -y cmake ninja-build
           bash scripts/fetch-ocr-models.sh "$RUNNER_TEMP/tessdata"
-          FOCA_OCR_TESSDATA="$RUNNER_TEMP/tessdata" cargo test -p foca-ocr --features tesseract
+          FOCA_OCR_TESSDATA="$RUNNER_TEMP/tessdata" cargo test -p foca-ocr --features tesseract -- --include-ignored
           cargo clippy -p foca-ocr -p foca-cli --features foca-cli/tesseract --all-targets -- -D warnings
       # Scan pause policy (src-tauri): a pure module, tested without Tauri.
       - run: rustc --edition 2021 --test src-tauri/src/policy.rs -o "$RUNNER_TEMP/policy" && "$RUNNER_TEMP/policy"

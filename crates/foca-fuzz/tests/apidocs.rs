@@ -29,6 +29,7 @@ async fn apidocs_hits_are_summarized_without_values() {
     );
     let rep = Fuzzer::new(net, fast_cfg()).run(&task).await;
     assert_eq!(rep.stop, StopReason::Completed, "{:?}", rep.stats);
+    assert!(!srv.requests().is_empty(), "the server was probed");
     assert!(
         srv.requests()
             .iter()

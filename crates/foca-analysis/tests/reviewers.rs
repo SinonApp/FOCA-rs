@@ -174,12 +174,19 @@ fn reviewers_become_people_with_ad_email() {
 
     let got = serde_json::json!({ "people": ppl });
     let exp = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reviewers.expected.json");
-    if std::env::var("UPDATE_GOLDEN").is_ok_and(|v| v == "1") || !exp.exists() {
+    // Only an explicit UPDATE_GOLDEN=1 writes the expected file: a missing golden must fail, or
+    // the test would compare the output with itself and always pass.
+    if std::env::var("UPDATE_GOLDEN").is_ok_and(|v| v == "1") {
         std::fs::create_dir_all(exp.parent().unwrap()).unwrap();
         std::fs::write(&exp, serde_json::to_string_pretty(&got).unwrap() + "\n").unwrap();
     }
-    let want: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&exp).unwrap()).unwrap();
+    let text = std::fs::read_to_string(&exp).unwrap_or_else(|e| {
+        panic!(
+            "golden {} is missing ({e}); create it with UPDATE_GOLDEN=1 cargo test -p foca-analysis --test reviewers",
+            exp.display()
+        )
+    });
+    let want: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
         got, want,
         "golden mismatch; regenerate with UPDATE_GOLDEN=1 cargo test -p foca-analysis --test reviewers"

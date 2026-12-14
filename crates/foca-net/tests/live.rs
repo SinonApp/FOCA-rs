@@ -27,12 +27,12 @@ async fn live_https_and_dns() {
     assert!(t.contains("IANA"));
     let cfg = DnsConfig::default();
     let dns = HickoryDns::new(&cfg, &n).unwrap();
-    println!("DNS-серверы: {:?}", cfg.effective_servers());
+    println!("DNS servers: {:?}", cfg.effective_servers());
     let r = dns_report(&dns, "iana.org").await;
     println!("{}", serde_json::to_string_pretty(&r).unwrap());
     assert!(r.records.contains_key("A"));
     assert!(r.records.contains_key("NS"));
-    println!("журнал: {} записей", sink.len());
+    println!("log: {} records", sink.len());
 }
 
 #[tokio::test]
@@ -40,13 +40,22 @@ async fn live_https_and_dns() {
 async fn live_ct_and_rdap() {
     let (n, _) = net(Scope::default());
     let ep = ct::CtEndpoints::default();
+    // crt.sh is often overloaded: an error is reported, but an answer must be a real one.
     match ct::crtsh_subdomains(&n, &ep, "iana.org").await {
-        Ok(v) => println!(
-            "crt.sh iana.org: {} имён, напр. {:?}",
-            v.len(),
-            &v[..v.len().min(5)]
-        ),
-        Err(e) => println!("crt.sh: {e}"),
+        Ok(v) => {
+            println!(
+                "crt.sh iana.org: {} names, e.g. {:?}",
+                v.len(),
+                &v[..v.len().min(5)]
+            );
+            assert!(!v.is_empty(), "crt.sh answered without names");
+            assert!(
+                v.iter()
+                    .all(|h| h == "iana.org" || h.ends_with(".iana.org")),
+                "{v:?}"
+            );
+        }
+        Err(e) => println!("crt.sh unavailable: {e}"),
     }
     let v = ct::certspotter_subdomains(&n, &ep, "example.com", None, 1)
         .await
@@ -61,6 +70,8 @@ async fn live_ct_and_rdap() {
     assert!(!i.asns.is_empty());
     let d = rdap::domain_info(&n, &re, "example.com").await.unwrap();
     println!("{d:?}");
+    assert!(d.domain.eq_ignore_ascii_case("example.com"), "{d:?}");
+    assert!(!d.nameservers.is_empty(), "{d:?}");
 }
 
 /// zonetransfer.me deliberately allows AXFR (a training domain by digi.ninja).
@@ -77,7 +88,7 @@ async fn live_axfr_zonetransfer_me() {
         .unwrap();
     for r in &rs {
         println!(
-            "{} ok={} записей={} err={:?}",
+            "{} ok={} records={} err={:?}",
             r.server,
             r.ok,
             r.records.len(),

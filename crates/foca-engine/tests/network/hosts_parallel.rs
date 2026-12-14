@@ -315,9 +315,24 @@ async fn stage_skip_reaches_every_worker() {
     );
 }
 
-/// Listener that accepts and holds connections without a greeting (banner reads wait).
-async fn silent(ip: &str, port: u16) {
-    let l = TcpListener::bind((ip, port)).await.unwrap();
+/// Two silent listeners on the same port of 127.0.0.1 and 127.0.0.3. The port comes from binding
+/// port 0 and stays bound from then on (no free-then-rebind window another process could take);
+/// if 127.0.0.3 happens to hold that port already, another port is picked.
+async fn silent_pair() -> u16 {
+    for _ in 0..20 {
+        let a = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = a.local_addr().unwrap().port();
+        if let Ok(b) = TcpListener::bind(("127.0.0.3", port)).await {
+            silent(a);
+            silent(b);
+            return port;
+        }
+    }
+    panic!("no port free on both 127.0.0.1 and 127.0.0.3");
+}
+
+/// Accepts and holds connections without a greeting (banner reads wait).
+fn silent(l: TcpListener) {
     tokio::spawn(async move {
         while let Ok((s, _)) = l.accept().await {
             tokio::spawn(async move {
@@ -349,11 +364,7 @@ async fn port_scan_runs_hosts_concurrently() {
         pause_at,
         keys,
     };
-    let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = probe.local_addr().unwrap().port();
-    drop(probe);
-    silent("127.0.0.1", port).await;
-    silent("127.0.0.3", port).await;
+    let port = silent_pair().await;
     e.call(
         "settings_set",
         json!({ "patch": { "net": { "rps": 0, "hosts_parallel": 4 },

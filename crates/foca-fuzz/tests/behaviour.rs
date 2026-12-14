@@ -64,6 +64,7 @@ async fn calibration_soft404_random_body() {
         .filter(|f| f.reason == FilterReason::Soft404)
         .collect();
     assert_eq!(soft.len() as u64, rep.stats.filtered_calibration);
+    assert!(!soft.is_empty(), "calibration filters the soft-404 answers");
     assert!(soft
         .iter()
         .all(|f| f.status == 200 && f.size > 0 && !f.url.ends_with("/real.pdf")));
