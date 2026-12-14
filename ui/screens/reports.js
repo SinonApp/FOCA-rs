@@ -481,7 +481,7 @@
       const n = (F.project ? F.project.name : "target").split(".")[0];
       return [n, `${n}2025`, `${n}2026`, `${n}123`].filter(Boolean);
     }
-    if (id === "emails") return F.db.emails.map(e => e.addr);
+    if (id === "emails") return F.sel.personalEmails();
     if (id === "paths")
       return F.db.paths
         .map(p => p.path)

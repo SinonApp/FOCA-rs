@@ -1196,7 +1196,27 @@
     RQ.key = null;
   };
 
+  // Personal e-mail addresses: the e-mail dictionary of the core export (foca-report DictKind::Emails),
+  // the copy action and the dictionary counter all use this one list. Role mailboxes (info@, hr@) are not
+  // people and stay out, also when a person card lists one.
+  const personalEmails = () => {
+    const db = F.db || {};
+    const role = new Set((db.emails || []).filter(e => e.role).map(e => String(e.addr || "").toLowerCase()));
+    const out = [];
+    const seen = new Set();
+    const add = a => {
+      const k = String(a || "").toLowerCase();
+      if (!k || role.has(k) || seen.has(k)) return;
+      seen.add(k);
+      out.push(String(a));
+    };
+    (db.emails || []).filter(e => !e.role).forEach(e => add(e.addr));
+    (db.people || []).forEach(p => (p.emails || []).forEach(add));
+    return out;
+  };
+
   F.sel = {
+    personalEmails,
     counts,
     risk,
     scope,

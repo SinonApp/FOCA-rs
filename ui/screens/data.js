@@ -624,10 +624,10 @@
     });
   };
   F.actions["dt-mail-copy"] = () => {
-    const t = emails.map(e => e.addr).join("\n");
-    F.clipCopy(t);
+    const list = F.sel.personalEmails();
+    F.clipCopy(list.join("\n"));
     F.snack(
-      `${F.t("data.copied", "Скопировано:")} ${plural(emails.length, F.t("data.address", "адрес"), F.t("data.addresses_2", "адреса"), F.t("data.address_many", "адресов"))}${F.clipAutoClear() ? F.t("data.clipboard_clears_30_s", " · буфер очистится через 30 с") : ""}`,
+      `${F.t("data.copied", "Скопировано:")} ${plural(list.length, F.t("data.address", "адрес"), F.t("data.addresses_2", "адреса"), F.t("data.address_many", "адресов"))}${F.clipAutoClear() ? F.t("data.clipboard_clears_30_s", " · буфер очистится через 30 с") : ""}`,
     );
   };
   F.actions["dt-mail-export"] = () => {
@@ -635,7 +635,7 @@
       return F.exportSheet({
         kind: "emails",
         title: F.t("data.export_e_mail_dictionary", "Экспорт словаря e-mail"),
-        count: emails.length,
+        count: F.sel.personalEmails().length,
       });
     F.snack(
       `${F.t("data.dictionary_n_saved_downloads_txt", { n: plural(emails.length, F.t("data.address", "адрес"), F.t("data.addresses_2", "адреса"), F.t("data.address_many", "адресов")), demo: F.isDemo ? F.t("data.demo", ", демо") : "" }, "Словарь ({n}) сохранён в Загрузки (TXT{demo})")}`,
