@@ -173,7 +173,9 @@ class ScanService : Service() {
       val i = Intent(ctx, MainActivity::class.java)
         .putExtra(EXTRA_ROUTE, route)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      return PendingIntent.getActivity(ctx, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+      // One PendingIntent per route: a shared request code let the interrupted-scan notification
+      // rewrite the route of the running re-analysis notification (FLAG_UPDATE_CURRENT) and vice versa.
+      return PendingIntent.getActivity(ctx, 1 + (route.hashCode() and 0xffff), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     fun build(ctx: Context, n: ScanNote, stopping: Boolean = false): Notification {
@@ -228,26 +230,64 @@ class ScanService : Service() {
       } catch (_: Throwable) {}
     }
 
+    /**
+     * The service went away while the scan still runs (destroyed by the system, dataSync timeout,
+     * refused start): it is started again once the app is on screen ([reclaim]).
+     */
+    @Volatile private var lost = false
+    /** The next successful startForeground reports `reclaimed` to Rust (its service state said gone). */
+    @Volatile private var reportReclaim = false
+
     /** Starts the service from Rust on the `started` event; returns `null` on success, otherwise the error text. */
     fun start(ctx: Context, n: ScanNote): String? {
       note = n
       wanted = true
       markScan(ctx, true)
       clearInterrupted(ctx)
-      return try {
-        ContextCompat.startForegroundService(ctx, Intent(ctx, ScanService::class.java).setAction(ACTION_START))
-        FLog.i("ScanService.start: startForegroundService ок (running=$running)")
-        RecentsGuard.onEvent(ctx, RecentsEvent.SCAN_START)
-        null
-      } catch (e: Throwable) {
-        // ForegroundServiceStartNotAllowedException (Android 12+, app in the background) and similar.
-        FLog.e("ScanService.start: startForegroundService отклонён", e)
-        e.toString()
+      return startAttempt(ctx.applicationContext, 0)
+    }
+
+    /**
+     * One startForegroundService call. A refusal (ForegroundServiceStartNotAllowedException on
+     * Android 12+ in the background and the like) is retried once after [FgsLogic.RETRY_DELAY_MS];
+     * when the retry fails too, Rust gets `service/failed` and the UI a visible notice.
+     */
+    private fun startAttempt(ctx: Context, attempt: Int): String? = try {
+      ContextCompat.startForegroundService(ctx, Intent(ctx, ScanService::class.java).setAction(ACTION_START))
+      FLog.i("ScanService.start: startForegroundService ок (попытка ${attempt + 1}, running=$running)")
+      RecentsGuard.onEvent(ctx, RecentsEvent.SCAN_START)
+      null
+    } catch (e: Throwable) {
+      FLog.e("ScanService.start: startForegroundService отклонён (попытка ${attempt + 1})", e)
+      startFailed(ctx, attempt, e.toString())
+      e.toString()
+    }
+
+    /** A start attempt failed (the call itself or startForeground in onStartCommand). */
+    private fun startFailed(ctx: Context, attempt: Int, error: String) {
+      lost = true
+      if (wanted && FgsLogic.retry(attempt)) {
+        reportReclaim = true
+        main.postDelayed({ if (wanted && !running) startAttempt(ctx, attempt + 1) }, FgsLogic.RETRY_DELAY_MS)
+        return
       }
+      FLog.e("ScanService: сервис скана не запущен после повтора: $error")
+      FocaBus.send(JSObject().put("kind", "service").put("action", "failed").put("error", error))
+      UiEvents.emit("fgs_failed")
+    }
+
+    /** Starts the service again when the app is on screen and the scan lost it ([FgsLogic.reclaim]). */
+    fun reclaim(ctx: Context, why: String) {
+      if (!FgsLogic.reclaim(wanted, running, lost, visible = true)) return
+      FLog.w("ScanService: сервис потерян во время скана, запускаю снова ($why)")
+      reportReclaim = true
+      startAttempt(ctx.applicationContext, 0)
     }
 
     fun stop(ctx: Context) {
       wanted = false
+      lost = false
+      reportReclaim = false
       FocaDirect.headlessScan = false
       markScan(ctx, false)
       FLog.i("ScanService.stop (running=$running)")
@@ -310,12 +350,19 @@ class ScanService : Service() {
       ServiceCompat.startForeground(this, NOTIF_ID, build(this, note), type)
       running = true
       instance = this
+      lost = false
+      if (reportReclaim) {
+        reportReclaim = false
+        // Rust marked the service gone (failed, destroyed or timed out): it takes it back and resumes updates.
+        FocaBus.send(JSObject().put("kind", "service").put("action", "reclaimed"))
+      }
       FLog.i("ScanService: startForeground(dataSync) ок, уведомления ${if (NotificationManagerCompat.from(this).areNotificationsEnabled()) "разрешены" else "ЗАПРЕЩЕНЫ (сервис работает, но уведомления не видно)"}")
     } catch (e: Throwable) {
       // ForegroundServiceStartNotAllowedException / missing type permission: without the service the process is killed in the background.
       FLog.e("ScanService: startForeground не удался", e)
       running = false
       stopSelf()
+      startFailed(applicationContext, if (reportReclaim) FgsLogic.MAX_RETRIES else 0, e.toString())
       return START_NOT_STICKY
     }
     if (decision == ServiceStart.FOREGROUND_THEN_STOP) { shutdown(); return START_NOT_STICKY } // the scan ended before the service started
@@ -368,6 +415,7 @@ class ScanService : Service() {
   override fun onTimeout(startId: Int, fgsType: Int) {
     FLog.w("ScanService.onTimeout(fgsType=$fgsType): лимит dataSync исчерпан")
     FocaBus.send(JSObject().put("kind", "service").put("action", "timeout"))
+    if (wanted) lost = true
     shutdown()
   }
 
@@ -376,6 +424,7 @@ class ScanService : Service() {
   override fun onTimeout(startId: Int) {
     FLog.w("ScanService.onTimeout: лимит времени")
     FocaBus.send(JSObject().put("kind", "service").put("action", "timeout"))
+    if (wanted) lost = true
     shutdown()
   }
 
@@ -390,7 +439,16 @@ class ScanService : Service() {
     releaseWake()
     running = false
     if (instance === this) instance = null
-    if (was) FocaBus.send(JSObject().put("kind", "service").put("action", "destroyed"))
+    if (was) {
+      FocaBus.send(JSObject().put("kind", "service").put("action", "destroyed"))
+      // Destroyed while the scan still runs (not our own shutdown): take it back when the app is shown.
+      if (wanted) {
+        lost = true
+        if (androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+          main.post { reclaim(applicationContext, "уничтожен системой") }
+        }
+      }
+    }
     super.onDestroy()
   }
 }

@@ -26,6 +26,7 @@ import app.sinon.focars.platform.RecentsGuard
 import app.sinon.focars.platform.RenderFetcher
 import app.sinon.focars.platform.ScanService
 import app.sinon.focars.platform.ShareInbox
+import app.sinon.focars.platform.UiEvents
 import kotlin.math.roundToInt
 
 /**
@@ -140,6 +141,8 @@ class MainActivity : TauriActivity() {
     FLog.d("MainActivity.onResume")
     attachBack("onResume")
     RecentsGuard.onEvent(this, RecentsEvent.RESUME)
+    // A scan whose foreground service the system took away (timeout, destroyed, refused start) gets it back here.
+    ScanService.reclaim(this, "приложение на экране")
   }
   override fun onPause() {
     super.onPause()
@@ -161,6 +164,7 @@ class MainActivity : TauriActivity() {
     main.removeCallbacksAndMessages(null)
     chrome?.cancelAll()
     chrome = null
+    UiEvents.bind(null)
     web = null
     super.onDestroy()
   }
@@ -215,6 +219,7 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     web = webView
+    UiEvents.bind(webView)
     try { RenderFetcher.bindActivity(this) } catch (_: Throwable) {}
     FLog.i("MainActivity: WebView создан")
     // Tauri plugins (AppPlugin with its own Back callback) are created around the WebView; register on top of them.

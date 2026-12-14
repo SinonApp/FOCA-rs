@@ -1665,6 +1665,16 @@
       // A rolled back optimistic change re-renders every live screen, even one that ignores data events.
       F.on("db", d => liveRefresh("db", d, !!(d && d.rollback)), { late: true });
       F.on("net", d => liveRefresh("net", d), { late: true });
+      // Android refused the scan foreground service twice: the scan may be killed in the background.
+      F.on("fgs_failed", () =>
+        F.snack(
+          F.t(
+            "core.fgs_failed",
+            "Android не разрешил фоновую службу скана: в фоне скан может остановиться. Держите приложение открытым или снимите ограничения батареи.",
+          ),
+          { ms: 10000 },
+        ),
+      );
     }
     // The fingerprint session closes when the app goes to background.
     document.addEventListener("visibilitychange", () => {

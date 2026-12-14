@@ -114,6 +114,7 @@
   "core.scan_running": "Scan running",
   "core.resume": "Resume",
   "core.pause": "Pause",
+  "core.fgs_failed": "Android refused the background scan service: the scan may stop in the background. Keep the app open or lift its battery restrictions.",
   "core.undo": "Undo",
   "core.secrets_open": "Secrets open ·",
   "core.biometrics_unavailable": "Biometrics unavailable",
