@@ -233,18 +233,17 @@
     },
     {
      "path": "crates/foca-recon/data/favicons_md5.tsv",
-     "bytes": 42035,
-     "sha256": "7603060dbed1fd1ed9142487f84c42b1e33e379b25beeab57de190aa2d8b3516"
+     "bytes": 42092,
+     "sha256": "c72eb0394ae7feda2a399ab0c01091a010ee1dd868cc91020f4dd6265024c5d7"
     }
    ],
    "stats": {
     "banner_fingerprints_upstream": 1076,
     "banner_fingerprints_kept": 1062,
     "skipped": {
-     "size": 14,
-     "empty_body": 1
+     "size": 14
     },
-    "favicon_md5": 644
+    "favicon_md5": 645
    }
   },
   "retire": {
