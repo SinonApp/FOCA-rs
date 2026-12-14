@@ -80,3 +80,30 @@ async fn scope_add_hosts_dry_run_then_add_and_scan_only_them() {
         .unwrap_err();
     assert_eq!(err.code, "bad_args");
 }
+
+/// An exclusion the scope checker cannot parse is refused, not silently dropped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unusable_exclusion_is_refused() {
+    let e = env(0).await;
+    let id = e.project("example.test").await;
+    let err = e
+        .err(
+            "scope_set",
+            json!({ "project": id, "scope": { "excl": ["vpn.example.test", "*.bad*name"] } }),
+        )
+        .await;
+    assert_eq!(err.code, "bad_args");
+    assert!(err.message.contains("*.bad*name"), "{}", err.message);
+    let sc = e.call("scope_get", json!({ "project": id })).await;
+    assert!(
+        !sc.to_string().contains("vpn.example.test"),
+        "nothing stored on error: {sc}"
+    );
+    let err = e
+        .err(
+            "project_create",
+            json!({ "name": "x", "targets": ["example.test"], "excludes": ["203.0.113.0/99"] }),
+        )
+        .await;
+    assert_eq!(err.code, "bad_args");
+}

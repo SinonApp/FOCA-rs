@@ -224,6 +224,19 @@ pub struct ScopeDto {
     pub excl: Vec<String>,
 }
 
+impl ScopeDto {
+    /// Exclusions that are not a host, IP, CIDR, range, URL or `host:port` (blank entries are
+    /// ignored). Such entries would be dropped by the conversion to [`Scope`], so callers that
+    /// store a scope must refuse them instead.
+    pub fn invalid_exclusions(&self) -> Vec<String> {
+        self.excl
+            .iter()
+            .filter(|x| !x.trim().is_empty() && parse_excl_entry(x).is_none())
+            .cloned()
+            .collect()
+    }
+}
+
 fn parse_excl_entry(raw: &str) -> Option<Target> {
     let s = raw.trim();
     if s.is_empty() {
@@ -954,6 +967,28 @@ pub const SNAPSHOT_KEYS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unusable_exclusions_are_reported() {
+        let sc = ScopeDto {
+            excl: vec![
+                "vpn.example.com".into(),
+                "203.0.113.0/24".into(),
+                "198.51.100.1-198.51.100.9".into(),
+                "mail.example.com:443".into(),
+                "[2001:db8::1]:443".into(),
+                " ".into(),
+                "*.bad*name".into(),
+                "203.0.113.0/99".into(),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            sc.invalid_exclusions(),
+            vec!["*.bad*name".to_string(), "203.0.113.0/99".to_string()]
+        );
+        assert_eq!(Scope::from(&sc).excludes.len(), 5);
+    }
 
     #[test]
     fn secret_value_masked_in_debug_display() {

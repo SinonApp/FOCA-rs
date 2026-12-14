@@ -50,6 +50,10 @@ pub(crate) fn project_create(core: &Core, a: &Value) -> CmdResult {
             })
             .unwrap_or_default(),
     };
+    check_exclusions(&ScopeDto {
+        excl: req.excludes.clone(),
+        ..Default::default()
+    })?;
     let s = core.store().create_project(&req)?;
     let db = core.db(&s.id)?;
     let db = lock(&db);
@@ -61,6 +65,22 @@ pub(crate) fn project_create(core: &Core, a: &Value) -> CmdResult {
     }
     db.scope_set(&sc)?;
     Ok(serde_json::to_value(core.summary_of(&db)?)?)
+}
+
+/// Refuses exclusions the scope checker cannot use: silently dropping one would let a scan
+/// reach a host the user meant to exclude.
+fn check_exclusions(sc: &ScopeDto) -> Result<(), CmdError> {
+    let bad = sc.invalid_exclusions();
+    if bad.is_empty() {
+        return Ok(());
+    }
+    Err(CmdError::new(
+        "bad_args",
+        format!(
+            "Исключения не распознаны (нужен хост, IP, CIDR, диапазон или URL): {}",
+            bad.join(", ")
+        ),
+    ))
 }
 
 impl Engine {
@@ -111,6 +131,7 @@ impl Engine {
             }
         }
         let sc: ScopeDto = serde_json::from_value(cur)?;
+        check_exclusions(&sc)?;
         let out = db.scope_set(&sc)?;
         drop(db);
         // a running scan of this project picks up new exclusions immediately
