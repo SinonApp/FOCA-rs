@@ -571,12 +571,23 @@ fn dict_values(
             };
             foca_analysis::wordlist::generate_context(snap, &wopts)
         }
-        DictKind::Emails => snap
-            .emails
-            .iter()
-            .map(|e| e.addr.clone())
-            .chain(snap.people.iter().flat_map(|p| p.emails.iter().cloned()))
-            .collect(),
+        DictKind::Emails => {
+            // Role mailboxes (info@, hr@) are not people: the dictionary matches the address
+            // count and the copy action of the E-mail screen, which leave them out too.
+            let role: BTreeSet<String> = snap
+                .emails
+                .iter()
+                .filter(|e| e.role)
+                .map(|e| e.addr.to_lowercase())
+                .collect();
+            snap.emails
+                .iter()
+                .filter(|e| !e.role)
+                .map(|e| e.addr.clone())
+                .chain(snap.people.iter().flat_map(|p| p.emails.iter().cloned()))
+                .filter(|a| !role.contains(&a.to_lowercase()))
+                .collect()
+        }
         DictKind::Paths => snap
             .paths
             .iter()
@@ -2024,5 +2035,36 @@ mod tests {
         )
         .unwrap();
         assert!(g.contains("F-1 Live") && !g.contains("F-4"), "{g}");
+    }
+
+    #[test]
+    fn email_dictionary_leaves_role_mailboxes_out() {
+        let mut snap = Snapshot::default();
+        for (addr, role) in [
+            ("info@contoso.example", true),
+            ("i.petrov@contoso.example", false),
+        ] {
+            snap.emails.push(foca_core::api::Email {
+                addr: addr.into(),
+                role,
+                ..Default::default()
+            });
+        }
+        snap.people.push(foca_core::api::Person {
+            login: "info".into(),
+            emails: vec![
+                "INFO@contoso.example".into(),
+                "o.ivanova@contoso.example".into(),
+            ],
+            ..Default::default()
+        });
+        let o = ExportOptions {
+            dict: Some(DictKind::Emails),
+            ..Default::default()
+        };
+        let txt =
+            String::from_utf8(export(&snap, ExportKind::Emails, ExportFormat::Dict, &o).bytes)
+                .unwrap();
+        assert_eq!(txt, "i.petrov@contoso.example\no.ivanova@contoso.example\n");
     }
 }
