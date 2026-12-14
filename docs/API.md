@@ -282,7 +282,7 @@ project name, current stage, percentage, "Open" → `#/p/scan`, "Stop" → `scan
 with reason `android`, resumable via "Resume".
 
 **`net` event** (`listen("net")`, Android app only): `{ online, transport: "wifi"|"cellular"|"ethernet"|"other"|"none",
-vpn, metered, battery, charging, thermal, paused /* environment pause reason */, user_paused, action: { type: "pause"|"resume"|"stop", reason } | null }`.
+vpn, metered, battery, charging, thermal, paused /* environment pause reason */, user_paused, service_running /* foreground scan service alive */, action: { type: "pause"|"resume"|"stop", reason } | null }`.
 Environment-driven pauses are controlled exclusively by the core (`src-tauri/src/policy.rs`, driven by
 `settings.power`/`settings.net`): offline → `offline`; `wifi_only` on cellular → `wifi`; battery below `batt` while not
 charging (`batt_action: "stop"` stops the scan), `charge_only` while unplugged, overheating with `heat` → `thermal`
