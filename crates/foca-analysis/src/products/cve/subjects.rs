@@ -97,15 +97,15 @@ pub fn annotate(a: &mut Analysis, db: &CveDb) {
     let dates = doc_dates(a);
     for s in &mut a.software {
         s.last_doc = dates.get(&s.id).and_then(|d| d.0.clone());
-        if !crate::vercmp::has_patch_precision(&s.ver) {
+        let Some(ver) = crate::vercmp::patch_version(&s.name, &s.ver) else {
             s.cve_sum = None;
             s.cve = 0;
             s.cves.clear();
             continue;
-        }
+        };
         s.cve_sum = db.lookup(&CveQuery {
             keys: s.cpe.clone(),
-            version: Some(s.ver.clone()),
+            version: Some(ver),
             source: "meta".into(),
             until_year: year_of(s.last_doc.as_deref()),
             ..Default::default()
@@ -128,13 +128,13 @@ pub fn annotate(a: &mut Analysis, db: &CveDb) {
     }
     for o in &mut a.os {
         o.last_doc = dates.get(&o.id).and_then(|d| d.0.clone());
-        if !crate::vercmp::has_patch_precision(&o.ver) {
+        let Some(ver) = crate::vercmp::patch_version(&o.name, &o.ver) else {
             o.cve_sum = None;
             continue;
-        }
+        };
         o.cve_sum = db.lookup(&CveQuery {
             keys: o.cpe.clone(),
-            version: Some(o.ver.clone()),
+            version: Some(ver),
             source: "meta".into(),
             until_year: year_of(o.last_doc.as_deref()),
             ..Default::default()
@@ -153,7 +153,7 @@ pub fn doc_matches(a: &Analysis, db: &CveDb) -> Vec<CveMatch> {
         .iter()
         .filter(|s| {
             !matches!(s.kind.as_str(), "camera" | "scanner")
-                && crate::vercmp::has_patch_precision(&s.ver)
+                && crate::vercmp::patch_version(&s.name, &s.ver).is_some()
         })
         .map(|s| {
             (
@@ -167,7 +167,7 @@ pub fn doc_matches(a: &Analysis, db: &CveDb) -> Vec<CveMatch> {
         })
         .chain(
             a.os.iter()
-                .filter(|o| crate::vercmp::has_patch_precision(&o.ver))
+                .filter(|o| crate::vercmp::patch_version(&o.name, &o.ver).is_some())
                 .map(|o| {
                     (
                         SubjectKind::Os,
@@ -187,7 +187,7 @@ pub fn doc_matches(a: &Analysis, db: &CveDb) -> Vec<CveMatch> {
         let until_year = year_of(last_doc.as_deref());
         let Some(summary) = db.lookup(&CveQuery {
             keys: cpe.clone(),
-            version: Some(ver.clone()),
+            version: crate::vercmp::patch_version(name, ver),
             source: "meta".into(),
             until_year,
             ..Default::default()

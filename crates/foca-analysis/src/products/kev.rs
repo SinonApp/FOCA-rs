@@ -411,12 +411,7 @@ pub struct KevMatch {
 /// (`Host.tech`, comma-separated), filtered by the unified version-precision policy
 /// (`eol || has_patch_precision`).
 pub fn subjects_from(a: &Analysis) -> Vec<KevSubject> {
-    let has_patch = |name: &str, ver: &str| {
-        crate::vercmp::has_patch_precision(ver)
-            || crate::vercmp::extract_semver(name, ver)
-                .as_deref()
-                .is_some_and(crate::vercmp::has_patch_precision)
-    };
+    let has_patch = |name: &str, ver: &str| crate::vercmp::patch_version(name, ver).is_some();
     let mut out: Vec<KevSubject> = a
         .software
         .iter()

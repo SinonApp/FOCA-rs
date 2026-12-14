@@ -122,6 +122,22 @@ pub fn finding_extras(f: &mut Value, sev_overridden: bool) {
     f["sev_overridden"] = json!(sev_overridden);
 }
 
+/// `match_note` of a software or OS card (`eol_coarse` | `version_coarse`, see
+/// [`foca_analysis::vercmp::match_note`]): only for products the CVE table tracks (a CPE key).
+pub fn add_match_note(x: &mut Value) {
+    let tracked = x["cpe"].as_array().is_some_and(|c| !c.is_empty());
+    let note = tracked
+        .then(|| {
+            foca_analysis::vercmp::match_note(
+                x["name"].as_str().unwrap_or(""),
+                x["ver"].as_str().unwrap_or(""),
+                x["eol"].as_bool().unwrap_or(false),
+            )
+        })
+        .flatten();
+    x["match_note"] = note.map_or(Value::Null, |n| json!(n));
+}
+
 pub fn standards_json(rule: &str) -> Value {
     match foca_analysis::standards::Standards::builtin().for_rule(rule) {
         Some(r) if !r.is_empty() => json!({
@@ -379,6 +395,14 @@ impl Engine {
                 f["standards"] = standards_json(f["provenance"]["rule"].as_str().unwrap_or(""));
                 if let Some(q) = cve_query(f) {
                     f["cve_query"] = q;
+                }
+            }
+        }
+        // software and OS cards: say why a product with CVE data has no CVE match
+        for key in ["software", "os"] {
+            if let Some(arr) = v[key].as_array_mut() {
+                for x in arr {
+                    add_match_note(x);
                 }
             }
         }
@@ -656,6 +680,23 @@ mod tests {
         let mut none = json!({ "cve": [], "cvss": null });
         finding_extras(&mut none, false);
         assert_eq!(none["cvss_estimated"], json!(false));
+    }
+
+    #[test]
+    fn coarse_versions_get_an_explicit_match_note() {
+        let mut mac =
+            json!({ "name": "macOS", "ver": "15.6", "eol": false, "cpe": ["apple:macos"] });
+        add_match_note(&mut mac);
+        assert_eq!(mac["match_note"], json!("version_coarse"));
+        let mut win = json!({ "name": "Windows 7", "ver": "6.1", "eol": true, "cpe": ["microsoft:windows_7"] });
+        add_match_note(&mut win);
+        assert_eq!(win["match_note"], json!("eol_coarse"));
+        let mut ok = json!({ "name": "Chromium", "ver": "120.0.6099.71", "eol": false, "cpe": ["google:chrome"] });
+        add_match_note(&mut ok);
+        assert!(ok["match_note"].is_null());
+        let mut untracked = json!({ "name": "Greenshot", "ver": "1.2", "eol": false });
+        add_match_note(&mut untracked);
+        assert!(untracked["match_note"].is_null());
     }
 
     #[test]

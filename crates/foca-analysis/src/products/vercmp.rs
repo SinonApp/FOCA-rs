@@ -78,6 +78,30 @@ pub fn extract_semver(name: &str, explicit_ver: &str) -> Option<String> {
 /// e.g. `3.3.5`, `0.12.4`, `15.6.1`, `7.0.3.1`, `1.0.2k`, `8.3.6-1ubuntu2`, `10.2p1`).
 /// Marketing years (`2021`), single majors (`m152`, `22`), and two-segment versions (`10.0`,
 /// `15.6`, `26.0`) return `false`.
+/// The version CVE ranges are matched with: the version field, else a version in the display
+/// name (`Chromium 120.0.6099.71`), when it carries patch precision. One policy for KEV
+/// subjects, NVD findings and the CVE pills of the software and OS cards.
+pub fn patch_version(name: &str, ver: &str) -> Option<String> {
+    if has_patch_precision(ver) {
+        return Some(ver.trim().to_string());
+    }
+    extract_semver(name, ver).filter(|v| has_patch_precision(v))
+}
+
+/// Why a product with CVE data has no CVE match: `eol_coarse` (end of life, the version is too
+/// coarse for NVD ranges; KEV and end-of-life findings still cover it) or `version_coarse`
+/// (`macOS 15.6`, `Windows 10.0`: no match is not the same as no known CVEs). `None` when the
+/// version can be matched.
+pub fn match_note(name: &str, ver: &str, eol: bool) -> Option<&'static str> {
+    if patch_version(name, ver).is_some() {
+        None
+    } else if eol {
+        Some("eol_coarse")
+    } else {
+        Some("version_coarse")
+    }
+}
+
 pub fn has_patch_precision(ver: &str) -> bool {
     let v = ver.trim().trim_start_matches(['v', 'V', 'm', 'M']);
     if v.is_empty() {
@@ -188,6 +212,26 @@ mod tests {
             extract_semver("Microsoft Word (Microsoft 365)", "365"),
             None
         );
+    }
+
+    #[test]
+    fn one_version_policy_for_kev_nvd_and_cards() {
+        assert_eq!(patch_version("Nginx", "1.18.0").as_deref(), Some("1.18.0"));
+        assert_eq!(
+            patch_version("Apache HTTP Server 2.4.41", "").as_deref(),
+            Some("2.4.41")
+        );
+        assert_eq!(patch_version("macOS", "15.6"), None);
+        assert_eq!(match_note("macOS", "15.6", false), Some("version_coarse"));
+        assert_eq!(
+            match_note("Windows NT", "10.0", false),
+            Some("version_coarse")
+        );
+        assert_eq!(
+            match_note("Microsoft Office Word 2010", "2010", true),
+            Some("eol_coarse")
+        );
+        assert_eq!(match_note("OpenSSL", "1.1.1w", false), None);
     }
 
     #[test]
