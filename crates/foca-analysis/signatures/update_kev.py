@@ -17,14 +17,15 @@ Output format (UTF-8, gzip, deterministic: sorted by CVE, mtime 0):
 `R` marks `knownRansomwareCampaignUse == "Known"`.
 """
 
-import gzip
-import io
 import json
 import pathlib
 import re
 import sys
 import tomllib
 import urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "tools"))
+import sigsrc  # noqa: E402
 
 URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 HERE = pathlib.Path(__file__).resolve().parent
@@ -61,12 +62,10 @@ def main() -> None:
     head = (f"# cisa-kev catalog={feed['catalogVersion']} released={feed['dateReleased'][:10]} "
             f"total={feed['count']} kept={len(rows)}")
     text = "\n".join([head, *rows]) + "\n"
-    buf = io.BytesIO()
-    with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=9, mtime=0, filename="") as g:
-        g.write(text.encode("utf-8"))
     out = HERE / "kev.tsv.gz"
-    out.write_bytes(buf.getvalue())
-    print(f"{out.name}: {len(rows)} of {feed['count']} records, {out.stat().st_size} bytes ({head})")
+    # Temp file plus rename: an interrupted run leaves the previous snapshot intact.
+    size = sigsrc.write_gz(out, text)
+    print(f"{out.name}: {len(rows)} of {feed['count']} records, {size} bytes ({head})")
 
 
 if __name__ == "__main__":

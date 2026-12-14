@@ -4,13 +4,20 @@
 Run: python3 crates/foca-analysis/signatures/tools/test_sig_guards.py
 """
 
+import gzip
+import json
+import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import sigsrc  # noqa: E402
+import update_kev  # noqa: E402
 import update_kev_enrich  # noqa: E402
 import update_nvd  # noqa: E402
 import update_recog  # noqa: E402
@@ -41,6 +48,44 @@ class AtomicWriteTests(unittest.TestCase):
             sigsrc.atomic_write_all({a: "x", b: sigsrc.gz_bytes("y")})
             self.assertEqual(a.read_text("utf-8"), "x")
             self.assertEqual(b.read_bytes(), sigsrc.gz_bytes("y"))
+
+
+class KevSnapshotWriteTests(unittest.TestCase):
+    FEED = {
+        "catalogVersion": "2026.12.01", "dateReleased": "2026-12-01T00:00:00Z", "count": 1,
+        "vulnerabilities": [{
+            "cveID": "CVE-2021-0001", "vendorProject": "Microsoft", "product": "Exchange Server",
+            "dateAdded": "2021-03-03", "knownRansomwareCampaignUse": "Known",
+            "vulnerabilityName": "Example remote code execution",
+        }],
+    }
+
+    def run_update(self, d):
+        here = pathlib.Path(d)
+        shutil.copy(update_kev.HERE / "kev_products.toml", here / "kev_products.toml")
+        feed = here / "feed.json"
+        feed.write_text(json.dumps(self.FEED), "utf-8")
+        with mock.patch.object(update_kev, "HERE", here), \
+                mock.patch.object(sys, "argv", ["update_kev.py", str(feed)]):
+            update_kev.main()
+        return here / "kev.tsv.gz"
+
+    def test_snapshot_is_written_deterministically(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = self.run_update(d)
+            text = gzip.decompress(out.read_bytes()).decode("utf-8")
+            self.assertTrue(text.startswith("# cisa-kev catalog=2026.12.01"), text)
+            self.assertEqual(out.read_bytes(), sigsrc.gz_bytes(text))
+
+    def test_interrupted_write_keeps_previous_snapshot(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d) / "kev.tsv.gz"
+            out.write_bytes(b"previous")
+            with mock.patch.object(os, "replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    self.run_update(d)
+            self.assertEqual(out.read_bytes(), b"previous")
+            self.assertFalse([x.name for x in pathlib.Path(d).iterdir() if x.suffix == ".tmp"])
 
 
 class NvdCompletenessTests(unittest.TestCase):
