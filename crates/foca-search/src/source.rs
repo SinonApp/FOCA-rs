@@ -245,6 +245,12 @@ pub fn limit_message(id: &str) -> String {
     }
 }
 
+/// Note of a source that kept what it had collected when a later request failed (status `ok`,
+/// partial result).
+pub fn partial_note(err: &NetError) -> String {
+    format!("часть запросов не удалась ({err}): собранное сохранено")
+}
+
 /// Returns the `limit` text for a final HTTP 429 or 503 (overloaded or throttling service).
 pub fn limit_message_status(id: &str, status: u16) -> String {
     if status == 503 {

@@ -331,6 +331,8 @@ impl DocumentSource for UrlSource {
             let id = self.id();
             let mut col = Collector::new(ctx);
             let t = Duration::from_secs(40);
+            // The error that ended paging early after something was collected: the result is partial.
+            let mut partial: Option<NetError> = None;
             match self.kind {
                 UrlKind::Otx => {
                     for page in 1..=self.max_pages.max(1) {
@@ -351,12 +353,16 @@ impl DocumentSource for UrlSource {
                             Ok(v) => v,
                             Err(NetError::Cancelled) => return Err(NetError::Cancelled),
                             Err(e) if page == 1 || !col.has_results() => return Err(e),
-                            Err(_) => break,
+                            Err(e) => {
+                                partial = Some(e);
+                                break;
+                            }
                         };
                         if let Some(e) = limited(id, st, &body) {
-                            if page == 1 {
+                            if page == 1 || !col.has_results() {
                                 return Err(e);
                             }
+                            partial = Some(e);
                             break;
                         }
                         let v: Value = serde_json::from_str(&body).unwrap_or_default();
@@ -417,18 +423,19 @@ impl DocumentSource for UrlSource {
                             "{}/textsearch?q=site:{domain}&type={ext}&maxItems=50",
                             self.base
                         );
+                        // a failing later query keeps what the earlier ones found
                         let (st, body) = match get_text(ctx, &u, id, t, &[]).await {
                             Ok(v) => v,
                             Err(NetError::Cancelled) => return Err(NetError::Cancelled),
-                            Err(e) => {
-                                if col.has_results() {
-                                    break;
-                                }
-                                return Err(e);
+                            Err(e) if col.has_results() => {
+                                partial = Some(e);
+                                break;
                             }
+                            Err(e) => return Err(e),
                         };
                         if let Some(e) = limited(id, st, &body) {
                             if col.has_results() {
+                                partial = Some(e);
                                 break;
                             }
                             return Err(e);
@@ -464,7 +471,9 @@ impl DocumentSource for UrlSource {
                     }
                 }
             }
-            Ok(col.finish())
+            let mut f = col.finish();
+            f.note = partial.as_ref().map(crate::source::partial_note);
+            Ok(f)
         })
     }
 }

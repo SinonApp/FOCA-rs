@@ -508,6 +508,7 @@ mod tests {
             foca_search::source::limit_message("otx_dns"),
             foca_search::source::limit_message_status("searx", 503),
             foca_search::rate::THROTTLED_NOTE.into(),
+            foca_search::source::partial_note(&NetError::Status(504)),
             foca_search::sources::SEARX_URL_RULE.into(),
             "часть индексов недоступна (E-index: HTTP 500): данные из ответивших; проверено снимков 4 из 5: остальные продолжатся в следующем скане".into(),
             "в последних снимках (6) нет захватов домена: более старые не проверялись".into(),

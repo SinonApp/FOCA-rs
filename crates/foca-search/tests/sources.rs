@@ -161,6 +161,10 @@ async fn wayback_retries_504_and_keeps_partial() {
         .unwrap();
     assert_eq!(f.urls.len(), 1);
     assert_eq!(n.load(Ordering::SeqCst), 2);
+    assert!(
+        f.note.is_some(),
+        "a page lost for good marks the result partial"
+    );
 }
 
 #[tokio::test]
@@ -752,4 +756,55 @@ async fn otx_failing_later_page_keeps_earlier_results() {
     let otx = url_source_with_base("otx_url", &srv.url()).unwrap();
     let f = otx.find(&ctx, "testfire.net").await.unwrap();
     assert_eq!(f.urls.len(), 1, "{:?}", f.urls);
+    assert!(
+        f.note
+            .as_deref()
+            .is_some_and(|n| n.contains("собранное сохранено")),
+        "the kept result is marked partial: {:?}",
+        f.note
+    );
+}
+
+/// A later OTX page answering with an error status keeps the earlier URLs and marks the result.
+#[tokio::test]
+async fn otx_later_page_error_status_keeps_results_as_partial() {
+    use foca_search::sources::url_source_with_base;
+    let srv = TestServer::start(move |r| match r.query("page").as_deref() {
+        Some("1") => TestResponse::ok(
+            r#"{"url_list":[{"url":"https://www.example.com/a.pdf","hostname":"www.example.com"}],"has_next":true}"#,
+        ),
+        _ => TestResponse::status(500),
+    })
+    .await;
+    let (mut ctx, _sink) = ctx("", "");
+    ctx.limit = 10;
+    let otx = url_source_with_base("otx_url", &srv.url()).unwrap();
+    let f = otx.find(&ctx, "example.com").await.unwrap();
+    assert_eq!(f.urls.len(), 1, "{:?}", f.urls);
+    assert!(f.note.is_some(), "partial result has a note");
+}
+
+/// Arquivo: a failing query for a later file type keeps what the earlier types found.
+#[tokio::test]
+async fn arquivo_failing_later_query_keeps_results_as_partial() {
+    use foca_search::sources::url_source_with_base;
+    let srv = TestServer::start(move |r| match r.query("type").as_deref() {
+        Some("pdf") => TestResponse::ok(
+            r#"{"response_items":[{"originalURL":"https://www.example.com/a.pdf","tstamp":"20200101000000","mimeType":"application/pdf"}]}"#,
+        ),
+        _ => TestResponse::status(500),
+    })
+    .await;
+    let (mut ctx, _sink) = ctx("", "");
+    ctx.limit = 10;
+    let src = url_source_with_base("arquivo", &srv.url()).unwrap();
+    let f = src.find(&ctx, "example.com").await.unwrap();
+    assert_eq!(f.urls.len(), 1, "{:?}", f.urls);
+    assert!(
+        f.note
+            .as_deref()
+            .is_some_and(|n| n.contains("HTTP 500") || n.contains("500")),
+        "partial result names the failure: {:?}",
+        f.note
+    );
 }

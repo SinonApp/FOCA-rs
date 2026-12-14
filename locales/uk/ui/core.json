@@ -33,6 +33,7 @@
   "core.src.browser_error": "вбудований браузер: {error}",
   "core.src.cc_unavailable": "індекси Common Crawl недоступні ({errors})",
   "core.src.cc_partial": "частина індексів недоступна ({errors}). Дані з тих, що відповіли",
+  "core.src.partial_kept": "частина запитів не вдалася ({error}): зібране збережено",
   "core.src.searx_limited": "публічні екземпляри SearXNG обмежили запити",
   "core.src.searx_none": "searx.space: немає придатних екземплярів",
   "core.src.key_or_denied": "{id}: сервіс вимагає ключ або відмовив (HTTP {status})",

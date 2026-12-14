@@ -33,6 +33,7 @@
   "core.src.browser_error": "built-in browser: {error}",
   "core.src.cc_unavailable": "Common Crawl indexes are unavailable ({errors})",
   "core.src.cc_partial": "some indexes are unavailable ({errors}). Data from those that answered",
+  "core.src.partial_kept": "some requests failed ({error}): what was collected is kept",
   "core.src.searx_limited": "public SearXNG instances rate-limited requests",
   "core.src.searx_none": "searx.space: no suitable instances",
   "core.src.key_or_denied": "{id}: the service needs a key or refused (HTTP {status})",

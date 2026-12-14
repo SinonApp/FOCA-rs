@@ -496,7 +496,9 @@ impl DocumentSource for Wayback {
                 Err(NetError::Cancelled) => return Err(NetError::Cancelled),
                 Err(e) => {
                     if col.has_results() {
-                        return Ok(col.finish());
+                        let mut f = col.finish();
+                        f.note = Some(crate::source::partial_note(&e));
+                        return Ok(f);
                     }
                     return Err(e);
                 }
@@ -583,6 +585,9 @@ impl DocumentSource for Wayback {
             let mut f = col.finish();
             if throttled {
                 f.note = Some(crate::rate::THROTTLED_NOTE.into());
+            } else if let Some(e) = last_err.as_ref() {
+                // Some pages failed for good: the result holds only the pages that answered.
+                f.note = Some(crate::source::partial_note(e));
             }
             Ok(f)
         })
