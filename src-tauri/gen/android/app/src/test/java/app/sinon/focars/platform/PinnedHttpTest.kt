@@ -1,6 +1,5 @@
 package app.sinon.focars.platform
 
-import com.sun.net.httpserver.HttpServer
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,38 +7,48 @@ import org.junit.Assert.fail
 import org.junit.BeforeClass
 import org.junit.Test
 import java.net.InetAddress
-import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.URI
 import java.util.concurrent.atomic.AtomicInteger
 
 class PinnedHttpTest {
   companion object {
-    private lateinit var server: HttpServer
+    private lateinit var server: ServerSocket
     private val hosts = java.util.Collections.synchronizedList(ArrayList<String>())
     private var port = 0
 
+    /** Minimal HTTP/1.1 server (one request per connection): `/hop` redirects, anything else answers. */
     @BeforeClass @JvmStatic fun start() {
       // The JDK refuses a custom Host header unless allowed; Android's stack sends it as set.
       System.setProperty("sun.net.http.allowRestrictedHeaders", "true")
-      server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
-      server.createContext("/") { ex ->
-        hosts += ex.requestHeaders.getFirst("Host") ?: ""
-        if (ex.requestURI.path == "/hop") {
-          ex.responseHeaders.add("Location", "http://second.example:$port/page")
-          ex.sendResponseHeaders(302, -1)
-        } else {
-          val body = "pinned:${ex.requestURI.path}".toByteArray()
-          ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
-          ex.sendResponseHeaders(200, body.size.toLong())
-          ex.responseBody.use { it.write(body) }
+      server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+      port = server.localPort
+      Thread {
+        while (!server.isClosed) {
+          val c = try { server.accept() } catch (_: Exception) { break }
+          c.use { sock ->
+            val r = sock.getInputStream().bufferedReader()
+            val path = (r.readLine() ?: "").split(' ').getOrElse(1) { "/" }
+            while (true) {
+              val l = r.readLine() ?: break
+              if (l.isEmpty()) break
+              if (l.startsWith("Host:", true)) hosts += l.substringAfter(':').trim()
+            }
+            val out = sock.getOutputStream()
+            if (path == "/hop") {
+              out.write("HTTP/1.1 302 Found\r\nLocation: http://second.example:$port/page\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            } else {
+              val body = "pinned:$path".toByteArray()
+              out.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+              out.write(body)
+            }
+            out.flush()
+          }
         }
-        ex.close()
-      }
-      server.start()
-      port = server.address.port
+      }.apply { isDaemon = true; start() }
     }
 
-    @AfterClass @JvmStatic fun stop() { server.stop(0) }
+    @AfterClass @JvmStatic fun stop() { server.close() }
   }
 
   private val loopback = byteArrayOf(127, 0, 0, 1)
