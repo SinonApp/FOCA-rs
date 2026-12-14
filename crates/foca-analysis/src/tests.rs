@@ -525,3 +525,38 @@ fn docx_pdf_pair_with_matching_stem_merges_findings() {
         hidden[0].provenance.docs
     );
 }
+
+#[test]
+fn findings_first_seen_in_a_later_scan_belong_to_that_scan() {
+    let docs = sample();
+    let inputs: Vec<DocInput> = docs
+        .iter()
+        .map(|d| DocInput {
+            first_scan: Some("s1"),
+            ..DocInput::new(d)
+        })
+        .collect();
+    let prev = PrevState {
+        scan_id: Some("s5".into()),
+        ..prev_now()
+    };
+    let a = analyze(&inputs, &scope(), &prev);
+    assert!(!a.findings.is_empty());
+    for f in &a.findings {
+        assert_eq!(f.first_scan.as_deref(), Some("s5"), "{}", f.title);
+    }
+    // Outside a scan (re-analysis) the scan of the earliest document is the fallback.
+    let a = analyze(
+        &inputs,
+        &scope(),
+        &PrevState {
+            scan_id: None,
+            ..prev_now()
+        },
+    );
+    assert!(a
+        .findings
+        .iter()
+        .filter(|f| f.provenance.rule == "gps")
+        .all(|f| f.first_scan.as_deref() == Some("s1")));
+}

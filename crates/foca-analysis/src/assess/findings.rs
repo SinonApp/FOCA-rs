@@ -947,7 +947,9 @@ fn finalize(
             module: d.module.into(),
             active: false,
             time: ctx.now.to_string(),
-            first_scan: first_doc_scan.or_else(|| ctx.prev.scan_id.clone()),
+            // A finding first seen now belongs to the running scan; a re-analysis outside a scan
+            // falls back to the scan that brought its earliest document.
+            first_scan: ctx.prev.scan_id.clone().or(first_doc_scan),
             fixed_scan: None,
             tags: d.tags.iter().map(|s| s.to_string()).collect(),
             cve: vec![],
