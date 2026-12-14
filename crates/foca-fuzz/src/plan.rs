@@ -382,7 +382,8 @@ impl<'a> JobSink<'a> {
         if self.seen.contains(&key) {
             return false;
         }
-        self.seen.insert(key);
+        // Excluded candidates are not remembered: the set holds only scheduled URLs, so it does
+        // not grow with every refused word and a URL becomes schedulable once the scope allows it.
         if self.cfg.path_excluded(url.path()) {
             self.skipped_excluded += 1;
             return false;
@@ -392,6 +393,7 @@ impl<'a> JobSink<'a> {
             self.skipped_excluded += 1;
             return false;
         }
+        self.seen.insert(key);
         let ctx = if expect == Expect::Vhost {
             CtxKey {
                 origin: origin_of(&url),
@@ -861,6 +863,28 @@ pub fn fmt_duration(d: Duration) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_candidates_are_not_remembered() {
+        let cfg = FuzzConfig {
+            exclude_paths: vec!["/admin".into()],
+            ..FuzzConfig::default()
+        };
+        let mut sink = JobSink::new(&cfg, None);
+        let url = Url::parse("https://contoso.ua/admin/x").unwrap();
+        for _ in 0..3 {
+            assert!(!sink.push(url.clone(), None, "x", Module::Content, Expect::Generic, 0));
+        }
+        assert!(
+            sink.seen.is_empty(),
+            "excluded URLs must not fill the dedup set"
+        );
+        assert_eq!(sink.skipped_excluded, 3);
+        let ok = Url::parse("https://contoso.ua/x").unwrap();
+        assert!(sink.push(ok.clone(), None, "x", Module::Content, Expect::Generic, 0));
+        assert!(!sink.push(ok, None, "x", Module::Content, Expect::Generic, 0));
+        assert_eq!(sink.seen.len(), 1);
+    }
 
     fn task(mods: &[Module]) -> FuzzTask {
         let mut t = FuzzTask::new(Url::parse("https://contoso.ua/").unwrap(), mods.to_vec());

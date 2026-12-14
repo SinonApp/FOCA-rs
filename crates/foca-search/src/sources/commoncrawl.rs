@@ -642,14 +642,19 @@ impl CommonCrawl {
                 .await?
             {
                 Got::Body(b) => b,
-                Got::NoCaptures => break,
+                // The page count promised this page: an answer without rows is not the end of
+                // the snapshot, so it is not marked as fully read and a later scan tries again.
+                Got::NoCaptures => {
+                    complete = false;
+                    break;
+                }
                 Got::Stop => return Ok(Swept::Stopped),
                 Got::Failed(e) => return Ok(Swept::Failed(e)),
                 Got::Unreachable(e) => return Ok(Swept::Unreachable(e)),
             };
             let rows = parse_cc_ndjson(&body);
             if rows.is_empty() {
-                complete = true;
+                complete = false;
                 break;
             }
             for m in rows {
