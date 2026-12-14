@@ -29,7 +29,7 @@ graph TD
 
 - **Core** (`crates/`, 11 crates, ~131.4k lines of Rust in `src/`, 881 tests) has no knowledge of Android or the UI: it builds and runs on desktop (`cargo test`), powers the `foca` CLI (`foca-cli`), declarative audit scenarios (`foca run`), and the `foca serve` E2E harness.
 - **Bridge** (`src-tauri/src/`, ~4.6k lines, 29 tests) exposes a single Tauri IPC command `foca(cmd, args)`, forwards scan/network events, enforces pause policy (`policy.rs`), handles process-kill recovery (`recovery.rs`), runs headless WorkManager monitoring (`headless.rs`) and resumes a scan killed by the system without the UI (`headless/resume.rs`) ([ADR-0006](../adr/0006-native-bridge.md)).
-- **Kotlin** (`src-tauri/gen/android/app/src/{main,foss,play}/java/app/sinon/focars/`, ~6.4k lines, 60 JUnit tests across 11 test files) handles the foreground scan service, Android Keystore keys and report signing, hidden/visible WebViews, flavor-split OCR, WorkManager scheduling, and localized notifications, see [android.md](android.md).
+- **Kotlin** (`src-tauri/gen/android/app/src/{main,foss}/java/app/sinon/focars/`, ~6.4k lines, 60 JUnit tests across 11 test files) handles the foreground scan service, Android Keystore keys and report signing, hidden/visible WebViews, WorkManager scheduling, and localized notifications, see [android.md](android.md).
 - **UI** (`ui/`, ~42.1k lines JS + 11.4k lines CSS, 64 routes, zero bundler), see [ui.md](ui.md).
 
 Figures reflect `crates/*/src/*.rs`, `#[test]` / `#[tokio::test]`, and Kotlin `@Test` counts across the repository.
@@ -69,7 +69,7 @@ graph TD
 |---|---|---|---|
 | [foca-core](crates/foca-core.md) | Data model, targets, scope, contract DTOs (`api.rs`), forensics structs, unified `Lang`, clock | 3,172 | 26 |
 | [foca-meta](crates/foca-meta.md) | Metadata extraction, forensics, hygiene grading & verified cleaning (OOXML, ODF, PDF, OLE2, images, media, mail, archives, EPUB, MP3, PSD, 7z) | 17,493 | 83 |
-| [foca-net](crates/foca-net.md) | `NetClient` (scope, log, rate limits), DNS/DoH, CT, RDAP, mail, takeover, TCP, AXFR/NSEC, brute force/permutations, CDN, M365/SaaS, TLS/STARTTLS, ports, HIBP, notifications | 19,383 | 169 |
+| [foca-net](crates/foca-net.md) | `NetClient` (scope, log, rate limits), unified `TcpConnector` (`socks5h://`), `ProxyBridge` (HTTP→SOCKS5 loopback bridge, [ADR-0013](../adr/0013-proxy-vpn-routing.md)), 4-channel leak diagnostics, DNS/DoH, CT, RDAP, mail, takeover, AXFR/NSEC, brute force/permutations, CDN, M365/SaaS, TLS/STARTTLS, ports, HIBP, notifications | 19,383 | 169 |
 | [foca-search](crates/foca-search.md) | Document/subdomain sources, shared dork pool, WebView render scripts, crawler, resumable downloader | 8,092 | 73 |
 | [foca-store](crates/foca-store.md) | SQLite per project (schema v10 + FTS5), migrations, snapshot export/import, settings | 4,898 | 28 |
 | [foca-analysis](crates/foca-analysis.md) | People, e-mail, hosts, software/KEV/CPE, secrets, PII, findings, insights, attack paths, localized playbooks, alerts, risk | 20,852 | 119 |
@@ -106,7 +106,7 @@ Stages outside the selected scan profile are skipped. `resume_from` matches stag
 1. **Targets → Scope** (`foca-core::scope`, `foca-engine` `analysis/rules.rs`): honest network target strings (`Domain`, `*.Domain`, `http(s)://URL`, `IP`, `CIDR`, `IP range`) parse into `Target`; the scan profile determines access level (`external` | `target` | `active`).
 2. **Discovery** (`foca-search`): sources run concurrently with an overall timeout, per-source skip, and partial-result preservation → document URLs and subdomains → deduplication, extension filtering, and pre-download URL analysis.
 3. **Download**: SQLite-backed task queue (`tasks`), SHA-256 content-addressed storage, deduplication; in `passive` (`external`) mode, target document URLs are fetched via Wayback snapshots rather than directly from target hosts.
-4. **Metadata & Optional OCR** (`foca-meta::extract`, pure function wrapped in `catch_unwind`; optional on-device OCR in `play` builds via `foca-engine::services::ocr`) → `Metadata` + plain text (sanitized via `pii::sanitize` before persisting to SQLite).
+4. **Metadata & Optional OCR** (`foca-meta::extract`, pure function wrapped in `catch_unwind`; optional on-device OCR via `foca-engine::services::ocr`) → `Metadata` + plain text (sanitized via `pii::sanitize` before persisting to SQLite).
 5. **Analysis & Insights** (`foca-analysis::analyze`, `insights::build`, `attack_paths::analyze`): deterministic full recalculation → entities, findings, risk score, correlation, org chart, internal netmap, KEV checks, and ranked attack paths / remediation choke points; finding triage state is preserved across runs via stable IDs.
 6. **Network & DNS**, Ports, Site Recon (including web audit & optional isolated screenshots), and Site Discovery (`fuzz`) store structured facts in project `settings` / `infra` tables → surfaced in snapshots and findings.
 7. **Report & Monitoring**: scan summary, historical diff snapshot ("What changed"), event alerts (`foca-analysis::alerts`), and optional Telegram/Webhook delivery (`foca-net::notify`).
@@ -164,7 +164,7 @@ One task runs at a time, sharing `CookieManager` cookies, applying `settings.net
 
 ## Android Specifics
 
-- **Product flavors (`foss` vs `play`)**: identical code since 2.0.0-beta.5, no proprietary libraries in either; on-device OCR is Rust (`foca-ocr`, Tesseract built from source), see [ocr.md](ocr.md) and [android.md](android.md).
+- **Product flavor (`foss`)**: single unified FOSS build (no proprietary libraries); on-device OCR is Rust (`foca-ocr`, Tesseract built from source), see [ocr.md](ocr.md) and [android.md](android.md).
 - **Background execution**: `dataSync` foreground service keeps the tokio runtime alive. On firmwares that kill swiped-away apps, `RecentsGuard` can hide the task from Recents while a scan runs (`platform_bg_set { hide_recents }`), and `platform_bg_status` reports autostart and battery state for the settings card. When the system kills the process anyway, `ScanResumeWorker` schedules a check; it starts `ScanService` and `FocaDirect.resumeInterruptedScan` → `src-tauri/src/headless/resume.rs`, which resumes the scan without the UI. On Android 12+ a background FGS start needs an unrestricted battery; otherwise the worker posts a "Continue" notification. See [ADR-0006](../adr/0006-native-bridge.md) and [android.md](android.md).
 - **Networking**: ICMP requires root on Android, so host liveness uses TCP connect; Android Private DNS (DoT) can affect direct DNS/AXFR probes on restrictive networks.
 - **Storage**: app-private directory with Android backup disabled.

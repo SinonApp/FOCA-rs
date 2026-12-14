@@ -74,6 +74,31 @@ pub struct Figure {
     pub width: u32,
 }
 
+/// Normalizes a graph/netmap node identifier for deduplication across mixed casing,
+/// backslash/forward-slash differences, and trailing separators (e.g. UNC printer paths).
+pub(crate) fn normalize_node_id(raw: &str) -> String {
+    let unified = raw.trim().replace('\\', "/");
+    let mut collapsed = String::with_capacity(unified.len());
+    let mut prev_slash = false;
+    for ch in unified.chars() {
+        if ch == '/' {
+            if !prev_slash {
+                collapsed.push('/');
+                prev_slash = true;
+            }
+        } else {
+            prev_slash = false;
+            collapsed.push(ch.to_ascii_lowercase());
+        }
+    }
+    let trimmed = collapsed.trim_matches('/');
+    if let Some((prefix, rest)) = trimmed.split_once(':') {
+        format!("{}:{}", prefix, rest.trim_start_matches('/'))
+    } else {
+        trimmed.to_string()
+    }
+}
+
 /// Flattens a label to one line and XML-escapes it: control characters become spaces,
 /// bidi overrides are dropped, whitespace runs collapse.
 pub fn clean(s: &str) -> String {

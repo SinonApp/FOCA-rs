@@ -119,10 +119,22 @@ pub enum DocFormat {
     Kmz,
     /// GPS exchange format.
     Gpx,
+    /// GeoJSON geographic features (RFC 7946).
+    GeoJson,
+    /// ISO 10303-21 STEP / IFC CAD and BIM exchange file (step, stp, ifc).
+    Step,
     /// JavaScript source map (JSON).
     SourceMap,
     /// Jupyter notebook (JSON).
     Ipynb,
+    /// HTTP Archive capture (`.har`, JSON).
+    Har,
+    /// SQLite 3 database file (`.sqlite`, `.sqlite3`, `.db`).
+    Sqlite,
+    /// Microsoft Access database file (`.mdb`, `.accdb`, Jet/ACE).
+    Access,
+    /// BitTorrent metainfo file (`.torrent`, Bencode).
+    Torrent,
     /// Rich Text Format document.
     Rtf,
     /// GIF image (comments, XMP and ICC application extensions).
@@ -138,6 +150,12 @@ pub enum DocFormat {
     Raw,
     /// Plain text file (txt, csv, tsv, log), recognised by its name.
     Txt,
+    /// X.509 certificate or PEM key/certificate bundle (`.pem`, `.crt`, `.cer`, `.der`).
+    Cert,
+    /// Unix mbox mail archive (`.mbox`).
+    Mbox,
+    /// XML Paper Specification container (`.xps`, `.oxps`).
+    Xps,
     #[default]
     Unknown,
 }
@@ -208,8 +226,14 @@ impl DocFormat {
             DocFormat::Kml => "kml",
             DocFormat::Kmz => "kmz",
             DocFormat::Gpx => "gpx",
+            DocFormat::GeoJson => "geojson",
+            DocFormat::Step => "step",
             DocFormat::SourceMap => "map",
             DocFormat::Ipynb => "ipynb",
+            DocFormat::Har => "har",
+            DocFormat::Sqlite => "sqlite",
+            DocFormat::Access => "accdb",
+            DocFormat::Torrent => "torrent",
             DocFormat::Rtf => "rtf",
             DocFormat::Gif => "gif",
             DocFormat::Webp => "webp",
@@ -217,6 +241,9 @@ impl DocFormat {
             DocFormat::Jp2 => "jp2",
             DocFormat::Raw => "raw",
             DocFormat::Txt => "txt",
+            DocFormat::Cert => "pem",
+            DocFormat::Mbox => "mbox",
+            DocFormat::Xps => "xps",
             DocFormat::Unknown => "bin",
         }
     }

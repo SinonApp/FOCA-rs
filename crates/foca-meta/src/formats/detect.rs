@@ -43,6 +43,15 @@ pub(crate) fn detect_with_hint(bytes: &[u8], name_hint: Option<&str>) -> DocForm
     if crate::formats::binary::pe::is_pe(b) {
         return DocFormat::Exe;
     }
+    if crate::formats::dev::is_sqlite(b) {
+        return DocFormat::Sqlite;
+    }
+    if crate::formats::dev::is_access(b) {
+        return DocFormat::Access;
+    }
+    if crate::formats::dev::is_torrent(b) {
+        return DocFormat::Torrent;
+    }
     if let Some(f) = detect_new_binary(b, name_hint) {
         return f;
     }
@@ -139,6 +148,11 @@ fn detect_new_binary(b: &[u8], name_hint: Option<&str>) -> Option<DocFormat> {
     {
         return Some(DocFormat::Tar);
     }
+    if matches!(ext.as_str(), "der" | "cer" | "crt")
+        && crate::formats::signature::cert::is_der_cert(b)
+    {
+        return Some(DocFormat::Cert);
+    }
     None
 }
 
@@ -186,6 +200,9 @@ fn detect_zip(b: &[u8]) -> DocFormat {
                 | "application/vnd.oasis.opendocument.presentation-template" => DocFormat::Odp,
                 "application/vnd.oasis.opendocument.graphics" => DocFormat::Odg,
                 "application/epub+zip" => DocFormat::Epub,
+                "application/vnd.etsi.asic-e+zip" | "application/vnd.etsi.asic-s+zip" => {
+                    DocFormat::Zip
+                }
                 s if s.starts_with("application/vnd.sun.xml.") => DocFormat::Sxw,
                 s if s.starts_with("application/vnd.oasis.opendocument.") => DocFormat::Odt,
                 _ => DocFormat::Unknown,
@@ -200,6 +217,9 @@ fn detect_zip(b: &[u8]) -> DocFormat {
     }
     if has("visio/document.xml") {
         return DocFormat::Vsdx;
+    }
+    if has("FixedDocumentSequence.fdseq") || has("FixedDocSeq.fdseq") {
+        return DocFormat::Xps;
     }
     if let Some(f) = crate::formats::binary::jar::zip_kind(&names) {
         return f;
@@ -296,8 +316,17 @@ fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
     if crate::formats::dev::looks_like_notebook(&head) {
         return DocFormat::Ipynb;
     }
+    if crate::formats::dev::looks_like_har(&head) {
+        return DocFormat::Har;
+    }
+    if crate::formats::cad::looks_like_step(&head) {
+        return DocFormat::Step;
+    }
     if crate::formats::cad::looks_like_dxf(&head) {
         return DocFormat::Dxf;
+    }
+    if crate::formats::geo::looks_like_geojson(&head) {
+        return DocFormat::GeoJson;
     }
     if lower.contains("<kml") {
         return DocFormat::Kml;
@@ -305,8 +334,14 @@ fn detect_text(b: &[u8], name_hint: Option<&str>) -> DocFormat {
     if lower.contains("<gpx") {
         return DocFormat::Gpx;
     }
+    if crate::formats::mail::mbox::looks_like_mbox(&head, &ext) {
+        return DocFormat::Mbox;
+    }
     if crate::formats::mail::eml::looks_like_mail(&head, &ext) {
         return DocFormat::Eml;
+    }
+    if crate::formats::signature::cert::is_pem_cert_or_key(&head) {
+        return DocFormat::Cert;
     }
     if lower.contains("<svg") {
         return DocFormat::Svg;

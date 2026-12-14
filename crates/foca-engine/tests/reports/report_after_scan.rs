@@ -373,3 +373,126 @@ async fn report_build_docx_succeeds_and_verifies() {
         assert!(ex["count"].as_u64().unwrap() > 0);
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn report_preview_renders_all_formats_and_themes_without_persisting() {
+    let e = common::env(0).await;
+    let id = e.project("Preview").await;
+    e.passive_scan(&id).await;
+
+    let html_p = e
+        .call(
+            "report_preview",
+            json!({
+                "project": id,
+                "opts": {
+                    "tpl_id": "full",
+                    "fmt": "html",
+                    "theme": "dark",
+                    "lang": "EN",
+                    "sections": { "summary": true, "findings": true }
+                }
+            }),
+        )
+        .await;
+    assert_eq!(html_p["kind"], "html");
+    assert_eq!(html_p["fmt"], "html");
+    assert_eq!(html_p["theme"], "dark");
+    let html_doc = html_p["html"].as_str().expect("html string");
+    assert!(html_doc.contains("data-theme=\"dark\""));
+    assert!(html_doc.contains("<style>"));
+
+    let pdf_p = e
+        .call(
+            "report_preview",
+            json!({
+                "project": id,
+                "opts": { "tpl_id": "full", "fmt": "pdf", "theme": "emerald", "lang": "UK" }
+            }),
+        )
+        .await;
+    assert_eq!(pdf_p["kind"], "html");
+    assert_eq!(pdf_p["fmt"], "pdf");
+    assert_eq!(pdf_p["theme"], "emerald");
+    assert!(pdf_p["html"]
+        .as_str()
+        .unwrap()
+        .contains("data-theme=\"emerald\""));
+
+    let md_p = e
+        .call(
+            "report_preview",
+            json!({
+                "project": id,
+                "opts": { "tpl_id": "full", "fmt": "md", "lang": "EN" }
+            }),
+        )
+        .await;
+    assert_eq!(md_p["kind"], "markdown");
+    assert_eq!(md_p["fmt"], "md");
+    assert!(md_p["text"].as_str().unwrap().contains("# "));
+
+    let docx_p = e
+        .call(
+            "report_preview",
+            json!({
+                "project": id,
+                "opts": { "tpl_id": "full", "fmt": "docx", "lang": "RU" }
+            }),
+        )
+        .await;
+    assert_eq!(docx_p["kind"], "docx");
+    assert_eq!(docx_p["fmt"], "docx");
+    assert!(!docx_p["docx"]["headings"].as_array().unwrap().is_empty());
+    assert!(docx_p["docx"]["styles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["id"] == "Heading1"));
+    assert_eq!(docx_p["docx"]["has_chart"], true);
+
+    let list = e.call("report_list", json!({ "project": id })).await;
+    assert_eq!(list.as_array().unwrap().len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn report_diff_validates_scans_and_builds_diff_sections() {
+    let e = common::env(0).await;
+    let id = e.project("Diff").await;
+    e.passive_scan(&id).await;
+    e.passive_scan(&id).await;
+    let s = e.snap(&id).await;
+    let scans = s["scans"].as_array().unwrap();
+    assert!(scans.len() >= 2);
+    let scan_a = scans[0]["id"].as_str().unwrap();
+    let scan_b = scans[1]["id"].as_str().unwrap();
+
+    let diff_rep = e
+        .call(
+            "report_build",
+            json!({
+                "project": id,
+                "opts": {
+                    "fmt": "html",
+                    "lang": "EN",
+                    "diff": { "scan_a": scan_a, "scan_b": scan_b }
+                }
+            }),
+        )
+        .await;
+    assert!(diff_rep["result"]["diff"].is_object());
+    let html = html_of(&diff_rep);
+    assert!(html.contains("id=\"diff\""));
+
+    let bad = e
+        .engine
+        .invoke(
+            "report_build",
+            json!({
+                "project": id,
+                "opts": { "fmt": "html", "diff": { "scan_a": "missing-scan", "scan_b": scan_b } }
+            }),
+        )
+        .await;
+    assert_eq!(bad.unwrap_err().code, "bad_args");
+}

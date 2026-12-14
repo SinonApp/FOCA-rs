@@ -203,6 +203,13 @@ pub struct Strings {
     pub risk_levels: [&'static str; 5],
     pub incomplete_banner_title: &'static str,
     pub incomplete_banner_body: &'static str,
+    pub diff_title: &'static str,
+    pub diff_baseline: &'static str,
+    pub diff_target: &'static str,
+    pub diff_risk_delta: &'static str,
+    pub diff_new: &'static str,
+    pub diff_fixed: &'static str,
+    pub diff_persisting: &'static str,
 }
 
 impl<'de> Deserialize<'de> for Strings {
@@ -355,6 +362,13 @@ impl<'de> Deserialize<'de> for Strings {
             risk_levels: [String; 5],
             incomplete_banner_title: String,
             incomplete_banner_body: String,
+            diff_title: String,
+            diff_baseline: String,
+            diff_target: String,
+            diff_risk_delta: String,
+            diff_new: String,
+            diff_fixed: String,
+            diff_persisting: String,
         }
         let r = Raw::deserialize(d)?;
         Ok(Self {
@@ -504,6 +518,13 @@ impl<'de> Deserialize<'de> for Strings {
             risk_levels: leak_arr(r.risk_levels),
             incomplete_banner_title: leak(r.incomplete_banner_title),
             incomplete_banner_body: leak(r.incomplete_banner_body),
+            diff_title: leak(r.diff_title),
+            diff_baseline: leak(r.diff_baseline),
+            diff_target: leak(r.diff_target),
+            diff_risk_delta: leak(r.diff_risk_delta),
+            diff_new: leak(r.diff_new),
+            diff_fixed: leak(r.diff_fixed),
+            diff_persisting: leak(r.diff_persisting),
         })
     }
 }
@@ -540,6 +561,12 @@ static_str_struct! {
         pub b_unchecked,
         pub source,
         pub of,
+        pub emails,
+        pub address,
+        pub checks,
+        pub pgp,
+        pub wkd,
+        pub gravatar,
     }
 }
 
@@ -577,6 +604,26 @@ static_str_struct! {
         pub k_tenant,
         pub k_origin,
         pub k_fed,
+        pub perimeter,
+        pub mx,
+        pub risk,
+        pub risk_low,
+        pub risk_medium,
+        pub risk_high,
+        pub missing,
+        pub broken,
+        pub not_found,
+        pub r_spf_pass_all,
+        pub r_dmarc_missing,
+        pub r_dmarc_none,
+        pub r_spf_hardfail_no_dmarc,
+        pub r_spf_missing,
+        pub r_dmarc_pct,
+        pub r_spf_weak_with_dmarc,
+        pub r_enforced,
+        pub r_sp_none,
+        pub r_dkim_not_found,
+        pub r_no_mx,
     }
 }
 
@@ -673,6 +720,7 @@ pub struct VizStrings {
     pub see_html: &'static str,
     pub timestamps: &'static str,
     pub peak: &'static str,
+    pub unknown_domain: &'static str,
 }
 
 impl<'de> Deserialize<'de> for VizStrings {
@@ -705,6 +753,7 @@ impl<'de> Deserialize<'de> for VizStrings {
             see_html: String,
             timestamps: String,
             peak: String,
+            unknown_domain: String,
         }
         let r = Raw::deserialize(d)?;
         Ok(Self {
@@ -734,11 +783,12 @@ impl<'de> Deserialize<'de> for VizStrings {
             see_html: leak(r.see_html),
             timestamps: leak(r.timestamps),
             peak: leak(r.peak),
+            unknown_domain: leak(r.unknown_domain),
         })
     }
 }
 
-/// Texts of the `executive`, `compliance` and `lab` report templates.
+/// Texts of the `executive` and `compliance` report templates.
 #[derive(Debug, Clone, Copy)]
 pub struct TplText {
     pub exec_title: &'static str,
@@ -766,30 +816,6 @@ pub struct TplText {
     pub col_control: &'static str,
     pub col_count: &'static str,
     pub col_stage: &'static str,
-    pub lab_title: &'static str,
-    pub lab_goal: &'static str,
-    pub lab_goal_text: &'static str,
-    pub lab_method: &'static str,
-    pub lab_profile: &'static str,
-    pub lab_sources: &'static str,
-    pub lab_tool: &'static str,
-    pub lab_limits: &'static str,
-    pub lab_limits_text: &'static str,
-    pub lab_requests: &'static str,
-    pub lab_input: &'static str,
-    pub lab_object: &'static str,
-    pub lab_targets: &'static str,
-    pub lab_course: &'static str,
-    pub lab_stage_docs: &'static str,
-    pub lab_stage_meta: &'static str,
-    pub lab_stage_analysis: &'static str,
-    pub lab_stage_net: &'static str,
-    pub lab_table: &'static str,
-    pub lab_conclusions: &'static str,
-    pub lab_conclusion_risk: &'static str,
-    pub lab_done_by: &'static str,
-    pub lab_checked_by: &'static str,
-    pub lab_signature: &'static str,
     /// Plain-language explanation and action per finding group (see `templates::group`).
     pub groups: [(&'static str, &'static str); 9],
     pub generic_actions: [&'static str; 2],
@@ -824,30 +850,6 @@ impl<'de> Deserialize<'de> for TplText {
             col_control: String,
             col_count: String,
             col_stage: String,
-            lab_title: String,
-            lab_goal: String,
-            lab_goal_text: String,
-            lab_method: String,
-            lab_profile: String,
-            lab_sources: String,
-            lab_tool: String,
-            lab_limits: String,
-            lab_limits_text: String,
-            lab_requests: String,
-            lab_input: String,
-            lab_object: String,
-            lab_targets: String,
-            lab_course: String,
-            lab_stage_docs: String,
-            lab_stage_meta: String,
-            lab_stage_analysis: String,
-            lab_stage_net: String,
-            lab_table: String,
-            lab_conclusions: String,
-            lab_conclusion_risk: String,
-            lab_done_by: String,
-            lab_checked_by: String,
-            lab_signature: String,
             groups: [[String; 2]; 9],
             generic_actions: [String; 2],
         }
@@ -878,30 +880,6 @@ impl<'de> Deserialize<'de> for TplText {
             col_control: leak(r.col_control),
             col_count: leak(r.col_count),
             col_stage: leak(r.col_stage),
-            lab_title: leak(r.lab_title),
-            lab_goal: leak(r.lab_goal),
-            lab_goal_text: leak(r.lab_goal_text),
-            lab_method: leak(r.lab_method),
-            lab_profile: leak(r.lab_profile),
-            lab_sources: leak(r.lab_sources),
-            lab_tool: leak(r.lab_tool),
-            lab_limits: leak(r.lab_limits),
-            lab_limits_text: leak(r.lab_limits_text),
-            lab_requests: leak(r.lab_requests),
-            lab_input: leak(r.lab_input),
-            lab_object: leak(r.lab_object),
-            lab_targets: leak(r.lab_targets),
-            lab_course: leak(r.lab_course),
-            lab_stage_docs: leak(r.lab_stage_docs),
-            lab_stage_meta: leak(r.lab_stage_meta),
-            lab_stage_analysis: leak(r.lab_stage_analysis),
-            lab_stage_net: leak(r.lab_stage_net),
-            lab_table: leak(r.lab_table),
-            lab_conclusions: leak(r.lab_conclusions),
-            lab_conclusion_risk: leak(r.lab_conclusion_risk),
-            lab_done_by: leak(r.lab_done_by),
-            lab_checked_by: leak(r.lab_checked_by),
-            lab_signature: leak(r.lab_signature),
             groups: r.groups.map(|[a, b]| (leak(a), leak(b))),
             generic_actions: leak_arr(r.generic_actions),
         })
@@ -918,7 +896,7 @@ pub(crate) struct ReportBundle {
     pub core_messages: BTreeMap<String, String>,
     pub viz: VizStrings,
     pub tpl: TplText,
-    pub template_catalog: [(&'static str, &'static str, &'static str); 4],
+    pub template_catalog: [(&'static str, &'static str, &'static str); 3],
     pub sources: BTreeMap<String, String>,
     pub forensics: FxT,
     pub pii_kind: BTreeMap<String, String>,
@@ -941,7 +919,7 @@ impl ReportBundle {
             core_messages: BTreeMap<String, String>,
             viz: VizStrings,
             tpl: TplText,
-            template_catalog: [[String; 3]; 4],
+            template_catalog: [[String; 3]; 3],
             sources: BTreeMap<String, String>,
             forensics: FxT,
             pii_kind: BTreeMap<String, String>,
@@ -1193,7 +1171,7 @@ pub fn tpl_text(l: Lang) -> &'static TplText {
 
 /// Report templates for the `report_templates` command: `(id, title, description)` in the UI
 /// language.
-pub fn template_catalog(l: Lang) -> [(&'static str, &'static str, &'static str); 4] {
+pub fn template_catalog(l: Lang) -> [(&'static str, &'static str, &'static str); 3] {
     bundle(l).template_catalog
 }
 

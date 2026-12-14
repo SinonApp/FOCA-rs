@@ -1,7 +1,7 @@
 //! A finding under construction: rule, object key, texts and links, filled in by the rule
 //! modules and turned into findings with stable ids by `findings`.
 
-use foca_core::Severity;
+use foca_core::{FindingConfidence, FindingSurface, Severity};
 
 pub(crate) struct Draft {
     pub(crate) rule: &'static str,
@@ -9,6 +9,8 @@ pub(crate) struct Draft {
     pub(crate) title: String,
     pub(crate) sev: Severity,
     pub(crate) category: &'static str,
+    pub(crate) confidence: FindingConfidence,
+    pub(crate) surface: FindingSurface,
     pub(crate) source: &'static str,
     pub(crate) module: &'static str,
     pub(crate) mitre: &'static str,
@@ -64,6 +66,8 @@ impl Draft {
             title: title.into(),
             sev,
             category: "docs",
+            confidence: FindingConfidence::Confirmed,
+            surface: FindingSurface::Document,
             source: "Метаданные",
             module: "meta",
             mitre: "",

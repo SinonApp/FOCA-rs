@@ -112,7 +112,7 @@ fn render_page<'a>(
     use hayro::{PixmapSettings, RenderSettings};
 
     let (w, h) = p.render_dimensions();
-    if w <= 0.0 || h <= 0.0 {
+    if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
         return None;
     }
     let mut scale = dpi as f32 / 72.0;
@@ -184,6 +184,9 @@ fn docx_pages(
     max_pages: usize,
     page: &mut dyn FnMut(usize, usize, Gray) -> ControlFlow<()>,
 ) -> Result<usize, OcrError> {
+    if max_pages == 0 {
+        return Ok(0);
+    }
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|e| OcrError::Decode(format!("DOCX: {e}")))?;
     let mut names: Vec<String> = zip
@@ -193,34 +196,57 @@ fn docx_pages(
         .map(|n| n.into_owned())
         .collect();
     names.sort_by_key(|n| natural_key(n));
-    let mut images = Vec::new();
+    // First pass: check header dimensions only (no full pixel decode or Gray buffering).
+    let mut selected = Vec::new();
     for n in names {
-        let Ok(mut f) = zip.by_name(&n) else {
+        let Ok(f) = zip.by_name(&n) else {
             continue;
         };
         if f.size() > MAX_DECODE_ALLOC {
             continue;
         }
-        let mut buf = Vec::with_capacity(f.size() as usize);
-        if f.read_to_end(&mut buf).is_err() {
+        let mut buf = Vec::new();
+        if f.take(MAX_DECODE_ALLOC + 1).read_to_end(&mut buf).is_err()
+            || buf.len() as u64 > MAX_DECODE_ALLOC
+        {
             continue;
         }
-        if let Ok(img) = decode_image(&buf) {
-            if img.width.min(img.height) >= MIN_PAGE_SIDE {
-                images.push(img);
-                if images.len() >= max_pages {
+        let Ok(reader) = image::ImageReader::new(Cursor::new(&buf)).with_guessed_format() else {
+            continue;
+        };
+        if let Ok((w, h)) = reader.into_dimensions() {
+            if w.min(h) >= MIN_PAGE_SIDE {
+                selected.push(n);
+                if selected.len() >= max_pages {
                     break;
                 }
             }
         }
     }
-    let total = images.len();
-    for (i, img) in images.into_iter().enumerate() {
-        if page(i, total, img).is_break() {
-            break;
+    // Second pass: decode and stream one Gray page at a time.
+    let total = selected.len();
+    let mut emitted = 0usize;
+    for n in selected {
+        let Ok(f) = zip.by_name(&n) else {
+            continue;
+        };
+        let mut buf = Vec::new();
+        if f.take(MAX_DECODE_ALLOC + 1).read_to_end(&mut buf).is_err()
+            || buf.len() as u64 > MAX_DECODE_ALLOC
+        {
+            continue;
+        }
+        if let Ok(img) = decode_image(&buf) {
+            if img.width.min(img.height) >= MIN_PAGE_SIDE {
+                let idx = emitted;
+                emitted += 1;
+                if page(idx, total, img).is_break() {
+                    break;
+                }
+            }
         }
     }
-    Ok(total)
+    Ok(emitted)
 }
 
 /// `image10.png` sorts after `image9.png`.

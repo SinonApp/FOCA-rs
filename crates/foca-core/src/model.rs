@@ -232,6 +232,56 @@ pub struct FindingRel {
     pub docs: Vec<u64>,
 }
 
+/// Confidence level of a finding (`confirmed|likely|heuristic`).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum FindingConfidence {
+    #[default]
+    Confirmed,
+    Likely,
+    Heuristic,
+}
+
+impl FindingConfidence {
+    /// Wire identifier (`confirmed`, `likely`, or `heuristic`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            FindingConfidence::Confirmed => "confirmed",
+            FindingConfidence::Likely => "likely",
+            FindingConfidence::Heuristic => "heuristic",
+        }
+    }
+}
+
+/// Target surface / exposure contour of a finding (`server|workstation|document|dns|cloud`).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum FindingSurface {
+    #[default]
+    Server,
+    Workstation,
+    Document,
+    Dns,
+    Cloud,
+}
+
+impl FindingSurface {
+    /// Wire identifier (`server`, `workstation`, `document`, `dns`, or `cloud`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            FindingSurface::Server => "server",
+            FindingSurface::Workstation => "workstation",
+            FindingSurface::Document => "document",
+            FindingSurface::Dns => "dns",
+            FindingSurface::Cloud => "cloud",
+        }
+    }
+}
+
 /// A finding.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Finding {
@@ -243,6 +293,10 @@ pub struct Finding {
     pub status: FindingStatus,
     #[serde(default)]
     pub category: FindingCategory,
+    #[serde(default)]
+    pub confidence: FindingConfidence,
+    #[serde(default)]
+    pub surface: FindingSurface,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     #[serde(default)]
@@ -392,6 +446,8 @@ mod tests {
             severity: Severity::Critical,
             status: FindingStatus::New,
             category: FindingCategory::Docs,
+            confidence: FindingConfidence::Confirmed,
+            surface: FindingSurface::Document,
             host: Some("files.contoso.example".into()),
             source: "Секреты в документах".into(),
             time: datetime!(2026-11-19 21:12 UTC),
@@ -417,14 +473,23 @@ mod tests {
                 docs: vec![1],
             },
         };
-        let v: serde_json::Value = serde_json::to_value(&f).unwrap();
+        let mut v: serde_json::Value = serde_json::to_value(&f).unwrap();
         assert_eq!(v["sev"], "crit");
         assert_eq!(v["status"], "new");
         assert_eq!(v["category"], "docs");
+        assert_eq!(v["confidence"], "confirmed");
+        assert_eq!(v["surface"], "document");
         assert_eq!(v["provenance"]["doc_id"], 1);
         assert_eq!(v["time"], "2026-11-19T21:12:00Z");
-        let back: Finding = serde_json::from_value(v).unwrap();
+        let back: Finding = serde_json::from_value(v.clone()).unwrap();
         assert_eq!(back, f);
+        // Backwards compatibility: legacy serialized findings omit confidence/surface.
+        let obj = v.as_object_mut().unwrap();
+        obj.remove("confidence");
+        obj.remove("surface");
+        let legacy: Finding = serde_json::from_value(v).unwrap();
+        assert_eq!(legacy.confidence, FindingConfidence::Confirmed);
+        assert_eq!(legacy.surface, FindingSurface::Server);
         // UI form: provenance.doc
         let p: Provenance = serde_json::from_str(r#"{"source":"x","doc":7}"#).unwrap();
         assert_eq!(p.doc_id, Some(7));

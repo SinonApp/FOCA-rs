@@ -48,6 +48,10 @@ pub struct Env {
     pub online: bool,
     pub transport: Transport,
     pub vpn: bool,
+    /// Android `Network.networkHandle` of the active VPN interface (ADR-0013), if any.
+    pub vpn_net_id: Option<u64>,
+    /// Reachability of the configured proxy (`false` triggers Kill-Switch immediately).
+    pub proxy_alive: bool,
     pub metered: bool,
     /// Battery level in percent; `None` if unknown.
     pub battery: Option<u8>,
@@ -71,6 +75,8 @@ impl Default for Env {
             online: true,
             transport: Transport::Other,
             vpn: false,
+            vpn_net_id: None,
+            proxy_alive: true,
             metered: false,
             battery: None,
             charging: false,
@@ -127,6 +133,8 @@ pub struct Policy {
     active: bool,
     /// The tunnel was up during the scan, so losing it counts as a drop (kill switch).
     vpn_seen: bool,
+    /// Approved VPN network interface ID captured when the scan started or first entered VPN.
+    vpn_net_id: Option<u64>,
     user_paused: bool,
     env_reason: Option<&'static str>,
 }
@@ -157,7 +165,17 @@ impl Policy {
         if !env.online || env.transport == Transport::None {
             return Some(("offline", false));
         }
+        if s.kill_switch && !env.proxy_alive {
+            return Some(("proxy", self.active || s.kill_stop));
+        }
         if s.kill_switch && self.vpn_seen && !env.vpn {
+            return Some(("vpn", self.active || s.kill_stop));
+        }
+        if s.kill_switch
+            && self.vpn_net_id.is_some()
+            && env.vpn_net_id.is_some()
+            && self.vpn_net_id != env.vpn_net_id
+        {
             return Some(("vpn", self.active || s.kill_stop));
         }
         if let Some(level) = env.battery {
@@ -188,6 +206,7 @@ impl Policy {
         self.scanning = true;
         self.active = active;
         self.vpn_seen = env.vpn;
+        self.vpn_net_id = env.vpn_net_id;
         self.user_paused = false;
         self.env_reason = None;
         self.on_env(env, s)
@@ -205,6 +224,9 @@ impl Policy {
         }
         if env.vpn {
             self.vpn_seen = true;
+            if self.vpn_net_id.is_none() {
+                self.vpn_net_id = env.vpn_net_id;
+            }
         }
         match self.demand(env, s) {
             Some((r, true)) => {
@@ -558,5 +580,54 @@ mod tests {
         assert_eq!(Transport::parse("cellular").as_str(), "cellular");
         assert_eq!(Transport::parse("bluetooth"), Transport::Other);
         assert_eq!(Transport::parse(""), Transport::None);
+    }
+
+    #[test]
+    fn proxy_drop_and_unapproved_vpn_change_trigger_kill_switch() {
+        let s_pause = PolicySettings {
+            kill_switch: true,
+            kill_stop: false,
+            ..Default::default()
+        };
+        let s_stop = PolicySettings {
+            kill_switch: true,
+            kill_stop: true,
+            ..Default::default()
+        };
+
+        // Proxy drop pauses passive scan (kill_stop=false) and stops active scan
+        let mut p = Policy::new();
+        p.scan_started(false, &wifi(), &s_pause);
+        let dead_proxy = Env {
+            proxy_alive: false,
+            ..wifi()
+        };
+        assert_eq!(
+            p.on_env(&dead_proxy, &s_pause),
+            vec![Action::Pause("proxy")]
+        );
+        assert_eq!(p.on_env(&wifi(), &s_pause), vec![Action::Resume]);
+
+        let mut p2 = Policy::new();
+        p2.scan_started(true, &wifi(), &s_pause);
+        assert_eq!(
+            p2.on_env(&dead_proxy, &s_pause),
+            vec![Action::Stop("proxy")]
+        );
+
+        // Unapproved VPN interface change (vpn_net_id 200 -> 201) triggers kill-switch
+        let vpn_a = Env {
+            vpn: true,
+            vpn_net_id: Some(200),
+            ..wifi()
+        };
+        let vpn_b = Env {
+            vpn: true,
+            vpn_net_id: Some(201),
+            ..wifi()
+        };
+        let mut p3 = Policy::new();
+        p3.scan_started(false, &vpn_a, &s_stop);
+        assert_eq!(p3.on_env(&vpn_b, &s_stop), vec![Action::Stop("vpn")]);
     }
 }

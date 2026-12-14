@@ -57,6 +57,19 @@ impl Access {
     }
 }
 
+/// Normalizes a proxy URL so that `socks5://` always upgrades to `socks5h://`
+/// (remote DNS resolution on the proxy, RFC 1928 ATYP=0x03).
+pub fn normalize_proxy_url(raw: &str) -> Result<String, NetError> {
+    let trimmed = raw.trim();
+    let parsed = Url::parse(trimmed).map_err(|e| NetError::Proxy(e.to_string()))?;
+    if parsed.scheme().eq_ignore_ascii_case("socks5") {
+        let rest = &trimmed[parsed.scheme().len()..];
+        Ok(format!("socks5h{rest}"))
+    } else {
+        Ok(trimmed.to_string())
+    }
+}
+
 /// Returns the honest User-Agent (`FOCA-rs/<version>`, without a URL since the project has no public address).
 pub fn honest_ua() -> String {
     format!("FOCA-rs/{}", env!("CARGO_PKG_VERSION"))
@@ -340,14 +353,21 @@ fn is_sensitive_header(name: &str) -> bool {
         "authorization"
             | "proxy-authorization"
             | "cookie"
+            | "cookie2"
             | "x-api-key"
             | "x-apikey"
             | "x-goog-api-key"
+            | "x-subscription-token"
+            | "x-otx-api-key"
+            | "hibp-api-key"
             | "apikey"
             | "api-key"
             | "x-auth-token"
             | "x-token"
-    )
+    ) || low.ends_with("-api-key")
+        || low.ends_with("-apikey")
+        || low.ends_with("-auth-token")
+        || low.ends_with("-token")
 }
 
 impl reqwest::dns::Resolve for ScopedResolver {
@@ -494,6 +514,9 @@ fn build_client(
 ) -> Result<reqwest::Client, NetError> {
     let mut hm = HeaderMap::new();
     for (k, v) in &cfg.headers {
+        if is_sensitive_header(k) {
+            continue;
+        }
         if let (Ok(k), Ok(v)) = (HeaderName::try_from(k.as_str()), HeaderValue::from_str(v)) {
             hm.insert(k, v);
         }
@@ -520,8 +543,9 @@ fn build_client(
     }
     match &cfg.proxy {
         Some(p) if !p.trim().is_empty() => {
+            let normalized = normalize_proxy_url(p)?;
             let proxy =
-                reqwest::Proxy::all(p.trim()).map_err(|e| NetError::Proxy(e.to_string()))?;
+                reqwest::Proxy::all(&normalized).map_err(|e| NetError::Proxy(e.to_string()))?;
             b = b.proxy(proxy);
         }
         // Without a proxy, explicitly ignore proxy environment variables for predictable behavior.
@@ -779,6 +803,54 @@ impl NetClient {
         let access = if matches!(access, Access::Passive) {
             eff = self.passive_access(host, None)?;
             if !eff.touches_target() {
+                if !self.is_local_only() {
+                    let h = host
+                        .trim()
+                        .trim_end_matches('.')
+                        .trim_start_matches('[')
+                        .trim_end_matches(']')
+                        .to_ascii_lowercase();
+                    let has_override = self.inner.cfg.host_overrides.contains_key(&h);
+                    if !has_override {
+                        if let Ok(ip) = h.parse::<IpAddr>() {
+                            if is_non_loopback_private_ip(ip) {
+                                return Err(NetError::OutOfScope {
+                                    host: h,
+                                    reason: "пассивный запрос к приватному/link-local IP запрещён"
+                                        .into(),
+                                });
+                            }
+                        } else if h.ends_with(".local") || h.ends_with(".internal") {
+                            return Err(NetError::OutOfScope {
+                                host: h,
+                                reason: "пассивный запрос к локальному хосту запрещён".into(),
+                            });
+                        } else if self.has_proxy() && !is_loopback_host_name(&h) {
+                            // Never call `tokio::net::lookup_host` when a proxy is active (local DNS leak, ADR-0013).
+                            // Check static host overrides or the proxied DoH resolver if configured.
+                            let ips: Vec<IpAddr> =
+                                if let Some(ov) = self.inner.cfg.host_overrides.get(&h) {
+                                    ov.clone()
+                                } else if let Some(pr) = &self.inner.cfg.proxy_resolver {
+                                    pr.resolve(self, &h).await
+                                } else {
+                                    Vec::new()
+                                };
+                            if !ips.is_empty()
+                                && ips.iter().all(|ip| {
+                                    is_non_loopback_private_ip(*ip)
+                                        || normalize_ip(*ip).is_loopback()
+                                })
+                            {
+                                return Err(NetError::OutOfScope {
+                                    host: h.clone(),
+                                    reason: "passive request to private/local IP via proxy blocked"
+                                        .into(),
+                                });
+                            }
+                        }
+                    }
+                }
                 return Ok(Vec::new());
             }
             &eff
@@ -985,7 +1057,14 @@ impl NetClient {
         let mut method = req.method.clone();
         let mut body = req.body.clone();
         let mut headers = req.headers.clone();
-        let orig_has_auth = headers.iter().any(|(k, _)| is_sensitive_header(k));
+        let orig_has_auth = headers.iter().any(|(k, _)| is_sensitive_header(k))
+            || self
+                .inner
+                .cfg
+                .headers
+                .iter()
+                .any(|(k, _)| is_sensitive_header(k));
+        let mut crossed_origin = false;
         let orig_host = host_of(&url).to_ascii_lowercase();
         let orig_was_loopback = is_loopback_host_name(&orig_host);
         let retries = req.retries.unwrap_or(self.inner.cfg.retries);
@@ -1029,10 +1108,10 @@ impl NetClient {
                 self.record(rec);
                 return Err(NetError::Status(429));
             }
-            let permit = self.permit().await?;
             let mut attempt = 0u32;
             let resp = loop {
                 self.rate_limit(&req.module).await?;
+                let permit = self.permit().await?;
                 let mut rec =
                     self.draft(&req.module, method.as_str(), url.as_str(), &host, &access);
                 let client = if access.touches_target() {
@@ -1046,6 +1125,7 @@ impl NetClient {
                 let prof = &self.inner.cfg.headers;
                 let ordered = prof
                     .iter()
+                    .filter(|(k, _)| !(crossed_origin && is_sensitive_header(k)))
                     .map(|(k, v)| {
                         let own = headers.iter().find(|(rk, _)| rk.eq_ignore_ascii_case(k));
                         (k, own.map(|(_, v)| v).unwrap_or(v))
@@ -1087,6 +1167,7 @@ impl NetClient {
                         tracing::warn!(target: "foca::net", "{} {} {} - {}: {e} ({ms} мс, попытка {}/{})",
                             req.module, method, redact_url(url.as_str()), e.code(), attempt + 1, retries + 1);
                         if e.is_transient() && attempt < retries {
+                            drop(permit);
                             self.sleep(self.backoff(attempt)).await?;
                             attempt += 1;
                             continue;
@@ -1110,6 +1191,7 @@ impl NetClient {
                             rec.error = Some(format!("retry: HTTP {st}"));
                             self.record(rec);
                             drop(resp);
+                            drop(permit);
                             self.sleep(wait).await?;
                             attempt += 1;
                             continue;
@@ -1117,11 +1199,11 @@ impl NetClient {
                         if st == 429 {
                             self.mark_limited(&host);
                         }
-                        break (resp, rec);
+                        break (resp, rec, permit);
                     }
                 }
             };
-            let (resp, rec) = resp;
+            let (resp, rec, permit) = resp;
             let st = resp.status().as_u16();
             if req.follow_redirects && matches!(st, 301 | 302 | 303 | 307 | 308) {
                 let loc = resp
@@ -1167,13 +1249,15 @@ impl NetClient {
                                 redact_url(next.as_str())
                             )));
                         }
+                        crossed_origin = true;
                         headers.retain(|(k, _)| !is_sensitive_header(k));
                     }
                     let next_host = host_of(&next).to_ascii_lowercase();
+                    let next_is_loopback = is_loopback_host_name(&next_host);
                     if access == Access::Passive
                         && !self.is_local_only()
-                        && !orig_was_loopback
                         && is_private_or_loopback_host(&next_host)
+                        && !(orig_was_loopback && next_is_loopback)
                     {
                         return Err(NetError::OutOfScope {
                             host: next_host,

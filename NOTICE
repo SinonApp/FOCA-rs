@@ -8,6 +8,7 @@ versions and hashes of the signature data are in crates/foca-analysis/signatures
 Signature data sources:
 
 * Subdomain takeover fingerprints from can-i-take-over-xyz by EdOverflow and contributors (CC BY 4.0); fields reduced and renamed by FOCA-rs, https://github.com/EdOverflow/can-i-take-over-xyz
+* Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).
 * End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date
 * EPSS scores from FIRST.org (https://www.first.org/epss), 2026-11-26
 * Secret detection rules from gitleaks, Copyright (c) 2019 Zachary Rice, MIT License, https://github.com/gitleaks/gitleaks
@@ -15,6 +16,7 @@ Signature data sources:
 * Public Suffix List, Mozilla Foundation and contributors, MPL-2.0, https://publicsuffix.org (shipped unmodified)
 * Service and favicon fingerprints from Recog, Copyright (c) 2014-2015, Rapid7, BSD 2-Clause License, https://github.com/rapid7/recog
 * JavaScript library vulnerability data from Retire.js, Copyright 2018 Erlend Oftedal, Apache License 2.0, https://github.com/RetireJS/retire.js
+* Organization types and institutional symbols from OpenSanctions rigour, Copyright OpenSanctions, MIT License, https://github.com/opensanctions/rigour.
 * CVSS, CWE and SSVC data from CISA Vulnrichment (CC0-1.0), https://github.com/cisagov/vulnrichment
 * Technology fingerprints from webappanalyzer (enthec), GPL-3.0, https://github.com/enthec/webappanalyzer
 

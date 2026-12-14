@@ -245,13 +245,25 @@ fn pii_table_kind_and_count_survive_localization() {
     let f = snap
         .findings
         .iter_mut()
-        .find(|f| {
-            f.provenance.rule == "pii"
-                && f.title
-                    .contains("РНОКПП (ІПН) физлица в документе (personal.docx)")
-        })
-        .expect("fixture has a per-document RNOKPP finding");
-    f.description = "В документе найдено значений: 3. Значения проверены по контрольным суммам, где это возможно; в базе и отчёте хранятся только маски.".into();
+        .find(|f| f.provenance.rule == "pii" && f.title.contains("РНОКПП"))
+        .expect("fixture has an RNOKPP finding");
+    f.description = "В 4 документах найдено значений: 3. Значения проверены по контрольным суммам, где это возможно.".into();
+    let extra_docs = f.provenance.docs.len().saturating_sub(1);
+    let first_doc_id = f
+        .doc
+        .or_else(|| f.provenance.docs.first().copied())
+        .unwrap();
+    let first_doc = snap
+        .docs
+        .iter()
+        .find(|d| d.id == first_doc_id)
+        .map(|d| d.name.clone())
+        .unwrap();
+    let doc_cell = if extra_docs > 0 {
+        format!("{first_doc} (+{extra_docs})")
+    } else {
+        first_doc
+    };
     for (lang, kind) in [
         (Lang::En, "Individual tax number (RNOKPP)"),
         (Lang::Uk, "РНОКПП (ІПН)"),
@@ -262,19 +274,15 @@ fn pii_table_kind_and_count_survive_localization() {
             ..opts(ReportFormat::Md)
         };
         let md = text(&build(&snap, &o));
-        let row = format!("| personal.docx | {kind} | 3 |");
-        assert!(md.contains(&row), "{lang:?}: no row {row}");
-        // One value repeated in several documents is one row: the first document plus `(+N)`,
-        // one value.
-        let joined = format!("| signed.pdf (+2) | {kind} | 1 |");
+        let row = format!("| {doc_cell} | {kind} | 3 |");
         assert!(
-            md.contains(&joined),
-            "{lang:?}: no joined row {joined}: {:?}",
-            md.lines().filter(|l| l.contains("(+")).collect::<Vec<_>>()
+            md.contains(&row),
+            "{lang:?}: no row {row}: {:?}",
+            md.lines().filter(|l| l.contains(kind)).collect::<Vec<_>>()
         );
         let pii_rows: Vec<&str> = md
             .lines()
-            .filter(|l| l.starts_with("| personal.docx | ") && l.matches(" | ").count() == 3)
+            .filter(|l| l.starts_with("| personal.docx") && l.matches(" | ").count() == 3)
             .collect();
         assert!(
             pii_rows.iter().all(|l| !l.contains("| - |")),

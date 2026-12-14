@@ -729,18 +729,19 @@ async fn beta_commands() {
     assert_eq!(list[0]["result"], rep["result"]);
     // Report templates: catalog in the UI language, `template` wins over `opts.tpl_id`.
     let tpls = e.call("report_templates", json!({ "lang": "UA" })).await;
-    assert_eq!(tpls[3]["id"], "lab");
-    assert_eq!(tpls[3]["title"], "Лабораторна робота");
-    let lab = e
+    assert_eq!(tpls.as_array().unwrap().len(), 3);
+    assert_eq!(tpls[2]["id"], "compliance");
+    assert_eq!(tpls[2]["title"], "КСЗІ / Відповідність");
+    let comp = e
         .call(
             "report_build",
-            json!({ "project": id, "template": "lab", "opts": { "tpl": "Полный отчёт пентеста", "tpl_id": "full", "fmt": "html", "lang": "UA" } }),
+            json!({ "project": id, "template": "compliance", "opts": { "tpl": "Полный отчёт пентеста", "tpl_id": "full", "fmt": "html", "lang": "UA" } }),
         )
         .await;
-    assert_eq!(lab["tpl"], "Лабораторна робота", "{lab}");
-    assert_eq!(lab["opts"]["tpl_id"], "lab");
-    let html = std::fs::read_to_string(lab["path"].as_str().unwrap()).unwrap();
-    assert!(html.contains("Виконав") && html.contains("default-src 'none'"));
+    assert_eq!(comp["tpl"], "КСЗІ / Відповідність", "{comp}");
+    assert_eq!(comp["opts"]["tpl_id"], "compliance");
+    let html = std::fs::read_to_string(comp["path"].as_str().unwrap()).unwrap();
+    assert!(html.contains("default-src 'none'"));
     let bad = e
         .err(
             "report_build",
@@ -748,7 +749,14 @@ async fn beta_commands() {
         )
         .await;
     assert_eq!(bad.code, "bad_args");
-    e.call("report_delete", json!({ "project": id, "id": lab["id"] }))
+    let bad_lab = e
+        .err(
+            "report_build",
+            json!({ "project": id, "template": "lab", "opts": { "fmt": "html" } }),
+        )
+        .await;
+    assert_eq!(bad_lab.code, "bad_args");
+    e.call("report_delete", json!({ "project": id, "id": comp["id"] }))
         .await;
     let ex = e
         .call(

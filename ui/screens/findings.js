@@ -32,6 +32,56 @@
         : "";
     return `<p class="fhint fd-code">${ic("info")}<span>${esc(t)}</span>${help && F.helpBtn ? F.helpBtn(help, F.t("common.details", "Подробнее")) : ""}</p>${toDoc ? `<div class="btnrow fd-todoc-r">${toDoc}</div>` : ""}`;
   };
+  const guideHtml = (rule, cat) => {
+    const b = F.guides;
+    if (!b || !b.labels || !b.guides) return "";
+    const r = String(rule || "").trim();
+    const key =
+      (b.rules && b.rules[r]) ||
+      (r.startsWith("infra.tls_legacy") || r.startsWith("infra.tls_weak")
+        ? "tls-crypto"
+        : r.startsWith("infra.cert_") || r.startsWith("infra.tls_")
+          ? "tls-cert"
+          : r.startsWith("mail-") || r.startsWith("mail.")
+            ? "dns-mail"
+            : r.startsWith("pii.")
+              ? "pii"
+              : r.startsWith("doc.")
+                ? "doc-sanitize"
+                : b.guides[cat]
+                  ? cat
+                  : "general");
+    const g = b.guides[key] || b.guides.general;
+    if (!g) return "";
+    const L = b.labels;
+    const rows = [
+      [L.summary, g.summary],
+      [L.risk, g.risk],
+      [L.verify, g.verify],
+      [L.fix, g.fix],
+      [L.false_positive, g.false_positive],
+    ]
+      .filter(([, v]) => v)
+      .map(([k, v]) => `<div class="fd-guide-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
+      .join("");
+    return `<div class="card pad fd-guide">
+      <div class="fd-guide-h">${ic("info")}<span>${esc(g.title || F.t("findings.guide_title", "Справочник по правилу"))}</span></div>
+      <dl class="fd-guide-list">${rows}</dl>
+    </div>`;
+  };
+  const ruleBulkHtml = (finding, rule) => {
+    if (!rule) return "";
+    const n = ALL.filter(x => x.provenance && x.provenance.rule === rule).length;
+    if (!n) return "";
+    return `<div class="card pad fd-rule-bulk">
+      <div class="fd-rule-bulk-h"><span>${esc(F.t("findings.rule_triage", { n }, "Массово по этому правилу ({n})"))}</span><span class="mono">${esc(rule)}</span></div>
+      <div class="fd-rule-bulk-row">
+        <button class="btn" data-act="fd-rule-bulk:${finding.id}:false">${ic("x")}<span>${esc(ST.false.l)}</span></button>
+        <button class="btn" data-act="fd-rule-bulk:${finding.id}:accepted">${ic("flag")}<span>${esc(ST.accepted.l)}</span></button>
+        <button class="btn" data-act="fd-rule-bulk:${finding.id}:fixed">${ic("shield")}<span>${esc(ST.fixed.l)}</span></button>
+      </div>
+    </div>`;
+  };
   const CAT = tt("findings.cat", {
     docs: "Документы и секреты",
     sw: "ПО и CVE",
@@ -281,7 +331,16 @@
       ${filterChips()}
       ${
         list.length
-          ? `<div class="fd-list ${sel ? "selecting" : ""}">${list.map(cardHtml).join("")}</div>`
+          ? (() => {
+              const lim = state.limit || 150;
+              const shown = list.slice(0, lim);
+              return (
+                `<div class="fd-list ${sel ? "selecting" : ""}">${shown.map(cardHtml).join("")}</div>` +
+                (list.length > lim
+                  ? `<button class="btn text dt-more" data-act="fd-more">${esc(F.t("data.show_more_n", { n: Math.min(150, list.length - lim), left: list.length - lim }, "Показать ещё {n} (осталось {left})"))}</button>`
+                  : "")
+              );
+            })()
           : ui.empty({
               icon: state.seg === "false" ? "x" : "filter",
               title: activeCount(state.f)
@@ -306,6 +365,7 @@
         ${[
           ["fd-bulk:confirmed", "check", F.t("findings.confirm", "Подтвердить"), "pri ok"],
           ["fd-bulk:false", "x", ST.false.l, "pri"],
+          ["fd-retest-sel", "refresh", F.t("findings.verify_fixes", "Проверить исправления"), ""],
           ["fd-bulk-sev", "alert", F.t("findings.severity", "Важность"), ""],
           ["fd-bulk-export", "export", F.t("findings.export", "Экспорт"), ""],
           ["fd-bulk-report", "report", F.t("findings.to_report", "В отчёт"), ""],
@@ -331,6 +391,11 @@
           ? []
           : F.defaultActions
         : [
+            {
+              icon: "refresh",
+              act: "fd-retest",
+              label: F.t("findings.verify_fixes", "Проверить исправления"),
+            },
             { icon: "tasks", act: "fd-sel-start", label: F.t("findings.select_many", "Выбрать несколько") },
             {
               icon: "filter",
@@ -528,6 +593,10 @@
   }
 
   Object.assign(F.actions, {
+    "fd-more": () => {
+      state.limit = (state.limit || 150) + 150;
+      F.render(true);
+    },
     "fd-sel-exit": () => exitSel(),
     "fd-sel-all": () => {
       const ids = visible().map(x => x.id);
@@ -796,16 +865,77 @@
   };
 
   // Secrets in evidence are shown in full (highlighted), like every other value in the app.
+  // Matches Rust core's `find_secret_marker_end` / `unescape_secret_marker` (`\}` and trailing `\\`).
+  function unescapeSecretMarker(s) {
+    if (!s.includes("\\")) return s;
+    let out = "";
+    for (let i = 0; i < s.length;) {
+      if (s[i] === "\\") {
+        let m = 0;
+        while (i + m < s.length && s[i + m] === "\\") m++;
+        i += m;
+        if (i < s.length && s[i] === "}") {
+          out += "\\".repeat(Math.floor(m / 2)) + "}";
+          i++;
+        } else if (i === s.length) {
+          out += "\\".repeat(Math.floor(m / 2));
+        } else {
+          out += "\\".repeat(m);
+        }
+      } else {
+        out += s[i++];
+      }
+    }
+    return out;
+  }
+  function findSecretMarkerEnd(s, start) {
+    let bs = 0;
+    for (let i = start; i < s.length; i++) {
+      const c = s[i];
+      if (c === "\\") bs++;
+      else if (c === "}") {
+        if (bs % 2 === 1) bs = 0;
+        else if (s[i + 1] === "}") return i;
+        else bs = 0;
+      } else bs = 0;
+    }
+    return -1;
+  }
+  function parseSecretMarkers(text) {
+    const str = String(text || "");
+    const segs = [];
+    let pos = 0;
+    while (pos < str.length) {
+      const idx = str.indexOf(S0, pos);
+      if (idx < 0) {
+        segs.push({ secret: false, text: str.slice(pos) });
+        break;
+      }
+      if (idx > pos) segs.push({ secret: false, text: str.slice(pos, idx) });
+      const bodyStart = idx + S0.length;
+      const end = findSecretMarkerEnd(str, bodyStart);
+      if (end < 0) {
+        segs.push({ secret: false, text: str.slice(idx) });
+        break;
+      }
+      segs.push({ secret: true, text: unescapeSecretMarker(str.slice(bodyStart, end)) });
+      pos = end + S1.length;
+    }
+    return segs;
+  }
+  const stripSecretMarkers = text =>
+    parseSecretMarkers(text)
+      .map(s => s.text)
+      .join("");
   const hibpRes = {};
   function evidenceHtml(f) {
-    const parts = f.evidence.split(S0);
+    const segs = parseSecretMarkers(f.evidence);
     let hasSecret = false;
-    const body = parts
-      .map((p, i) => {
-        if (!i) return esc(p);
-        const [sec, rest] = p.split(S1);
+    const body = segs
+      .map(s => {
+        if (!s.secret) return esc(s.text);
         hasSecret = true;
-        return `<span class="secret" data-secret="ev${f.id}">${esc(sec)}</span>` + esc(rest || "");
+        return `<span class="secret" data-secret="ev${f.id}">${esc(s.text)}</span>`;
       })
       .join("");
     return `<div class="fd-ev">
@@ -843,9 +973,7 @@
   // document with its own evidence line: the core writes them as "<file name>: <evidence>".
   function joinedDocs(finding, docs) {
     if (docs.length < 2) return [];
-    const lines = String(finding.evidence || "")
-      .replace(/\{\{s:([^}]*)\}\}/g, "$1")
-      .split("\n");
+    const lines = stripSecretMarkers(finding.evidence || "").split("\n");
     return docs.map(d => {
       const pre = `${d.name}: `;
       const line = lines.find(l => l.startsWith(pre));
@@ -969,7 +1097,7 @@
     const rel = [
       ...related.people.map(u =>
         relRow({
-          lead: `<div class="avatar" style="background:${u.color}">${esc(
+          lead: `<div class="avatar" style="background:${esc(u.color)}">${esc(
             u.name
               .split(" ")
               .map(w => w[0])
@@ -1045,11 +1173,14 @@
             ? `<div class="fd-scores">
           ${finding.cvss != null ? `<span class="fd-cvss sev-${finding.sev}"><b>${finding.cvss.toFixed(1)}</b><small>CVSS 3.1</small></span>` : ""}
           ${finding.cve
+            .slice(0, 5)
             .map(
               c => `<a class="pill info fd-cve" href="#"
             data-act="fd-cve:${esc(c)}">${ic("link")}${esc(c)}</a>`,
             )
-            .join("")}
+            .join(
+              "",
+            )}${finding.cve.length > 5 ? `<span class="pill mute fd-cve-more">+${finding.cve.length - 5}</span>` : ""}
         </div>`
             : ""
         }
@@ -1087,6 +1218,8 @@
 
       ${ui.secH(F.t("findings.recommendation", "Рекомендация"), "", `<button class="sec-a" data-act="fd-playbook:${finding.id}">${ic("shield")}${esc(F.t("findings.playbook", "План исправления (Playbook)"))}</button>`)}
       <div class="card pad fd-text fd-rec">${ic("shield")}<span>${esc(finding.recommendation)}</span></div>
+      ${guideHtml(pv.rule, finding.category)}
+      ${ruleBulkHtml(finding, pv.rule)}
 
       ${rel.length ? ui.secH(F.t("findings.related", "Связанное"), rel.length) + `<div class="list">${rel.join("")}</div>` : ""}
 
@@ -1171,9 +1304,8 @@
     hideMini: true,
     sub: p => {
       const nb = neighbors(p.id);
-      return nb.i >= 0
-        ? `${F.t("findings.n_of", { i: nb.i + 1, n: nb.n }, "{i} из {n}")} · ${F.project.name}`
-        : F.project.name;
+      const pn = (F.project && F.project.name) || "";
+      return nb.i >= 0 ? `${F.t("findings.n_of", { i: nb.i + 1, n: nb.n }, "{i} из {n}")} · ${pn}` : pn;
     },
     actions: p => {
       const nb = neighbors(p.id);
@@ -1212,8 +1344,9 @@
 
   // ---------- card actions ----------
   const setStatus = (id, st, snack = true) => {
-    const f = byId(id),
-      prev = f.status;
+    const f = byId(id);
+    if (!f) return;
+    const prev = f.status;
     if (prev === st) return;
     setSt(id, st);
     F.render(true);
@@ -1224,6 +1357,34 @@
           F.render(true);
         },
       });
+  };
+  const runRetest = ids => {
+    if (!F.api.scan_retest) return;
+    F.api.scan_retest(ids).then(
+      r => {
+        if (r && r.ok) {
+          F.snack(
+            F.t(
+              "findings.retest_started",
+              { n: r.checked || 0 },
+              "Точечная проверка исправлений запущена ({n})",
+            ),
+            {
+              label: F.t("findings.open_diff", "Открыть Diff"),
+              action: () => F.go((r && r.diff_route) || "/p/diff"),
+            },
+          );
+          F.go("/p/scan");
+        } else if (r && r.mode === "busy") {
+          F.snack(F.t("findings.retest_busy", "Идёт другой скан: дождитесь завершения"));
+        } else {
+          F.snack(
+            F.t("findings.retest_none", "Нет сетевых, TLS, веб- или файловых находок для точечной проверки"),
+          );
+        }
+      },
+      e => F.snack(F.t("findings.retest_err", { err: (e && e.message) || e }, "Ошибка проверки: {err}")),
+    );
   };
   const nowStr = () => {
     const d = new Date();
@@ -1241,6 +1402,29 @@
       const f = byId(id);
       setStatus(+id, f && f.status === st ? "new" : st);
     },
+    "fd-rule-bulk": a => {
+      const [id, st] = a.split(":");
+      const f = byId(id);
+      const rule = f && f.provenance && f.provenance.rule;
+      if (!rule || !F.api.finding_bulk_triage) return;
+      const snapshot = ALL.filter(x => x.provenance && x.provenance.rule === rule).map(x => [x.id, x.status]);
+      F.api.finding_bulk_triage(rule, st).then(r => {
+        F.render(true);
+        const n = (r && r.updated) || 0;
+        if (!n) {
+          F.snack(F.t("findings.already", { st: ST[st].l }, "Уже «{st}»"));
+          return;
+        }
+        F.snack(F.t("findings.rule_bulk_done", { n, st: ST[st].l }, "Обновлено {n} → «{st}»"), {
+          label: F.t("findings.undo", "Отменить"),
+          action: () => {
+            Promise.all(
+              snapshot.filter(([, prev]) => prev !== st).map(([fid, prev]) => setSt(fid, prev)),
+            ).then(() => F.render(true));
+          },
+        });
+      });
+    },
     "fd-rel": path => {
       if (F.actions["dt-nav"]) F.actions["dt-nav"](path);
       else F.go(path);
@@ -1250,6 +1434,13 @@
       F.render(true);
       F.snack(F.t("findings.doc_restored", "Документ восстановлен в проекте"));
     },
+    "fd-retest": () => runRetest(null),
+    "fd-retest-sel": () => {
+      const ids = state.sel ? [...state.sel] : [];
+      state.sel = null;
+      runRetest(ids);
+    },
+    "fd-retest-one": id => runRetest([+id]),
     "fd-tag-filter": t => {
       state.f = { ...blankF(), sort: state.f.sort, tag: t };
       state.seg = "all";
@@ -1302,11 +1493,11 @@
     },
     "fd-copy-ev": id => {
       const f = byId(id);
-      const txt = f.evidence
-        .split(S0)
-        .map((p, i) => (i ? p.split(S1).join("") : p))
-        .join("");
-      F.actions.copy(txt);
+      if (!f) return;
+      const segs = parseSecretMarkers(f.evidence);
+      const hasSecret = segs.some(s => s.secret);
+      const txt = segs.map(s => s.text).join("");
+      F.actions.copy(txt, { sensitive: hasSecret });
     },
     "fd-hibp": id => {
       const f = byId(id);

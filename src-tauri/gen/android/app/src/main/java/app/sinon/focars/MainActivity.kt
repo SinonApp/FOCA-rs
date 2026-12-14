@@ -19,6 +19,7 @@ import app.sinon.focars.platform.FocaBus
 import app.sinon.focars.platform.FocaPlugin
 import app.sinon.focars.platform.RecentsEvent
 import app.sinon.focars.platform.RecentsGuard
+import app.sinon.focars.platform.RenderFetcher
 import app.sinon.focars.platform.ScanService
 import app.sinon.focars.platform.ShareInbox
 import kotlin.math.roundToInt
@@ -208,6 +209,7 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     web = webView
+    try { RenderFetcher.bindActivity(this) } catch (_: Throwable) {}
     FLog.i("MainActivity: WebView создан")
     // Tauri plugins (AppPlugin with its own Back callback) are created around the WebView; register on top of them.
     main.post { attachBack("onWebViewCreate") }

@@ -10,7 +10,7 @@ const { chromium } = (await import(process.env.PW_CORE || 'playwright-core')).de
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { demoFindings } from './demo-locales.mjs';
+import { demoFindings, demoGuides } from './demo-locales.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url)); // repository root
 const arg = k => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : null; };
 const has = k => process.argv.includes('--' + k);
@@ -36,6 +36,7 @@ else {
   }
   await ctx.addInitScript(u => { window.FOCA_DEMO_UI = u; }, ui);
   await ctx.addInitScript(f => { window.FOCA_DEMO_FINDINGS = f; }, demoFindings(ROOT));
+  await ctx.addInitScript(g => { window.FOCA_DEMO_GUIDES = g; }, demoGuides(ROOT));
 }
 const p = await ctx.newPage();
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });

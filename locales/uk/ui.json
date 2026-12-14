@@ -12,12 +12,10 @@
   "app.nav_aria": "Розділи проєкту",
   "app.mini_open_aria": "Відкрити екран скану",
   "app.copied": "Скопійовано · буфер очиститься за 30 с",
-
   "nav.overview": "Огляд",
   "nav.findings": "Знахідки",
   "nav.data": "Дані",
   "nav.reports": "Звіти",
-
   "menu.projects": "Усі проєкти",
   "menu.projects_sub": "Змінити або імпортувати проєкт",
   "menu.scope": "Скоуп",
@@ -33,19 +31,16 @@
   "menu.demo": "Демо-стани екранів",
   "menu.demo_sub": "Порожньо, завантаження, помилка, немає мережі",
   "menu.help": "Допомога",
-
   "sev.crit": "Критичний",
   "sev.high": "Високий",
   "sev.warn": "Середній",
   "sev.low": "Низький",
   "sev.info": "Інфо",
   "sev.ok": "Норма",
-
   "doc_status.analyzed": "Проаналізовано",
   "doc_status.downloaded": "Завантажено",
   "doc_status.queued": "У черзі",
   "doc_status.error": "Помилка 403",
-
   "common.empty": "Поки порожньо",
   "common.error_title": "Не вдалося завантажити",
   "common.error_text": "Перевірте підключення і спробуйте ще раз.",
@@ -71,7 +66,6 @@
   "common.confirm_finger_sub": "Щоб {what}, прикладіть палець до сканера.",
   "common.confirm_finger_note": "Секрети будуть відкриті {minutes} хв. До виходу із застосунку або блокування.",
   "common.show_secret": "показати секрет",
-
   "overview.title": "Огляд",
   "overview.new_scan": "Новий скан",
   "overview.start_scan": "Почати скан",
@@ -89,7 +83,6 @@
   "overview.open_project": "Відкрити проєкт",
   "overview.opening_project": "Відкриваємо проєкт…",
   "overview.project": "Проєкт",
-
   "projects.title": "Проєкти",
   "projects.new": "Новий проєкт",
   "projects.import_enc": "Імпорт .foca.enc",
@@ -97,7 +90,6 @@
   "projects.export_enc_sub": "Контейнер PBKDF2 + ChaCha20-Poly1305",
   "projects.password": "Пароль контейнера",
   "projects.include_files": "Включити завантажені документи",
-
   "launch.title": "Новий скан",
   "launch.targets_placeholder": "Домен (example.com, *.example.com), URL (http/https), IP або CIDR",
   "launch.email_hint": "Для пошуку за доменом організації введіть сам домен (наприклад, {domain})",
@@ -105,7 +97,6 @@
   "launch.profile_std": "Стандартний",
   "launch.profile_full": "Повний",
   "launch.profile_custom": "Власний",
-
   "settings.title": "Налаштування",
   "settings.block_shots": "Заборонити скриншоти",
   "settings.block_shots_sub": "Скриншоти й запис екрана заборонені, у «Нещодавніх» порожній екран",
@@ -131,7 +122,6 @@
   "settings.licenses": "Ліцензії та сторонні компоненти",
   "settings.help": "Допомога",
   "settings.help_sub": "Офлайн-довідка та глосарій",
-
   "look.title": "Зовнішній вигляд",
   "look.theme": "Тема",
   "look.theme_system": "Системна",
@@ -160,7 +150,6 @@
   "look.preview": "Попередній перегляд",
   "look.sample_finding": "Приклад знахідки",
   "look.sample_sub": "хост · джерело",
-
   "help.title": "Допомога",
   "help.sub": "працює без інтернету",
   "help.search_placeholder": "Пошук: «капча», «потоки», «Tor»…",
@@ -181,7 +170,6 @@
   "help.err_int": "Лише ціле число, без літер і дробів",
   "help.err_min": "Мінімум {min}{unit}{why}",
   "help.err_max": "Максимум {max}{unit}{why}",
-
   "ai.title": "Хмарний ШІ-помічник",
   "ai.summary_title": "ШІ-зведення",
   "ai.provider": "Провайдер",
@@ -190,7 +178,6 @@
   "ai.thinking": "Міркування (Thinking)",
   "ai.generate": "Сформувати зведення",
   "ai.thoughts": "Хід міркувань моделі",
-
   "insights.attack_paths": "Шляхи компрометації",
   "insights.choke_points": "Ключові точки блокування",
   "insights.no_paths": "Багатокрокових ланцюжків компрометації поки не виявлено.",
@@ -203,12 +190,10 @@
   "insights.ap_like_high": "ймовірність висока",
   "insights.ap_like_medium": "ймовірність середня",
   "insights.ap_like_low": "ймовірність низька",
-
   "signatures.title": "Бази сигнатур",
   "signatures.update": "Перевірити оновлення",
   "signatures.import": "Імпортувати пакет",
   "signatures.rollback": "Відкотити",
-
   "licenses.title": "Ліцензії та компоненти",
   "licenses.tab_data": "Дані та ресурси",
   "licenses.tab_rust": "Rust-бібліотеки",
@@ -217,7 +202,6 @@
   "licenses.search_placeholder": "Фільтр за назвою, крейтом або ліцензією…",
   "licenses.flavor_foss": "FOSS (GPL-3.0, без бібліотек Google)",
   "licenses.flavor_play": "Play (той самий код, окремий файл релізу)",
-
   "about.title": "Про програму",
   "about.version": "Версія",
   "about.build": "Варіант збірки",
@@ -239,7 +223,6 @@
   "report.verify.verified_foreign": "Підпис дійсний, але ключ не ваш. Звіт підписано на іншому пристрої",
   "report.verify.fp_foreign": "Відбиток чужого ключа (SHA-256):",
   "report.verify.fp": "Відбиток ключа (SHA-256):",
-
   "oos.bulk.pick": "Вибрати",
   "oos.bulk.title": "Масове додавання",
   "oos.bulk.selected": "вибрано {n}",
@@ -265,5 +248,8 @@
   "oos.bulk.nothing": "Нічого додавати: усі імена вже в скоупі або у винятках",
   "oos.bulk.busy": "Додано до скоупу: {n}. Сканування вже триває: запустіть нове після нього",
   "oos.bulk.started": "Додано до скоупу: {n} · сканування запущено",
-  "oos.bulk.np_host": "Порти не сканувалися: адреса {r}. Хост додано до скоупу лише як ім'я."
+  "oos.bulk.np_host": "Порти не сканувалися: адреса {r}. Хост додано до скоупу лише як ім'я.",
+  "launch.url_scope_hint": "URL охоплює лише {host} без піддоменів.",
+  "launch.url_to_domain": "Увімкнути піддомени ({host})",
+  "launch.url_upgraded": "Ціль змінено на домен {host} (включно з піддоменами)"
 }

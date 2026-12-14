@@ -21,6 +21,8 @@
 //! - [`grepapp`]: where the domain appears in public code (grep.app);
 //! - [`wellknown`]: robots.txt / sitemap.xml / security.txt, and snapshot selection from CDX;
 //! - [`buckets`]: references to cloud storage (S3, GCS, Azure, DO Spaces, Yandex);
+//! - [`emailintel`]: public e-mail addresses from DNS (SOA, DMARC, TLS-RPT, CAA), TLS
+//!   certificates and RDAP, checked against a PGP keyserver, WKD and Gravatar;
 //! - [`collect`]: input collection through `NetClient` (live site or archive copy,
 //!   robots/sitemap from CDX);
 //! - [`webaudit`]: deep web audit by access class (passive / standard / active) over
@@ -32,6 +34,7 @@
 
 pub mod buckets;
 pub mod collect;
+pub use report::emailintel;
 pub mod favicon;
 pub mod finding;
 pub mod grepapp;
@@ -45,5 +48,6 @@ pub mod webaudit;
 pub mod wellknown;
 
 pub use finding::ReconFinding;
+pub use report::contacts;
 pub use report::{analyze_site, ReconInput, ReconReport};
 pub use webaudit::{apidocs, headers, methods};

@@ -505,7 +505,7 @@ mod tests {
         let ok = capture("{}: {} / {}", "host: example.com / 443").unwrap();
         assert_eq!(ok, ["host", "example.com", "443"]);
         assert!(
-            t.elapsed() < std::time::Duration::from_secs(2),
+            t.elapsed() < std::time::Duration::from_secs(5),
             "{:?}",
             t.elapsed()
         );

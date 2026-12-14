@@ -100,11 +100,65 @@ pub struct ReconView {
     pub secrets: Vec<Item>,
     pub buckets: Vec<Bucket>,
     pub code: Option<Code>,
+    pub email_intel: Vec<IntelEmail>,
+}
+
+/// An Email Intel address (`snapshot.recon.email_intel`).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct IntelEmail {
+    pub addr: String,
+    pub sources: Vec<String>,
+    pub pgp: bool,
+    pub wkd: bool,
+    pub gravatar: bool,
+}
+
+impl IntelEmail {
+    /// Checks that found something (`PGP key`, `WKD`, `Gravatar`), `-` for none.
+    pub fn checks(&self, pgp: &str, wkd: &str, gravatar: &str) -> String {
+        let v: Vec<&str> = [(self.pgp, pgp), (self.wkd, wkd), (self.gravatar, gravatar)]
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, n)| *n)
+            .collect();
+        if v.is_empty() {
+            "-".into()
+        } else {
+            v.join(", ")
+        }
+    }
 }
 
 impl ReconView {
     pub fn from_snapshot(v: &Value) -> ReconView {
-        serde_json::from_value(v.clone()).unwrap_or_default()
+        let mut r: ReconView = serde_json::from_value(v.clone()).unwrap_or_default();
+        // Deduplicate website technologies collected across multiple hosts: keep exact
+        // (name, version, category) once, and drop unversioned duplicates when a versioned
+        // entry for the same (name, category) is already present.
+        let versioned: std::collections::BTreeSet<(String, String)> = r
+            .tech
+            .iter()
+            .filter(|x| x.version.as_deref().is_some_and(|v| !v.is_empty()))
+            .map(|x| (x.name.to_ascii_lowercase(), x.category.to_ascii_lowercase()))
+            .collect();
+        let mut seen: std::collections::BTreeSet<(String, String, String)> =
+            std::collections::BTreeSet::new();
+        r.tech.retain(|x| {
+            let name = x.name.to_ascii_lowercase();
+            let cat = x.category.to_ascii_lowercase();
+            let ver = x
+                .version
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if ver.is_empty() && versioned.contains(&(name.clone(), cat.clone())) {
+                return false;
+            }
+            seen.insert((name, ver, cat))
+        });
+        r
     }
 
     pub fn is_empty(&self) -> bool {
@@ -118,5 +172,6 @@ impl ReconView {
             && self.secrets.is_empty()
             && self.buckets.is_empty()
             && self.code.as_ref().is_none_or(|c| c.hits.is_empty())
+            && self.email_intel.is_empty()
     }
 }

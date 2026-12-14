@@ -7,14 +7,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Report template.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Template {
     /// Full pentest report: cover, executive summary, scope, findings with evidence, appendices.
     #[default]
     Full,
     /// Short summary (`brief` in the UI): risk and a table of top findings, no evidence.
-    #[serde(alias = "brief")]
     Summary,
     /// Data: tables without narrative.
     Data,
@@ -24,14 +23,31 @@ pub enum Template {
     /// КСЗІ / compliance: findings × standards (`signatures/standards.toml`) with the auditor's
     /// disclaimer.
     Compliance,
-    /// Laboratory work: goal, method, input data, course, findings with standards, conclusions.
-    Lab,
+}
+
+impl<'de> Deserialize<'de> for Template {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        match s.trim().to_ascii_lowercase().as_str() {
+            "full" | "technical" => Ok(Self::Full),
+            "summary" | "brief" => Ok(Self::Summary),
+            "data" => Ok(Self::Data),
+            "executive" | "exec" => Ok(Self::Executive),
+            "compliance" | "kszi" => Ok(Self::Compliance),
+            // Legacy Template::Lab configs fall back safely to the Technical (Full) report.
+            "lab" => Ok(Self::Full),
+            other => Err(serde::de::Error::unknown_variant(
+                other,
+                &["full", "summary", "data", "executive", "compliance"],
+            )),
+        }
+    }
 }
 
 impl Template {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_lowercase().as_str() {
-            "full" | "полный" | "полный отчёт пентеста" | "повний" => {
+            "full" | "technical" | "полный" | "полный отчёт пентеста" | "повний" => {
                 Some(Self::Full)
             }
             "summary" | "brief" | "сводка" | "краткая сводка" | "зведення" => {
@@ -44,8 +60,9 @@ impl Template {
             "compliance" | "kszi" | "ксзі" | "ксзи" | "соответствие" | "відповідність" => {
                 Some(Self::Compliance)
             }
-            "lab" | "лабораторная работа" | "лабораторна робота" => {
-                Some(Self::Lab)
+            // Legacy saved drafts/records referencing `lab` resolve safely to Full.
+            "lab" | "лабораторная работа" | "лабораторна робота" | "laboratory work" => {
+                Some(Self::Full)
             }
             _ => None,
         }
@@ -57,15 +74,57 @@ impl Template {
             Self::Data => "data",
             Self::Executive => "executive",
             Self::Compliance => "compliance",
-            Self::Lab => "lab",
         }
     }
     /// Templates rendered by `templates.rs` (their own layout, no section switches).
     pub fn is_standalone(self) -> bool {
-        matches!(self, Self::Executive | Self::Compliance | Self::Lab)
+        matches!(self, Self::Executive | Self::Compliance)
     }
     /// All template ids in UI order.
-    pub const ALL: [Template; 4] = [Self::Full, Self::Executive, Self::Compliance, Self::Lab];
+    pub const ALL: [Template; 3] = [Self::Full, Self::Executive, Self::Compliance];
+}
+
+/// Visual color theme of HTML/PDF reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ReportTheme {
+    #[default]
+    Editorial,
+    Classic,
+    Slate,
+    Emerald,
+    Dark,
+}
+
+impl ReportTheme {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "editorial" => Some(Self::Editorial),
+            "classic" => Some(Self::Classic),
+            "slate" => Some(Self::Slate),
+            "emerald" => Some(Self::Emerald),
+            "dark" => Some(Self::Dark),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Editorial => "editorial",
+            Self::Classic => "classic",
+            Self::Slate => "slate",
+            Self::Emerald => "emerald",
+            Self::Dark => "dark",
+        }
+    }
+
+    pub const ALL: [ReportTheme; 5] = [
+        Self::Editorial,
+        Self::Classic,
+        Self::Slate,
+        Self::Emerald,
+        Self::Dark,
+    ];
 }
 
 /// Report file format. `pdf` from the UI is built as HTML (the WebView prints the PDF from
@@ -144,6 +203,13 @@ impl SecretMode {
             Self::Full => "full",
         }
     }
+}
+
+/// Scan pair for Diff reports (`Scan A -> Scan B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffSpec {
+    pub scan_a: String,
+    pub scan_b: String,
 }
 
 /// Report sections (`sec` in the report builder).
@@ -225,8 +291,10 @@ impl Logo {
         } else {
             (String::new(), s)
         };
+        const MAX_LOGO_B64_LEN: usize = (2 * 1024 * 1024) * 4 / 3 + 4;
         let b64: String = b64.chars().filter(|c| !c.is_whitespace()).collect();
         if b64.is_empty()
+            || b64.len() > MAX_LOGO_B64_LEN
             || !b64
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
@@ -281,6 +349,8 @@ pub const AI_SUMMARY_DATA_KEY: &str = "ai_summary_data";
 pub struct ReportOptions {
     pub tpl: Template,
     pub fmt: ReportFormat,
+    /// Visual palette for HTML / PDF reports (`editorial`, `classic`, `slate`, `emerald`, `dark`).
+    pub theme: ReportTheme,
     pub lang: Lang,
     pub sections: Sections,
     /// Confirmed findings only (`status = confirmed`).
@@ -308,6 +378,8 @@ pub struct ReportOptions {
     /// Include `ai_summary` as the "Executive summary (AI-assisted)" section (`opts.ai_summary`,
     /// default true). Without a stored summary nothing is added either way.
     pub include_ai_summary: bool,
+    /// Optional scan pair (`Scan A -> Scan B`) for Diff reports.
+    pub diff: Option<DiffSpec>,
     /// Original UI `opts`, stored in the report record verbatim.
     pub raw: Value,
 }
@@ -317,6 +389,7 @@ impl Default for ReportOptions {
         ReportOptions {
             tpl: Template::Full,
             fmt: ReportFormat::Html,
+            theme: ReportTheme::default(),
             lang: Lang::Ru,
             sections: Sections::default(),
             confirmed: false,
@@ -331,6 +404,7 @@ impl Default for ReportOptions {
             version: None,
             ai_summary: None,
             include_ai_summary: true,
+            diff: None,
             raw: Value::Null,
         }
     }
@@ -400,6 +474,7 @@ impl ReportOptions {
         ReportOptions {
             tpl,
             fmt: ReportFormat::parse(s("fmt")).unwrap_or_default(),
+            theme: ReportTheme::parse(s("theme")).unwrap_or_default(),
             lang: Lang::parse(s("lang")).unwrap_or(Lang::Ru),
             sections,
             confirmed: b("confirmed").unwrap_or(false),
@@ -423,6 +498,20 @@ impl ReportOptions {
                 .and_then(|d| serde_json::from_value::<AiSummary>(d.clone()).ok())
                 .filter(|a| !a.text.trim().is_empty()),
             include_ai_summary: b("ai_summary").unwrap_or(true),
+            diff: v.get("diff").and_then(|d| {
+                let get = |k1: &str, k2: &str| {
+                    d.get(k1)
+                        .or_else(|| d.get(k2))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|x| !x.is_empty())
+                        .map(str::to_string)
+                };
+                Some(DiffSpec {
+                    scan_a: get("scan_a", "a")?,
+                    scan_b: get("scan_b", "b")?,
+                })
+            }),
             raw: {
                 let mut raw = v.clone();
                 if let Some(o) = raw.as_object_mut() {
@@ -501,6 +590,8 @@ pub enum ExportFormat {
     Nuclei,
     /// OASIS STIX 2.1 JSON bundle for MISP / OpenCTI / SIEM.
     Stix,
+    /// SARIF 2.1.0 JSON for GitHub Code Scanning / DefectDojo / CI.
+    Sarif,
 }
 
 impl ExportFormat {
@@ -516,6 +607,7 @@ impl ExportFormat {
             "httpx" => Self::Httpx,
             "nuclei" => Self::Nuclei,
             "stix" | "stix2" | "stix21" | "stix-json" => Self::Stix,
+            "sarif" | "sarif2" | "sarif21" => Self::Sarif,
             _ => return None,
         })
     }

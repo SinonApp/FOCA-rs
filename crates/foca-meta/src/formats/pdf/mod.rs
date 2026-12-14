@@ -23,6 +23,7 @@ mod ltv;
 mod redaction;
 pub(crate) mod syntax;
 mod text;
+pub(crate) mod xps;
 
 use redaction::{ExtraBox, Fill, PageScan};
 use syntax::{content_str, dget, dname, is_delim, is_ws, pdf_str, Dict, Lex, Obj};
@@ -166,7 +167,7 @@ impl<'a> Pdf<'a> {
         }
         // 3. object streams
         let mut extra = Vec::new();
-        for o in &pdf.objs {
+        'objstm: for o in &pdf.objs {
             if let Obj::Stream(d, s, e) = &o.obj {
                 if dname(d, "Type") != Some("ObjStm") {
                     continue;
@@ -187,6 +188,11 @@ impl<'a> Pdf<'a> {
                     }
                 }
                 for (onum, off) in pairs {
+                    if pdf.objs.len() + extra.len() >= max_objs {
+                        // Tagged PDFs (e.g. statistical yearbooks) can hold >200k StructElem
+                        // objects in ObjStm streams; stop expanding instead of failing the file.
+                        break 'objstm;
+                    }
                     let Some(start) = first.checked_add(off) else {
                         continue;
                     };
@@ -199,11 +205,6 @@ impl<'a> Pdf<'a> {
                             pos: o.pos,
                             obj,
                         });
-                    }
-                    if pdf.objs.len() + extra.len() > max_objs {
-                        return Err(MetaError::TooManyEntries(format!(
-                            "PDF: больше {max_objs} объектов"
-                        )));
                     }
                 }
             }
@@ -221,6 +222,9 @@ impl<'a> Pdf<'a> {
         // 4. trailers and xref streams
         let mut i = 0;
         while let Some(at) = find(b, b"trailer", i) {
+            if pdf.trailers.len() >= 1000 {
+                break;
+            }
             i = at + 7;
             let mut lx = Lex::new(b, at + 7, max_depth);
             if let Some(Obj::Dict(d)) = lx.parse(0) {
@@ -836,6 +840,21 @@ fn revisions(
             }
             prev_text = Some(lines);
         }
+        // Structural signature / DSS %%EOF increments without page text changes are signing or
+        // LTV steps rather than content edits: suppress fabricated Info diffs.
+        if i >= 1
+            && rev.removed_text.is_empty()
+            && rev.added_text.is_empty()
+            && ltv::is_structural_sig_or_dss_tail(
+                b.get(..start).unwrap_or_default(),
+                b.get(start..end).unwrap_or_default(),
+            )
+        {
+            rev.author = None;
+            rev.creator = None;
+            rev.producer = None;
+            rev.modified = None;
+        }
         meta.pdf_revisions.push(rev);
         start = end;
     }
@@ -1291,7 +1310,10 @@ pub fn extract(b: &[u8], ctx: &Ctx) -> Result<Metadata, MetaError> {
                 .and_then(|e| dget(e, "F").or_else(|| dget(e, "UF")))
                 .cloned();
             if let Some(n) = name {
-                if dget(d, "EF").is_some() && !files.iter().any(|(x, _)| *x == n) {
+                if files.len() < 200
+                    && dget(d, "EF").is_some()
+                    && !files.iter().any(|(x, _)| *x == n)
+                {
                     files.push((n, ef));
                 }
             }

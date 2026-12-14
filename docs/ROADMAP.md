@@ -24,10 +24,10 @@ Status legend: ✅ done · ⏳ planned or needs a device check · ✖ excluded
 
 ## Current Status
 
-🧪 2.0.0-beta.4.1: patch release of the fourth beta (fixes from the phone test, people and contacts from document text, calibrated risk score); 2.0.0-beta.4 brought deeper technology and plugin detection, an offline NVD CVE database and 25 more document file types (see the [changelog](../CHANGELOG.md)). 2.0.0-beta.1 was the first public release, published as a GitHub Pre-release (tag `v2.0.0-beta.1`). All 2.0 milestones (`2.0-M1`-`2.0-M9`) and the `1.1.1`-`1.6` series are in. Expect rough edges; problems go to [GitHub issues](https://github.com/SinonApp/FOCA-rs/issues/new/choose).
+🧪 **2.0.0-beta.5**: on-device Tesseract OCR in both builds, 70+ file formats (adding GeoJSON, STEP/IFC, HAR, SQLite 3, MS Access `.mdb`/`.accdb`, BitTorrent, AVIF/JXL, `.txt`/`.csv`/`.log`, EML DKIM/List-Id, ZIP macOS), versioned OS and workstation timezone/locale cards, Infra-First mobile graph, and accuracy/performance fixes audited on 1,088 real-world documents (see the [changelog](../CHANGELOG.md)). 2.0.0-beta.1 was the first public release, published as a GitHub Pre-release (tag `v2.0.0-beta.1`). All 2.0 milestones (`2.0-M1`-`2.0-M9`) and the `1.1.1`-`1.6` series are in. Expect rough edges; problems go to [GitHub issues](https://github.com/SinonApp/FOCA-rs/issues/new/choose).
 
-- Android package `app.sinon.focars`, two builds: `foss` (GPL-3.0 only, no Google libraries) and `play` (identical since 2.0.0-beta.5; on-device Tesseract OCR in both).
-- The APK is signed with a new key: uninstall a previous 1.x or 2.0 preview build before installing. 2.0.0-beta.4.1 installs over 2.0.0-beta.4, 2.0.0-beta.3, 2.0.0-beta.2 and 2.0.0-beta.1 and keeps projects.
+- Android package `app.sinon.focars`, single FOSS build: `FOCA-rs-<ver>-foss-arm64.apk` (GPL-3.0 only, no Google libraries, on-device Tesseract OCR included; legacy `play` installs migrate transparently via `selfupdate.rs`).
+- The APK is signed with a new key: uninstall a previous 1.x or 2.0 preview build before installing. 2.0.0-beta.5 installs over earlier 2.0.0-beta.1..4.1 releases and keeps projects.
 
 ---
 
@@ -57,9 +57,9 @@ Work done after the 2.0 milestones, from phone tests and a full audit:
 Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 - ⏳ **More OEM background tests**: Samsung One UI, Huawei/EMUI, Oppo/ColorOS, vivo/Funtouch and stock Android 15/16, swipe-away, "clear all", battery saver, and the headless resume path.
-- ⏳ **Sub-step counters beyond the network stage**: ports, site recon and site search.
-- ⏳ **More per-item controls**: step-level pause and skip for the remaining network sub-steps (today only brute force and permutations) and for the ports stage.
-- ⏳ **Slow-DNS warning in the field**: tune the threshold and the time estimate on phones behind AdGuard/v2ray and corporate VPNs.
+- ✅ **Sub-step counters beyond the network stage**: ports, site recon and site search.
+- ✅ **More per-item controls**: step-level pause and skip for all network sub-steps (`resolve`, `takeover`, `brute`, `permute`, `rdap`, `liveness`, `tls`) and for the `ports` stage.
+- ✅ **Slow-DNS warning in the field**: tuned thresholds for phones behind AdGuard/v2ray and corporate VPNs, plus clean rate-limiting detection.
 - ⏳ Bug fixes from beta reports, then `2.0.0`.
 
 ---
@@ -97,7 +97,8 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 ### 2.0-M8: Externalized Localization (`N-7`), Offline Licenses & Android `foss` / `play` Flavors
 - ✅ **Unified `foca_core::Lang`** ([`crates/foca-core/src/lang.rs`](../crates/foca-core/src/lang.rs)) and externalized `locales/{en,ru,uk}/` dictionaries (core tables, 55 offline help articles, UI strings) served over strict-CSP IPC ([`crates/foca-engine/src/services/i18n.rs`](../crates/foca-engine/src/services/i18n.rs), `i18n_bundle`), auto device locale detection (fallback `en`), live language switcher on `/settings/appearance`, and localized Android `strings.xml` (`values`, `values-ru`, `values-uk`).
-- ✅ **Automated offline license viewer & FOSS flavor split**: [`qa/gen-licenses.py`](../qa/gen-licenses.py) (`--check`), [`crates/foca-engine/src/services/licenses.rs`](../crates/foca-engine/src/services/licenses.rs) (`licenses_get`, `/settings/licenses`), and Android `distribution` product flavors: `foss` (100% GPL-3.0 / F-Droid clean) vs. `play` (since 2.0.0-beta.5 both flavors are identical).
+- ✅ **Automated offline license viewer & single FOSS APK**: [`qa/gen-licenses.py`](../qa/gen-licenses.py) (`--check`), [`crates/foca-engine/src/services/licenses.rs`](../crates/foca-engine/src/services/licenses.rs) (`licenses_get`, `/settings/licenses`), and unified `foss` Android build (`FOCA-rs-<ver>-foss-arm64.apk`, 100% GPL-3.0 / F-Droid clean, with transparent `play -> foss` self-update fallback).
+- ✅ **Unified Proxy/VPN/WebView routing & Kill-Switch ([ADR-0013](adr/0013-proxy-vpn-routing.md))**: `TcpConnector` (`socks5h://` remote DNS), local HTTP→SOCKS5 loopback bridge (`ProxyBridge`), VPN-aware `DeviceMonitor.kt` + `policy.rs` Kill-Switch, and 4-channel Exit-IP & DNS-leak diagnostics.
 
 ### 2.0-M9: English-First Documentation, UI & Release Gate
 - ✅ Flagship English documentation (`README.md`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `THIRD_PARTY.md`, `.github/` templates, `docs/`) alongside Russian user documentation (`README.ru.md`, `docs/ru/`).
@@ -111,8 +112,8 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 - ✅ **Contextual Remediation Playbooks**: [`crates/foca-analysis/src/assess/playbooks.rs`](../crates/foca-analysis/src/assess/playbooks.rs) (`finding_playbook`, localized `uk`/`ru`/`en`, safe commands without raw secrets/evidence, verification checklists).
 - ✅ **Chain of Custody & Hardware Report Signing**: [`crates/foca-report/src/sections/custody.rs`](../crates/foca-report/src/sections/custody.rs) (`CustodyRecord`, `.sha256` sidecar), hardware `ECDSA P-256` `.sig.json` signing ([`ReportSigner.kt`](../src-tauri/gen/android/app/src/main/java/app/sinon/focars/platform/ReportSigner.kt), [`src-tauri/src/bridge.rs`](../src-tauri/src/bridge.rs)), and `report_verify`.
-- ✅ **Pure-Rust DOCX Report Generator (`I-18`)**: [`crates/foca-report/src/formats/docx.rs`](../crates/foca-report/src/formats/docx.rs) (`zip` + `quick-xml`, embedded severity PNG chart, all 6 templates, `uk`/`ru`/`en`, `SecretMode::Hide` default).
-- ✅ **STIX 2.1, Nuclei & `httpx` Exports**: [`crates/foca-report/src/formats/stix.rs`](../crates/foca-report/src/formats/stix.rs) and [`crates/foca-report/src/export.rs`](../crates/foca-report/src/export.rs).
+- ✅ **Pure-Rust DOCX Report Generator (`I-18`)**: [`crates/foca-report/src/formats/docx/mod.rs`](../crates/foca-report/src/formats/docx/mod.rs) (`zip` + `quick-xml`, embedded severity PNG chart, all 6 templates, `uk`/`ru`/`en`, `SecretMode::Hide` default).
+- ✅ **STIX 2.1, SARIF 2.1.0, Nuclei & `httpx` Exports**: [`crates/foca-report/src/formats/stix.rs`](../crates/foca-report/src/formats/stix.rs), [`crates/foca-report/src/formats/sarif.rs`](../crates/foca-report/src/formats/sarif.rs) and [`crates/foca-report/src/export.rs`](../crates/foca-report/src/export.rs).
 - ✅ **Optional Offline OCR (`I-6`)**: [`crates/foca-engine/src/services/ocr.rs`](../crates/foca-engine/src/services/ocr.rs) (`settings.ocr.enabled = false` default, FTS5 indexing, PII masking). Since 2.0.0-beta.5 OCR is Tesseract 5 in Rust ([`crates/foca-ocr`](../crates/foca-ocr/)) in both flavors, models downloaded on demand; the ML Kit bridge is gone.
 
 ---
@@ -148,9 +149,10 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 - ✅ Formats: InDesign, WordPerfect/Works, Visio, Publisher, LNK, EML/MSG, ICS/VCF, MP4/MOV/HEIC, recursive ZIP (extended with EPUB, MP3, PSD, 7z in `2.0-M3`).
 - ✅ XMP edit history, recursive attachment parsing under shared budget, PDF deleted-text revision diffs, bad-redaction detection, hidden text/sheets/rows, data connections.
-- ✅ Digital signatures (PDF CAdES/RFC 3161, OOXML XML-DSig, VBA) and Ukrainian QES (КЕП).
+- ✅ Digital signatures (PDF CAdES/RFC 3161, OOXML XML-DSig, VBA, OLE `\x05DigitalSignature` / `\x05DigitalSignatureEx`) and Ukrainian QES (КЕП).
 - ✅ PII masking before DB write, SQLite FTS5 full-text search (`I-5`), custom regex rule sets, offline folder/ZIP import via Android SAF, and parser fuzzing (~1.10B inputs, 0 panics).
-- ⏳ Known nuances: Word style-inherited hidden text (outside run `w:vanish`) and legacy OLE `.doc`/`.xls` embedded signatures are not parsed; redaction geometry check is heuristic; FTS5 indexes the first 64 KiB per document; QES certificate-chain/OCSP revocation validation is offline-only.
+- ✅ Word style-inherited hidden text (`word/styles.xml` `w:vanish`) and RAR4/RAR5 archive parsing.
+- ⏳ Known nuances: redaction geometry check is heuristic; FTS5 indexes the first 64 KiB per document; QES certificate-chain/OCSP revocation validation is offline-only.
 
 ---
 
@@ -159,8 +161,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 ✅ Completed.
 
 - ✅ Subdomain brute-force (top-1500 / top-5000 / custom, adaptive AIMD pace, multi-level wildcard filter), `alterx`/`gotator`-style permutations with document metadata provenance, in-scope PTR sweeps, and NSEC walking (Full only).
-- ✅ Passive SaaS fingerprinting, Microsoft 365 / Entra ID tenant discovery, mail/DNS policies (`BIMI`, `MTA-STS`, `TLS-RPT`, `CAA`, `DNSSEC`), offline CDN/cloud IP ranges & origin candidates, X.509/TLS & STARTTLS inspector, CT history, abandoned hosts, `O=` sibling pivots, host roles & priorities.
-- ⏳ Known nuances: historical IP lookups from Wayback/OTX are not yet fed into origin candidates; legacy TLS 1.0/1.1 raw probes run on direct TLS ports (not over STARTTLS).
+- ✅ Passive SaaS fingerprinting, Microsoft 365 / Entra ID tenant discovery, mail/DNS policies (`BIMI`, `MTA-STS`, `TLS-RPT`, `CAA`, `DNSSEC`), offline CDN/cloud IP ranges & origin candidates (DNS + AlienVault OTX and SecurityTrails historical passive DNS), X.509/TLS & STARTTLS inspector (including legacy TLS 1.0/1.1 and weak-cipher probes over STARTTLS), CT history, abandoned hosts, `O=` sibling pivots, host roles & priorities.
 
 ---
 
@@ -176,7 +177,7 @@ Planned for the betas after `2.0.0-beta.4`. Order may change with bug reports.
 
 ## Specification Status Summary
 
-In FOCA-rs 2.0.0-beta.4:
+In FOCA-rs 2.0.0-beta.5:
 
 - ✅ **Implemented across the full Android-applicable scope**: projects & honest scope (`F-1`-`F-3`, `I-23`), search & download (`F-4`-`F-9`, `I-9`, `I-21`), document formats & forensics (`3.4`, `F-10`-`F-12`, `I-1`-`I-7`), DNS/RDAP/subdomains/AXFR/mail/TLS/ports (`F-13`, `F-14`, `F-16`-`F-20`, `I-11`, `I-12`), analysis, CISA KEV + CPE/CVE semver ranges, Attack Paths, graph/globe/timeline (`F-22`-`F-24`, `I-8`, `I-10`, `I-14`-`I-16`), reports, DOCX, Custody, STIX 2.1, defensive hygiene (`F-25`, `F-26`, `I-18`, `I-19`), screenshots & `pHash` (`I-13`), monitoring & alerts (`I-17`), Cloud-only AI (`I-20`), sandboxed declarative + WASM plugins (`F-27`-`F-30`), signed `Ed25519` signature bundles (`I-25`), declarative CLI `foca run scenario.toml` (`F-31`, `F-32`), and live `EN / RU / UA` localization (`N-7`).
 - ⚠️ Adapted by design: FOCA Roles/Vulnerabilities tree (`F-21`) → Findings + Data segments; Rhai (`I-24`) → declarative regex rule sets & sandboxed plugins; TOML config (`F-33`) → SQLite settings + Android Keystore + CLI `scenario.toml`.

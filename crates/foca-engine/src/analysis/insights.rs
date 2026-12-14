@@ -57,8 +57,8 @@ pub struct Computed {
     pub insights: Insights,
     /// CT history records (`infra` kind `ct`) for the chronology.
     pub ct: Vec<(String, Value)>,
-    /// Stored findings from the project DB (used by `attack_paths` alongside `analysis`).
-    pub stored_findings: Vec<api::Finding>,
+    /// Precomputed attack paths report (shared by `insights_get` and `attack_paths_get`).
+    pub attack_paths: AttackPathReport,
 }
 
 /// Merges secret rules from an installed signature bundle into `prev.rules`.
@@ -105,22 +105,67 @@ pub(crate) fn build_insights(
 }
 
 /// Recomputes the analysis and the insights from the project (read only).
+/// Fast path: when persisted entities already exist in SQLite, omits `text_excerpt` blobs so
+/// PII/secret/NER full-text regex scans are not repeated on every graph or analytics open.
 pub fn compute(db: &ProjectDb, now: OffsetDateTime) -> Result<Computed, CmdError> {
-    let docs = db.analysis_documents()?;
+    let stored_findings = db.findings().unwrap_or_default();
+    let entity_list = |kind: &str| -> Option<Value> { db.entity(kind).ok() };
+    let stored_people: Vec<api::Person> = entity_list("people")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_secrets: Vec<api::Secret> = entity_list("secrets")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_software: Vec<api::Software> = entity_list("software")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_os: Vec<api::Os> = entity_list("os")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let stored_graph: Option<foca_analysis::relations::Graph> =
+        entity_list("graph").and_then(|v| serde_json::from_value(v).ok());
+    let has_persisted = !stored_findings.is_empty()
+        || !stored_people.is_empty()
+        || stored_graph.as_ref().is_some_and(|g| !g.nodes.is_empty());
+
+    let docs = if has_persisted {
+        db.analysis_documents_meta_only()?
+    } else {
+        db.analysis_documents()?
+    };
     let mut prev = db.prev_state(None)?;
-    apply_bundle_rules(db, &mut prev);
+    if !has_persisted {
+        apply_bundle_rules(db, &mut prev);
+    }
     prev.now = prev.now.or(Some(now));
     let inputs = doc_inputs(&docs);
     let mut a = analyze(&inputs, &db.core_scope()?, &prev);
     let nf: NetFacts = facts::get(db, facts::K_NET);
     facts::merge_facts(&mut a, &nf, None, &prev);
+    if has_persisted {
+        if !stored_people.is_empty() {
+            a.people = stored_people;
+        }
+        if !stored_secrets.is_empty() {
+            a.secrets = stored_secrets;
+        }
+        if !stored_software.is_empty() {
+            a.software = stored_software;
+        }
+        if !stored_os.is_empty() {
+            a.os = stored_os;
+        }
+        if let Some(g) = stored_graph.filter(|g| !g.nodes.is_empty()) {
+            a.graph = g;
+        }
+    }
     let ins = build_insights(db, &inputs, &a, now);
-    let stored_findings = db.findings().unwrap_or_default();
+    let ap = build_attack_paths_merged(&a, &stored_findings);
     Ok(Computed {
         analysis: a,
         insights: ins,
         ct: db.infra_list("ct").unwrap_or_default(),
-        stored_findings,
+        attack_paths: ap,
     })
 }
 
@@ -135,17 +180,141 @@ pub fn reanalyze(db: &ProjectDb, scan_id: Option<&str>) -> Result<Vec<u64>, CmdE
     let mut a: Analysis = analyze(&inputs, &db.core_scope()?, &prev);
     let nf: NetFacts = facts::get(db, facts::K_NET);
     facts::merge_facts(&mut a, &nf, scan_id, &prev);
+    let rf: Value = facts::get(db, "engine.recon");
+    facts::merge_recon_contacts(&mut a, &rf);
     // Analytics: lineage, org chart, anomalies, KEV, internal network map.
     let now = prev.now.unwrap_or_else(time::OffsetDateTime::now_utc);
     let ins = build_insights(db, &inputs, &a, now);
-    apply(&mut a, &ins, &prev, &crate::util::iso(now));
+    let now_iso = crate::util::iso(now);
+    apply(&mut a, &ins, &prev, &now_iso);
     db.apply_analysis(&a, scan_id)?;
+    let oos_dec: BTreeMap<String, String> = facts::get(db, facts::K_OOS);
+    sync_oos_noted_finding(db, &oos_dec, &now_iso)?;
     facts::assign_fids(db)?;
     Ok(a.findings
         .iter()
         .map(|f| f.id)
         .filter(|id| !known.contains(id))
         .collect())
+}
+
+/// Like [`reanalyze`], but releases the project DB lock during the CPU-heavy document analysis
+/// phase (which may run ONNX NER) and checks `is_cancelled()` between documents, reporting
+/// `(done, total)` via `on_progress`. Returns `Ok(None)` if cancelled.
+pub fn reanalyze_cancellable(
+    db: &foca_search::store::SharedDb,
+    scan_id: Option<&str>,
+    is_cancelled: &dyn Fn() -> bool,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<Option<Vec<u64>>, CmdError> {
+    let (docs, prev, scope, known) = {
+        let g = db.lock().unwrap_or_else(|e| e.into_inner());
+        let docs = g.analysis_documents()?;
+        let mut prev = g.prev_state(scan_id)?;
+        apply_bundle_rules(&g, &mut prev);
+        let known: BTreeSet<u64> = prev.findings.keys().copied().collect();
+        let scope = g.core_scope()?;
+        (docs, prev, scope, known)
+    };
+    let inputs = doc_inputs(&docs);
+    let Some(mut a) =
+        foca_analysis::analyze_with_hooks(&inputs, &scope, &prev, is_cancelled, on_progress)
+    else {
+        return Ok(None);
+    };
+    if is_cancelled() {
+        return Ok(None);
+    }
+    let g = db.lock().unwrap_or_else(|e| e.into_inner());
+    let nf: NetFacts = facts::get(&g, facts::K_NET);
+    facts::merge_facts(&mut a, &nf, scan_id, &prev);
+    let rf: Value = facts::get(&g, "engine.recon");
+    facts::merge_recon_contacts(&mut a, &rf);
+    let now = prev.now.unwrap_or_else(time::OffsetDateTime::now_utc);
+    let ins = build_insights(&g, &inputs, &a, now);
+    let now_iso = crate::util::iso(now);
+    apply(&mut a, &ins, &prev, &now_iso);
+    g.apply_analysis(&a, scan_id)?;
+    let oos_dec: BTreeMap<String, String> = facts::get(&g, facts::K_OOS);
+    sync_oos_noted_finding(&g, &oos_dec, &now_iso)?;
+    facts::assign_fids(&g)?;
+    Ok(Some(
+        a.findings
+            .iter()
+            .map(|f| f.id)
+            .filter(|id| !known.contains(id))
+            .collect(),
+    ))
+}
+
+/// Keeps a single `Info` context finding (`recon.oos_noted`) in sync with candidates the user
+/// marked `"noted"` ("В отчёт") on the out-of-scope screen, without expanding active scope or
+/// affecting the project's risk score.
+pub(crate) fn sync_oos_noted_finding(
+    db: &foca_store::ProjectDb,
+    dec: &BTreeMap<String, String>,
+    now: &str,
+) -> Result<(), CmdError> {
+    const RULE: &str = "recon.oos_noted";
+    let fid = foca_analysis::findings::finding_id(RULE, "project|oos_noted");
+    let hosts: Vec<&str> = dec
+        .iter()
+        .filter(|(_, d)| d.as_str() == "noted")
+        .map(|(h, _)| h.as_str())
+        .collect();
+    if hosts.is_empty() {
+        let _ = db.findings_delete(&[fid]);
+        return Ok(());
+    }
+    let count = hosts.len();
+    let host_label = if count == 1 {
+        hosts[0].to_string()
+    } else {
+        format!("{} (+{})", hosts[0], count - 1)
+    };
+    let mut ev: Vec<String> = hosts.iter().take(50).map(|h| (*h).to_string()).collect();
+    if count > 50 {
+        ev.push(format!("… и ещё {}", count - 50));
+    }
+    let f = foca_core::api::Finding {
+        id: fid,
+        title: format!("Отмеченные хосты вне скоупа: {count}"),
+        sev: foca_core::Severity::Info,
+        status: foca_core::FindingStatus::New,
+        host: host_label,
+        category: "hosts".into(),
+        confidence: foca_core::FindingConfidence::Confirmed,
+        surface: foca_core::FindingSurface::Dns,
+        source: "Вне скоупа".into(),
+        module: "oos".into(),
+        active: false,
+        time: now.to_string(),
+        first_scan: None,
+        fixed_scan: None,
+        tags: vec![
+            foca_analysis::findings::OUT_OF_SCOPE_TAG.into(),
+            crate::analysis::calibrate::CONTEXT_TAG.into(),
+        ],
+        cve: vec![],
+        cvss: None,
+        mitre: String::new(),
+        description: "Хосты, обнаруженные пассивными источниками за пределами скоупа и отмеченные пользователем для включения в отчёт как разведданные (без добавления в активный скоуп и без влияния на оценку риска).".into(),
+        recommendation: "Уточните принадлежность отмеченных хостов заказчику; при необходимости добавьте их (или wildcard-домен) в скоуп для отдельной проверки.".into(),
+        evidence: ev.join("\n"),
+        request: String::new(),
+        url: None,
+        doc: None,
+        notes: vec![],
+        photos: vec![],
+        rel: Default::default(),
+        provenance: foca_core::api::FindingProvenance {
+            rule: RULE.into(),
+            fields: vec![],
+            docs: vec![],
+        },
+    };
+    db.finding_upsert(&f, now)?;
+    Ok(())
 }
 
 /// Analysis of documents outside a project (`foca analyze`): the same insight findings,
@@ -233,34 +402,108 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
     let doc_url = |id: u64| facts.get(&id).and_then(|d| d.url.clone());
     let mut out = Vec::new();
 
-    // Metadata anomalies: one finding per document and code.
+    // Metadata anomalies: grouped by anomaly code when >= 2 documents share the same code.
+    let grp = &foca_analysis::policy::SeverityPolicy::builtin().grouping;
+    let mut by_code: BTreeMap<&str, Vec<&foca_analysis::anomalies::Anomaly>> = BTreeMap::new();
     for an in ins
         .anomalies
         .iter()
         .filter(|x| x.confidence >= ANOMALY_MIN_CONFIDENCE)
     {
-        let rule = format!("{RULE_ANOMALY}.{}", an.code);
-        let mut f = finding(
-            &rule,
-            &format!("{}|{}", doc_key(an.doc), an.code),
-            format!("{}: «{}»", an.title, name(an.doc)),
-            an.sev,
-            "docs",
-            "",
-            an.detail.clone(),
-            "Проверить происхождение документа: даты и история правок противоречат друг другу. Сверить с оригиналом и журналами документооборота.",
-            format!("Поля: {}\nУверенность: {}%", an.fields.join(", "), an.confidence),
-            vec![an.doc],
-            now,
-            scan,
-        );
-        f.tags = vec!["forensics".into()];
-        f.provenance.fields = an.fields.clone();
-        if let Some(h) = doc_host(an.doc) {
-            f.host = h;
+        by_code.entry(an.code.as_str()).or_default().push(an);
+    }
+    for (code, list) in by_code {
+        let rule = format!("{RULE_ANOMALY}.{code}");
+        if grp.group_anomalies_by_code && list.len() >= 2 {
+            let first = list[0];
+            let mut doc_ids: Vec<u64> = list.iter().map(|x| x.doc).collect();
+            doc_ids.sort_unstable();
+            doc_ids.dedup();
+            let n = doc_ids.len();
+            let sev = list.iter().map(|x| x.sev).min().unwrap_or(first.sev);
+            let max_conf = list
+                .iter()
+                .map(|x| x.confidence)
+                .max()
+                .unwrap_or(first.confidence);
+            let mut fields: Vec<String> = Vec::new();
+            for x in &list {
+                for fld in &x.fields {
+                    if !fields.contains(fld) {
+                        fields.push(fld.clone());
+                    }
+                }
+            }
+            let mut ev_lines: Vec<String> = list
+                .iter()
+                .take(30)
+                .map(|x| format!("{}: {}", name(x.doc), x.detail))
+                .collect();
+            if list.len() > 30 {
+                ev_lines.push(format!("… и ещё {}", list.len() - 30));
+            }
+            let mut f = finding(
+                &rule,
+                &format!("project|{code}"),
+                format!(
+                    "{}: {}",
+                    first.title,
+                    ru_n(n, "документ", "документа", "документов")
+                ),
+                sev,
+                "docs",
+                "",
+                format!(
+                    "{} ({}). Проверьте происхождение документов: даты и история правок противоречат друг другу.",
+                    first.title,
+                    ru_n(n, "документ", "документа", "документов")
+                ),
+                "Проверить происхождение документа: даты и история правок противоречат друг другу. Сверить с оригиналом и журналами документооборота.",
+                ev_lines.join("\n"),
+                doc_ids,
+                now,
+                scan,
+            );
+            f.tags = vec!["forensics".into()];
+            f.surface = foca_core::FindingSurface::Document;
+            f.confidence = if max_conf >= 80 {
+                foca_core::FindingConfidence::Confirmed
+            } else {
+                foca_core::FindingConfidence::Likely
+            };
+            f.provenance.fields = fields;
+            out.push(f);
+        } else {
+            for an in list {
+                let mut f = finding(
+                    &rule,
+                    &format!("{}|{}", doc_key(an.doc), an.code),
+                    format!("{}: «{}»", an.title, name(an.doc)),
+                    an.sev,
+                    "docs",
+                    "",
+                    an.detail.clone(),
+                    "Проверить происхождение документа: даты и история правок противоречат друг другу. Сверить с оригиналом и журналами документооборота.",
+                    format!("Поля: {}\nУверенность: {}%", an.fields.join(", "), an.confidence),
+                    vec![an.doc],
+                    now,
+                    scan,
+                );
+                f.tags = vec!["forensics".into()];
+                f.surface = foca_core::FindingSurface::Document;
+                f.confidence = if an.confidence >= 80 {
+                    foca_core::FindingConfidence::Confirmed
+                } else {
+                    foca_core::FindingConfidence::Likely
+                };
+                f.provenance.fields = an.fields.clone();
+                if let Some(h) = doc_host(an.doc) {
+                    f.host = h;
+                }
+                f.url = doc_url(an.doc);
+                out.push(f);
+            }
         }
-        f.url = doc_url(an.doc);
-        out.push(f);
     }
 
     // CISA KEV: deduplicate by (product_key, version/probe, subject_kind) so different
@@ -286,11 +529,13 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
     let mut kev_order: Vec<(String, String, u8)> = Vec::new();
     let mut kev_subjects: BTreeMap<(String, String, u8), BTreeSet<String>> = BTreeMap::new();
     for k in &ins.kev {
-        // A product without any version (`Windows`, `Microsoft Office Word`) is no KEV match:
-        // every CVE of the product would count. The CVE summary of the product card keeps the
-        // context. Names that carry the version themselves (`Windows 7`, `Apache/2.4.49`)
-        // count as versioned.
-        if k.subject.ver.trim().is_empty() && !k.subject.name.chars().any(|c| c.is_ascii_digit()) {
+        // Unified version-precision policy: KEV findings are emitted only when the subject
+        // carries a patch-level version (`major.minor.patch` / `10.2p1`) or is confirmed EOL.
+        let has_patch = foca_analysis::vercmp::has_patch_precision(&k.subject.ver)
+            || foca_analysis::vercmp::extract_semver(&k.subject.name, &k.subject.ver)
+                .as_deref()
+                .is_some_and(foca_analysis::vercmp::has_patch_precision);
+        if !k.subject.eol && !has_patch {
             continue;
         }
         let probe = if k.subject.ver.is_empty() {
@@ -477,6 +722,20 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
         let evidence = ev_lines.join("\n");
         let docs: Vec<u64> = g.docs.iter().copied().take(50).collect();
         let id_key = format!("{}|{}|{}", gkey.0, gkey.1, gkey.2);
+        let tech_out_of_scope = g.kind == foca_analysis::kev::SubjectKind::Tech
+            && !g.hosts.is_empty()
+            && g.hosts.iter().all(|hn| {
+                a.hosts.iter().any(|h| {
+                    h.name.eq_ignore_ascii_case(hn)
+                        && (h.scope == "out_of_scope" || h.scope == "excluded")
+                })
+            });
+        if tech_out_of_scope {
+            d.push(
+                "Хост вне скоупа проекта: находка приведена как контекст окружения и не учитывается в оценке риска."
+                    .into(),
+            );
+        }
         let mut f = finding(
             RULE_KEV,
             &id_key,
@@ -508,6 +767,15 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
         if g.eol {
             f.tags.push("eol".into());
         }
+        if tech_out_of_scope {
+            f.tags
+                .push(foca_analysis::findings::OUT_OF_SCOPE_TAG.into());
+        }
+        f.confidence = match g.confidence.as_str() {
+            "likely" => foca_core::FindingConfidence::Likely,
+            "possible" => foca_core::FindingConfidence::Heuristic,
+            _ => foca_core::FindingConfidence::Confirmed,
+        };
         // Workstation software (document metadata) is reconnaissance: medium at most, also for
         // old KEV entries; server-side generators keep their severity.
         let server = a.software.iter().any(|s| {
@@ -521,59 +789,138 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
                 f.sev = Severity::Medium;
             }
             f.tags.push("workstation".into());
+            f.surface = foca_core::FindingSurface::Workstation;
+        } else {
+            f.surface = foca_core::FindingSurface::Server;
         }
         out.push(f);
     }
 
-    // Document lineage: copies and versions of one document.
-    for l in ins
+    // Document lineage: copies and versions of one document (grouped when >= 2 lineages).
+    let lineages: Vec<_> = ins
         .correlation
         .lineages
         .iter()
         .filter(|l| l.docs.len() >= 2)
-    {
-        let authors: BTreeSet<String> = l
-            .docs
-            .iter()
-            .filter_map(|d| facts.get(d).and_then(|x| x.author.clone()))
-            .map(|s| s.to_lowercase())
-            .collect();
-        let many = authors.len() > 1;
-        let mut desc = format!(
-            "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): {}.",
-            ru_n(l.docs.len(), "версия", "версии", "версий")
-        );
-        if many {
-            desc.push_str(&format!(
-                "\nАвторы копий различаются ({}): документ пересылали и правили разные люди или организации.",
-                authors.len()
-            ));
+        .collect();
+    if grp.group_lineages && lineages.len() >= 2 {
+        let mut any_many = false;
+        let mut all_docs: BTreeSet<u64> = BTreeSet::new();
+        let mut lines: Vec<String> = Vec::new();
+        let mut max_conf: u8 = 0;
+        for l in &lineages {
+            max_conf = max_conf.max(l.confidence);
+            all_docs.extend(l.docs.iter().copied());
+            let authors: BTreeSet<String> = l
+                .docs
+                .iter()
+                .filter_map(|d| facts.get(d).and_then(|x| x.author.clone()))
+                .map(|s| s.to_lowercase())
+                .collect();
+            if authors.len() > 1 {
+                any_many = true;
+            }
+            if lines.len() < 30 {
+                lines.push(format!(
+                    "«{}» ({}): {}",
+                    name(l.root),
+                    ru_n(l.docs.len(), "файл", "файла", "файлов"),
+                    l.docs
+                        .iter()
+                        .take(5)
+                        .map(|d| name(*d))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+        }
+        if lineages.len() > 30 {
+            lines.push(format!("… и ещё {}", lineages.len() - 30));
         }
         let mut f = finding(
             RULE_LINEAGE,
-            &l.id,
+            "project|lineages",
             format!(
-                "Копии одного документа: {} («{}»)",
-                ru_n(l.docs.len(), "файл", "файла", "файлов"),
-                name(l.root)
+                "Копии документов: {}",
+                ru_n(lineages.len(), "группа", "группы", "групп")
             ),
-            if many { Severity::Low } else { Severity::Info },
+            if any_many {
+                Severity::Low
+            } else {
+                Severity::Info
+            },
             "docs",
             "",
-            desc,
-            "Сверить версии документа: устаревшие копии могут содержать данные, удалённые из актуальной версии.",
             format!(
-                "Основание: {}\nУверенность: {}%\nДокументы: {}",
-                l.basis.join(", "),
-                l.confidence,
-                l.docs.iter().map(|d| name(*d)).collect::<Vec<_>>().join(", ")
+                "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): {} ({}).",
+                ru_n(lineages.len(), "группа", "группы", "групп"),
+                ru_n(all_docs.len(), "документ", "документа", "документов")
             ),
-            l.docs.clone(),
+            "Сверить версии документа: устаревшие копии могут содержать данные, удалённые из актуальной версии.",
+            lines.join("\n"),
+            all_docs.into_iter().take(50).collect(),
             now,
             scan,
         );
         f.tags = vec!["forensics".into()];
+        f.surface = foca_core::FindingSurface::Document;
+        f.confidence = if max_conf >= 80 {
+            foca_core::FindingConfidence::Confirmed
+        } else {
+            foca_core::FindingConfidence::Likely
+        };
         out.push(f);
+    } else {
+        for l in lineages {
+            let authors: BTreeSet<String> = l
+                .docs
+                .iter()
+                .filter_map(|d| facts.get(d).and_then(|x| x.author.clone()))
+                .map(|s| s.to_lowercase())
+                .collect();
+            let many = authors.len() > 1;
+            let mut desc = format!(
+                "Документы связаны общими идентификаторами (XMP DocumentID/DerivedFrom, RSID): {}.",
+                ru_n(l.docs.len(), "версия", "версии", "версий")
+            );
+            if many {
+                desc.push_str(&format!(
+                    "\nАвторы копий различаются ({}): документ пересылали и правили разные люди или организации.",
+                    authors.len()
+                ));
+            }
+            let mut f = finding(
+                RULE_LINEAGE,
+                &l.id,
+                format!(
+                    "Копии одного документа: {} («{}»)",
+                    ru_n(l.docs.len(), "файл", "файла", "файлов"),
+                    name(l.root)
+                ),
+                if many { Severity::Low } else { Severity::Info },
+                "docs",
+                "",
+                desc,
+                "Сверить версии документа: устаревшие копии могут содержать данные, удалённые из актуальной версии.",
+                format!(
+                    "Основание: {}\nУверенность: {}%\nДокументы: {}",
+                    l.basis.join(", "),
+                    l.confidence,
+                    l.docs.iter().map(|d| name(*d)).collect::<Vec<_>>().join(", ")
+                ),
+                l.docs.clone(),
+                now,
+                scan,
+            );
+            f.tags = vec!["forensics".into()];
+            f.surface = foca_core::FindingSurface::Document;
+            f.confidence = if l.confidence >= 80 {
+                foca_core::FindingConfidence::Confirmed
+            } else {
+                foca_core::FindingConfidence::Likely
+            };
+            out.push(f);
+        }
     }
 
     // Same-author and same-machine clusters.
@@ -630,6 +977,8 @@ pub fn findings(a: &Analysis, ins: &Insights, now: &str, scan: Option<&str>) -> 
             scan,
         );
         f.tags = vec!["forensics".into()];
+        f.surface = foca_core::FindingSurface::Document;
+        f.confidence = foca_core::FindingConfidence::Likely;
         out.push(f);
     }
 
@@ -788,7 +1137,6 @@ pub fn view(c: &Computed, args: &Value) -> Value {
         .into_iter()
         .map(|(lane, year, label)| json!({ "lane": lane, "year": year, "label": label }))
         .collect();
-    let ap = attack_paths_report(c);
     json!({
         "org": ins.org,
         "correlation": ins.correlation,
@@ -800,7 +1148,7 @@ pub fn view(c: &Computed, args: &Value) -> Value {
         "layers": layers.iter().map(|l| l.as_str()).collect::<Vec<_>>(),
         "timeline": timeline,
         "activity": c.analysis.activity,
-        "attack_paths": ap,
+        "attack_paths": &c.attack_paths,
         "counts": {
             "departments": ins.org.departments.len(),
             "people": ins.org.people.len(),
@@ -815,13 +1163,11 @@ pub fn view(c: &Computed, args: &Value) -> Value {
     })
 }
 
-/// Computes `AttackPathReport` merging persisted DB findings with analyzed documents/hosts.
-pub fn attack_paths_report(c: &Computed) -> AttackPathReport {
-    let a = &c.analysis;
-    if c.stored_findings.is_empty() {
+fn build_attack_paths_merged(a: &Analysis, stored_findings: &[api::Finding]) -> AttackPathReport {
+    if stored_findings.is_empty() {
         attack_paths::build_attack_paths(a)
     } else {
-        let mut combined = c.stored_findings.clone();
+        let mut combined = stored_findings.to_vec();
         let existing: BTreeSet<u64> = combined.iter().map(|f| f.id).collect();
         for f in &a.findings {
             if !existing.contains(&f.id) {
@@ -1048,20 +1394,20 @@ mod kev_group_tests {
 
     #[test]
     fn product_without_any_version_gives_no_kev_finding() {
-        let subj = |name: &str| KevSubject {
+        let subj = |name: &str, ver: &str, eol: Option<&str>| KevSubject {
             kind: SubjectKind::Os,
             id: "os1".into(),
             name: name.into(),
-            ver: String::new(),
-            eol: false,
-            eol_date: None,
+            ver: ver.into(),
+            eol: eol.is_some(),
+            eol_date: eol.map(str::to_string),
             docs: 1,
             context: String::new(),
         };
-        let mk = |name: &str| foca_analysis::kev::KevMatch {
+        let mk = |name: &str, ver: &str, eol: Option<&str>| foca_analysis::kev::KevMatch {
             product_key: "windows".into(),
             product_label: "Windows".into(),
-            subject: subj(name),
+            subject: subj(name, ver, eol),
             total: 25,
             ransomware: 0,
             after_eol: 0,
@@ -1074,14 +1420,14 @@ mod kev_group_tests {
         };
         let a = Analysis::default();
         let ins = Insights {
-            kev: vec![mk("Windows")],
+            kev: vec![mk("Windows", "", None), mk("Windows 10/11", "10.0", None)],
             ..Default::default()
         };
         assert!(findings(&a, &ins, "2026-11-28T00:00:00Z", None)
             .iter()
             .all(|f| f.provenance.rule != RULE_KEV));
         let ins = Insights {
-            kev: vec![mk("Windows 7")],
+            kev: vec![mk("Windows 7", "6.1", Some("2020-01-14"))],
             ..Default::default()
         };
         let f = findings(&a, &ins, "2026-11-28T00:00:00Z", None);

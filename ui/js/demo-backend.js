@@ -590,6 +590,7 @@
     { id: "wellknown", name: "robots / sitemap / security.txt (архив)", key: null },
     { id: "buckets", name: "Облачные хранилища", key: null },
     { id: "grepapp", name: "grep.app (публичный код)", key: null },
+    { id: "emailintel", name: "Email Intel (DNS, сертификаты, RDAP, PGP, Gravatar)", key: null },
     // Port scan (foca_net::ports) and site file search (foca-fuzz): active phase only.
     { id: "ports", name: "Порты (TCP)", key: null, active: true },
     // Subdomain enumeration and the TLS/X.509 inspector: standard and full profiles only.
@@ -2244,6 +2245,26 @@
     status: o.status || "new",
     host: o.host || "-",
     category: o.cat,
+    confidence:
+      o.confidence ||
+      ((o.tags || []).includes("possible")
+        ? "heuristic"
+        : (o.tags || []).includes("likely") || o.module === "shodan"
+          ? "likely"
+          : "confirmed"),
+    surface:
+      o.surface ||
+      (o.cat === "dns"
+        ? "dns"
+        : o.cat === "cloud"
+          ? "cloud"
+          : o.cat === "docs" || o.cat === "people"
+            ? "document"
+            : o.cat === "sw" &&
+                !(o.tags || []).some(t => t === "site" || t === "server") &&
+                o.module !== "shodan"
+              ? "workstation"
+              : "server"),
     source: o.source,
     module: o.module || null,
     active: !!o.active,
@@ -4420,12 +4441,19 @@
   }
 
   // ---- Site recon (snapshot.recon, as crates/foca-engine/src/scan/recon.rs → snapshot_of) ----
-  const RECON_SRC = ["recon", "webaudit", "wellknown", "buckets", "grepapp"];
+  const RECON_SRC = ["recon", "webaudit", "wellknown", "buckets", "grepapp", "emailintel"];
   const emptyRecon = () => ({
     at: null,
     scan: null,
     level: null,
-    sources: { recon: null, webaudit: null, wellknown: null, buckets: null, grepapp: null },
+    sources: {
+      recon: null,
+      webaudit: null,
+      wellknown: null,
+      buckets: null,
+      grepapp: null,
+      emailintel: null,
+    },
     // Web audit per site (docs/API.md → recon.web[]); filled by the core's webaudit source.
     web: [],
     sites: [],
@@ -4440,6 +4468,8 @@
     secrets: [],
     buckets: [],
     code: null,
+    // Email Intel (docs/API.md → recon.email_intel[]): addresses with their sources and checks.
+    email_intel: [],
   });
   // Versions with an "outdated" threshold, as in the foca-recon/tech.rs rules.
   const TECH_DB = {
@@ -4795,6 +4825,7 @@
         grepapp: blocked
           ? { status: "blocked", n: null, error: "защита от ботов (челлендж grep.app)" }
           : { status: "ok", n: 2, error: null },
+        emailintel: { status: "ok", n: 3, error: null },
       },
       sites: [site],
       web: [webAuditOf(dom, lvl)],
@@ -4815,6 +4846,11 @@
       secrets,
       buckets,
       code,
+      email_intel: [
+        { addr: `info@${dom}`, sources: ["mailto", "jsonld"], pgp: false, wkd: false, gravatar: false },
+        { addr: `hostmaster@${dom}`, sources: ["soa", "rdap"], pgp: true, wkd: false, gravatar: false },
+        { addr: `dmarc@${dom}`, sources: ["dmarc"], pgp: false, wkd: false, gravatar: true },
+      ],
     };
   }
   const cmpVer = (a, b) => {
@@ -6041,6 +6077,7 @@
     saas: [],
     tenant: [],
     mail_policy: [],
+    mail_perimeter: [],
     cert: [],
     ct: [],
     cdn: [],
@@ -6243,6 +6280,20 @@
       })),
       dnssec,
       issues,
+    });
+    // MX, SPF, DKIM and DMARC in one summary (foca_net::mail::mail_perimeter).
+    out.mail_perimeter.push({
+      domain: dom,
+      mx: [`mx1.${dom}`, `mx2.${dom}`],
+      spf: "~all",
+      dkim: ["selector1"],
+      dmarc: "quarantine",
+      dmarc_pct: 50,
+      risk: "medium",
+      reasons: [
+        { id: "dmarc_pct", arg: "50" },
+        { id: "sp_none", arg: "" },
+      ],
     });
     // Certificate history (CT): first appearance and issuers of hosts with TLS; dangling names whose
     // certificates stopped being renewed; organisations from O=.
@@ -6734,7 +6785,7 @@
     const asset = `FOCA-rs-${DEMO_UPD_VERSION}-${flavor === "play" ? "play" : "foss"}-arm64.apk`;
     const s = demoUpdSettings();
     return {
-      current: "2.0.0-beta.4.1",
+      current: "2.0.0-beta.5",
       flavor,
       settings: demoUpdSettings(),
       checked_at: u.checked_at || "",
@@ -7987,7 +8038,7 @@
               (sec.appx ? pw[9] : 0),
           ),
         );
-    return {
+    const out = {
       finding_ids: sel.main.map(f => f.id),
       fixed_ids: sec.fixed === false ? [] : sel.fixed.map(f => f.id),
       counts,
@@ -7998,6 +8049,42 @@
       project_risk: riskOf(st),
       at_scan: (st.scans[st.scans.length - 1] || {}).id || null,
     };
+    if (opts.diff && opts.diff.scan_a && opts.diff.scan_b) {
+      const sa = (st.scans || []).find(s => s.id === opts.diff.scan_a);
+      const sb = (st.scans || []).find(s => s.id === opts.diff.scan_b);
+      if (!sa || !sb) throw apiErr("bad_args", `скан не найден: ${opts.diff.scan_a} / ${opts.diff.scan_b}`);
+      const has = (sc, f) => !!(sc.snapshot && sc.snapshot.findings && String(f.id) in sc.snapshot.findings);
+      const openA = [];
+      const openB = [];
+      let newC = 0;
+      let fixedC = 0;
+      let persistC = 0;
+      for (const f of st.findings || []) {
+        if (f.status === "false") continue;
+        const inA = has(sa, f);
+        const inB = f.fixed_scan !== sb.id && has(sb, f);
+        if (inA) openA.push(f);
+        if (inB) openB.push(f);
+        if (!inA && inB && f.status !== "fixed") newC++;
+        else if (inA && !inB) fixedC++;
+        else if (inA && inB) persistC++;
+      }
+      const ra = R.riskScore(openA);
+      const rb = R.riskScore(openB);
+      out.diff = {
+        scan_a_id: sa.id,
+        scan_a_label: `${sa.started_at || sa.id}`,
+        scan_b_id: sb.id,
+        scan_b_label: `${sb.started_at || sb.id}`,
+        risk_a: ra,
+        risk_b: rb,
+        risk_delta: ra != null && rb != null ? rb - ra : null,
+        new_count: newC,
+        fixed_count: fixedC,
+        persisting_count: persistC,
+      };
+    }
+    return out;
   }
   const kbStr = k =>
     k >= 1024
@@ -8103,11 +8190,6 @@
         "КСЗІ / Відповідність",
         "Знахідки × стандарти: MITRE ATT&CK v20, CWE, OWASP Top 10:2025, ISO/IEC 27001, заходи НД ТЗІ 3.6-006-24 / NIST SP 800-53, захист персональних даних; послуги НД ТЗІ 2.5-004-99 та етапи НД ТЗІ 3.7-003-05 для систем, атестованих за КСЗІ; із застереженням аудитора.",
       ],
-      [
-        "lab",
-        "Лабораторна робота",
-        "Мета, методика, вихідні дані, хід дослідження, таблиця знахідок зі стандартами, висновки; поля «Виконав / Перевірив».",
-      ],
     ],
     RU: [
       [
@@ -8125,11 +8207,6 @@
         "КСЗИ / Соответствие",
         "Находки × стандарты: MITRE ATT&CK v20, CWE, OWASP Top 10:2025, ISO/IEC 27001, меры НД ТЗІ 3.6-006-24 / NIST SP 800-53, защита персональных данных; услуги НД ТЗІ 2.5-004-99 и этапы НД ТЗІ 3.7-003-05 для систем, аттестованных по КСЗИ; с оговоркой аудитора.",
       ],
-      [
-        "lab",
-        "Лабораторная работа",
-        "Цель, методика, исходные данные, ход исследования, таблица находок со стандартами, выводы; поля «Выполнил / Проверил».",
-      ],
     ],
     EN: [
       [
@@ -8146,11 +8223,6 @@
         "compliance",
         "КСЗІ / Compliance",
         "Findings × standards: MITRE ATT&CK v20, CWE, OWASP Top 10:2025, ISO/IEC 27001, НД ТЗІ 3.6-006-24 / NIST SP 800-53 measures, personal data protection; НД ТЗІ 2.5-004-99 services and НД ТЗІ 3.7-003-05 stages for systems certified under КСЗІ; with the auditor's disclaimer.",
-      ],
-      [
-        "lab",
-        "Laboratory work",
-        'Goal, method, input data, course of the study, findings with standards, conclusions; "Performed / Checked by" fields.',
       ],
     ],
   };
@@ -9127,6 +9199,77 @@
       tech_cats: base.tech_cats || {},
       host_sources: base.host_sources || {},
       sources: { ...pairs(DEMO_SOURCES), ...(base.sources || {}) },
+    };
+  };
+  const demoGuidesBundle = lang => {
+    const full = typeof window !== "undefined" && window.FOCA_DEMO_GUIDES && window.FOCA_DEMO_GUIDES[lang];
+    if (full) return full;
+    const isEn = lang === "en";
+    const isUk = lang === "uk";
+    const labels = isEn
+      ? {
+          heading: "Finding Reference Guide",
+          summary: "Summary",
+          risk: "Risk",
+          verify: "Verification",
+          fix: "Remediation",
+          false_positive: "False positive",
+        }
+      : isUk
+        ? {
+            heading: "Довідник щодо знахідок",
+            summary: "Суть",
+            risk: "Ризик",
+            verify: "Перевірка",
+            fix: "Виправлення",
+            false_positive: "Хибне спрацювання",
+          }
+        : {
+            heading: "Справочник по находкам",
+            summary: "Суть",
+            risk: "Риск",
+            verify: "Проверка",
+            fix: "Исправление",
+            false_positive: "Ложное срабатывание",
+          };
+    const general = isEn
+      ? {
+          key: "general",
+          title: "General Assessment Finding",
+          summary:
+            "Security observation identified across collected documents, passive sources or network checks.",
+          risk: "Expands external attack surface or leaks internal context.",
+          verify: "Verify finding description, evidence and provenance against authorized scope.",
+          fix: "Apply least privilege, remove unnecessary public exposure and re-scan.",
+          false_positive: "Intentional public test data or out-of-scope third-party artifacts.",
+        }
+      : isUk
+        ? {
+            key: "general",
+            title: "Загальна довідка щодо знахідки",
+            summary:
+              "Спостереження безпеки за підсумками аналізу документів, пасивних джерел або мережевих перевірок.",
+            risk: "Розширює зовнішню поверхню атаки або розкриває технічний контекст організації.",
+            verify: "Зіставте опис, доказ та джерело знахідки з авторизованим периметром.",
+            fix: "Застосуйте принцип мінімальних привілеїв, приберіть зайву публічну експозицію та виконайте повторне сканування.",
+            false_positive:
+              "Навмисно відкриті тестові дані або артефакти сторонніх організацій поза скоупом.",
+          }
+        : {
+            key: "general",
+            title: "Общая справка по находке",
+            summary:
+              "Наблюдение безопасности по итогам анализа документов, пассивных источников или сетевых проверок.",
+            risk: "Расширяет внешнюю поверхность атаки или раскрывает технический контекст организации.",
+            verify: "Сопоставьте описание, доказательство и источник находки с авторизованным периметром.",
+            fix: "Примените принцип минимальных привилегий, уберите лишнюю публичную экспозицию и выполните повторный скан.",
+            false_positive:
+              "Намеренно открытые тестовые данные или артефакты сторонних организаций вне скоупа.",
+          };
+    return {
+      labels,
+      rules: { secret: "general", pii: "general" },
+      guides: { general },
     };
   };
   const demoHelpBundle = lang => {
@@ -10403,7 +10546,7 @@
     return {
       project,
       format_rev: RX_REV,
-      version: "2.0.0-beta.4.1",
+      version: "2.0.0-beta.5",
       docs: docs.length,
       files,
       missing,
@@ -10503,7 +10646,7 @@
         started: run.started,
         finished: `${TODAY}T12:01:00`,
         format_rev: RX_REV,
-        version: "2.0.0-beta.4.1",
+        version: "2.0.0-beta.5",
         total: run.total,
         processed: run.done,
         reparsed: t.reparsed || 0,
@@ -10869,6 +11012,57 @@
       }, 600);
       return { ok: true };
     },
+    scan_retry_failed: ({ project, scan_id } = {}) => {
+      const p = P(project);
+      const scans = (p && p.scans) || [];
+      const scan = scan_id ? scans.find(s => s.id === scan_id) : scans[scans.length - 1];
+      const bad = new Set(["error", "timeout", "blocked", "captcha", "limit", "lost"]);
+      const failed = [];
+      if (scan) {
+        const inc = (scan.env && scan.env.incomplete_sources) || [];
+        for (const id of inc) if (!failed.includes(id)) failed.push(id);
+        for (const s of scan.sources || [])
+          if (bad.has(s.status) && !failed.includes(s.id)) failed.push(s.id);
+      }
+      if (!failed.length) return { ok: false, mode: "none", sources: [], only: [] };
+      if (RUN) return { ok: false, mode: "busy", sources: failed, only: failed.map(s => `source:${s}`) };
+      return {
+        ok: true,
+        mode: "scan",
+        scan_id: `${p.id}-retry`,
+        sources: failed,
+        only: failed.map(s => `source:${s}`),
+      };
+    },
+    scan_retest: ({ project, finding_ids } = {}) => {
+      const p = P(project);
+      const all = (p && p.findings) || [];
+      const wanted =
+        Array.isArray(finding_ids) && finding_ids.length ? new Set(finding_ids.map(Number)) : null;
+      const picked = all.filter(f =>
+        wanted ? wanted.has(f.id) : f.status === "new" || f.status === "confirmed",
+      );
+      if (!picked.length)
+        return { ok: false, mode: "none", only: [], checked: 0, skipped: 0, diff_route: "/p/diff" };
+      if (RUN)
+        return {
+          ok: false,
+          mode: "busy",
+          only: [],
+          checked: picked.length,
+          skipped: 0,
+          diff_route: "/p/diff",
+        };
+      return {
+        ok: true,
+        mode: "scan",
+        scan_id: `${p.id}-retest`,
+        only: ["stage:recon"],
+        checked: picked.length,
+        skipped: 0,
+        diff_route: "/p/diff",
+      };
+    },
     // ---- Debug tab: plausible stubs ----
     logs_get: ({ limit, level, source } = {}) => {
       const rank = { error: 3, warn: 2, info: 1, debug: 0 },
@@ -11201,7 +11395,7 @@
       sdk: 36,
       rom: "HyperOS 2.0",
       abi: "arm64-v8a, armeabi-v7a",
-      app_version: "2.0.0-beta.4.1",
+      app_version: "2.0.0-beta.5",
       flavor: "foss",
       mem_total_mb: 7642,
       mem_avail_mb: 2318,
@@ -11222,6 +11416,25 @@
       f.status = status;
       save();
       return clone(f);
+    },
+    finding_bulk_triage: ({ project, rule, status, ids }) => {
+      const r = String(rule || "").trim();
+      if (!r) throw apiErr("bad_args", "empty rule");
+      if (!["new", "confirmed", "false", "accepted", "fixed"].includes(status))
+        throw apiErr("bad_status", status);
+      const st = P(project);
+      const idSet = Array.isArray(ids) ? new Set(ids.map(Number)) : null;
+      const updatedIds = [];
+      for (const f of st.findings || []) {
+        const fr = f.provenance && f.provenance.rule;
+        if (fr === r && (!idSet || idSet.has(f.id)) && f.status !== status) {
+          f.status = status;
+          updatedIds.push(f.id);
+        }
+      }
+      updatedIds.sort((a, b) => a - b);
+      if (updatedIds.length) save();
+      return { rule: r, status, updated: updatedIds.length, ids: updatedIds };
     },
     finding_update: ({ project, id, patch }) => {
       const st = P(project);
@@ -11384,6 +11597,16 @@
     net_proxy_check: ({ proxy, addr, type } = {}) => {
       const n = load().settings.net;
       const eff = proxy || (addr ? `${type === "http" ? "http" : "socks5h"}://${addr}` : "");
+      const mkChannels = (ip, ok) => ({
+        ok,
+        http: { ok, exit_ip: ip, latency_ms: 28, detail: "http_via_proxy" },
+        raw_tcp: { ok, exit_ip: ip, latency_ms: 34, detail: "tcp_via_socks5h" },
+        dns: { ok, exit_ip: ip, latency_ms: 19, detail: "doh_via_proxy" },
+        webview: { ok, exit_ip: ip, latency_ms: 42, detail: "webview_http_bridge" },
+        route_mismatch: false,
+        dns_leak: false,
+        warnings: [],
+      });
       if (eff === "direct" || (!eff && !n.proxy_on)) {
         return {
           ok: true,
@@ -11392,6 +11615,7 @@
           country: "Украина",
           org: "Ukrtelecom JSC",
           ip_kind: "residential",
+          channels: mkChannels("198.51.100.201", true),
         };
       }
       if (/:9$/.test(eff || n.addr || "")) {
@@ -11403,6 +11627,7 @@
           org: "",
           ip_kind: "unknown",
           error: "connection refused",
+          channels: mkChannels(null, false),
         };
       }
       const isV2 = /10808/.test(eff) || n.preset === "v2ray";
@@ -11410,6 +11635,7 @@
         ok: true,
         latency_ms: isV2 ? 68 : 240,
         out_ip: "198.51.100.200",
+        channels: mkChannels("198.51.100.200", true),
         country: "Германия",
         org: isV2 ? "Hetzner Online GmbH" : "Tor Exit Node",
         ip_kind: isV2 ? "datacenter" : "tor",
@@ -11452,6 +11678,7 @@
         }
       }
       o.lang = lang; // Size and time come from the core, not from opts.
+      o.theme = o.theme || "editorial";
       const result = reportResult(st, o);
       const r = {
         id,
@@ -11502,6 +11729,132 @@
       };
       save();
       return clone(r);
+    },
+    report_preview: ({ project, opts = {}, template } = {}) => {
+      const st = P(project);
+      const rawFmt = String(opts.fmt || "html").toLowerCase();
+      const fmt = ["pdf", "html", "md", "docx", "csv", "json"].includes(rawFmt) ? rawFmt : "html";
+      const lang = fmt === "csv" || fmt === "json" ? "-" : opts.lang || "RU";
+      const theme = ["editorial", "classic", "slate", "emerald", "dark"].includes(opts.theme)
+        ? opts.theme
+        : "editorial";
+      const o = clone(opts);
+      if (template) {
+        const t = reportTemplates(lang).find(x => x.id === template);
+        if (!t)
+          throw Object.assign(new Error(`неизвестный шаблон отчёта: ${template}`), { code: "bad_args" });
+        o.template = template;
+        o.tpl_id = template;
+        o.tpl = t.title;
+      }
+      o.fmt = fmt;
+      o.lang = lang;
+      o.theme = theme;
+      const result = reportResult(st, o);
+      const tpl = o.tpl || "Полный отчёт пентеста";
+      const file_name = reportName(st, lang, fmt === "pdf" ? "html" : fmt);
+      const rows = (result.finding_ids || [])
+        .map(fid => (st.findings || []).find(f => f.id === fid))
+        .filter(Boolean);
+      const escHtml = v =>
+        String(v ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      if (fmt === "html" || fmt === "pdf") {
+        const rowsHtml = rows
+          .slice(0, 30)
+          .map(
+            (f, i) =>
+              `<tr><td>${i + 1}</td><td>${escHtml(f.title)}</td><td>${escHtml(f.host)}</td><td><span class="badge">${escHtml(f.sev)}</span></td></tr>`,
+          )
+          .join("");
+        const diffBlock = result.diff
+          ? `<section id="diff"><h2>Scan comparison (Diff)</h2><p>Risk: ${result.diff.risk_a ?? "-"} &rarr; ${result.diff.risk_b ?? "-"} (${result.diff.risk_delta ?? 0}) · New: ${result.diff.new_count} · Fixed: ${result.diff.fixed_count} · Persisting: ${result.diff.persisting_count}</p></section>`
+          : "";
+        const html = `<!doctype html><html lang="${lang.toLowerCase()}" data-theme="${theme}"><head><meta charset="utf-8"><style>:root,html[data-theme="editorial"]{--bg:#fff;--ink:#0f172a;--line:#e2e8f0;--accent:#2563eb}html[data-theme="classic"]{--bg:#fffdf9;--ink:#1c1917;--line:#e7e5e4;--accent:#1e3a8a}html[data-theme="slate"]{--bg:#fff;--ink:#1e293b;--line:#cbd5e1;--accent:#4f46e5}html[data-theme="emerald"]{--bg:#fff;--ink:#064e3b;--line:#d1fae5;--accent:#059669}html[data-theme="dark"]{--bg:#0b1220;--ink:#e2e8f0;--line:#1e293b;--accent:#60a5fa}body{margin:16mm;font:10pt/1.5 sans-serif;background:var(--bg);color:var(--ink)}h1{border-bottom:2px solid var(--accent);padding-bottom:6px}table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left}.badge{border:1px solid var(--accent);padding:1px 6px;border-radius:99px;font-size:8pt}</style></head><body><h1>${escHtml(tpl)} — ${escHtml(st.project.name)}</h1><p>Risk: ${result.risk ?? "-"}/100 · Findings: ${result.total}</p>${diffBlock}<table><thead><tr><th>#</th><th>Finding</th><th>Host</th><th>Severity</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+        return {
+          fmt,
+          theme,
+          lang,
+          tpl,
+          file_name,
+          kind: "html",
+          html,
+          text: null,
+          docx: null,
+          result,
+        };
+      }
+      if (fmt === "md") {
+        const mdLines = [
+          `# ${tpl} — ${st.project.name}`,
+          "",
+          `- Risk: ${result.risk ?? "-"}/100`,
+          `- Findings: ${result.total}`,
+          "",
+          "## Findings",
+          ...rows.slice(0, 30).map((f, i) => `${i + 1}. **[${f.sev}]** ${f.title} (${f.host})`),
+        ];
+        return {
+          fmt,
+          theme,
+          lang,
+          tpl,
+          file_name,
+          kind: "markdown",
+          html: null,
+          text: mdLines.join("\n"),
+          docx: null,
+          result,
+        };
+      }
+      if (fmt === "docx") {
+        const headings = [
+          { level: 1, title: `${tpl} — ${st.project.name}` },
+          { level: 2, title: "Summary" },
+          { level: 2, title: "Findings" },
+          ...rows.slice(0, 12).map((f, i) => ({ level: 3, title: `${i + 1}. ${f.title}` })),
+        ];
+        return {
+          fmt,
+          theme,
+          lang,
+          tpl,
+          file_name,
+          kind: "docx",
+          html: null,
+          text: null,
+          docx: {
+            headings,
+            styles: [
+              { id: "Normal", name: "Normal", color: "1E293B", size_pt: 10 },
+              { id: "Heading1", name: "heading 1", color: "0F172A", size_pt: 20 },
+              { id: "Heading2", name: "heading 2", color: "1E3A8A", size_pt: 14 },
+              { id: "Heading3", name: "heading 3", color: "334155", size_pt: 11.5 },
+              { id: "TableGrid", name: "Table Grid", color: null, size_pt: null },
+            ],
+            has_chart: true,
+            has_logo: !!(opts.logo && load().reportLogo),
+            table_count: Math.max(1, rows.length ? 2 : 1),
+            bytes: Math.max(4096, rows.length * 420),
+          },
+          result,
+        };
+      }
+      return {
+        fmt,
+        theme,
+        lang,
+        tpl,
+        file_name,
+        kind: "text",
+        html: null,
+        text: JSON.stringify(result, null, 2),
+        docx: null,
+        result,
+      };
     },
     report_delete: ({ project, id }) => {
       const st = P(project);
@@ -11555,6 +11908,50 @@
       db._ocrLangs = (db._ocrLangs || []).filter(l => l !== lang);
       save();
       return demoOcrStatus();
+    },
+    ner_status: () => {
+      const db = load();
+      const installed = !!db._nerInstalled;
+      const enabled = !!(db.settings && db.settings.ner && db.settings.ner.enabled) && installed;
+      return {
+        engine: "tract-onnx",
+        model_id: "distilbert-multi-ner-int8",
+        bytes: 136111246,
+        installed,
+        enabled,
+        active: enabled,
+        ready: installed,
+      };
+    },
+    ner_model_download: () => {
+      const db = load();
+      db._nerInstalled = true;
+      db.settings.ner = Object.assign({}, db.settings.ner, { enabled: true });
+      save();
+      return {
+        engine: "tract-onnx",
+        model_id: "distilbert-multi-ner-int8",
+        bytes: 136111246,
+        installed: true,
+        enabled: true,
+        active: true,
+        ready: true,
+      };
+    },
+    ner_model_remove: () => {
+      const db = load();
+      db._nerInstalled = false;
+      db.settings.ner = Object.assign({}, db.settings.ner, { enabled: false });
+      save();
+      return {
+        engine: "tract-onnx",
+        model_id: "distilbert-multi-ner-int8",
+        bytes: 136111246,
+        installed: false,
+        enabled: false,
+        active: false,
+        ready: false,
+      };
     },
     signatures_import: ({ bundle_json, bundle }) => {
       let b = bundle;
@@ -11892,7 +12289,7 @@
       const st = P(project);
       const o = oosOf(st).find(x => x.id === id);
       if (!o) throw apiErr("not_found", `Кандидат ${id} не найден`);
-      if (!["new", "scope", "ignored"].includes(decision)) throw apiErr("bad_status", decision);
+      if (!["new", "scope", "ignored", "noted"].includes(decision)) throw apiErr("bad_status", decision);
       if (decision === "scope" && o.blocked) throw apiErr("blocked", o.blocked);
       st.oos_dec = st.oos_dec || {};
       if (decision === "new") delete st.oos_dec[o.host];
@@ -12282,6 +12679,7 @@
             DEMO_I18N_UI.en),
         },
         findings: demoFindingsBundle(r.lang),
+        guides: demoGuidesBundle(r.lang),
         help: include_help ? demoHelpBundle(r.lang) : null,
       };
     },
@@ -12606,6 +13004,11 @@
           .split("/")
           .pop()
       }`,
+    }),
+    platform_print: ({ name, title } = {}) => ({
+      ok: true,
+      demo: true,
+      name: name || title || "report.html",
     }),
     // Direct PDF export (Android renders the HTML report off-screen into <exports>/<stem>.pdf).
     platform_pdf: ({ project, report, name } = {}) => {
@@ -12938,7 +13341,7 @@
     used: 924,
     products: 54,
     software: 57,
-    os: 19,
+    os: 30,
     secrets: 221,
     std_rules: 84,
     std_refs: 492,
@@ -12946,7 +13349,7 @@
   // Ingested upstream tables: [id, records, version, license] as `signatures_status.tables` reports.
   const DEMO_SIG_TABLES = [
     ["webappanalyzer", 7604, "7dba7bf3e8b4", "GPL-3.0-only"],
-    ["endoflife", 2179, "32423d8113b6", "MIT"],
+    ["endoflife", 2542, "32423d8113b6", "MIT"],
     ["saas_dns", 147, "7dba7bf3e8b4", "GPL-3.0-only"],
     ["gitleaks", 197, "v8.30.1", "MIT"],
     ["kev_enrich", 924, "2026-11-26", "FIRST-EPSS-terms"],
@@ -12955,19 +13358,19 @@
     ["favicons_md5", 645, "f1191e24332c", "BSD-2-Clause"],
     ["psl", 10502, "88b076a1fb2a", "MPL-2.0"],
     ["takeover", 26, "5bd4e1283791", "CC-BY-4.0"],
-    ["nvd_cve", 108019, "2026-11-27", "NVD-public-domain"],
+    ["nvd_cve", 116918, "2026-11-27", "NVD-public-domain"],
   ];
   // Offline NVD CVE table of the build (`signatures_status.nvd`).
   const DEMO_SIG_NVD = {
     snapshot: "2026-11-27",
     epss: "2026-11-26",
-    cves: 108019,
-    products: 9248,
-    ranges: 547884,
-    site: 71087,
+    cves: 116918,
+    products: 9265,
+    ranges: 647585,
+    site: 96997,
     plugin: 17245,
-    doc: 30418,
-    os: 24315,
+    doc: 30508,
+    os: 39443,
   };
   const DEMO_SIG_FRAMEWORKS = [
     ["owasp", "OWASP Top 10:2025"],
@@ -13140,7 +13543,11 @@
     // Synchronous call, only for the first snapshot load in the browser (screens read data when their scripts
     // load).
     invokeSync(cmd, args = {}) {
-      return COMMANDS[cmd](args);
+      const fn = COMMANDS[cmd];
+      if (!fn) {
+        throw new Error(`Unknown demo command: ${cmd}`);
+      }
+      return fn(args);
     },
     listen(fn) {
       listeners.add(fn);

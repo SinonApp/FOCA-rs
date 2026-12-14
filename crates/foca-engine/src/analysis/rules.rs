@@ -181,7 +181,10 @@ fn is_sub(h: &str, d: &str) -> bool {
 pub fn covers_name(e: &Entry, h: &str) -> bool {
     match e {
         Entry::Domain(d) => h == d || is_sub(h, d),
-        Entry::Wild(d) => is_sub(h, d),
+        Entry::Wild(d) => match d.strip_suffix(".*") {
+            Some(brand) => foca_core::target::matches_brand_wildcard(h, brand),
+            None => is_sub(h, d),
+        },
         Entry::Url(u) => h == u,
         _ => false,
     }
@@ -302,7 +305,13 @@ pub fn check_target(sc: &ScopeDto, v: &str, ty: &str, hosts: &[KnownHost]) -> Ch
             ..Default::default()
         },
         Entry::Domain(d) | Entry::Url(d) => with_net(check(sc, d, hosts)),
-        Entry::Wild(d) => with_net(check(sc, &format!("x.{d}"), hosts)),
+        Entry::Wild(d) => {
+            let probe = match d.strip_suffix(".*") {
+                Some(brand) => format!("x.{brand}.com"),
+                None => format!("x.{d}"),
+            };
+            with_net(check(sc, &probe, hosts))
+        }
         Entry::Ip(lo, hi) if lo == hi && ty == "ip" => with_net(check(sc, v, hosts)),
         Entry::Ip(lo, hi) => {
             let full = sc.excl.iter().find(|x| {
@@ -362,10 +371,10 @@ pub fn is_live_status(s: &str) -> bool {
     s != "false" && s != "fixed"
 }
 
-/// `FOCA_RULES.riskScore` over a list of findings (JSON `{sev, status, category, tags}`), the
-/// rule of `foca_analysis::findings::risk`.
+/// `FOCA_RULES.riskScore` over a list of findings (JSON `{sev, status, category, tags, confidence, surface}`),
+/// matching `foca_analysis::findings::risk`.
 pub fn risk_score<'a>(list: impl IntoIterator<Item = &'a Value>) -> u8 {
-    use foca_core::Severity;
+    use foca_core::{FindingConfidence, FindingSurface, Severity};
     let items: Vec<foca_analysis::findings::RiskItem> = list
         .into_iter()
         .filter(|f| is_live_status(f["status"].as_str().unwrap_or("new")))
@@ -389,11 +398,25 @@ pub fn risk_score<'a>(list: impl IntoIterator<Item = &'a Value>) -> u8 {
                 "low" => Severity::Low,
                 _ => Severity::Info,
             };
+            let confidence = match f["confidence"].as_str().unwrap_or("confirmed") {
+                "likely" => FindingConfidence::Likely,
+                "heuristic" => FindingConfidence::Heuristic,
+                _ => FindingConfidence::Confirmed,
+            };
+            let surface = match f["surface"].as_str().unwrap_or("server") {
+                "workstation" => FindingSurface::Workstation,
+                "document" => FindingSurface::Document,
+                "dns" => FindingSurface::Dns,
+                "cloud" => FindingSurface::Cloud,
+                _ => FindingSurface::Server,
+            };
             let category = f["category"].as_str().unwrap_or("").to_string();
             Some(foca_analysis::findings::RiskItem {
                 sev,
                 exposure: foca_analysis::findings::is_exposure(&category, &tags),
                 category,
+                confidence,
+                surface,
             })
         })
         .collect();

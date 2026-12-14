@@ -87,4 +87,52 @@ object MonitorLogic {
 
   /** Returns the unique periodic work name for a project. */
   fun workName(project: String): String = "monitor:$project"
+
+  /** Pure snapshot of one Android ConnectivityManager network (ADR-0013). */
+  data class NetSnapshot(
+    val id: Long,
+    val hasInternet: Boolean,
+    val validated: Boolean,
+    val vpn: Boolean,
+    val wifi: Boolean,
+    val cellular: Boolean,
+    val ethernet: Boolean,
+    val metered: Boolean,
+  )
+
+  /** Aggregated network state across all tracked network IDs (VPN + underlying transport). */
+  data class NetSummary(
+    val online: Boolean,
+    val transport: String,
+    val vpn: Boolean,
+    val vpnNetId: Long?,
+    val metered: Boolean,
+  )
+
+  /** Summarizes active networks using NET_CAPABILITY_INTERNET + NET_CAPABILITY_VALIDATED
+   *  without relying on TRANSPORT_WIFI-only checks (ADR-0013). */
+  fun summarizeNetworks(active: Map<Long, NetSnapshot>): NetSummary {
+    val validated = active.values.filter { it.hasInternet && it.validated }
+    val online = validated.isNotEmpty()
+    val vpnNet = active.values
+      .filter { it.vpn && it.hasInternet }
+      .maxByOrNull { it.id }
+    val vpn = vpnNet != null
+    val underlying = validated.firstOrNull { !it.vpn } ?: validated.firstOrNull()
+    val transport = when {
+      !online || underlying == null -> "none"
+      underlying.wifi -> "wifi"
+      underlying.cellular -> "cellular"
+      underlying.ethernet -> "ethernet"
+      else -> "other"
+    }
+    val metered = underlying?.metered ?: false
+    return NetSummary(
+      online = online,
+      transport = transport,
+      vpn = vpn,
+      vpnNetId = vpnNet?.id,
+      metered = metered,
+    )
+  }
 }

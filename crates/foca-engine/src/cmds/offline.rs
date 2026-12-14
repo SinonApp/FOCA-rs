@@ -262,7 +262,20 @@ pub(crate) async fn import_offline(core: &Core, a: &Value) -> CmdResult {
         ..Default::default()
     };
     let cancel = CancellationToken::new();
-    *lock(&core.import_cancel) = Some(cancel.clone());
+    {
+        let mut slot = lock(&core.import_cancel);
+        if slot.is_some() {
+            return Err(CmdError::new("busy", "Импорт уже выполняется"));
+        }
+        *slot = Some(cancel.clone());
+    }
+    struct ImportCancelGuard<'a>(&'a std::sync::Mutex<Option<CancellationToken>>);
+    impl Drop for ImportCancelGuard<'_> {
+        fn drop(&mut self) {
+            *lock(self.0) = None;
+        }
+    }
+    let _cancel_guard = ImportCancelGuard(&core.import_cancel);
     let emit = |done: usize, total: usize, stage: &str, name: &str| {
         core.emit(
             json!({ "type": "import", "project": project, "stage": stage,

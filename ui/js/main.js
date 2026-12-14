@@ -236,6 +236,28 @@
         : kind === "db" && !["project", "scan", "reset", "init"].includes(ev.kind),
   });
   F.actions["new-scan"] = () => F.go("/new");
+  F.actions["scan-retry-failed"] = () => {
+    if (!F.api.scan_retry_failed) return;
+    F.api.scan_retry_failed().then(
+      r => {
+        if (r && r.ok) {
+          F.snack(
+            F.t(
+              "scan.retry_failed_started",
+              { n: (r.sources || []).length },
+              "Повтор {n} упавших источников запущен",
+            ),
+          );
+          F.go("/p/scan");
+        } else if (r && r.mode === "busy") {
+          F.snack(F.t("scan.retry_failed_busy", "Идёт другой скан: дождитесь завершения"));
+        } else {
+          F.snack(F.t("scan.retry_failed_none", "Нет упавших источников для повтора"));
+        }
+      },
+      e => F.snack(F.t("scan.dorks_err", { err: (e && e.message) || e }, "Не удалось повторить: {err}")),
+    );
+  };
 
   function renderOverview() {
     const cs = F.coreScan || {};
@@ -261,6 +283,23 @@
     const crit = F.db.findings.filter(f => F.sel.isLive(f) && f.sev === "crit");
     const mid = counts.findings.high + counts.findings.warn;
     const RC = { crit: "var(--crit)", warn: "var(--warn)", ok: "var(--ok)", none: "var(--layer-3)" }[RK.cls];
+    const failedSources =
+      !scan.running && last
+        ? (() => {
+            const bad = new Set(["error", "timeout", "blocked", "captcha", "limit", "lost"]);
+            const out = [];
+            const inc = (last.env && last.env.incomplete_sources) || [];
+            for (const id of inc) if (id && !out.includes(id)) out.push(id);
+            for (const s of last.sources || [])
+              if (s && bad.has(s.status) && !out.includes(s.id)) out.push(s.id);
+            return out;
+          })()
+        : [];
+    const failedBadge = failedSources.length
+      ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px"><span class="pill warn">${ic("alert")}${esc(
+          F.t("scan.failed_sources_badge", { n: failedSources.length }, "Сбои источников: {n}"),
+        )}</span><span class="muted" style="font-size:.82rem">${esc(failedSources.slice(0, 5).join(", ") + (failedSources.length > 5 ? ` +${failedSources.length - 5}` : ""))}</span></div>`
+      : "";
     const scanCard = scan.running
       ? `<div class="card pad tap" id="ov-scan"
         data-act="go:/p/scan"><div style="display:flex;align-items:center;gap:12px">${ic("spin", "spin")}<div style="flex:1;min-width:0"><div style="font-weight:600">${esc(scan.stageLabel || F.t("core.scan_running", "Скан идёт"))}</div><div class="muted"
@@ -273,12 +312,16 @@
           data-act="new-scan">${ic("play")}${esc(F.t("overview.start_scan", "Начать скан"))}</button></div></div>`
         : `<div class="card pad"><div style="display:flex;align-items:center;gap:12px"><div class="lead-ic"
           style="color:var(--${last.status === "done" ? "ok" : "warn"});background:var(--${last.status === "done" ? "ok" : "warn"}-soft)">${ic(last.status === "done" ? "check" : "stop")}</div><div style="flex:1;min-width:0"><div style="font-weight:600">${last.status === "done" ? F.t("app.scan_finished", "Скан завершён") : F.t("overview.scan_stopped", "Скан остановлен")}</div><div class="muted"
-          style="font-size:.85rem">${esc(last.date)} ${F.t("app.profile_profile", { profile: esc(last.profile) }, "· профиль «{profile}»")}${last.active ? F.t("app.active", " · активный") : ""}</div></div></div><div class="btnrow"
-          style="margin-top:12px"><button class="btn sm tonal"
+          style="font-size:.85rem">${esc(last.date)} ${F.t("app.profile_profile", { profile: esc(last.profile) }, "· профиль «{profile}»")}${last.active ? F.t("app.active", " · активный") : ""}</div></div></div>${failedBadge}<div class="btnrow"
+          style="margin-top:12px">${
+            failedSources.length
+              ? `<button class="btn sm tonal" data-act="scan-retry-failed">${ic("refresh")}${esc(F.t("scan.retry_failed_btn", "Повторить упавшие"))}</button>`
+              : ""
+          }<button class="btn sm tonal"
           data-act="go:/p/scan">${ic("history")}${esc(F.t("common.details", "Подробнее"))}</button><button class="btn sm"
           data-act="new-scan">${ic("refresh")}${esc(F.t("app.rescan", "Пересканировать"))}</button></div></div>`;
     const activeSub = sc.activeTargets.length
-      ? `${esc(F.t("app.full_profile", "Профиль «Полный»:"))} ${sc.activeTargets.join(", ")}`
+      ? `${F.t("app.full_profile", "Профиль «Полный»:")} ${sc.activeTargets.join(", ")}`
       : F.t("app.no_network_targets_external", "Нет сетевых целей: только внешние источники");
     const rx = F.reextract && !scan.running ? F.reextract : null;
     return `
@@ -304,7 +347,7 @@
       ${rx ? rx.overviewRow() : ""}
       ${ui.secH(F.t("menu.scope", "Скоуп"), "", `<button class="sec-a" data-act="go:/p/scope">${esc(F.t("app.edit", "Изменить"))}</button>`)}
       <div class="list">
-        ${ui.row({ lead: ui.leadIcon("users"), title: esc(sc.client || F.project.client || F.t("app.client_not_specified", "Заказчик не указан")), sub: sc.basis ? esc(sc.basis) : F.t("app.no_authorization_note", "Заметка о разрешении не указана"), act: "go:/p/scope" })}
+        ${ui.row({ lead: ui.leadIcon("users"), title: esc(sc.client || (F.project && F.project.client) || F.t("app.client_not_specified", "Заказчик не указан")), sub: sc.basis ? esc(sc.basis) : F.t("app.no_authorization_note", "Заметка о разрешении не указана"), act: "go:/p/scope" })}
         ${ui.row({ lead: ui.leadIcon("target"), title: `${plural(sc.nTargets, F.t("projects.target", "цель"), F.t("projects.targets", "цели"), F.t("projects.target_many", "целей"))}, ${plural(sc.nExcl, F.t("app.exclusion", "исключение"), F.t("app.exclusions", "исключения"), F.t("app.exclusion_many", "исключений"))}`, sub: esc((sc.targets || []).map(t => t.v).join(", ") || "-"), act: "go:/p/scope" })}
         ${ui.row({ lead: ui.leadIcon("shield"), title: F.t("app.active_phase", "Активная фаза"), sub: esc(activeSub), act: "go:/p/scope" })}
       </div>

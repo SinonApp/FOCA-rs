@@ -80,10 +80,11 @@ impl DataDirLock {
             .open(&lock_path)
             .map_err(|_| None)?;
 
+        let owner_path = canon.join("engine.lock.owner");
         match file.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) | Err(TryLockError::Error(_)) => {
-                return Err(read_owner_file(&lock_path));
+                return Err(read_owner_file(&owner_path).or_else(|| read_owner_file(&lock_path)));
             }
         }
 
@@ -93,6 +94,10 @@ impl DataDirLock {
             let _ = file.seek(SeekFrom::Start(0));
             let _ = file.write_all(&bytes);
             let _ = file.flush();
+            let tmp = canon.join("engine.lock.owner.tmp");
+            if std::fs::write(&tmp, &bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, &owner_path);
+            }
         }
 
         let mut map = in_process().lock().unwrap_or_else(|p| p.into_inner());
@@ -135,6 +140,7 @@ impl DataDirLock {
 
 impl Drop for DataDirLock {
     fn drop(&mut self) {
+        let _ = std::fs::remove_file(self.path.join("engine.lock.owner"));
         // Release the OS file handle first so subsequent `try_acquire` sees it unlocked immediately.
         drop(self.file.take());
         let mut map = in_process().lock().unwrap_or_else(|p| p.into_inner());

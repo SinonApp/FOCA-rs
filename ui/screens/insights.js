@@ -262,13 +262,52 @@
     });
   }
 
-  // ================= /p/graph: layered graph =================
-  const G = { layers: null, expanded: new Set(), chain: false, zoom: 1, nodes: [] };
+  // ================= /p/graph: layered graph (Infra-First) =================
+  const G = {
+    layers: null,
+    expanded: new Set(),
+    colCaps: {},
+    query: "",
+    chain: false,
+    zoom: 1,
+    fullscreen: false,
+    egoId: null,
+    trail: [],
+    nodes: [],
+    edges: [],
+  };
   function resetGraph() {
-    Object.assign(G, { layers: null, expanded: new Set(), chain: false, zoom: 1, nodes: [] });
+    Object.assign(G, {
+      layers: null,
+      expanded: new Set(),
+      colCaps: {},
+      query: "",
+      chain: false,
+      zoom: 1,
+      fullscreen: false,
+      egoId: null,
+      trail: [],
+      nodes: [],
+      edges: [],
+    });
     CH.res = null;
   }
-  const activeLayers = () => G.layers || LAYERS.map(l => l[0]);
+  const INFRA_LAYERS = ["pcs", "servers", "pki_domains"];
+  const COL_CAP = 30;
+  const activeLayers = () => G.layers || INFRA_LAYERS;
+  const VIRTUAL_PRINTER_RE =
+    /pdf|xps document writer|metafile to eps|send to onenote|onenote|print to file|^fax$/i;
+  const KIND_PRIO = { host: 0, server: 0, pc: 0, domain: 0, forest: 0, pki: 1, ca: 1, share: 2, printer: 3 };
+  const shortOsBadge = os => {
+    const s = String(os || "");
+    if (!s) return "";
+    if (/Windows 10\/11/i.test(s)) return "Win 10/11";
+    if (/Windows 7/i.test(s)) return "Win 7/2008R2";
+    if (/Windows 8/i.test(s)) return "Win 8/2012";
+    if (/Windows Vista/i.test(s)) return "Win Vista";
+    if (/Windows XP/i.test(s)) return "Win XP";
+    return short(s, 14);
+  };
   // Expanded clusters: the members and their real edges come from the same view without grouping; edges to
   // members of still-collapsed clusters are redirected to the cluster node.
   function compose(base, full) {
@@ -292,34 +331,89 @@
     });
     return { nodes, edges: [...seen.values()] };
   }
-  const COLW = 160,
-    NW = 136,
-    NH = 44,
+  const COLW = 246,
+    NW = 166,
+    NH = 52,
     GAP = 12,
-    TOP = 34;
+    TOP = 36;
+  const semanticZoomClass = z => (z < 0.5 ? "ins-z-micro" : z < 0.72 ? "ins-z-far" : "");
+  function egoFilter(view) {
+    if (!G.egoId) return view;
+    const exists = view.nodes.some(n => n.id === G.egoId);
+    if (!exists) return view;
+    const keep = new Set([G.egoId]);
+    const edges = [];
+    for (const e of view.edges) {
+      if (e.from === G.egoId || e.to === G.egoId) {
+        keep.add(e.from);
+        keep.add(e.to);
+        edges.push(e);
+      }
+    }
+    return {
+      nodes: view.nodes.filter(n => keep.has(n.id)),
+      edges,
+    };
+  }
   function layout(nodes, edges) {
-    const order = LAYERS.map(l => l[0]).filter(l => nodes.some(n => n.layer === l));
+    const q = (G.query || "").trim().toLowerCase();
+    const visibleNodes = nodes.filter(n => {
+      if (
+        n.kind === "printer" &&
+        !String(n.label || "").startsWith("\\\\") &&
+        VIRTUAL_PRINTER_RE.test(n.label || "")
+      )
+        return false;
+      if (
+        q &&
+        !String(n.label || "")
+          .toLowerCase()
+          .includes(q) &&
+        !String(n.id || "")
+          .toLowerCase()
+          .includes(q)
+      )
+        return false;
+      return true;
+    });
+    const order = LAYERS.map(l => l[0]).filter(l => visibleNodes.some(n => n.layer === l));
     const deg = new Map();
     edges.forEach(e => {
       deg.set(e.from, (deg.get(e.from) || 0) + 1);
       deg.set(e.to, (deg.get(e.to) || 0) + 1);
     });
     const pos = new Map();
+    const overflow = new Map();
     let rows = 0;
     order.forEach((l, ci) => {
-      const col = nodes
+      const cap = G.colCaps[l] || COL_CAP;
+      const col = visibleNodes
         .filter(n => n.layer === l)
         .sort(
-          (a, b) => (deg.get(b.id) || 0) - (deg.get(a.id) || 0) || String(a.label).localeCompare(b.label),
+          (a, b) =>
+            (KIND_PRIO[a.kind] ?? 5) - (KIND_PRIO[b.kind] ?? 5) ||
+            (deg.get(b.id) || 0) - (deg.get(a.id) || 0) ||
+            String(a.label).localeCompare(b.label),
         );
-      rows = Math.max(rows, col.length);
-      col.forEach((n, ri) => pos.set(n.id, { x: 10 + ci * COLW, y: TOP + ri * (NH + GAP), n }));
+      const shown = col.slice(0, cap);
+      if (col.length > cap) overflow.set(l, { left: col.length - cap, shown: shown.length });
+      rows = Math.max(rows, shown.length + (col.length > cap ? 1 : 0));
+      shown.forEach((n, ri) => pos.set(n.id, { x: 10 + ci * COLW, y: TOP + ri * (NH + GAP), n }));
     });
-    return { order, pos, w: 10 + order.length * COLW, h: TOP + rows * (NH + GAP) + 10 };
+    return {
+      order,
+      pos,
+      overflow,
+      deg,
+      w: Math.max(220, 10 + order.length * COLW),
+      h: TOP + rows * (NH + GAP) + 12,
+    };
   }
   function graphSvg(view, hl) {
-    const { order, pos, w, h } = layout(view.nodes, view.edges);
+    const { order, pos, overflow, deg, w, h } = layout(view.nodes, view.edges);
     G.nodes = view.nodes;
+    G.edges = view.edges;
+    const pcMap = new Map((F.db.pcs || []).map(p => [String(p.name || "").toLowerCase(), p]));
     const hlE = new Set();
     if (hl) for (let i = 1; i < hl.length; i++) hlE.add(hl[i - 1] + ">" + hl[i]).add(hl[i] + ">" + hl[i - 1]);
     const hlN = new Set(hl || []);
@@ -335,7 +429,7 @@
           const x = p.x + NW,
             y1 = p.y + NH / 2,
             y2 = q.y + NH / 2;
-          d = `M${x} ${y1} C${x + 26} ${y1} ${x + 26} ${y2} ${x} ${y2}`;
+          d = `M${x} ${y1} C${x + 22} ${y1} ${x + 22} ${y2} ${x} ${y2}`;
         } else {
           const x1 = p.x + NW,
             y1 = p.y + NH / 2,
@@ -350,7 +444,7 @@
           hlE.has(e.from + ">" + e.to) ? "hl" : "",
         ].join(" ");
         const arrow = e.kind === "derived_from" ? ` marker-end="url(#ins-arr)"` : "";
-        return `<path class="${cls}" d="${d}" stroke-width="${Math.min(4, 1 + Math.log2(e.weight || 1))}"${arrow}/>`;
+        return `<path class="${cls}" d="${d}" stroke-width="${Math.min(3.5, 1 + Math.log2(e.weight || 1))}"${arrow}/>`;
       })
       .join("");
     const nodes = view.nodes
@@ -358,11 +452,24 @@
         const p = pos.get(n.id);
         if (!p) return "";
         const grp = n.members && n.members.length;
-        const label = short(grp ? groupLabel(n) : n.label, grp ? 13 : 15);
-        const cls = ["ins-n", grp ? "grp" : "", hlN.has(n.id) ? "hl" : "", crit.has(n.id) ? "crit" : ""].join(
-          " ",
-        );
-        return `<g class="${cls}" data-act="ins-node:${i}" role="button" tabindex="0" aria-label="${esc(grp ? label : kindLabel(n.kind) + ": " + n.label)}" transform="translate(${p.x} ${p.y})"><title>${esc(n.label)}</title><rect width="${NW}" height="${NH}" rx="10"/><use href="#i-${kindIc(n.kind)}" x="8" y="13" width="18" height="18" class="ins-ni"/><text x="32" y="27">${esc(label)}</text>${grp ? `<text class="ins-plus" x="${NW - 14}" y="28">${G.expanded.has(n.id) ? "−" : "+"}</text>` : ""}</g>`;
+        const label = short(grp ? groupLabel(n) : n.label, grp ? 16 : 18);
+        const pe = n.kind === "pc" ? pcMap.get(String(n.label || "").toLowerCase()) : null;
+        const sub = grp
+          ? `${n.count} · ${kindLabel(n.kind)}`
+          : pe && (pe.os || pe.tz)
+            ? [shortOsBadge(pe.os), pe.tz].filter(Boolean).join(" · ")
+            : `${kindLabel(n.kind)}${deg.get(n.id) ? ` · ${deg.get(n.id)}` : ""}`;
+        const cls = [
+          "ins-n",
+          `ins-k-${n.kind}`,
+          grp ? "grp" : "",
+          hlN.has(n.id) ? "hl" : "",
+          G.egoId === n.id ? "ego" : "",
+          crit.has(n.id) ? "crit" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return `<g class="${cls}" data-act="ins-node:${i}" role="button" tabindex="0" aria-label="${esc(grp ? label : kindLabel(n.kind) + ": " + n.label)}" transform="translate(${p.x} ${p.y})"><title>${esc(n.label)}</title><rect class="ins-hit" x="-2" y="-2" width="${NW + 4}" height="${NH + 4}" rx="12"/><rect class="ins-bg" width="${NW}" height="${NH}" rx="10"/><rect class="ins-bar" x="0" y="0" width="4" height="${NH}" rx="2"/><use href="#i-${kindIc(n.kind)}" x="12" y="17" width="18" height="18" class="ins-ni"/><text class="ins-nt" x="36" y="23">${esc(label)}</text><text class="ins-ns" x="36" y="40">${esc(short(sub, 20))}</text>${grp ? `<text class="ins-plus" x="${NW - 14}" y="30">${G.expanded.has(n.id) ? "−" : "+"}</text>` : ""}</g>`;
       })
       .join("");
     const heads = order
@@ -371,8 +478,18 @@
         return `<text class="ins-col" x="${10 + order.indexOf(l) * COLW}" y="18">${esc(L ? L[1] : l)}</text>`;
       })
       .join("");
+    const moreBadges = [...overflow.entries()]
+      .map(([l, info]) => {
+        const ci = order.indexOf(l);
+        if (ci < 0) return "";
+        const x = 10 + ci * COLW;
+        const y = TOP + info.shown * (NH + GAP);
+        return `<g class="ins-n grp" data-act="ins-col-more:${esc(l)}" role="button" tabindex="0" transform="translate(${x} ${y})"><rect class="ins-bg" width="${NW}" height="${NH}" rx="10"/><text class="ins-nt" x="14" y="30">+${info.left} ${esc(F.t("insights.more_short", "ещё"))}</text></g>`;
+      })
+      .join("");
     const z = G.zoom;
-    return `<svg class="ins-svg" width="${Math.round(w * z)}" height="${Math.round(h * z)}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(F.t("insights.graph_aria", "Граф связей по слоям"))}"><defs><marker id="ins-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>${heads}${edges}${nodes}</svg>`;
+    const zcls = semanticZoomClass(z);
+    return `<svg class="ins-svg ${zcls}" data-vb-w="${w}" data-vb-h="${h}" width="${Math.round(w * z)}" height="${Math.round(h * z)}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(F.t("insights.graph_aria", "Граф связей по слоям"))}"><defs><marker id="ins-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z"/></marker></defs>${heads}${edges}${nodes}${moreBadges}</svg>`;
   }
   // Nodes of documents/hosts that have critical or high findings (highlighted in the graph).
   function critNodes() {
@@ -422,9 +539,22 @@
             ([k, l, i]) =>
               `<button class="chip ins-lchip ${layers.includes(k) ? "on" : ""}" role="checkbox" aria-checked="${layers.includes(k)}" data-act="ins-layer:${k}">${ic(i)}${l}<span class="ins-lc">${lc[k] || 0}</span></button>`,
           ).join("");
-          const view = compose(g, full && full.graph);
+          const fullView = compose(g, full && full.graph);
+          const view = egoFilter(fullView);
+          G.allNodes = fullView.nodes;
+          G.allEdges = fullView.edges;
           const hl = chainPathIds();
           const crit = critFindings();
+          const crumbs = G.egoId
+            ? `<nav class="ins-crumbs" aria-label="${esc(F.t("insights.ego_breadcrumbs", "Навигация по узлам"))}"><button class="ins-crumb" data-act="ins-ego-clear">${esc(F.t("insights.all_graph", "Весь граф"))}</button>${G.trail
+                .map(
+                  (t, ti) =>
+                    `<span class="ins-crumb-sep">›</span><button class="ins-crumb ${ti === G.trail.length - 1 ? "on" : ""}" data-act="ins-ego-step:${ti}">${esc(short(t.label, 22))}</button>`,
+                )
+                .join(
+                  "",
+                )}<button class="btn sm text ins-crumb-x" data-act="ins-ego-clear">${ic("x")}${esc(F.t("insights.ego_reset", "Сбросить фокус"))}</button></nav>`
+            : "";
           const mode = `<div class="seg ins-mode" role="radiogroup" aria-label="${esc(F.t("insights.mode", "Режим"))}"><button class="${G.chain ? "" : "on"}" role="radio" aria-checked="${!G.chain}" data-act="ins-mode:graph">${ic("graph")}${esc(F.t("insights.graph_btn", "Граф"))}</button><button class="${G.chain ? "on" : ""}" role="radio" aria-checked="${G.chain}" data-act="ins-mode:chain">${ic("link")}${esc(F.t("insights.chain", "Цепочка связи"))}</button></div>`;
           const chainHint = G.chain
             ? `<p class="fhint">${ic("info")} ${esc(F.t("insights.chain_hint", "Нажмите на узел графа или на критичную находку. FOCA-rs покажет путь «файл → автор → ПК → сервер → домен»."))}</p>${
@@ -444,13 +574,14 @@
             : "";
           return `${mode}
         <div class="chips ins-layers" role="group" aria-label="${esc(F.t("insights.layers_aria", "Слои графа"))}">${chips}</div>
+        <div class="ins-gsearch"><input id="ins-gsearch" class="inp" type="search" value="${esc(G.query)}" placeholder="${esc(F.t("insights.search_nodes", "Фильтр узлов (ПК, сервер, домен, автор)…"))}" aria-label="${esc(F.t("insights.search_nodes", "Фильтр узлов (ПК, сервер, домен, автор)…"))}"></div>
         ${g.hidden ? `<p class="fhint ins-hidden">${ic("filter")} ${esc(F.t("insights.hidden_by_filter", { n: plural(g.hidden, F.t("insights.node", "узел"), F.t("insights.node_few", "узла"), F.t("insights.node_many", "узлов")) }, "Скрыто фильтром: {n}"))}</p>` : ""}
         ${CH.res ? chainCard(CH.res, CH.from, CH.idx) : chainHint}
         ${
           view.nodes.length
-            ? `<div class="card ins-gwrap">${graphSvg(view, hl)}</div>
-        <div class="ins-gtools"><button class="btn sm" data-act="ins-zoom:-1" aria-label="${esc(F.t("insights.zoom_out", "Уменьшить"))}">${ic("zoom-out")}</button><button class="btn sm" data-act="ins-zoom:0" aria-label="${esc(F.t("insights.zoom_100", "Масштаб 100%"))}">${Math.round(G.zoom * 100)}%</button><button class="btn sm" data-act="ins-zoom:1" aria-label="${esc(F.t("insights.zoom_in", "Увеличить"))}">${ic("zoom-in")}</button>${G.expanded.size ? `<button class="btn sm" data-act="ins-collapse">${ic("minus")}${esc(F.t("insights.collapse_all", "Свернуть всё"))}</button>` : ""}</div>
-        <div class="ins-legend"><span><i class="crit"></i>${esc(F.t("insights.legend_crit", "есть критичная находка"))}</span><span><i class="grp"></i>${esc(F.t("insights.legend_grp", "кластер: нажмите, чтобы раскрыть"))}</span><span><i class="dash"></i>${esc(F.t("insights.legend_line", "одна линия версий"))}</span></div>`
+            ? `<div class="ins-gstage ${G.fullscreen ? "is-full" : ""}">${crumbs}<div class="card ins-gwrap">${graphSvg(view, hl)}</div>
+        <div class="ins-gtools"><button class="btn sm" data-act="ins-zoom:-1" aria-label="${esc(F.t("insights.zoom_out", "Уменьшить"))}">${ic("zoom-out")}</button><button class="btn sm ins-zpct" data-act="ins-zoom:0" aria-label="${esc(F.t("insights.zoom_100", "Масштаб 100%"))}">${Math.round(G.zoom * 100)}%</button><button class="btn sm" data-act="ins-zoom:1" aria-label="${esc(F.t("insights.zoom_in", "Увеличить"))}">${ic("zoom-in")}</button><button class="btn sm" data-act="ins-fit">${ic("v2-fit")}${esc(F.t("insights.fit", "Вписать"))}</button><button class="btn sm ${G.fullscreen ? "tonal" : ""}" data-act="ins-fullscreen" aria-pressed="${G.fullscreen}" aria-label="${esc(G.fullscreen ? F.t("insights.exit_fullscreen", "Выйти из полного экрана") : F.t("insights.fullscreen", "На весь экран"))}">${ic(G.fullscreen ? "x" : "expand")}${esc(G.fullscreen ? F.t("insights.exit_fullscreen_short", "Свернуть") : F.t("insights.fullscreen_short", "Экран"))}</button>${G.expanded.size ? `<button class="btn sm" data-act="ins-collapse">${ic("minus")}${esc(F.t("insights.collapse_all", "Свернуть всё"))}</button>` : ""}</div></div>
+        <div class="ins-legend"><span><i class="k-pc"></i>${esc(F.t("graph.pcs", "ПК"))}</span><span><i class="k-host"></i>${esc(F.t("data.server", "Сервер"))}</span><span><i class="k-share"></i>UNC</span><span><i class="k-domain"></i>PKI / AD</span><span><i class="crit"></i>${esc(F.t("insights.legend_crit", "есть критичная находка"))}</span><span><i class="grp"></i>${esc(F.t("insights.legend_grp", "кластер: нажмите, чтобы раскрыть"))}</span></div>`
             : ui.empty({
                 icon: "filter",
                 title: F.t("insights.all_hidden", "Все слои скрыты"),
@@ -461,7 +592,173 @@
         },
         { loading: "cards" },
       ),
+    mount: page => {
+      const inp = page.querySelector("#ins-gsearch");
+      if (inp) {
+        inp.addEventListener("input", () => {
+          G.query = inp.value;
+          F.render(true);
+          const next = F.page() && F.page().querySelector("#ins-gsearch");
+          if (next) {
+            next.focus();
+            next.setSelectionRange(next.value.length, next.value.length);
+          }
+        });
+      }
+      bindGraphGestures(page);
+    },
   });
+  function applyLiveZoom(wrap, nextZoom) {
+    const svg = wrap && wrap.querySelector(".ins-svg");
+    if (!svg) return;
+    G.zoom = Math.max(0.35, Math.min(2.5, nextZoom));
+    const vbW = +svg.dataset.vbW || 0;
+    const vbH = +svg.dataset.vbH || 0;
+    if (vbW > 0 && vbH > 0) {
+      svg.setAttribute("width", String(Math.round(vbW * G.zoom)));
+      svg.setAttribute("height", String(Math.round(vbH * G.zoom)));
+    }
+    svg.classList.toggle("ins-z-far", G.zoom < 0.72 && G.zoom >= 0.5);
+    svg.classList.toggle("ins-z-micro", G.zoom < 0.5);
+    const pct = wrap.parentElement && wrap.parentElement.querySelector(".ins-zpct");
+    if (pct) pct.textContent = `${Math.round(G.zoom * 100)}%`;
+  }
+  function bindGraphGestures(page) {
+    const wrap = page.querySelector(".ins-gwrap");
+    if (!wrap) return;
+    const ptrs = new Map();
+    let pan = null;
+    let pinch = null;
+    let dragged = false;
+    let lastTap = { t: 0, x: 0, y: 0 };
+    const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    wrap.addEventListener("pointerdown", e => {
+      if (e.button > 0) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 1) {
+        dragged = false;
+        pan = { x: e.clientX, y: e.clientY, sl: wrap.scrollLeft, st: wrap.scrollTop };
+        pinch = null;
+      } else if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        pinch = { d0: Math.max(10, dist2(a, b)), z0: G.zoom };
+        pan = null;
+        dragged = true;
+      }
+      try {
+        wrap.setPointerCapture(e.pointerId);
+      } catch (x) {}
+    });
+    wrap.addEventListener("pointermove", e => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 2 && pinch) {
+        const [a, b] = [...ptrs.values()];
+        const ratio = dist2(a, b) / pinch.d0;
+        applyLiveZoom(wrap, pinch.z0 * ratio);
+        e.preventDefault();
+        return;
+      }
+      if (ptrs.size === 1 && pan) {
+        const dx = e.clientX - pan.x;
+        const dy = e.clientY - pan.y;
+        if (!dragged && Math.hypot(dx, dy) > 6) dragged = true;
+        if (dragged) {
+          wrap.scrollLeft = pan.sl - dx;
+          wrap.scrollTop = pan.st - dy;
+          e.preventDefault();
+        }
+      }
+    });
+    const endPtr = e => {
+      const wasSingleTap = ptrs.size === 1 && !dragged;
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) pinch = null;
+      if (ptrs.size === 0) pan = null;
+      if (wasSingleTap && e.type === "pointerup" && !e.target.closest(".ins-n")) {
+        const now = Date.now();
+        if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) {
+          lastTap.t = 0;
+          F.actions["ins-fit"]();
+        } else {
+          lastTap = { t: now, x: e.clientX, y: e.clientY };
+        }
+      }
+    };
+    wrap.addEventListener("pointerup", endPtr);
+    wrap.addEventListener("pointercancel", endPtr);
+    wrap.addEventListener(
+      "click",
+      e => {
+        if (dragged) {
+          dragged = false;
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      },
+      true,
+    );
+    wrap.addEventListener(
+      "wheel",
+      e => {
+        if (!e.ctrlKey && !G.fullscreen) return;
+        e.preventDefault();
+        const step = e.deltaY < 0 ? 1.12 : 0.89;
+        applyLiveZoom(wrap, G.zoom * step);
+      },
+      { passive: false },
+    );
+  }
+  function openNodeSheet(n) {
+    const p = entityPath(n.id);
+    const pe =
+      n.kind === "pc"
+        ? (F.db.pcs || []).find(x => String(x.name).toLowerCase() === String(n.label).toLowerCase())
+        : null;
+    const radialPath =
+      n.kind === "pc" || n.kind === "host" || n.kind === "person"
+        ? `/p/graph/${n.kind}/${encodeURIComponent(n.id.replace(/^\w+:/, ""))}`
+        : null;
+    const allN = G.allNodes || G.nodes || [];
+    const allE = G.allEdges || G.edges || [];
+    const nbIds = new Set();
+    for (const e of allE) {
+      if (e.from === n.id) nbIds.add(e.to);
+      else if (e.to === n.id) nbIds.add(e.from);
+    }
+    const nbs = allN.filter(x => nbIds.has(x.id)).slice(0, 12);
+    const nbChips = nbs.length
+      ? `<div class="ins-nb-h">${esc(F.t("insights.ego_neighbors", "Соседи (1-hop)"))}</div><div class="chips ins-nb-chips">${nbs
+          .map(
+            x =>
+              `<button class="chip" data-act="ins-ego-jump:${esc(x.id)}">${ic(kindIc(x.kind))}${esc(short(x.label, 22))}</button>`,
+          )
+          .join("")}</div>`
+      : "";
+    let rows = `<div class="kvr"><div class="k">${esc(F.t("insights.type", "Тип"))}</div><div class="v">${esc(kindLabel(n.kind))}</div></div>`;
+    rows += `<div class="kvr"><div class="k">${esc(F.t("insights.layer_label", "Слой"))}</div><div class="v">${esc((LAYERS.find(l => l[0] === n.layer) || [0, n.layer])[1])}</div></div>`;
+    if (pe && pe.os) {
+      rows += `<div class="kvr"><div class="k">${esc(F.t("data.os_label", "ОС"))}</div><div class="v">${esc(pe.os)}</div></div>`;
+    }
+    if (pe && (pe.tz || pe.locale)) {
+      rows += `<div class="kvr"><div class="k">${esc(F.t("data.tz_locale", "Таймзона / локаль"))}</div><div class="v">${esc([pe.tz, pe.locale].filter(Boolean).join(" · "))}</div></div>`;
+    }
+    rows += `<div class="kvr"><div class="k">${esc(F.t("insights.neighbors_n", "Связей в графе"))}</div><div class="v">${nbIds.size}</div></div>`;
+    F.sheet({
+      title: short(n.label, 40),
+      html: `<div class="kv">${rows}</div>${nbChips}`,
+      footer: `<button class="btn tonal" data-act="ins-chain:n:${esc(n.id)}">${ic("link")}${esc(F.t("insights.chain", "Цепочка связи"))}</button>${radialPath ? `<button class="btn tonal" data-act="go:${radialPath}">${ic("graph")}${esc(F.t("insights.radial_graph", "Фокус"))}</button>` : ""}${p ? `<button class="btn primary" data-act="go:${p}">${esc(F.t("common.open", "Открыть"))}</button>` : ""}`,
+    });
+  }
+  function focusEgoNode(n, showSheet = true) {
+    G.egoId = n.id;
+    const last = G.trail[G.trail.length - 1];
+    if (!last || last.id !== n.id) {
+      G.trail = G.trail.filter(x => x.id !== n.id).concat({ id: n.id, label: n.label });
+    }
+    F.render(true);
+    if (showSheet) openNodeSheet(n);
+  }
   Object.assign(F.actions, {
     "ins-layer": k => {
       const s = new Set(activeLayers());
@@ -476,7 +773,45 @@
       F.render(true);
     },
     "ins-zoom": d => {
-      G.zoom = +d === 0 ? 1 : Math.max(0.5, Math.min(2, G.zoom + +d * 0.25));
+      G.zoom = +d === 0 ? 1 : Math.max(0.35, Math.min(2.5, G.zoom + +d * 0.25));
+      F.render(true);
+    },
+    "ins-fit": () => {
+      const wrap = F.page() && F.page().querySelector(".ins-gwrap");
+      const svg = wrap && wrap.querySelector(".ins-svg");
+      if (wrap && svg) {
+        const vb = (svg.getAttribute("viewBox") || "").split(" ").map(Number);
+        if (vb[2] > 0) G.zoom = Math.max(0.35, Math.min(1.25, (wrap.clientWidth - 16) / vb[2]));
+      } else {
+        G.zoom = 1;
+      }
+      F.render(true);
+    },
+    "ins-fullscreen": () => {
+      G.fullscreen = !G.fullscreen;
+      F.render(true);
+    },
+    "ins-ego-clear": () => {
+      G.egoId = null;
+      G.trail = [];
+      F.render(true);
+    },
+    "ins-ego-step": idx => {
+      const i = +idx;
+      const item = G.trail[i];
+      if (!item) return;
+      G.trail = G.trail.slice(0, i + 1);
+      G.egoId = item.id;
+      F.render(true);
+    },
+    "ins-ego-jump": id => {
+      const n = (G.allNodes || G.nodes || []).find(x => x.id === id);
+      if (!n) return;
+      F.closeSheet();
+      focusEgoNode(n, true);
+    },
+    "ins-col-more": l => {
+      G.colCaps[l] = (G.colCaps[l] || COL_CAP) + 30;
       F.render(true);
     },
     "ins-collapse": () => {
@@ -517,12 +852,7 @@
         runChain({ node: n.id }, n.label, () => F.render(true));
         return;
       }
-      const p = entityPath(n.id);
-      F.sheet({
-        title: short(n.label, 40),
-        html: `<div class="kv"><div class="kvr"><div class="k">${esc(F.t("insights.type", "Тип"))}</div><div class="v">${esc(kindLabel(n.kind))}</div></div><div class="kvr"><div class="k">${esc(F.t("insights.layer_label", "Слой"))}</div><div class="v">${esc((LAYERS.find(l => l[0] === n.layer) || [0, n.layer])[1])}</div></div></div>`,
-        footer: `<button class="btn tonal" data-act="ins-chain:n:${esc(n.id)}">${ic("link")}${esc(F.t("insights.chain", "Цепочка связи"))}</button>${p ? `<button class="btn primary" data-act="go:${p}">${esc(F.t("common.open", "Открыть"))}</button>` : ""}`,
-      });
+      focusEgoNode(n, true);
     },
   });
 

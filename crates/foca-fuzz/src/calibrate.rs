@@ -41,6 +41,21 @@ pub struct Sample {
     pub tagset: u64,
 }
 
+/// Builds a canary path token (`foca-nonexistent-<rand>` or `foca-nonexistent-<rand>/` for
+/// directory probes).
+pub fn canary_word(rand_part: &str, dir: bool) -> String {
+    if dir {
+        format!("foca-nonexistent-{rand_part}/")
+    } else {
+        format!("foca-nonexistent-{rand_part}")
+    }
+}
+
+/// Builds an absolute-path canary probe (`/foca-nonexistent-<rand>` or trailing `/` for dirs).
+pub fn canary_path(rand_part: &str, dir: bool) -> String {
+    format!("/{}", canary_word(rand_part, dir))
+}
+
 /// Counts words the way ffuf does (split on whitespace).
 pub fn count_words(body: &str) -> u64 {
     body.split_whitespace().count() as u64
@@ -183,7 +198,7 @@ impl Sample {
     }
 
     /// Returns `true` if both are 2xx answers with the same page: the same normalized body, or
-    /// sizes within 3% with the same title or tag sequence (a catch-all page with a token).
+    /// sizes within 3% with matching tag structure (or matching title when DOM markup is minimal).
     pub fn same_catch_all(&self, other: &Sample) -> bool {
         if !(200..300).contains(&self.status) || !(200..300).contains(&other.status) {
             return false;
@@ -192,12 +207,21 @@ impl Sample {
             return true;
         }
         let near = self.size.abs_diff(other.size) * 100 <= other.size.max(1) * 3;
-        near && ((other.title.is_some() && self.title == other.title)
-            || (other.tags >= 5 && self.skeleton == other.skeleton))
+        let same_struct = other.tags >= 5
+            && self.tags >= 5
+            && (self.skeleton == other.skeleton || self.tagset == other.tagset);
+        let minimal_dom_title =
+            (other.tags < 5 || self.tags < 5) && other.title.is_some() && self.title == other.title;
+        near && (same_struct || minimal_dom_title)
     }
 
     pub fn is_redirect(&self) -> bool {
         matches!(self.status, 301 | 302 | 303 | 307 | 308)
+    }
+
+    /// Returns the structural DOM hash (opening tag sequence hash, `0` when body has no markup).
+    pub fn structural_dom_hash(&self) -> u64 {
+        self.skeleton
     }
 
     /// Both are redirects to the same normalized `Location`.
@@ -229,8 +253,10 @@ impl Sample {
         let near = |pct: u64| self.size.abs_diff(root.size) * 100 <= root.size * pct;
         let same_title = root.title.is_some() && self.title == root.title;
         let same_skel = root.tags >= 5 && self.skeleton == root.skeleton;
-        let same_set = root.tags >= 5 && self.tagset == root.tagset;
-        (same_title && (same_skel || near(5) || (same_set && near(25)))) || (same_skel && near(10))
+        let same_set = root.tags >= 5 && self.tags >= 5 && self.tagset == root.tagset;
+        let minimal_dom = root.tags < 5 || self.tags < 5;
+        (same_title && (same_skel || (minimal_dom && near(5)) || (same_set && near(25))))
+            || (same_skel && near(10))
     }
 }
 
@@ -308,7 +334,14 @@ impl Baseline {
                 // Redirects with different targets (`/docs` → `/docs/`) are not a soft 404.
                 continue;
             }
-            if c.norm_hash == s.norm_hash || c.size == s.size {
+            if c.norm_hash == s.norm_hash
+                || c.size == s.size
+                || (c.is_html()
+                    && s.is_html()
+                    && s.tags >= 5
+                    && c.skeleton == s.skeleton
+                    && c.size.abs_diff(s.size) * 100 <= s.size.max(1) * 10)
+            {
                 return true;
             }
         }
@@ -485,5 +518,56 @@ mod tests {
         assert_eq!(count_lines(""), 0);
         assert_eq!(count_lines("a\nb"), 2);
         assert_eq!(count_words(" a  b\nc "), 3);
+    }
+
+    #[test]
+    fn canary_path_and_structural_dom_hash() {
+        assert_eq!(canary_path("abc123", false), "/foca-nonexistent-abc123");
+        assert_eq!(canary_path("abc123", true), "/foca-nonexistent-abc123/");
+        let a = Sample::with_type(
+            200,
+            120,
+            "<html><head><title>App</title></head><body><div id='a'><script src='x.js'></script></div></body></html>",
+            None,
+            "foca-nonexistent-abc123",
+            Some("text/html"),
+        );
+        let b = Sample::with_type(
+            200,
+            124,
+            "<html><head><title>Other</title></head><body><div id='b'><script src='y.js'></script></div></body></html>",
+            None,
+            "admin",
+            Some("text/html"),
+        );
+        assert_ne!(a.structural_dom_hash(), 0);
+        assert_eq!(a.structural_dom_hash(), b.structural_dom_hash());
+        let base = Baseline::new(vec![a]);
+        assert!(base.matches(&b));
+    }
+
+    #[test]
+    fn same_title_different_dom_is_not_catch_all() {
+        let index = "<!doctype html><html lang=ru><head><meta charset=utf-8><title>Contoso</title></head>\
+                     <body><h1>Contoso</h1><p><a href=\"/files/report.pdf\">Report</a></p></body></html>";
+        let soft404 = "<!doctype html><html><head><title>Contoso</title></head>\
+                       <body><h1>Not found</h1><p>No such page: /foca-nonexistent-1234567890abcdef.pdf (pad text)</p></body></html>";
+        let root = Sample::with_type(200, index.len() as u64, index, None, "", Some("text/html"));
+        let canary = Sample::with_type(
+            200,
+            soft404.len() as u64,
+            soft404,
+            None,
+            "foca-nonexistent-1234567890abcdef.pdf",
+            Some("text/html"),
+        );
+        assert!(
+            !canary.same_catch_all(&root),
+            "different HTML tag structure must not match as catch-all"
+        );
+        assert!(
+            !canary.same_page_as(&root),
+            "different HTML tag structure must not match as same page"
+        );
     }
 }

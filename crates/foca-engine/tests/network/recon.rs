@@ -69,7 +69,10 @@ async fn passive_recon_from_archive() {
         .collect();
     assert!(!rec.is_empty());
     let all = serde_json::to_string(&s).unwrap();
-    assert!(!all.contains("Q7XK2M9PLR4TZW8N"), "secret in the snapshot");
+    assert!(
+        all.contains("{{s:AKIAQ7XK2M9PLR4TZW8N}}") || !all.contains("Q7XK2M9PLR4TZW8N"),
+        "site secret must be wrapped in secret marker"
+    );
     let scans = s["scans"].as_array().unwrap();
     assert_eq!(scans.last().unwrap()["status"], "done");
     // the scan snapshot carries technologies for scan comparison
@@ -123,4 +126,38 @@ async fn failed_recon_keeps_previous_data() {
         .iter()
         .any(|x| x == "recon"));
     assert_eq!(scans[0]["incomplete"], json!([]));
+}
+
+/// Email Intel in the passive profile: the SOA mailbox of the target domain joins the addresses,
+/// the source reports `ok`, WKD is not asked (passive) and the address reaches `emails`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn email_intel_collects_dns_addresses() {
+    let e = env(0).await;
+    let id = e.project("example.test").await;
+    e.call(
+        "scan_start",
+        json!({ "project": id, "profile": "passive", "sources": ["recon", "emailintel"] }),
+    )
+    .await;
+    e.wait().await;
+    let s = e.snap(&id).await;
+    let r = &s["recon"];
+    assert_eq!(r["sources"]["emailintel"]["status"], "ok", "{r}");
+    let intel = r["email_intel"].as_array().unwrap();
+    let soa = intel
+        .iter()
+        .find(|x| x["addr"] == "hostmaster@example.test")
+        .unwrap_or_else(|| panic!("{intel:?}"));
+    assert!(soa["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|x| x == "soa"));
+    assert_eq!(soa["wkd"], false);
+    let emails = s["emails"].as_array().unwrap();
+    assert!(
+        emails.iter().any(|x| x["addr"] == "hostmaster@example.test"
+            && x["src"].as_str().unwrap().starts_with("intel:")),
+        "{emails:?}"
+    );
 }

@@ -20,5 +20,6 @@ Decisions are never rewritten retroactively: a new decision is recorded as a new
 | [0010](0010-api-keys-optional.md) | API keys are strictly optional, UI "Variant D" | accepted (2026-11-21) |
 | [0011](0011-port-logic-not-binaries.md) | Port third-party tool logic instead of bundling binaries | accepted (2026-11-20, beta plan; reaffirmed in 1.0) |
 | [0012](0012-no-captcha-solving-no-public-proxies.md) | No automatic CAPTCHA solving and no public proxies | accepted (2026-11-21, 1.0.1 and 1.1 plan; partially implemented) |
+| [0013](0013-proxy-vpn-routing.md) | Unified Proxy, VPN, WebView routing and Kill-Switch | accepted (2026-12-14) |
 
 Related documents: [Architecture](../dev/architecture.md), Specification (TZ), [Roadmap](../ROADMAP.md).

@@ -64,11 +64,12 @@ jobs:
           python3 "$sig/update_kev.py"
           if [ -n "$PINNED" ]; then
             # Pinned sources: same commit, the hash check must pass without --repin.
-            for s in webappanalyzer endoflife gitleaks retire recog psl takeover; do
+            for s in webappanalyzer endoflife gitleaks retire recog psl takeover rigour email_lists; do
               python3 "$sig/tools/update_$s.py"
             done
           fi
           # Live feeds: new upstream hashes are expected.
+          python3 "$sig/tools/update_cdncheck.py"
           python3 "$sig/tools/update_kev_enrich.py" --repin
           python3 "$sig/tools/update_nvd.py" --repin
           python3 qa/gen-licenses.py
@@ -166,6 +167,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          test -s "$RUNNER_TEMP/bundles/signatures-v3.bundle"
+          test -s "$RUNNER_TEMP/bundles/signatures.bundle"
           gh release upload signatures-v3 "$RUNNER_TEMP/bundles/signatures-v3.bundle" --clobber
           gh release upload signatures "$RUNNER_TEMP/bundles/signatures.bundle" --clobber
 

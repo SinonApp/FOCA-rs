@@ -81,6 +81,7 @@ pub struct ScenarioReport {
     #[serde(default = "default_lang")]
     pub lang: String,
     pub custody: bool,
+    pub mask: bool,
     pub out: Option<PathBuf>,
 }
 
@@ -137,6 +138,38 @@ pub fn parse_scenario(raw: &str) -> Result<Scenario> {
             "неизвестный профиль `{}` (ожидается passive, std или full)",
             sc.profile
         );
+    }
+    if let Some(rep) = &sc.report {
+        if rep.enabled {
+            let fmt = rep.format.trim().to_ascii_lowercase();
+            if !matches!(fmt.as_str(), "html" | "md" | "docx" | "csv" | "json") {
+                bail!(
+                    "неизвестный формат отчёта `{}` (ожидается html, md, docx, csv или json)",
+                    rep.format
+                );
+            }
+            let tpl = rep.template.trim().to_ascii_lowercase();
+            if !matches!(
+                tpl.as_str(),
+                "full"
+                    | "summary"
+                    | "brief"
+                    | "data"
+                    | "executive"
+                    | "exec"
+                    | "compliance"
+                    | "kszi"
+            ) {
+                bail!("неизвестный шаблон отчёта `{}`", rep.template);
+            }
+            let lang = rep.lang.trim().to_ascii_lowercase();
+            if !matches!(lang.as_str(), "en" | "ru" | "uk" | "ua") {
+                bail!(
+                    "неизвестный язык отчёта `{}` (ожидается en, ru или uk)",
+                    rep.lang
+                );
+            }
+        }
     }
     if let Some(g) = &sc.gate {
         if let Some(sev) = &g.fail_on_severity {
@@ -321,6 +354,7 @@ pub fn execute_scenario(
                                 "lang": lang_code,
                                 "min_sev": "all",
                                 "confirmed": false,
+                                "mask": rep.mask,
                             }
                         }),
                     )
@@ -358,7 +392,8 @@ pub fn execute_scenario(
         // documents count as data too.
         let risk = {
             let parsed: Vec<foca_core::api::Finding> =
-                serde_json::from_value(Value::Array(findings.clone())).unwrap_or_default();
+                serde_json::from_value(Value::Array(findings.clone()))
+                    .context("разбор находок снимка для расчёта риска")?;
             let has_data = !parsed.is_empty()
                 || snap["docs"].as_array().is_some_and(|d| !d.is_empty())
                 || snap["scans"].as_array().is_some_and(|s| !s.is_empty());
@@ -450,8 +485,26 @@ fn copy_sidecars(src: &Path, dst: &Path) -> Result<()> {
     }
     let sig = side(src, "sig.json");
     if sig.exists() {
-        std::fs::copy(&sig, side(dst, "sig.json"))
-            .with_context(|| format!("копирование {}", sig.display()))?;
+        let dst_sig = side(dst, "sig.json");
+        if let Ok(raw) = std::fs::read_to_string(&sig) {
+            if let Ok(mut manifest) =
+                serde_json::from_str::<foca_report::custody::CustodyManifest>(&raw)
+            {
+                if manifest.signature.is_none() {
+                    if let Some(name) = dst.file_name().and_then(|n| n.to_str()) {
+                        manifest.custody.report_file = name.to_string();
+                        manifest.payload_sha256 = foca_report::custody::sha256_hex(
+                            &foca_report::custody::sign_payload(&manifest.custody),
+                        );
+                    }
+                    let body = serde_json::to_string_pretty(&manifest)?;
+                    std::fs::write(&dst_sig, body)
+                        .with_context(|| format!("запись {}", dst_sig.display()))?;
+                    return Ok(());
+                }
+            }
+        }
+        std::fs::copy(&sig, &dst_sig).with_context(|| format!("копирование {}", sig.display()))?;
     }
     Ok(())
 }

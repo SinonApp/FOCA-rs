@@ -219,7 +219,13 @@ pub fn compute_manifest_sha256(m: &PluginManifest) -> String {
             hasher.update(b":pat:");
             hasher.update(p.as_bytes());
         }
+        hasher.update(b":target:");
+        hasher.update(if d.touches_target { b"1" } else { b"0" });
     }
+    let mut perms = m.permissions.clone();
+    perms.sort();
+    hasher.update(b":perms:");
+    hasher.update(perms.join(",").as_bytes());
     hasher
         .finalize()
         .iter()

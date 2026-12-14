@@ -9,7 +9,9 @@ use foca_core::{DocFormat, Metadata};
 use crate::util::{decode_codepage, utf16be, utf16le};
 
 /// File name extensions parsed as plain text.
-pub(crate) const EXTENSIONS: [&str; 4] = ["txt", "csv", "tsv", "log"];
+pub(crate) const EXTENSIONS: [&str; 11] = [
+    "txt", "csv", "tsv", "log", "env", "json", "sql", "yml", "yaml", "ini", "conf",
+];
 
 /// Bytes of a text file decoded.
 const MAX_TEXT: usize = 16 << 20;

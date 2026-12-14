@@ -88,6 +88,7 @@ impl Engine {
             self.stop_active_scan().await;
             let _ = std::fs::remove_file(self.run_file());
         }
+        self.stop_project_jobs(&id).await;
         self.forget_db(&id);
         self.store().delete_project(&id)?;
         for d in ["files", "clean", "reports"] {
@@ -136,7 +137,7 @@ impl Engine {
         let p = self.project_arg(a)?;
         let o = self.oos_find(&p, req_str(a, "id")?)?;
         let decision = req_str(a, "decision")?;
-        if !["new", "scope", "ignored"].contains(&decision) {
+        if !["new", "scope", "ignored", "noted"].contains(&decision) {
             return Err(CmdError::new("bad_status", decision));
         }
         if decision == "scope" {
@@ -155,6 +156,11 @@ impl Engine {
                 dec.insert(host, decision.into());
             }
             facts::put(&db, facts::K_OOS, &dec)?;
+            crate::analysis::insights::sync_oos_noted_finding(
+                &db,
+                &dec,
+                &crate::util::iso(self.clock.now()),
+            )?;
         }
         self.oos_json(&p)
     }

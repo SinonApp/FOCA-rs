@@ -12,8 +12,10 @@
 //! needs them, but they are masked in `Debug`/`Display` ([`foca_core::api::SecretValue`]).
 
 mod erase;
+mod live;
 pub mod lock;
 pub mod project;
+mod project_fast;
 pub mod revisions;
 pub mod schema;
 pub mod search;

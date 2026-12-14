@@ -91,6 +91,7 @@ impl Engine {
                 queue_halt: std::sync::atomic::AtomicBool::new(false),
                 queue_progress: Mutex::new(None),
                 ai_models_cache: Mutex::new(HashMap::new()),
+                insights_cache: Mutex::new(HashMap::new()),
                 ai_jobs: Mutex::new(HashMap::new()),
                 reextract_jobs: Mutex::new(HashMap::new()),
                 dork_jobs: Mutex::new(HashMap::new()),
@@ -206,6 +207,7 @@ impl Engine {
             "attack_paths_get" => self.attack_paths_get(&a),
             "oos_add_to_scope" => self.oos_add_to_scope(&a),
             "finding_set_status" => self.finding_set_status(&a),
+            "finding_bulk_triage" => self.finding_bulk_triage(&a),
             "finding_update" => self.finding_update(&a),
             "finding_photo_add" => self.finding_photo_add(&a),
             "doc_delete" => self.doc_delete(&a, true),
@@ -215,7 +217,13 @@ impl Engine {
             "secret_reveal" => self.secret_reveal(&a),
             "secret_hibp_check" => self.secret_hibp_check(&a).await,
             "settings_get" => self.public_settings(),
-            "settings_set" => self.settings_set(&a),
+            "settings_set" => {
+                let res = self.settings_set(&a);
+                if res.is_ok() && a.get("ner").is_some() {
+                    self.sync_ner_runtime();
+                }
+                res
+            }
             "mobile_usage" => Ok(self.mobile.status()),
             "i18n_bundle" => self.i18n_bundle(&a),
             "licenses_get" => self.licenses_get(),
@@ -228,6 +236,7 @@ impl Engine {
             "net_proxy_check" => self.net_proxy_check(&a).await,
             "report_list" => self.report_list(&a),
             "report_build" => self.report_build(&a),
+            "report_preview" => self.report_preview(&a),
             "report_templates" => self.report_templates(&a),
             "report_delete" => self.report_delete(&a),
             "report_verify" => self.report_verify(&a),
@@ -247,6 +256,9 @@ impl Engine {
             "ocr_status" => self.ocr_status(),
             "ocr_model_download" => self.ocr_model_download(&a).await,
             "ocr_model_remove" => self.ocr_model_remove(&a),
+            "ner_status" => self.ner_status(),
+            "ner_model_download" => self.ner_model_download().await,
+            "ner_model_remove" => self.ner_model_remove(),
             "plugins_list" => self.plugins_list(),
             "plugin_install" => self.plugin_install(&a),
             "plugin_toggle" => self.plugin_toggle(&a),
@@ -278,6 +290,8 @@ impl Engine {
             "rules_test" => offline::rules_test(&a),
             "scan_skip_source" => self.scan_skip_source(&a),
             "scan_retry_source" => self.scan_retry_source(&a),
+            "scan_retry_failed" => self.scan_retry_failed(&a).await,
+            "scan_retest" => self.scan_retest(&a).await,
             "scan_control" => self.scan_control(&a),
             "fuzz_estimate" => self.fuzz_estimate(&a),
             "wordlists_list" => self.wordlists_list(),

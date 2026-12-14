@@ -43,6 +43,10 @@ pub fn apply_device(env: &mut Env, ev: &Value) -> bool {
         "net" => {
             env.online = b("online", true);
             env.vpn = b("vpn", false);
+            env.vpn_net_id = ev.get("vpn_net_id").and_then(Value::as_u64);
+            if let Some(pa) = ev.get("proxy_alive").and_then(Value::as_bool) {
+                env.proxy_alive = pa;
+            }
             env.metered = b("metered", false);
             env.transport = Transport::parse(
                 ev.get("transport")

@@ -11,7 +11,9 @@
 //!   target); other levels only list the buckets.
 //!
 //! Stage sources (`source` events, timeout, `scan_skip_source`): `recon` (site pages),
-//! `wellknown` (archive), `buckets`, and `grepapp` (optional; a challenge or 429 yields `blocked`).
+//! `wellknown` (archive), `buckets`, `grepapp` (optional; a challenge or 429 yields `blocked`) and
+//! `emailintel` (public addresses from the site, DNS, TLS certificates and RDAP, checked against a
+//! PGP keyserver and Gravatar; WKD on the domain's web server outside the passive profile).
 //! Results go to the project facts (`engine.recon`) and `recon.*` findings join the shared finding
 //! list; rerunning the stage (resume after a stop) overwrites the per-host data. Sites run
 //! `settings.net.hosts_parallel` at once; each is stored as soon as it is done. At the active level
@@ -30,11 +32,14 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use foca_net::dns::RType;
 use foca_net::Access;
 use foca_recon::buckets::{check_buckets, BucketCheckOptions, BucketStatus};
 use foca_recon::collect::{self, CollectOptions};
+use foca_recon::emailintel::{self, EmailIntel, ProbeOptions};
 use foca_recon::grepapp::{self, GrepAppError, GrepAppResult};
 use foca_recon::tech::browser::{self, BrowserSignals};
 use foca_recon::webaudit::{self, AuditLevel, WebAuditInput, WebAuditOptions, WebAuditReport};
@@ -58,7 +63,7 @@ const PROBE_BUDGET_MS: u64 = 1500;
 pub const EXTRA_WEB_PORTS: &[u16] = &[8080, 8443, 3000, 9000, 5601, 9200];
 const MAX_EXTRA_SITES: usize = 6;
 /// Sites (target domains) per scan.
-const MAX_SITES: usize = 3;
+const MAX_SITES: usize = 6;
 /// External scripts per site.
 const MAX_SCRIPTS: usize = 10;
 /// Number of sitemap URLs and endpoints kept per site (the rest only counted).
@@ -108,6 +113,8 @@ pub struct ReconFacts {
     pub level: String,
     pub at: Option<String>,
     pub scan: Option<String>,
+    /// Public e-mail addresses of the organisation (source `emailintel`).
+    pub email_intel: EmailIntel,
 }
 
 enum End<T> {
@@ -247,15 +254,44 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
         note_no_browser(c, render_cap);
     }
     let board = c.host_board(n);
+    let per_host_steps = ["recon", "webaudit", "wellknown", "grepapp", "buckets"]
+        .into_iter()
+        .filter(|id| want(id))
+        .count()
+        .max(1);
+    let total_steps = n * per_host_steps;
+    let steps_done = AtomicUsize::new(0);
+    let sub_recon = Arc::new(Mutex::new(c.sub_begin("recon_steps", total_steps)));
     // earlier data per site is kept if a source fails or is skipped
     let prev = facts::get::<ReconFacts>(&lock(&c.db), K_RECON).sites;
     let items: Vec<(String, String)> = hosts.iter().map(|h| (h.clone(), h.clone())).collect();
     let work = |i: usize, host: String| {
-        let (recon_net, urls, now, sid, board, prev) =
-            (&recon_net, &urls, &now, &sid, &board, &prev);
+        let (recon_net, urls, now, sid, board, prev, steps_done, sub_recon) = (
+            &recon_net,
+            &urls,
+            &now,
+            &sid,
+            &board,
+            &prev,
+            &steps_done,
+            &sub_recon,
+        );
         let (want, renders, readmes) = (&want, &renders, &readmes);
         async move {
             let host = &host;
+            let mut local_done = 0usize;
+            let tick_step = |local_done: &mut usize| {
+                *local_done += 1;
+                let done = steps_done.fetch_add(1, Ordering::Relaxed) + 1;
+                board.set_progress(i, (*local_done as f64 / per_host_steps as f64).min(0.99));
+                c.progress(idx, board.fraction());
+                c.sub_tick(
+                    &mut lock(sub_recon),
+                    done.min(total_steps),
+                    total_steps,
+                    json!({ "host": host }),
+                );
+            };
             // source states of this site, merged into the stage's in host order at the end
             let mut lf = ReconFacts::default();
             let mut new = 0usize;
@@ -314,6 +350,7 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                 let techs = analyze_site(&input).technologies.len();
                 report_end(c, &mut lf, "recon", &end, |_| techs);
                 page_ok = Some(matches!(end, End::Done(Ok(_))));
+                tick_step(&mut local_done);
             }
             // 1b) web audit over the fetched pages: passive analysis in the passive profile (no
             // requests), GET probes of in-scope hosts in the standard one, method/CORS/GraphQL
@@ -344,9 +381,8 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                     c.source_event_full("webaudit", "off", None, Some(why));
                     set_src(&mut lf, "webaudit", "off", None, Some(why.into()));
                 }
+                tick_step(&mut local_done);
             }
-            board.set_progress(i, 0.4);
-            c.progress(idx, board.fraction());
             // 2) robots/sitemap/security.txt from the archive (passive)
             if want("wellknown") {
                 let wb = c.e.cfg.endpoints.wayback.clone();
@@ -358,9 +394,8 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                 if let End::Done(Ok(w)) = end {
                     input.wellknown = Some(w);
                 }
+                tick_step(&mut local_done);
             }
-            board.set_progress(i, 0.6);
-            c.progress(idx, board.fraction());
             // 3) grep.app, an optional third-party API
             if want("grepapp") {
                 let base = grep_base(c);
@@ -386,6 +421,7 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                 if let End::Done(Ok(r)) = end {
                     input.grepapp = Some(r);
                 }
+                tick_step(&mut local_done);
             }
             input.cert_issuer = cert_issuer(c, host);
             let mut rep = analyze_site(&input);
@@ -447,6 +483,7 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
                     c.source_event("buckets", "ok", Some(nb));
                     set_src(&mut lf, "buckets", "ok", Some(nb), None);
                 }
+                tick_step(&mut local_done);
             }
             // store compactly
             if let Some(w) = rep.wellknown.as_mut() {
@@ -537,7 +574,16 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
         }
     };
     let outs = c.each_host(&board, items, work).await;
-    c.host_board_end(board, if outs.is_ok() { "done" } else { "skipped" });
+    let sub_state = if outs.is_ok() { "done" } else { "skipped" };
+    if let Ok(sr) = Arc::try_unwrap(sub_recon) {
+        c.sub_end(
+            sr.into_inner().unwrap_or_else(|e| e.into_inner()),
+            steps_done.load(Ordering::Relaxed).min(total_steps),
+            sub_state,
+            "",
+        );
+    }
+    c.host_board_end(board, sub_state);
     let outs = outs?;
     let mut new_findings = 0usize;
     {
@@ -547,6 +593,18 @@ pub(super) async fn stage_recon(c: &mut Ctx) -> Result<(), Stop> {
         for (lf, nf) in outs {
             cur.sources.extend(lf.sources);
             new_findings += nf;
+        }
+        facts::put(&db, K_RECON, &cur)?;
+    }
+    // 5) Email Intel over every target domain, after the sites (their addresses are merged in);
+    // a failed run keeps the earlier addresses
+    if want("emailintel") {
+        let end = step(c, "emailintel", email_intel(c, &recon_net, &hosts)).await?;
+        let db = lock(&c.db);
+        let mut cur: ReconFacts = facts::get(&db, K_RECON);
+        report_end(c, &mut cur, "emailintel", &end, |i| i.emails.len());
+        if let End::Done(Ok(i)) = end {
+            cur.email_intel = i;
         }
         facts::put(&db, K_RECON, &cur)?;
     }
@@ -759,6 +817,110 @@ pub(crate) fn snapshot(db: &ProjectDb) -> Value {
     snapshot_of(&rf)
 }
 
+/// `addr` belongs to one of the target domains (or their subdomains).
+fn in_zone(addr: &str, domains: &[String]) -> bool {
+    let dom = addr.rsplit('@').next().unwrap_or("");
+    domains.iter().any(|d| {
+        let d = d.trim_start_matches("www.");
+        dom == d || dom.ends_with(&format!(".{d}"))
+    })
+}
+
+/// Email Intel: addresses from the site pages and JS bundles (the `recon` step), DNS records
+/// (SOA, DMARC, TLS-RPT, CAA), TLS certificates (network stage) and RDAP of each domain, then
+/// keyserver / Gravatar / WKD checks. DNS, certificate and RDAP addresses outside the target
+/// domains (registrar abuse desks, DMARC vendors) are not the organisation's and are dropped.
+async fn email_intel(
+    c: &Ctx,
+    net: &foca_net::NetClient,
+    domains: &[String],
+) -> Result<EmailIntel, String> {
+    let dns = super::network::scan_dns(c).map_err(|e| match e {
+        Stop::Error(m) => m,
+        _ => "DNS".to_string(),
+    })?;
+    let mut intel = EmailIntel::default();
+    let rf: ReconFacts = facts::get(&lock(&c.db), K_RECON);
+    for site in rf.sites.values() {
+        let ct = &site.report.contacts;
+        for a in &ct.emails {
+            match ct.sources.get(a) {
+                Some(srcs) => srcs.iter().for_each(|s| intel.add(a, s)),
+                None => intel.add(a, "mailto"),
+            }
+        }
+    }
+    let add = |intel: &mut EmailIntel, a: &str, src: &str| {
+        if in_zone(a, domains) {
+            intel.add(a, src);
+        }
+    };
+    for d in domains {
+        let txt = |name: String| {
+            let dns = dns.clone();
+            async move {
+                dns.lookup(&name, RType::TXT)
+                    .await
+                    .map(|a| a.values(RType::TXT))
+                    .unwrap_or_default()
+            }
+        };
+        let soa = dns
+            .lookup(d, RType::SOA)
+            .await
+            .ok()
+            .and_then(|a| a.values(RType::SOA).first().cloned());
+        let rname = soa.as_deref().and_then(|s| s.split_whitespace().nth(1));
+        let dmarc = txt(format!("_dmarc.{d}"))
+            .await
+            .iter()
+            .find_map(|t| foca_net::mail::parse_dmarc(t));
+        let rpt = txt(format!("_smtp._tls.{d}"))
+            .await
+            .iter()
+            .find_map(|t| foca_net::mail::parse_tls_rpt(t));
+        let caa: Vec<foca_net::mail::Caa> = dns
+            .lookup(d, RType::CAA)
+            .await
+            .map(|a| a.values(RType::CAA))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|v| foca_net::mail::parse_caa(v))
+            .collect();
+        for (a, src) in emailintel::from_dns(rname, dmarc.as_ref(), rpt.as_ref(), &caa) {
+            add(&mut intel, &a, src);
+        }
+        if let Ok(info) = foca_net::rdap::domain_info(net, &c.e.cfg.endpoints.rdap, d).await {
+            for a in &info.emails {
+                add(&mut intel, a, "rdap");
+            }
+        }
+    }
+    let nf: NetFacts = facts::get(&lock(&c.db), facts::K_NET);
+    for h in nf.hosts.values() {
+        let emails = h.tls.as_ref().and_then(|t| t["emails"].as_array());
+        for a in emails.into_iter().flatten().filter_map(Value::as_str) {
+            add(&mut intel, a, "x509");
+        }
+    }
+    let src = &c.e.cfg.endpoints.sources;
+    let opt = ProbeOptions {
+        keyserver: src
+            .get("emailintel_keyserver")
+            .cloned()
+            .unwrap_or_else(|| emailintel::KEYSERVER.into()),
+        gravatar: src
+            .get("emailintel_gravatar")
+            .cloned()
+            .unwrap_or_else(|| emailintel::GRAVATAR.into()),
+        // WKD asks the domain's own web server: not in the passive profile
+        wkd: c.level != "external" && c.e.cfg.site_port.is_none(),
+        ..Default::default()
+    };
+    emailintel::probe(net, &mut intel, &opt).await;
+    Ok(intel)
+}
+
 pub fn snapshot_of(rf: &ReconFacts) -> Value {
     let mut tech = Vec::new();
     let mut sites = Vec::new();
@@ -818,8 +980,15 @@ pub fn snapshot_of(rf: &ReconFacts) -> Value {
                 );
             }
             for x in &j.secrets {
-                secrets.push(json!({ "kind": x.kind, "title": x.title, "mask": x.masked,
-                    "source": j.source_url, "line": x.line, "sev": x.sev, "host": host }));
+                let val = if x.value.is_empty() {
+                    &x.masked
+                } else {
+                    &x.value
+                };
+                secrets.push(
+                    json!({ "kind": x.kind, "title": x.title, "value": val, "mask": x.masked,
+                    "source": j.source_url, "line": x.line, "sev": x.sev, "host": host }),
+                );
             }
         }
         ep_total += s
@@ -851,11 +1020,11 @@ pub fn snapshot_of(rf: &ReconFacts) -> Value {
     };
     json!({
         "at": rf.at, "scan": rf.scan, "level": if rf.level.is_empty() { Value::Null } else { json!(rf.level) },
-        "sources": { "recon": src("recon"), "webaudit": src("webaudit"), "wellknown": src("wellknown"), "buckets": src("buckets"), "grepapp": src("grepapp") },
+        "sources": { "recon": src("recon"), "webaudit": src("webaudit"), "wellknown": src("wellknown"), "buckets": src("buckets"), "grepapp": src("grepapp"), "emailintel": src("emailintel") },
         "sites": sites, "tech": tech, "analytics": analytics, "hidden_paths": hidden,
         "sitemap": sitemap, "sitemap_total": sm_total, "security": security,
         "endpoints": endpoints, "endpoints_total": ep_total, "secrets": secrets,
-        "buckets": buckets, "code": code, "web": web_sites,
+        "buckets": buckets, "code": code, "web": web_sites, "email_intel": rf.email_intel.emails,
     })
 }
 

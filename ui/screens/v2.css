@@ -2045,3 +2045,18 @@ html[data-theme="light"] .v2m-city text {
 .v2pf-man {
   margin: 0 12px 12px;
 }
+@media (min-width: 600px) {
+  .v2-segg {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .v2-segg button {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+@media (min-width: 840px) {
+  .page.v2w-page {
+    padding: 0 max(0px, calc((100% - 840px) / 2));
+  }
+}

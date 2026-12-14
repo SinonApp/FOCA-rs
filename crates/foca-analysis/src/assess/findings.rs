@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use foca_core::api::{Finding, FindingProvenance, FindingRel, Pattern, Person, Secret, Software};
-use foca_core::{FindingStatus, Severity};
+use foca_core::{FindingConfidence, FindingStatus, FindingSurface, Severity};
 use serde::{Deserialize, Serialize};
 
 pub use super::draft::{finding_id, ru_n, ru_one};
@@ -436,6 +436,13 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             (1, Some(d)) => format!(", поддержка завершена {d}"),
             _ => ", снято с поддержки".into(),
         };
+        let pol = crate::policy::SeverityPolicy::builtin();
+        let is_server = versions.iter().any(|(s, _)| s.side == "server");
+        let eol_sev = if is_server {
+            pol.exposure.eol_server_sev
+        } else {
+            pol.exposure.eol_workstation_sev
+        };
         let mut f = Draft::new(
             "eol-software",
             fam,
@@ -444,9 +451,15 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 label,
                 ru_n(docs.len(), "документа", "документов", "документов")
             ),
-            Severity::Medium,
+            eol_sev,
         );
         f.category = "sw";
+        f.surface = if is_server {
+            FindingSurface::Server
+        } else {
+            FindingSurface::Workstation
+        };
+        f.confidence = FindingConfidence::Likely;
         f.source = "ПО → EOL";
         f.module = "analysis";
         f.mitre = "T1203 · Exploitation for Client Execution";
@@ -506,9 +519,11 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 o.name,
                 ru_n(docs.len(), "документа", "документов", "документов")
             ),
-            Severity::Medium,
+            crate::policy::SeverityPolicy::builtin().exposure.eol_os_sev,
         );
         f.category = "sw";
+        f.surface = FindingSurface::Workstation;
+        f.confidence = FindingConfidence::Likely;
         f.source = "ПО → EOL";
         f.module = "analysis";
         f.mitre = "T1592.002 · Gather Victim Host Information: Software";
@@ -540,26 +555,34 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             let dels: Vec<_> = d.revisions.iter().filter(|r| r.kind == "del").collect();
             let changes = d.revisions.iter().filter(|r| r.kind != "com").count();
             let coms = d.revisions.len() - changes;
+            let pol = &crate::policy::SeverityPolicy::builtin().forensics;
             let (sev, title) = if changes > 0 {
                 (
-                    Severity::Medium,
+                    pol.revisions_changes_sev,
                     format!("Исправления и удалённый текст сохранены в {}", d.name),
                 )
             } else {
                 (
-                    Severity::Low,
+                    pol.revisions_comments_sev,
                     format!("Комментарии рецензентов сохранены в {}", d.name),
                 )
             };
             let mut f = Draft::new("revisions", d.key.clone(), title, sev);
             f.mitre = "T1213 · Data from Information Repositories";
             f.cvss = Some(if changes > 0 { 4.3 } else { 3.1 });
-            f.description = format!(
-                "В документе сохранены режим рецензирования ({}, из них {}) и {}: видны прежние формулировки и внутренняя переписка.",
-                ru_n(changes, "исправление", "исправления", "исправлений"),
-                ru_n(dels.len(), "удаление", "удаления", "удалений"),
-                ru_n(coms, "комментарий", "комментария", "комментариев")
-            );
+            f.description = if changes > 0 {
+                format!(
+                    "В документе сохранены режим рецензирования ({}, из них {}) и {}: видны прежние формулировки и внутренняя переписка.",
+                    ru_n(changes, "исправление", "исправления", "исправлений"),
+                    ru_n(dels.len(), "удаление", "удаления", "удалений"),
+                    ru_n(coms, "комментарий", "комментария", "комментариев")
+                )
+            } else {
+                format!(
+                    "В документе сохранены комментарии рецензентов ({}): видна внутренняя переписка.",
+                    ru_n(coms, "комментарий", "комментария", "комментариев")
+                )
+            };
             f.recommendation = "Принимать все исправления и удалять комментарии перед публикацией; для внешних документов использовать PDF.";
             f.evidence = d
                 .revisions
@@ -650,14 +673,17 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             drafts.push(f);
         }
         if d.has_macros {
+            let sev = crate::policy::SeverityPolicy::builtin()
+                .forensics
+                .macros_sev;
             let mut f = Draft::new(
                 "macros",
                 d.key.clone(),
                 format!("Документ с макросами VBA: {}", d.name),
-                Severity::Medium,
+                sev,
             );
             f.mitre = "T1059.005 · Command and Scripting Interpreter: Visual Basic";
-            f.cvss = Some(4.3);
+            f.cvss = Some(super::draft::band_cvss(sev));
             f.description = "Опубликованный документ содержит проект VBA: исходный код макросов раскрывает внутреннюю логику, пути и иногда учётные данные; такие файлы приучают пользователей включать макросы.".into();
             f.recommendation =
                 "Не публиковать документы с макросами; проверить код макросов на секреты и пути.";
@@ -672,6 +698,7 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
             drafts.push(f);
         }
         if !d.hidden_sheets.is_empty() {
+            let pol = &crate::policy::SeverityPolicy::builtin().forensics;
             let sensitive = d.hidden_sheets.iter().any(|s| {
                 let l = s.to_lowercase();
                 SENSITIVE_SHEETS.iter().any(|k| l.contains(k))
@@ -681,9 +708,9 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 d.key.clone(),
                 format!("Скрытые листы в {}: {}", d.name, d.hidden_sheets.join(", ")),
                 if sensitive {
-                    Severity::Medium
+                    pol.hidden_sheets_sensitive_sev
                 } else {
-                    Severity::Low
+                    pol.hidden_sheets_default_sev
                 },
             );
             f.mitre = "T1213 · Data from Information Repositories";
@@ -750,7 +777,8 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
         .iter()
         .filter(|p| !p.service && p.src_kind != "text")
         .collect();
-    if humans.len() >= 5 {
+    let exp_pol = &crate::policy::SeverityPolicy::builtin().exposure;
+    if humans.len() >= exp_pol.mass_names_min_people {
         let mut f = Draft::new(
             "mass-names",
             "project",
@@ -758,11 +786,7 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
                 "Раскрыты имена {} в метаданных документов",
                 ru_n(humans.len(), "сотрудника", "сотрудников", "сотрудников")
             ),
-            if humans.len() >= 20 {
-                Severity::Medium
-            } else {
-                Severity::Low
-            },
+            exp_pol.mass_names_sev,
         );
         f.category = "people";
         f.source = "Люди и e-mail";
@@ -851,6 +875,7 @@ pub fn build(ctx: &Ctx) -> (Vec<Finding>, Vec<u64>) {
     super::grouped::unlicensed(&an, &mut drafts);
     super::people_text::drafts(ctx.people, &mut drafts);
     super::grouped::join_revisions(&mut drafts);
+    super::grouped::group_project_noise(&mut drafts, &by_id);
 
     finalize(drafts, ctx, &by_id)
 }
@@ -912,6 +937,8 @@ fn finalize(
             status: FindingStatus::New,
             host,
             category: d.category.into(),
+            confidence: d.confidence,
+            surface: d.surface,
             source: d.source.into(),
             module: d.module.into(),
             active: false,
@@ -966,6 +993,12 @@ fn finalize(
         }
         out.push(f);
     }
+    let doc_list: Vec<DocFacts> = by_id.values().map(|d| (*d).clone()).collect();
+    for id in super::grouped::merge_docx_pdf_findings(&mut out, &doc_list, &ctx.prev.findings) {
+        if !replaced.contains(&id) {
+            replaced.push(id);
+        }
+    }
     out.sort_by(|a, b| a.sev.cmp(&b.sev).then(a.title.cmp(&b.title)));
     // a predecessor that is itself produced again (same id) is not replaced
     replaced.retain(|l| !out.iter().any(|f| f.id == *l));
@@ -973,15 +1006,22 @@ fn finalize(
 }
 
 /// Triage of several predecessors joined into one finding: notes, photos and tags are kept
-/// together, the status and a severity override only when every predecessor agrees, the
-/// earliest first scan and time.
+/// together, a single triaged status overrides `New` (only conflicting non-`New` statuses reset to
+/// `New`), a severity override stays only when every predecessor agrees, and the earliest first
+/// scan and time are kept.
 fn merged_triage<'a>(
     mut it: impl Iterator<Item = &'a crate::PrevFinding>,
 ) -> Option<crate::PrevFinding> {
     let mut m = it.next()?.clone();
+    let mut conflict = false;
     for p in it {
-        if p.status != m.status {
-            m.status = FindingStatus::New;
+        if !conflict && p.status != FindingStatus::New {
+            if m.status == FindingStatus::New {
+                m.status = p.status;
+            } else if p.status != m.status {
+                m.status = FindingStatus::New;
+                conflict = true;
+            }
         }
         if p.sev != m.sev {
             m.sev = None;
@@ -1056,6 +1096,8 @@ pub const EXPOSURE_CATEGORIES: &[&str] = &["docs", "people", "sw"];
 pub const RISK_CAP_NO_CRITICAL: u8 = 89;
 /// Highest score when every counted finding is document or metadata exposure.
 pub const RISK_CAP_EXPOSURE_ONLY: u8 = 75;
+/// Highest score when every counted finding comes from workstation metadata or heuristics.
+pub const RISK_CAP_WORKSTATION_ONLY: u8 = 49;
 
 fn sev_weight(s: Severity) -> f64 {
     match s {
@@ -1067,24 +1109,59 @@ fn sev_weight(s: Severity) -> f64 {
     }
 }
 
+/// Risk weight multiplier for finding confidence.
+pub fn confidence_multiplier(c: FindingConfidence) -> f64 {
+    match c {
+        FindingConfidence::Confirmed => 1.0,
+        FindingConfidence::Likely => 0.6,
+        FindingConfidence::Heuristic => 0.25,
+    }
+}
+
+/// Risk weight multiplier for target attack surface.
+pub fn surface_multiplier(s: FindingSurface) -> f64 {
+    match s {
+        FindingSurface::Server
+        | FindingSurface::Document
+        | FindingSurface::Dns
+        | FindingSurface::Cloud => 1.0,
+        FindingSurface::Workstation => 0.25,
+    }
+}
+
+/// Whether a finding counts as a perimeter-level Critical trigger (confirmed/likely server/doc/dns/cloud defect).
+pub fn is_perimeter_critical(
+    sev: Severity,
+    confidence: FindingConfidence,
+    surface: FindingSurface,
+) -> bool {
+    sev == Severity::Critical
+        && surface != FindingSurface::Workstation
+        && confidence != FindingConfidence::Heuristic
+}
+
+fn is_workstation_or_heuristic(confidence: FindingConfidence, surface: FindingSurface) -> bool {
+    surface == FindingSurface::Workstation || confidence == FindingConfidence::Heuristic
+}
+
 /// Project risk score (`docs/user/risk-score.md`; same rule as `FOCA_RULES.riskScore` in
 /// `ui/js/sel.js` and `rules::risk_score` of the engine):
 ///
 /// * counted: live findings (not false positives, not fixed) without [`OUT_OF_SCOPE_TAG`];
-/// * weights: critical .25, high .12, medium .05, low .02, info 0;
-/// * within one category the k-th non-critical finding (strongest first) counts `w / k`, so
-///   many findings of one kind saturate slowly; critical findings always count in full;
+/// * weights: critical .25, high .12, medium .05, low .02, info 0, scaled by confidence and surface;
+/// * within one category the k-th non-critical (or workstation/heuristic) finding counts `w / k`,
+///   so many findings of one kind saturate slowly; confirmed/likely perimeter criticals count in full;
 /// * `score = round(100·(1 − Π(1 − wᵢ)))`, capped at [`RISK_CAP_NO_CRITICAL`] without a
-///   critical finding, at [`RISK_CAP_EXPOSURE_ONLY`] when moreover every counted finding is
-///   document or metadata exposure ([`EXPOSURE_CATEGORIES`], software without the
-///   `site`/`server` tag);
-/// * levels: ≥ 90 critical, ≥ 70 high, ≥ 40 medium, otherwise low; `has_data = false` yields
-///   "no data".
+///   perimeter critical finding, at [`RISK_CAP_EXPOSURE_ONLY`] when moreover every counted finding is
+///   document or metadata exposure, and at [`RISK_CAP_WORKSTATION_ONLY`] when every counted finding
+///   is workstation metadata or heuristic;
+/// * levels: ≥ 90 (with a perimeter critical) critical, ≥ 70 high, ≥ 40 medium, otherwise low;
+///   `has_data = false` yields "no data".
 pub fn risk(findings: &[Finding], has_data: bool) -> Risk {
     if !has_data {
         return Risk::default();
     }
-    let items: Vec<RiskItem> = findings
+    let active: Vec<&Finding> = findings
         .iter()
         .filter(|f| {
             !matches!(
@@ -1092,16 +1169,24 @@ pub fn risk(findings: &[Finding], has_data: bool) -> Risk {
                 FindingStatus::FalsePositive | FindingStatus::Fixed
             ) && !f.tags.iter().any(|t| t == OUT_OF_SCOPE_TAG)
         })
+        .collect();
+    let has_crit = active
+        .iter()
+        .any(|f| is_perimeter_critical(f.sev, f.confidence, f.surface));
+    let items: Vec<RiskItem> = active
+        .iter()
         .map(|f| RiskItem {
             sev: f.sev,
             category: f.category.clone(),
             exposure: is_exposure(&f.category, &f.tags),
+            confidence: f.confidence,
+            surface: f.surface,
         })
         .collect();
     let score = risk_score_of(&items);
     let level = match score {
-        90..=100 => RiskLevel::Critical,
-        70..=89 => RiskLevel::High,
+        90..=100 if has_crit => RiskLevel::Critical,
+        70..=100 => RiskLevel::High,
         40..=69 => RiskLevel::Medium,
         _ => RiskLevel::Low,
     };
@@ -1123,34 +1208,44 @@ pub struct RiskItem {
     pub sev: Severity,
     pub category: String,
     pub exposure: bool,
+    pub confidence: FindingConfidence,
+    pub surface: FindingSurface,
+}
+
+fn effective_weight(it: &RiskItem) -> f64 {
+    sev_weight(it.sev) * confidence_multiplier(it.confidence) * surface_multiplier(it.surface)
 }
 
 /// The score of counted findings (see [`risk`]).
 pub fn risk_score_of(items: &[RiskItem]) -> u8 {
-    let mut sorted: Vec<&RiskItem> = items.iter().collect();
-    sorted.sort_by(|a, b| sev_weight(b.sev).total_cmp(&sev_weight(a.sev)));
+    let mut sorted: Vec<&RiskItem> = items.iter().filter(|i| effective_weight(i) > 0.0).collect();
+    sorted.sort_by(|a, b| effective_weight(b).total_cmp(&effective_weight(a)));
     let mut seen: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
     let mut p = 1.0f64;
     for it in &sorted {
-        let w = sev_weight(it.sev);
-        if w == 0.0 {
-            continue;
-        }
-        let w = if it.sev == Severity::Critical {
-            w
+        let base_w = effective_weight(it);
+        let w = if is_perimeter_critical(it.sev, it.confidence, it.surface) {
+            base_w
         } else {
             let k = seen.entry(it.category.as_str()).or_insert(0);
             *k += 1;
-            w / f64::from(*k)
+            base_w / f64::from(*k)
         };
         p *= 1.0 - w;
     }
     let mut score = (100.0 * (1.0 - p)).round().clamp(0.0, 100.0) as u8;
-    if !sorted.iter().any(|i| i.sev == Severity::Critical) {
-        let exposure_only = sorted
+    if !sorted.is_empty()
+        && sorted
             .iter()
-            .filter(|i| sev_weight(i.sev) > 0.0)
-            .all(|i| i.exposure);
+            .all(|i| is_workstation_or_heuristic(i.confidence, i.surface))
+    {
+        return score.min(RISK_CAP_WORKSTATION_ONLY);
+    }
+    if !sorted
+        .iter()
+        .any(|i| is_perimeter_critical(i.sev, i.confidence, i.surface))
+    {
+        let exposure_only = sorted.iter().all(|i| i.exposure);
         score = score.min(if exposure_only {
             RISK_CAP_EXPOSURE_ONLY
         } else {
@@ -1172,6 +1267,8 @@ mod tests {
             status,
             host: "-".into(),
             category: "docs".into(),
+            confidence: FindingConfidence::Confirmed,
+            surface: FindingSurface::Server,
             source: String::new(),
             module: String::new(),
             active: false,
@@ -1275,6 +1372,45 @@ mod tests {
         assert_ne!(finding_id("macros", "a"), finding_id("macros", "b"));
         assert_eq!(finding_id("macros", "a"), finding_id("macros", "a"));
     }
+
+    #[test]
+    fn workstation_and_heuristic_findings_do_not_inflate_perimeter_risk() {
+        let mut ws_crit = f(Severity::Critical, FindingStatus::New);
+        ws_crit.category = "sw".into();
+        ws_crit.surface = FindingSurface::Workstation;
+        ws_crit.confidence = FindingConfidence::Confirmed;
+
+        let mut ws_high = f(Severity::High, FindingStatus::New);
+        ws_high.category = "sw".into();
+        ws_high.surface = FindingSurface::Workstation;
+        ws_high.confidence = FindingConfidence::Likely;
+
+        let mut heur_high = f(Severity::High, FindingStatus::New);
+        heur_high.category = "hosts".into();
+        heur_high.surface = FindingSurface::Server;
+        heur_high.confidence = FindingConfidence::Heuristic;
+
+        let mut ws_flood = vec![ws_crit];
+        ws_flood.extend((0..30).map(|_| ws_high.clone()));
+        ws_flood.extend((0..15).map(|_| heur_high.clone()));
+
+        let r = risk(&ws_flood, true);
+        assert!(
+            matches!(r.level, RiskLevel::Low | RiskLevel::Medium),
+            "workstation/heuristic flood must stay below High/Critical, got {r:?}"
+        );
+        assert!(
+            r.score.unwrap() < 70,
+            "workstation/heuristic flood score {} must stay below 70",
+            r.score.unwrap()
+        );
+
+        let mut srv_crit = f(Severity::Critical, FindingStatus::New);
+        srv_crit.category = "web".into();
+        srv_crit.surface = FindingSurface::Server;
+        srv_crit.confidence = FindingConfidence::Confirmed;
+        assert_eq!(risk(&[srv_crit], true).score, Some(25));
+    }
 }
 
 #[cfg(test)]
@@ -1304,5 +1440,40 @@ mod plural_tests {
             sw_label("Microsoft Word 2010", "14"),
             "Microsoft Word 2010 (14)"
         );
+    }
+
+    #[test]
+    fn merged_triage_keeps_single_triaged_status_and_resets_conflict() {
+        let prev = |status: FindingStatus, note: &str| crate::PrevFinding {
+            status,
+            sev: None,
+            notes: vec![foca_core::api::Note {
+                who: String::new(),
+                time: String::new(),
+                text: note.into(),
+            }],
+            photos: vec![],
+            tags: vec![],
+            first_scan: None,
+            fixed_scan: None,
+            time: None,
+        };
+        let a = prev(FindingStatus::New, "n1");
+        let b = prev(FindingStatus::Confirmed, "n2");
+        let c = prev(FindingStatus::FalsePositive, "n3");
+
+        let keep = merged_triage([&a, &b].into_iter()).unwrap();
+        assert_eq!(keep.status, FindingStatus::Confirmed);
+        let texts: Vec<&str> = keep.notes.iter().map(|n| n.text.as_str()).collect();
+        assert_eq!(texts, vec!["n1", "n2"]);
+
+        let keep_rev = merged_triage([&b, &a].into_iter()).unwrap();
+        assert_eq!(keep_rev.status, FindingStatus::Confirmed);
+
+        let reset = merged_triage([&b, &c].into_iter()).unwrap();
+        assert_eq!(reset.status, FindingStatus::New);
+
+        let stay_reset = merged_triage([&b, &c, &b].into_iter()).unwrap();
+        assert_eq!(stay_reset.status, FindingStatus::New);
     }
 }

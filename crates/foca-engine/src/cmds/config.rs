@@ -258,7 +258,18 @@ impl Engine {
             Duration::from_secs(timeout_s),
         )
         .await;
-        Ok(serde_json::to_value(res)?)
+        let channels = foca_net::proxy_check::check_leak_diagnostics(
+            proxy_url.as_deref(),
+            &ep.ip_echo,
+            Duration::from_secs(timeout_s),
+            None,
+        )
+        .await;
+        let mut out = serde_json::to_value(res)?;
+        if let Some(obj) = out.as_object_mut() {
+            obj.insert("channels".into(), serde_json::to_value(channels)?);
+        }
+        Ok(out)
     }
 
     /// `i18n_bundle { lang?, device_locale?, include_help? }`:
@@ -301,6 +312,7 @@ impl Engine {
             "setting": setting,
             "ui": ui_json(resolved),
             "findings": findings_json(resolved),
+            "guides": foca_analysis::guides::bundle_json(resolved.code()),
             "help": help,
         }))
     }

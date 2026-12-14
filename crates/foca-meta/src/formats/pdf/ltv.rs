@@ -75,6 +75,22 @@ fn has(d: &[u8], key: &str) -> bool {
     })
 }
 
+/// The `/Type` name of a dictionary (`DSS` for `/Type /DSS`), whitespace ignored.
+fn type_name(d: &[u8]) -> Option<Vec<u8>> {
+    let compact: Vec<u8> = d
+        .iter()
+        .copied()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    let i = find(&compact, b"/Type/")? + 6;
+    let rest = &compact[i..];
+    let e = rest
+        .iter()
+        .position(|x| b"/<>[]()".contains(x))
+        .unwrap_or(rest.len());
+    Some(rest[..e].to_vec())
+}
+
 fn type_is(d: &[u8], t: &str) -> bool {
     let compact: Vec<u8> = d
         .iter()
@@ -151,6 +167,16 @@ fn without_ltv_keys(d: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
 /// its widget, the AcroForm listing it, an updated catalog that differs only by those keys,
 /// a page whose only change is its `/Annots`, XMP metadata and a bare Info dictionary.
 pub(crate) fn ltv_only(signed: &[u8], tail: &[u8]) -> bool {
+    check_tail(signed, tail, false)
+}
+
+/// Returns `true` if an incremental PDF `%%EOF` tail adds only structural signature or DSS/LTV
+/// data (no content streams, page edits, or non-signature metadata modifications).
+pub(crate) fn is_structural_sig_or_dss_tail(prev: &[u8], tail: &[u8]) -> bool {
+    check_tail(prev, tail, true)
+}
+
+fn check_tail(signed: &[u8], tail: &[u8], allow_detached_sig: bool) -> bool {
     let tail_objs = objects(tail);
     if tail_objs.is_empty() {
         return false;
@@ -164,27 +190,43 @@ pub(crate) fn ltv_only(signed: &[u8], tail: &[u8]) -> bool {
     tail_objs.iter().all(|(n, body)| {
         let d = dict_part(body);
         let stream = find(body, b"stream").is_some();
-        if type_is(d, "DSS")
-            || [
-                "/VRI", "/Certs", "/OCSPs", "/CRLs", "/Cert", "/OCSP", "/CRL",
-            ]
-            .iter()
-            .any(|k| has(d, k))
+        let before = previous(*n);
+        let is_new = before.is_none();
+        // validation data are NEW objects of no other structural type (a page, catalog or content
+        // object carrying a stray `/Cert` key is a modification, not validation data)
+        let plain = type_name(d).is_none_or(|t| matches!(t.as_slice(), b"DSS" | b"VRI"));
+        if is_new
+            && plain
+            && (type_is(d, "DSS")
+                || [
+                    "/VRI", "/Certs", "/OCSPs", "/CRLs", "/Cert", "/OCSP", "/CRL",
+                ]
+                .iter()
+                .any(|k| has(d, k)))
         {
             return true;
         }
-        if type_is(d, "Metadata") || type_is(d, "XRef") {
+        // XMP may be rewritten in place, only over an older XMP stream; an XRef stream is new
+        if stream
+            && type_is(d, "Metadata")
+            && before.is_none_or(|p| type_is(dict_part(p), "Metadata"))
+        {
+            return true;
+        }
+        if stream && type_is(d, "XRef") && is_new {
             return true;
         }
         if type_is(d, "DocTimeStamp")
-            || (type_is(d, "Sig") && find(d, b"ETSI.RFC3161").is_some())
+            || (type_is(d, "Sig")
+                && (find(d, b"ETSI.RFC3161").is_some()
+                    || (allow_detached_sig && has(d, "/ByteRange"))))
             || (has(d, "/FT") && find(d, b"/Sig").is_some())
         {
             return true;
         }
         if type_is(d, "Catalog") || has(d, "/Fields") {
-            return previous(*n)
-                .is_none_or(|p| without_ltv_keys(dict_part(p)) == without_ltv_keys(d));
+            // an existing object rewritten: a catalog under a fresh object number is a swap
+            return before.is_some_and(|p| without_ltv_keys(dict_part(p)) == without_ltv_keys(d));
         }
         if type_is(d, "Page") {
             return previous(*n)

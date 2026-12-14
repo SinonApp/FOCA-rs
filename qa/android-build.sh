@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Android app for the `foss` and `play` flavors without the Tauri CLI.
+# Builds the Android app for the single `foss` flavor without the Tauri CLI.
 #
 # `npx tauri android build` does not know the product flavors, and the Tauri `rustBuild*`
 # Gradle tasks only work inside a running `tauri android build` (they ask the CLI over
@@ -12,8 +12,8 @@
 #   4. runs Gradle with the Tauri Rust tasks excluded.
 #
 # Usage:
-#   bash qa/android-build.sh kotlin     # cargo check + Kotlin compile of both flavors (no APK)
-#   bash qa/android-build.sh apk        # release .so + unsigned universal{Foss,Play}Release APKs
+#   bash qa/android-build.sh kotlin     # cargo check + Kotlin compile of foss flavor (no APK)
+#   bash qa/android-build.sh apk        # release .so + unsigned universalFossRelease APK
 # Environment: NDK linkers for aarch64-linux-android (CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER
 # or NDK_HOME), ANDROID_HOME, JDK 17+. Signing is not done here.
 set -euo pipefail
@@ -71,7 +71,7 @@ GRADLE_ARGS=(--no-daemon -PtargetList=aarch64 -ParchList=arm64 -PabiList=arm64-v
   -x rustBuildArm64Release -x rustBuildUniversalRelease)
 cd "$GEN"
 if [ "$MODE" = kotlin ]; then
-  ./gradlew "${GRADLE_ARGS[@]}" :app:compileUniversalFossReleaseKotlin :app:compileUniversalPlayReleaseKotlin
+  ./gradlew "${GRADLE_ARGS[@]}" :app:compileUniversalFossReleaseKotlin
   exit 0
 fi
 
@@ -83,5 +83,5 @@ if [ "$(readlink -f "$JNI/libfoca_rs_lib.so" 2>/dev/null)" != "$(readlink -f "$S
   rm -f "$JNI/libfoca_rs_lib.so"
   cp "$SO" "$JNI/libfoca_rs_lib.so"
 fi
-./gradlew "${GRADLE_ARGS[@]}" assembleUniversalFossRelease assembleUniversalPlayRelease
-ls -la app/build/outputs/apk/universalFoss/release/*.apk app/build/outputs/apk/universalPlay/release/*.apk
+./gradlew "${GRADLE_ARGS[@]}" assembleUniversalFossRelease
+ls -la app/build/outputs/apk/universalFoss/release/*.apk

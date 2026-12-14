@@ -110,6 +110,7 @@
     wellknown: "path",
     buckets: "db",
     grepapp: "hash",
+    emailintel: "mail",
   };
   // Subdomain sources (n counts names, not documents) and dork engines (may hit a captcha).
   const HOST_SRC = [
@@ -960,6 +961,9 @@
     rdap: () => F.t("scan.sub_rdap", "Сети и владельцы (RDAP)"),
     liveness: () => F.t("scan.sub_liveness", "Проверка живости"),
     tls: () => F.t("scan.sub_tls", "Сертификаты TLS"),
+    ports: () => F.t("scan.sub_ports", "Порты"),
+    recon_steps: () => F.t("scan.sub_recon_steps", "Шаги разведки"),
+    fuzz_paths: () => F.t("scan.sub_fuzz_paths", "Пути на сайте"),
     queue: () => F.t("scan.sub_queue", "Очередь загрузки"),
     crawl: () => F.t("scan.sub_crawl", "Обход сайта"),
     storage: () => F.t("scan.sub_storage", "Внешние хранилища"),
@@ -1052,7 +1056,9 @@
   };
   // Follow-up run of the restarts queued after their stage was over: starts at the earliest stage.
   const SRC_STAGE = { subdomains: "network", tls: "network", ports: "ports", fuzz: "fuzz" };
-  ["recon", "webaudit", "wellknown", "buckets", "grepapp"].forEach(x => (SRC_STAGE[x] = "recon"));
+  ["recon", "webaudit", "wellknown", "buckets", "grepapp", "emailintel"].forEach(
+    x => (SRC_STAGE[x] = "recon"),
+  );
   function followupStart(items) {
     const idx = id => STAGES.findIndex(x => x.id === id);
     let from = STAGES.length - 1;
@@ -2766,13 +2772,29 @@
     const subs = ok.filter(c => subOfMain(c.host));
     const sel = oosSel().filter(h => ok.some(c => c.host === h));
     F.state.oosSel = sel;
+    const dom = mainDomain();
+    const hasWild =
+      dom &&
+      (F.db.scope.targets || []).some(
+        t =>
+          (t.type === "domain" && String(t.v).toLowerCase() === dom) ||
+          (t.type === "wild" && String(t.v).toLowerCase() === "*." + dom),
+      );
     return `<div class="card pad scn-bulk">
       <div class="scn-bulk-t">${esc(F.t("oos.bulk.title", "Массовое добавление"))} · ${esc(F.t("oos.bulk.selected", { n: sel.length }, "выбрано {n}"))}</div>
       <div class="btnrow">${
-        subs.length
-          ? `<button class="btn sm tonal" data-act="oos-sel-all">${ic("check")}${esc(F.t("oos.bulk.all", { d: mainDomain() }, "Все поддомены {d}"))} · ${subs.length}</button>`
+        subs.length >= 2 && dom && !hasWild
+          ? `<button class="btn sm tonal" data-act="oos-add-wild">${ic("plus")}${esc(F.t("oos.bulk.add_wild", { d: dom }, "*.{d} в скоуп"))}</button>`
           : ""
-      }${sel.length ? `<button class="btn sm" data-act="oos-sel-none">${esc(F.t("oos.bulk.none", "Снять выбор"))}</button>` : ""}<button class="btn sm primary" data-act="oos-bulk" ${sel.length ? "" : "disabled"}>${ic("plus")}${esc(F.t("oos.bulk.go", "В скоуп и сканировать"))}</button></div></div>`;
+      }${
+        subs.length
+          ? `<button class="btn sm tonal" data-act="oos-sel-all">${ic("check")}${esc(F.t("oos.bulk.all", { d: dom }, "Все поддомены {d}"))} · ${subs.length}</button>`
+          : ""
+      }${sel.length ? `<button class="btn sm" data-act="oos-sel-none">${esc(F.t("oos.bulk.none", "Снять выбор"))}</button>` : ""}${
+        sel.length
+          ? `<button class="btn sm tonal" data-act="oos-bulk-note">${ic("file")}${esc(F.t("oos.bulk.note", { n: sel.length }, "В отчёт ({n})"))}</button>`
+          : ""
+      }<button class="btn sm primary" data-act="oos-bulk" ${sel.length ? "" : "disabled"}>${ic("plus")}${esc(F.t("oos.bulk.go", "В скоуп и сканировать"))}</button></div></div>`;
   }
   function oosItemHTML(cand) {
     const [kl, ki] = OOS_KIND[cand.kind] || [F.t("scan.oos_link", "Ссылка"), "link"];
@@ -2786,14 +2808,15 @@
               ? ""
               : `<button class="btn sm tonal"
           data-act="oos-add:${cand.id}">${ic("plus")}${esc(F.t("scan.oos_to_scope", "В скоуп"))}</button>`
-          }<button class="btn sm"
+          }<button class="btn sm tonal"
+          data-act="oos-note:${cand.id}">${ic("file")}${esc(F.t("scan.oos_to_report", "В отчёт"))}</button><button class="btn sm"
           data-act="oos-ignore:${cand.id}">${ic("eye-off")}${esc(F.t("scan.oos_ignore", "Игнорировать"))}</button>`
         : `<button class="btn sm" data-act="oos-reset:${cand.id}">${ic("refresh")}${esc(F.t("scan.oos_reset", "Вернуть в новые"))}</button>`;
     const pick = bulkOk(cand)
       ? `<div class="scn-opick">${ui.check(oosSel().includes(cand.host), F.t("oos.bulk.pick", "Выбрать"), `oos-sel:${cand.id}`)}</div>`
       : "";
     return `<div class="card pad scn-oos">${pick}
-      <div class="scn-oh">${ui.leadIcon(ki, cand.own ? "var(--warn)" : "")}<div class="scn-ob"><div class="scn-ohost mono">${esc(cand.host)}</div><div class="scn-okind"><span class="pill ${cand.own ? "warn" : "mute"}">${esc(kl)}</span>${src ? `<span class="pill info scn-osrc">${esc(src)}</span><span class="pill warn scn-ounchk">${ic("shield")}${esc(F.t("scan.oos_unchecked", "Не проверялся, вне скоупа"))}</span>` : ""}${cand.own ? `<span class="pill info">${ic("check")}${esc(F.t("scan.oos_own", "Связь с заказчиком"))}</span>` : ""}${cand.decision === "scope" ? `<span class="pill ok">${ic("check")}${esc(F.t("scan.oos_in_scope", "В скоупе"))}</span>` : cand.decision === "ignored" ? `<span class="pill mute">${ic("eye-off")}${esc(F.t("scan.oos_ignored_one", "Игнорируется"))}</span>` : ""}</div></div></div>
+      <div class="scn-oh">${ui.leadIcon(ki, cand.own ? "var(--warn)" : "")}<div class="scn-ob"><div class="scn-ohost mono">${esc(cand.host)}</div><div class="scn-okind"><span class="pill ${cand.own ? "warn" : "mute"}">${esc(kl)}</span>${src ? `<span class="pill info scn-osrc">${esc(src)}</span><span class="pill warn scn-ounchk">${ic("shield")}${esc(F.t("scan.oos_unchecked", "Не проверялся, вне скоупа"))}</span>` : ""}${cand.own ? `<span class="pill info">${ic("check")}${esc(F.t("scan.oos_own", "Связь с заказчиком"))}</span>` : ""}${cand.decision === "scope" ? `<span class="pill ok">${ic("check")}${esc(F.t("scan.oos_in_scope", "В скоупе"))}</span>` : cand.decision === "noted" ? `<span class="pill info">${ic("file")}${esc(F.t("scan.oos_noted_one", "В отчёте"))}</span>` : cand.decision === "ignored" ? `<span class="pill mute">${ic("eye-off")}${esc(F.t("scan.oos_ignored_one", "Игнорируется"))}</span>` : ""}</div></div></div>
       <div class="scn-owhy">${ic("info")}<span>${esc(F.coreMsg(cand.why, cand.why_msg))}</span></div>
       <div class="scn-ohint">${esc(F.coreMsg(cand.hint, cand.hint_msg))}</div>
       ${
@@ -2815,6 +2838,7 @@
     const items = cands.filter(o => o.decision === tab);
     const labels = {
       new: F.t("scan.oos_tab_new", "Новые"),
+      noted: F.t("scan.oos_tab_noted", "В отчёте"),
       scope: F.t("scan.oos_tab_scope", "Добавлены"),
       ignored: F.t("scan.oos_tab_ignored", "Игнорируемые"),
     };
@@ -2874,6 +2898,37 @@
   F.actions["oos-sel-none"] = () => {
     F.state.oosSel = [];
     F.render(true);
+  };
+  F.actions["oos-add-wild"] = () => {
+    const dom = mainDomain();
+    if (!dom) return;
+    const wild = "*." + dom;
+    const prev = (F.db.scope.targets || []).slice();
+    const next = prev.concat({ v: wild, type: "wild" });
+    F.api.scope_set({ targets: next }).then(() => {
+      F.state.oosSel = [];
+      F.render(true);
+      F.snack(F.t("oos.bulk.wild_added", { wild }, "{wild} добавлен в скоуп"), {
+        action: () => F.api.scope_set({ targets: prev }).then(() => F.render(true)),
+      });
+    }, apiErr);
+  };
+  F.actions["oos-note"] = id =>
+    F.api.oos_decide(id, "noted").then(() => {
+      F.render(true);
+      F.snack(F.t("scan.oos_noted_snack", "Добавлено в отчёт (без расширения скоупа)"), {
+        action: () => F.api.oos_decide(id, "new").then(() => F.render(true)),
+      });
+    }, apiErr);
+  F.actions["oos-bulk-note"] = () => {
+    const hosts = new Set(oosSel());
+    const items = oosList().filter(c => c.decision === "new" && hosts.has(c.host));
+    if (!items.length) return;
+    Promise.all(items.map(c => F.api.oos_decide(c.id, "noted"))).then(() => {
+      F.state.oosSel = [];
+      F.render(true);
+      F.snack(F.t("oos.bulk.noted_n", { n: items.length }, "Добавлено в отчёт: {n} (без расширения скоупа)"));
+    }, apiErr);
   };
   const BULK_PROF = [
     ["passive", "Пассивный"],

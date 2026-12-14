@@ -979,15 +979,17 @@ html.fs-lg .mini .mi-t {
 }
 .seg button {
   flex: 1 1 0;
+  min-width: 0;
   min-height: max(44px, 2.2em);
   padding: 6px 12px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: var(--text-2);
-  font-size: 0.9rem;
+  font-size: clamp(0.82rem, 0.78rem + 0.2vw, 0.92rem);
   line-height: 1.2;
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 .seg button.on {
@@ -1014,6 +1016,7 @@ html[data-theme="light"] .seg button.on {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-width: 0;
   min-height: 48px;
   padding: 0 18px;
   border-radius: 22px;
@@ -1021,12 +1024,19 @@ html[data-theme="light"] .seg button.on {
   background: var(--layer);
   color: var(--text);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: clamp(0.88rem, 0.84rem + 0.18vw, 0.96rem);
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: center;
   line-height: 1.25;
   padding-top: 6px;
   padding-bottom: 6px;
+}
+.btn svg.i,
+.seg button svg.i,
+.row .lead-ic,
+.chip svg.i {
+  flex-shrink: 0;
 }
 .btn:active {
   background: var(--hover);
@@ -1078,6 +1088,7 @@ html[data-theme="light"] .seg button.on {
 }
 .btnrow .btn {
   flex: 1 1 auto;
+  min-width: 0;
 }
 /* Button rows stacked under each other (finding screen: To the document, Relation chain) keep a gap. */
 .btnrow + .btnrow,
@@ -2250,15 +2261,17 @@ button.pill::after {
     flex-direction: column;
     justify-content: flex-start;
     gap: 8px;
-    width: 88px;
-    padding: 14px 4px calc(14px + var(--inset-bottom));
+    width: 104px;
+    padding: 14px 6px calc(14px + var(--inset-bottom));
     border-top: 0;
     border-right: 1px solid var(--stroke);
   }
   #app > .nav.show button {
     flex: none;
+    min-width: 0;
     min-height: 64px;
-    font-size: 0.76rem;
+    font-size: clamp(0.74rem, 0.7rem + 0.15vw, 0.82rem);
+    overflow-wrap: anywhere;
   }
   #app > .nav.show button svg.i {
     width: 56px;
@@ -2288,5 +2301,79 @@ button.pill::after {
   .snack {
     left: max(12px, calc((100% - 560px) / 2));
     right: max(12px, calc((100% - 560px) / 2));
+  }
+}
+
+/* ================= MATERIAL 3 WINDOW SIZE CLASSES (600 / 840 / 1200px) ================= */
+:root {
+  --fs-body: clamp(0.92rem, 0.88rem + 0.18vw, 1rem);
+  --fs-h1: clamp(1.15rem, 1.02rem + 0.5vw, 1.45rem);
+  --fs-h2: clamp(0.98rem, 0.92rem + 0.25vw, 1.15rem);
+}
+body {
+  font-size: var(--fs-body);
+}
+.topbar .tb-t,
+.sec-h {
+  min-width: 0;
+}
+.topbar .tb-t {
+  font-size: var(--fs-h2);
+}
+.stat .v {
+  font-size: var(--fs-h1);
+}
+.row .body,
+.banner > div,
+.card .body {
+  min-width: 0;
+}
+@media (min-width: 600px) {
+  .g2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .btnrow {
+    gap: 12px;
+  }
+}
+@media (min-width: 840px) {
+  #viewport > .page {
+    padding-left: max(24px, calc((100% - 840px) / 2));
+    padding-right: max(24px, calc((100% - 840px) / 2));
+  }
+  #app > .mini,
+  #app > .searchpill {
+    width: min(840px, calc(100% - 24px));
+  }
+  .fab {
+    right: max(24px, calc((100% - 840px) / 2));
+  }
+}
+@media (min-width: 1200px) {
+  #app > .nav.show {
+    width: 220px;
+    padding: 16px 12px calc(16px + var(--inset-bottom));
+  }
+  #app > .nav.show button {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    text-align: left;
+  }
+  #app > .nav.show button svg.i {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+  #viewport > .page {
+    padding-left: max(32px, calc((100% - 960px) / 2));
+    padding-right: max(32px, calc((100% - 960px) / 2));
+  }
+  .fab {
+    right: max(32px, calc((100% - 960px) / 2));
   }
 }

@@ -20,12 +20,15 @@
 //!   tells plugins (`wordpress`, `drupal`, `joomla`) from the products themselves.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::sync::{Arc, OnceLock, RwLock};
 
 use foca_core::api::{CveRef, CveSummary};
 use foca_core::Severity;
+
+pub use super::verparse::{cmp_ver, cpe_key, norm_ver, VerRange};
+use super::verparse::{toks, Tok};
 
 /// Embedded snapshot.
 pub const NVD_GZ: &[u8] = include_bytes!("../../signatures/nvd_cve.tsv.gz");
@@ -70,161 +73,6 @@ impl CveRec {
     }
 }
 
-/// An affected version range of one product.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VerRange {
-    All,
-    Exact(String),
-    /// Lower and upper bound, each `(version, inclusive)`; `None` is open.
-    Between(Option<(String, bool)>, Option<(String, bool)>),
-}
-
-impl VerRange {
-    fn parse(s: &str) -> Option<VerRange> {
-        if s == "*" {
-            return Some(VerRange::All);
-        }
-        if let Some(v) = s.strip_prefix('=') {
-            return Some(VerRange::Exact(v.to_string()));
-        }
-        let lo_inc = match s.chars().next()? {
-            '[' => true,
-            '(' => false,
-            _ => return None,
-        };
-        let hi_inc = match s.chars().last()? {
-            ']' => true,
-            ')' => false,
-            _ => return None,
-        };
-        let (a, b) = s.get(1..s.len() - 1)?.split_once(',')?;
-        let side = |v: &str, inc: bool| (!v.is_empty()).then(|| (v.to_string(), inc));
-        Some(VerRange::Between(side(a, lo_inc), side(b, hi_inc)))
-    }
-
-    /// Whether `ver` lies in the range.
-    pub fn contains(&self, ver: &str) -> bool {
-        match self {
-            VerRange::All => true,
-            VerRange::Exact(v) => cmp_ver(ver, v) == Ordering::Equal,
-            VerRange::Between(lo, hi) => {
-                let lo_ok = lo.as_ref().is_none_or(|(v, inc)| match cmp_ver(ver, v) {
-                    Ordering::Greater => true,
-                    Ordering::Equal => *inc,
-                    Ordering::Less => false,
-                });
-                let hi_ok = hi.as_ref().is_none_or(|(v, inc)| match cmp_ver(ver, v) {
-                    Ordering::Less => true,
-                    Ordering::Equal => *inc,
-                    Ordering::Greater => false,
-                });
-                lo_ok && hi_ok
-            }
-        }
-    }
-}
-
-/// Normalizes a real-world version string for comparison: first token that starts with a digit
-/// (after an optional `v`/`m` prefix: `v2.1`, `m120`), build metadata after `+` dropped.
-pub fn norm_ver(v: &str) -> Option<String> {
-    for tok in v.split(|c: char| c.is_whitespace() || matches!(c, '/' | '(' | ')' | ',' | ';')) {
-        let t = tok
-            .strip_prefix(['v', 'V', 'm', 'M'])
-            .filter(|r| r.starts_with(|c: char| c.is_ascii_digit()))
-            .unwrap_or(tok);
-        if t.starts_with(|c: char| c.is_ascii_digit()) {
-            let t = t.split('+').next().unwrap_or(t);
-            return Some(t.trim_end_matches(['.', '-', '_']).to_string());
-        }
-    }
-    None
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Tok<'a> {
-    Num(u64),
-    Pre(u8),
-    Word(&'a str),
-}
-
-const PRE: &[(&str, u8)] = &[
-    ("dev", 0),
-    ("snapshot", 0),
-    ("nightly", 0),
-    ("alpha", 1),
-    ("a", 1),
-    ("beta", 2),
-    ("b", 2),
-    ("pre", 3),
-    ("preview", 3),
-    ("rc", 4),
-    ("cr", 4),
-];
-
-fn toks(v: &str) -> Vec<Tok<'_>> {
-    let b = v.as_bytes();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < b.len() {
-        let s = i;
-        if b[i].is_ascii_digit() {
-            while i < b.len() && b[i].is_ascii_digit() {
-                i += 1;
-            }
-            out.push(Tok::Num(v[s..i].parse().unwrap_or(u64::MAX)));
-        } else if b[i].is_ascii_alphabetic() {
-            while i < b.len() && b[i].is_ascii_alphabetic() {
-                i += 1;
-            }
-            let w = &v[s..i];
-            let lw = w.to_ascii_lowercase();
-            match PRE.iter().find(|(p, _)| *p == lw) {
-                Some((_, r)) => out.push(Tok::Pre(*r)),
-                // Release markers that do not change the order.
-                None if matches!(lw.as_str(), "final" | "ga" | "release" | "stable" | "r") => {}
-                None => out.push(Tok::Word(w)),
-            }
-        } else {
-            i += 1;
-        }
-    }
-    out
-}
-
-/// Compares two version strings (see the module docs for the rules).
-pub fn cmp_ver(a: &str, b: &str) -> Ordering {
-    let (na, nb) = (norm_ver(a), norm_ver(b));
-    let (ta, tb) = (
-        toks(na.as_deref().unwrap_or(a)),
-        toks(nb.as_deref().unwrap_or(b)),
-    );
-    let n = ta.len().max(tb.len());
-    for i in 0..n {
-        let o = match (ta.get(i), tb.get(i)) {
-            (Some(Tok::Num(x)), Some(Tok::Num(y))) => x.cmp(y),
-            (Some(Tok::Pre(x)), Some(Tok::Pre(y))) => x.cmp(y),
-            (Some(Tok::Word(x)), Some(Tok::Word(y))) => {
-                x.to_ascii_lowercase().cmp(&y.to_ascii_lowercase())
-            }
-            // A pre-release sorts before anything, a letter suffix before a further number.
-            (Some(Tok::Pre(_)), Some(_)) => Ordering::Less,
-            (Some(_), Some(Tok::Pre(_))) => Ordering::Greater,
-            (Some(Tok::Num(_)), Some(Tok::Word(_))) => Ordering::Greater,
-            (Some(Tok::Word(_)), Some(Tok::Num(_))) => Ordering::Less,
-            (Some(Tok::Num(0)), None) | (None, Some(Tok::Num(0))) => Ordering::Equal,
-            (Some(Tok::Pre(_)), None) => Ordering::Less,
-            (None, Some(Tok::Pre(_))) => Ordering::Greater,
-            (Some(_), None) => Ordering::Greater,
-            (None, Some(_)) => Ordering::Less,
-            (None, None) => Ordering::Equal,
-        };
-        if o != Ordering::Equal {
-            return o;
-        }
-    }
-    Ordering::Equal
-}
-
 /// Header fields of the table.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -252,6 +100,9 @@ pub struct CveDb {
     products: HashMap<String, Vec<(u32, u32, u32)>>,
     /// `product@cms` (slug spelling) -> product keys.
     slugs: HashMap<String, Vec<String>>,
+    /// Products whose NVD entries use open-lower-bound ranges (`[,hi)`) across 3+ distinct major
+    /// branches, detected automatically from the table itself (no hardcoded product list).
+    major_branched: HashSet<String>,
 }
 
 /// What to look up: CPE `vendor:product` keys and/or a plugin slug, plus the version.
@@ -268,6 +119,15 @@ pub struct CveQuery {
     pub until_year: Option<u16>,
 }
 
+/// Leading numeric major version of a normalized version string (`"143.0.7499.192"` -> `Some(143)`).
+fn major_num(v: &str) -> Option<u64> {
+    let n = norm_ver(v);
+    match toks(n.as_deref().unwrap_or(v)).first() {
+        Some(Tok::Num(x)) => Some(*x),
+        _ => None,
+    }
+}
+
 /// Normalized slug spelling (`Contact-Form 7` -> `contact_form_7`).
 pub fn slug_key(s: &str) -> String {
     s.trim()
@@ -275,23 +135,6 @@ pub fn slug_key(s: &str) -> String {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect()
-}
-
-/// `vendor:product` of a CPE 2.3 (`cpe:2.3:a:f5:nginx:*:...`), 2.2 (`cpe:/a:f5:nginx`) name or
-/// of an already short key.
-pub fn cpe_key(cpe: &str) -> Option<String> {
-    let c = cpe.trim().to_ascii_lowercase();
-    let parts: Vec<&str> = c.split(':').collect();
-    let (v, p) = if c.starts_with("cpe:2.3:") {
-        (parts.get(3)?, parts.get(4)?)
-    } else if c.starts_with("cpe:/") {
-        (parts.get(2)?, parts.get(3)?)
-    } else if parts.len() == 2 {
-        (parts.first()?, parts.get(1)?)
-    } else {
-        return None;
-    };
-    (!v.is_empty() && !p.is_empty()).then(|| format!("{v}:{p}"))
 }
 
 /// Marketing editions NVD uses for a Microsoft Office version from document metadata.
@@ -309,7 +152,9 @@ pub fn office_editions(ver: &str) -> Vec<String> {
         "12" => &["2007"],
         "14" => &["2010"],
         "15" => &["2013"],
-        "16" => &["2016"],
+        // OOXML AppVersion `16.0000` is shared by Office 2016, 2019, 2021, 2024 and Microsoft
+        // 365; do not falsely map it to Office 2016 (explicit `"2016"` matches the 4-digit arm).
+        "16" => &[],
         y if y.len() == 4 => return vec![y.to_string()],
         _ => &[],
     };
@@ -356,6 +201,7 @@ impl CveDb {
         let text: String = text.into();
         let mut db = CveDb::default();
         let mut cur: Option<(String, u32)> = None;
+        let mut open_lo_majors: HashMap<String, HashSet<u64>> = HashMap::new();
         let mut off = 0usize;
         for (n, raw) in text.split_inclusive('\n').enumerate() {
             let start = off;
@@ -418,12 +264,27 @@ impl CveDb {
                     return Err(bad());
                 }
                 db.meta.ranges += rs.split(' ').count();
+                for tok in rs.split(' ') {
+                    if let Some(hi) = tok
+                        .strip_prefix("[,")
+                        .and_then(|s| s.strip_suffix([')', ']']))
+                    {
+                        if let Some(m) = major_num(hi) {
+                            open_lo_majors.entry(key.clone()).or_default().insert(m);
+                        }
+                    }
+                }
                 let rs_start = (start + d.len() + 1) as u32;
                 if let Some(v) = db.products.get_mut(key.as_str()) {
                     v.push((*prev, rs_start, rs_start + rs.len() as u32));
                 }
             }
         }
+        db.major_branched = open_lo_majors
+            .into_iter()
+            .filter(|(_, ms)| ms.len() >= 3)
+            .map(|(k, _)| k)
+            .collect();
         db.meta.cves = db.cves.len();
         db.meta.products = db.products.len();
         if db.cves.is_empty() {
@@ -476,6 +337,20 @@ impl CveDb {
         }
     }
 
+    /// Matches a version candidate against an NVD range for product `k`, restricting open-lo
+    /// ranges (`[,hi)`) to the same major branch for products detected as major-branched from the
+    /// NVD table data itself.
+    fn range_matches_product(&self, k: &str, r: &VerRange, c: &str) -> bool {
+        if self.major_branched.contains(k) {
+            if let VerRange::Between(None, Some((hi, _))) = r {
+                if major_num(c) != major_num(hi) {
+                    return false;
+                }
+            }
+        }
+        r.contains(c)
+    }
+
     fn ranges_of(&self, a: u32, b: u32) -> impl Iterator<Item = (&str, VerRange)> {
         self.text[a as usize..b as usize]
             .split(' ')
@@ -493,25 +368,54 @@ impl CveDb {
             return None;
         }
         let ver = query_version(q);
-        // CVE index -> (matched bounded range, any bounded entry, unbounded entry)
-        let mut per: std::collections::BTreeMap<u32, (Option<String>, bool, bool)> =
-            std::collections::BTreeMap::new();
-        for k in &keys {
-            let cands = Self::candidates(k, ver);
-            for (i, a, b) in self.products.get(k).into_iter().flatten() {
-                let e = per.entry(*i).or_default();
-                for (raw, r) in self.ranges_of(*a, *b) {
-                    if r == VerRange::All {
-                        e.2 |= !cands.is_empty();
-                        continue;
-                    }
-                    e.1 = true;
-                    if e.0.is_none() && cands.iter().any(|c| r.contains(c)) {
-                        e.0 = Some(raw.to_string());
+        // When a specific Microsoft Office app key (`microsoft:word`, `microsoft:excel`, ...) is
+        // queried alongside the suite key `microsoft:office`, prefer the app key so Excel/Outlook/
+        // SharePoint suite CVEs do not inflate Word/PowerPoint counts. Fall back to
+        // `microsoft:office` only when the specific app key has no bounded matches for this
+        // edition (e.g. Office 2019/2021 where NVD tagged CVEs only on `microsoft:office`).
+        let has_office_suite = keys.iter().any(|k| k == "microsoft:office");
+        let has_office_app = keys
+            .iter()
+            .any(|k| is_office_key(k) && k != "microsoft:office");
+        let scan_keys =
+            |ks: &[String]| -> std::collections::BTreeMap<u32, (Option<String>, bool, bool)> {
+                let mut per: std::collections::BTreeMap<u32, (Option<String>, bool, bool)> =
+                    std::collections::BTreeMap::new();
+                for k in ks {
+                    let cands = Self::candidates(k, ver);
+                    for (i, a, b) in self.products.get(k).into_iter().flatten() {
+                        let e = per.entry(*i).or_default();
+                        for (raw, r) in self.ranges_of(*a, *b) {
+                            if r == VerRange::All {
+                                e.2 |= !cands.is_empty();
+                                continue;
+                            }
+                            e.1 = true;
+                            if e.0.is_none()
+                                && cands.iter().any(|c| self.range_matches_product(k, &r, c))
+                            {
+                                e.0 = Some(raw.to_string());
+                            }
+                        }
                     }
                 }
+                per
+            };
+        let per = if has_office_suite && has_office_app && ver.is_some() {
+            let app_only: Vec<String> = keys
+                .iter()
+                .filter(|k| k.as_str() != "microsoft:office")
+                .cloned()
+                .collect();
+            let app_per = scan_keys(&app_only);
+            if app_per.values().any(|(range, _, _)| range.is_some()) {
+                app_per
+            } else {
+                scan_keys(&keys)
             }
-        }
+        } else {
+            scan_keys(&keys)
+        };
         let known: Vec<u32> = per.keys().copied().collect();
         let hits = per
             .into_iter()
@@ -557,7 +461,7 @@ impl CveDb {
             for k in keys {
                 for (_, a, b) in self.products.get(k).into_iter().flatten() {
                     for (_, r) in self.ranges_of(*a, *b) {
-                        if r == VerRange::All || !r.contains(&t) {
+                        if r == VerRange::All || !self.range_matches_product(k, &r, &t) {
                             continue;
                         }
                         match r {
@@ -578,8 +482,87 @@ impl CveDb {
         None
     }
 
-    /// Looks a product version up. `None` when the table has no CVE for the product.
+    /// Looks a product version up using built-in OpenVEX rules and default EPSS threshold (`0.1`).
     pub fn lookup(&self, q: &CveQuery) -> Option<CveSummary> {
+        self.lookup_with_vex(
+            q,
+            &crate::vex::VexRuleSet::builtin(),
+            DEFAULT_EPSS_THRESHOLD,
+        )
+    }
+
+    /// Evaluates a single CVE id against NVD version ranges for normalized `keys` and concrete `ver`.
+    pub fn check_cve_version(&self, cve_id: &str, keys: &[String], ver: &str) -> CveRangeVerdict {
+        let Some(cve_idx) = self
+            .cves
+            .iter()
+            .position(|c| c.id().eq_ignore_ascii_case(cve_id.trim()))
+        else {
+            return CveRangeVerdict::Unknown;
+        };
+        let target_idx = cve_idx as u32;
+        let resolved: Vec<String> = keys
+            .iter()
+            .filter_map(|k| cpe_key(k))
+            .filter(|k| self.products.contains_key(k))
+            .collect();
+        let mut saw_bounded = false;
+        let mut saw_unbounded = false;
+        let mut max_fix: Option<String> = None;
+        for k in &resolved {
+            let cands = Self::candidates(k, Some(ver));
+            if cands.is_empty() {
+                continue;
+            }
+            for (idx, a, b) in self.products.get(k).into_iter().flatten() {
+                if *idx != target_idx {
+                    continue;
+                }
+                for (raw, r) in self.ranges_of(*a, *b) {
+                    if r == VerRange::All {
+                        saw_unbounded = true;
+                        continue;
+                    }
+                    saw_bounded = true;
+                    if let VerRange::Between(_, Some((v, false))) = &r {
+                        if max_fix
+                            .as_deref()
+                            .is_none_or(|m| cmp_ver(v, m) == Ordering::Greater)
+                        {
+                            max_fix = Some(v.clone());
+                        }
+                    }
+                    if cands.iter().any(|c| self.range_matches_product(k, &r, c)) {
+                        let fixed = Hit {
+                            idx: *idx,
+                            range: Some(raw.to_string()),
+                            unbounded: false,
+                        }
+                        .fixed();
+                        return CveRangeVerdict::Vulnerable {
+                            range: Some(raw.to_string()),
+                            fixed,
+                        };
+                    }
+                }
+            }
+        }
+        if saw_bounded {
+            CveRangeVerdict::NotAffected { fixed: max_fix }
+        } else if saw_unbounded {
+            CveRangeVerdict::Unbounded
+        } else {
+            CveRangeVerdict::Unknown
+        }
+    }
+
+    /// Looks a product version up, applying version-bounded OpenVEX suppressions and `epss_threshold`.
+    pub fn lookup_with_vex(
+        &self,
+        q: &CveQuery,
+        vex: &crate::vex::VexRuleSet,
+        epss_threshold: f32,
+    ) -> Option<CveSummary> {
         let (keys, known, mut hits) = self.matches(q)?;
         let ver = query_version(q);
         let before = hits.len();
@@ -587,6 +570,13 @@ impl CveDb {
             hits.retain(|h| self.cves[h.idx as usize].year <= y);
         }
         let later = (before - hits.len()) as u32;
+        if let Some(v) = ver {
+            let key_refs: Vec<&str> = keys.iter().map(String::as_str).collect();
+            hits.retain(|h| {
+                let id = self.cves[h.idx as usize].id();
+                !vex.is_suppressed(&id, &key_refs, v)
+            });
+        }
         let version_known = ver.is_some_and(|v| norm_ver(v).is_some());
         let mut s = CveSummary {
             product: keys.join(","),
@@ -620,7 +610,7 @@ impl CveDb {
         if version_known && !hits.is_empty() {
             s.fixed_in = self.fixed_in(&keys, &hits);
         }
-        sort_hits(&mut hits, &self.cves);
+        sort_hits_with_threshold(&mut hits, &self.cves, epss_threshold);
         s.cves = hits
             .iter()
             .map(|h| {
@@ -808,15 +798,50 @@ fn query_version(q: &CveQuery) -> Option<&str> {
         .filter(|v| !v.is_empty() && *v != "-")
 }
 
-/// KEV first, then CVSS, EPSS, newer first; unbounded matches after the bounded ones.
+/// Default EPSS v5 prioritization threshold (`0.1`).
+pub const DEFAULT_EPSS_THRESHOLD: f32 = 0.1;
+
+/// Outcome of checking a single CVE id against NVD version ranges for a product version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CveRangeVerdict {
+    Vulnerable {
+        range: Option<String>,
+        fixed: Option<String>,
+    },
+    NotAffected {
+        fixed: Option<String>,
+    },
+    /// Present in NVD for this product only as an unbounded `*` entry (no affected range).
+    Unbounded,
+    Unknown,
+}
+
+/// 4-tier evidence priority: `0` KEV, `1` `epss >= threshold`, `2` `cvss >= 7.0`, `3` rest.
+pub fn cve_priority_tier(rec: &CveRec, epss_threshold: f32) -> u8 {
+    if rec.kev {
+        0
+    } else if rec.epss.is_some_and(|e| e >= epss_threshold) {
+        1
+    } else if rec.cvss.is_some_and(|s| s >= 7.0) {
+        2
+    } else {
+        3
+    }
+}
+
+/// KEV first, then EPSS >= 0.1, then CVSS >= 7.0, then rest; unbounded matches after bounded ones.
 fn sort_hits(hits: &mut [Hit], cves: &[CveRec]) {
+    sort_hits_with_threshold(hits, cves, DEFAULT_EPSS_THRESHOLD);
+}
+
+fn sort_hits_with_threshold(hits: &mut [Hit], cves: &[CveRec], epss_threshold: f32) {
     hits.sort_by(|x, y| {
         let (a, b) = (&cves[x.idx as usize], &cves[y.idx as usize]);
         x.unbounded
             .cmp(&y.unbounded)
-            .then(b.kev.cmp(&a.kev))
-            .then(cmp_f(b.cvss, a.cvss))
+            .then(cve_priority_tier(a, epss_threshold).cmp(&cve_priority_tier(b, epss_threshold)))
             .then(cmp_f(b.epss, a.epss))
+            .then(cmp_f(b.cvss, a.cvss))
             .then(b.year.cmp(&a.year))
             .then(a.id_year.cmp(&b.id_year))
             .then(a.id_num.cmp(&b.id_num))
@@ -897,7 +922,9 @@ pub fn finding_severity(s: &CveSummary, cap: Option<Severity>) -> Severity {
 }
 
 mod subjects;
-pub use subjects::{annotate, doc_matches, tech_matches, version_source, CveMatch, TechInput};
+pub use subjects::{
+    annotate, doc_matches, tech_matches, version_source, CveMatch, SubjectKind, TechInput,
+};
 
 #[cfg(test)]
 mod tests;

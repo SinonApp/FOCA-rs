@@ -110,6 +110,8 @@ pub fn net_finding(
         status: FindingStatus::New,
         host: host.to_string(),
         category: category.into(),
+        confidence: foca_core::FindingConfidence::Confirmed,
+        surface: foca_analysis::infra::surface_for_category(category),
         source: source.into(),
         module: module.into(),
         active,
@@ -186,13 +188,69 @@ pub fn assign_fids(db: &ProjectDb) -> Result<FidMap, CmdError> {
     Ok(m)
 }
 
+fn host_dns_ips(ip: &str, dns: &[(String, String, String)]) -> Vec<std::net::IpAddr> {
+    let mut ips = Vec::new();
+    for raw in ip.split([',', ' ']).chain(
+        dns.iter()
+            .filter(|(rt, _, _)| matches!(rt.as_str(), "A" | "AAAA"))
+            .map(|(_, val, _)| val.as_str()),
+    ) {
+        if let Some(addr) = foca_analysis::util::parse_ip(raw) {
+            if !ips.contains(&addr) {
+                ips.push(addr);
+            }
+        }
+    }
+    ips
+}
+
+fn host_is_internal(name: &str, ip: &str, dns: &[(String, String, String)]) -> bool {
+    foca_analysis::util::is_internal_fqdn(name)
+        || host_dns_ips(ip, dns)
+            .into_iter()
+            .any(foca_analysis::util::is_private_ip)
+}
+
 pub(crate) fn merge_facts(
     a: &mut Analysis,
     f: &NetFacts,
     scan_id: Option<&str>,
     prev: &foca_analysis::PrevState,
 ) {
+    let time_now = f
+        .findings
+        .values()
+        .next()
+        .map(|nf| nf.time.clone())
+        .unwrap_or_default();
     for h in f.hosts.values() {
+        let internal = host_is_internal(&h.name, &h.ip, &h.dns);
+        let priv_dns: Vec<String> = host_dns_ips(&h.ip, &h.dns)
+            .into_iter()
+            .filter(|addr| foca_analysis::util::is_rfc_private_or_cgnat(*addr))
+            .map(|addr| addr.to_string())
+            .collect();
+        if !priv_dns.is_empty() {
+            let detail = priv_dns.join(", ");
+            let nf = foca_analysis::infra::finding(foca_analysis::infra::InfraFinding {
+                code: "dns_private_ip",
+                sev: Severity::Low,
+                host: &h.name,
+                object: &h.name,
+                detail: &detail,
+                evidence: format!("{} -> {detail}", h.name),
+                module: "dns",
+                active: false,
+                time: &time_now,
+                scan: scan_id,
+                url: Some(format!("dns://{}", h.name)),
+                tags: vec!["internal".into()],
+            });
+            a.resolved.retain(|id| *id != nf.id);
+            if !a.findings.iter().any(|x| x.id == nf.id) {
+                a.findings.push(nf);
+            }
+        }
         if let Some(x) = a.hosts.iter_mut().find(|x| x.name == h.name) {
             if (x.ip.is_empty() || x.ip == "-") && !h.ip.is_empty() {
                 x.ip = h.ip.clone();
@@ -206,6 +264,7 @@ pub(crate) fn merge_facts(
             if !h.role.is_empty() && (x.role.is_empty() || x.role == "-") {
                 x.role = h.role.clone();
             }
+            x.internal |= internal;
             continue;
         }
         a.hosts.push(api::Host {
@@ -220,7 +279,7 @@ pub(crate) fn merge_facts(
             cloud: h.cloud.clone(),
             services: h.services.clone(),
             source: h.source.clone(),
-            internal: false,
+            internal,
             sev: "ok".into(),
             first_scan: h.first_scan.clone().or(scan_id.map(str::to_string)),
             scope: String::new(),
@@ -247,5 +306,223 @@ pub(crate) fn merge_facts(
         if !a.dropped.contains(&id) {
             a.dropped.push(id);
         }
+    }
+}
+
+/// Merges public e-mail contacts collected by site recon and Email Intel (`engine.recon`) into
+/// `a.emails`.
+pub(crate) fn merge_recon_contacts(a: &mut Analysis, recon_json: &serde_json::Value) {
+    let empty = serde_json::Map::new();
+    let sites = recon_json
+        .get("sites")
+        .and_then(|v| v.as_object())
+        .unwrap_or(&empty);
+    let mut seen: std::collections::BTreeSet<String> = a
+        .emails
+        .iter()
+        .map(|e| e.addr.to_ascii_lowercase())
+        .collect();
+
+    let mut push_email = |addr: &str, src: String| {
+        let lower = addr.trim().to_ascii_lowercase();
+        if lower.is_empty() || !lower.contains('@') || !seen.insert(lower.clone()) {
+            return;
+        }
+        let role = foca_analysis::emails::is_role(&lower);
+        a.emails.push(api::Email {
+            addr: lower,
+            login: None,
+            name: None,
+            found: true,
+            src,
+            role,
+        });
+    };
+
+    for (host, site) in sites {
+        let Some(report) = site.get("report") else {
+            continue;
+        };
+        if let Some(arr) = report
+            .get("contacts")
+            .and_then(|c| c.get("emails"))
+            .and_then(|v| v.as_array())
+        {
+            for addr in arr.iter().filter_map(|v| v.as_str()) {
+                push_email(addr, format!("site:{host}"));
+            }
+        }
+        if let Some(secs) = report
+            .get("wellknown")
+            .and_then(|w| w.get("security"))
+            .and_then(|v| v.as_array())
+        {
+            for sec in secs {
+                if let Some(arr) = sec.get("emails").and_then(|v| v.as_array()) {
+                    for addr in arr.iter().filter_map(|v| v.as_str()) {
+                        push_email(addr, format!("security.txt:{host}"));
+                    }
+                }
+            }
+        }
+    }
+    // Email Intel adds the addresses the site pages did not have (`intel:soa,dmarc`)
+    let intel = recon_json["email_intel"]["emails"].as_array();
+    for e in intel.into_iter().flatten() {
+        let Some(addr) = e["addr"].as_str() else {
+            continue;
+        };
+        let srcs: Vec<&str> = e["sources"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+            .unwrap_or_default();
+        push_email(addr, format!("intel:{}", srcs.join(",")));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn email_intel_addresses_join_with_their_sources() {
+        let mut a = Analysis::default();
+        let recon = serde_json::json!({
+            "sites": { "univ.edu.ua": { "report": { "contacts": { "emails": ["kanc@univ.edu.ua"] } } } },
+            "email_intel": { "emails": [
+                { "addr": "kanc@univ.edu.ua", "sources": ["mailto"] },
+                { "addr": "hostmaster@univ.edu.ua", "sources": ["soa", "rdap"], "pgp": true }
+            ] }
+        });
+        merge_recon_contacts(&mut a, &recon);
+        let src: Vec<(&str, &str)> = a
+            .emails
+            .iter()
+            .map(|e| (e.addr.as_str(), e.src.as_str()))
+            .collect();
+        assert_eq!(
+            src,
+            vec![
+                ("kanc@univ.edu.ua", "site:univ.edu.ua"),
+                ("hostmaster@univ.edu.ua", "intel:soa,rdap")
+            ]
+        );
+    }
+
+    #[test]
+    fn recon_contacts_merge_dedups_and_sets_provenance() {
+        let mut a = Analysis::default();
+        a.emails.push(api::Email {
+            addr: "existing@corp.test".into(),
+            found: true,
+            src: "doc.pdf".into(),
+            ..Default::default()
+        });
+        let recon = serde_json::json!({
+            "sites": {
+                "www.corp.test": {
+                    "report": {
+                        "contacts": {
+                            "emails": ["Existing@corp.test", "info@corp.test", "alice@corp.test"]
+                        },
+                        "wellknown": {
+                            "security": [
+                                { "emails": ["security@corp.test", "info@corp.test"] }
+                            ]
+                        }
+                    }
+                }
+            }
+        });
+        merge_recon_contacts(&mut a, &recon);
+        assert_eq!(a.emails.len(), 4);
+        let info = a
+            .emails
+            .iter()
+            .find(|e| e.addr == "info@corp.test")
+            .unwrap();
+        assert!(info.role);
+        assert_eq!(info.src, "site:www.corp.test");
+        let alice = a
+            .emails
+            .iter()
+            .find(|e| e.addr == "alice@corp.test")
+            .unwrap();
+        assert!(!alice.role);
+        assert_eq!(alice.src, "site:www.corp.test");
+        let sec = a
+            .emails
+            .iter()
+            .find(|e| e.addr == "security@corp.test")
+            .unwrap();
+        assert_eq!(sec.src, "security.txt:www.corp.test");
+    }
+
+    #[test]
+    fn rfc1918_rfc4193_cgnat_sets_internal_and_emits_dns_private_ip() {
+        let mut a = foca_analysis::Analysis::default();
+        let mut nf = NetFacts::default();
+        let rfc1918 = NetHost {
+            name: "int-db.example.test".into(),
+            ip: "172.17.12.6".into(),
+            dns: vec![("A".into(), "172.17.12.6".into(), String::new())],
+            ..Default::default()
+        };
+        nf.hosts.insert(rfc1918.name.clone(), rfc1918);
+
+        let ula = NetHost {
+            name: "ula.example.test".into(),
+            ip: "fd12:3456:789a::1".into(),
+            dns: vec![("AAAA".into(), "fd12:3456:789a::1".into(), String::new())],
+            ..Default::default()
+        };
+        nf.hosts.insert(ula.name.clone(), ula);
+
+        let cgnat = NetHost {
+            name: "cgnat.example.test".into(),
+            ip: "100.64.10.2".into(),
+            dns: vec![("A".into(), "100.64.10.2".into(), String::new())],
+            ..Default::default()
+        };
+        nf.hosts.insert(cgnat.name.clone(), cgnat);
+
+        let pubh = NetHost {
+            name: "www.example.test".into(),
+            ip: "93.184.216.34".into(),
+            ..Default::default()
+        };
+        nf.hosts.insert(pubh.name.clone(), pubh);
+
+        merge_facts(
+            &mut a,
+            &nf,
+            Some("s1"),
+            &foca_analysis::PrevState::default(),
+        );
+
+        for name in [
+            "int-db.example.test",
+            "ula.example.test",
+            "cgnat.example.test",
+        ] {
+            let host = a.hosts.iter().find(|h| h.name == name).unwrap();
+            assert!(host.internal, "{name} should compute internal=true");
+            assert!(
+                a.findings
+                    .iter()
+                    .any(|f| f.host == name && f.provenance.rule == "infra.dns_private_ip"),
+                "{name} must emit infra.dns_private_ip: {:?}",
+                a.findings
+            );
+        }
+        let pub_host = a
+            .hosts
+            .iter()
+            .find(|h| h.name == "www.example.test")
+            .unwrap();
+        assert!(!pub_host.internal);
+        assert!(a.findings.iter().all(|f| f.host != "www.example.test"
+            && f.provenance.rule != "infra.dns_private_ip"
+            || f.host != "www.example.test"));
     }
 }

@@ -128,6 +128,13 @@
       "free",
       "Где домен встречается в публичных репозиториях; без гарантий: бывает защита от ботов",
     ],
+    [
+      "emailintel",
+      "Email Intel (DNS, сертификаты, RDAP, PGP, Gravatar)",
+      "intel",
+      "free",
+      "Публичные адреса из страниц и JS, SOA/DMARC/TLS-RPT/CAA, сертификатов и RDAP; проверка ключа PGP и Gravatar",
+    ],
     // Port scan is an active module: only in the Full / Custom profile with the module on, live scope hosts
     // only.
     [

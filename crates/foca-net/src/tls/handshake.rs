@@ -111,11 +111,13 @@ impl TlsInspection {
             }
             Err(_) => false,
         };
+        let has_ocsp_aia = self.leaf().is_some_and(|l| !l.ocsp_urls.is_empty());
         if self.modern_handshake() {
             v.extend(handshake_issues(
                 self.alpn.as_deref(),
                 self.ocsp_stapled,
                 trusted,
+                has_ocsp_aia,
             ));
         }
         if let Some(leaf) = self.leaf() {

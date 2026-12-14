@@ -315,7 +315,7 @@ pub(crate) fn iptc_records(meta: &mut Metadata, d: &[u8]) {
         meta.fields.get("iptc:DateCreated").cloned(),
         meta.fields.get("iptc:TimeCreated").cloned(),
     ) {
-        if d.len() == 8 && meta.created.is_none() {
+        if d.is_ascii() && d.len() == 8 && meta.created.is_none() {
             let iso = format!(
                 "{}-{}-{}T{}:{}:{}",
                 &d[0..4],

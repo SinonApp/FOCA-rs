@@ -19,3 +19,11 @@ export function demoFindings(root) {
   }
   return out;
 }
+
+export function demoGuides(root) {
+  const out = {};
+  for (const l of ["en", "ru", "uk"]) {
+    out[l] = JSON.parse(fs.readFileSync(path.join(root, "locales", l, "finding_guides.json"), "utf8"));
+  }
+  return out;
+}

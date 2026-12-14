@@ -12,12 +12,10 @@
   "app.nav_aria": "Project sections",
   "app.mini_open_aria": "Open scan screen",
   "app.copied": "Copied · clipboard clears in 30 s",
-
   "nav.overview": "Overview",
   "nav.findings": "Findings",
   "nav.data": "Data",
   "nav.reports": "Reports",
-
   "menu.projects": "All projects",
   "menu.projects_sub": "Switch or import project",
   "menu.scope": "Scope",
@@ -33,19 +31,16 @@
   "menu.demo": "Demo screen states",
   "menu.demo_sub": "Empty, loading, error, offline",
   "menu.help": "Help",
-
   "sev.crit": "Critical",
   "sev.high": "High",
   "sev.warn": "Medium",
   "sev.low": "Low",
   "sev.info": "Info",
   "sev.ok": "OK",
-
   "doc_status.analyzed": "Analyzed",
   "doc_status.downloaded": "Downloaded",
   "doc_status.queued": "Queued",
   "doc_status.error": "Error 403",
-
   "common.empty": "Nothing here yet",
   "common.error_title": "Failed to load",
   "common.error_text": "Check your connection and try again.",
@@ -71,7 +66,6 @@
   "common.confirm_finger_sub": "To {what}, touch the fingerprint sensor.",
   "common.confirm_finger_note": "Secrets stay unlocked for {minutes} min. Until you leave the app or lock the device.",
   "common.show_secret": "reveal secret",
-
   "overview.title": "Overview",
   "overview.new_scan": "New scan",
   "overview.start_scan": "Start scan",
@@ -89,7 +83,6 @@
   "overview.open_project": "Open project",
   "overview.opening_project": "Opening project…",
   "overview.project": "Project",
-
   "projects.title": "Projects",
   "projects.new": "New project",
   "projects.import_enc": "Import .foca.enc",
@@ -97,7 +90,6 @@
   "projects.export_enc_sub": "PBKDF2 + ChaCha20-Poly1305 container",
   "projects.password": "Container password",
   "projects.include_files": "Include downloaded documents",
-
   "launch.title": "New scan",
   "launch.targets_placeholder": "Domain (example.com, *.example.com), URL (http/https), IP or CIDR",
   "launch.email_hint": "To search by corporate domain, enter the domain itself (e.g. {domain})",
@@ -105,7 +97,6 @@
   "launch.profile_std": "Standard",
   "launch.profile_full": "Full",
   "launch.profile_custom": "Custom",
-
   "settings.title": "Settings",
   "settings.block_shots": "Block screenshots",
   "settings.block_shots_sub": "Screenshots and screen recording are blocked; the Recents card is blank",
@@ -131,7 +122,6 @@
   "settings.licenses": "Licenses & third-party components",
   "settings.help": "Help",
   "settings.help_sub": "Offline guide and glossary",
-
   "look.title": "Appearance",
   "look.theme": "Theme",
   "look.theme_system": "System",
@@ -160,7 +150,6 @@
   "look.preview": "Preview",
   "look.sample_finding": "Sample finding",
   "look.sample_sub": "host · source",
-
   "help.title": "Help",
   "help.sub": "works offline",
   "help.search_placeholder": "Search: \"captcha\", \"threads\", \"Tor\"…",
@@ -181,7 +170,6 @@
   "help.err_int": "Whole integer only, no letters or decimals",
   "help.err_min": "Minimum {min}{unit}{why}",
   "help.err_max": "Maximum {max}{unit}{why}",
-
   "ai.title": "Cloud AI assistant",
   "ai.summary_title": "AI summary",
   "ai.provider": "Provider",
@@ -190,7 +178,6 @@
   "ai.thinking": "Thinking / reasoning",
   "ai.generate": "Generate summary",
   "ai.thoughts": "Model reasoning",
-
   "insights.attack_paths": "Attack Paths",
   "insights.choke_points": "Remediation Choke Points",
   "insights.no_paths": "No multi-step compromise chains detected yet.",
@@ -203,12 +190,10 @@
   "insights.ap_like_high": "likelihood high",
   "insights.ap_like_medium": "likelihood medium",
   "insights.ap_like_low": "likelihood low",
-
   "signatures.title": "Signature databases",
   "signatures.update": "Check for updates",
   "signatures.import": "Import bundle",
   "signatures.rollback": "Rollback",
-
   "licenses.title": "Licenses & components",
   "licenses.tab_data": "Data & assets",
   "licenses.tab_rust": "Rust crates",
@@ -217,7 +202,6 @@
   "licenses.search_placeholder": "Filter by name, crate or license…",
   "licenses.flavor_foss": "FOSS (GPL-3.0, no Google libraries)",
   "licenses.flavor_play": "Play (same code, separate release file)",
-
   "about.title": "About",
   "about.version": "Version",
   "about.build": "Build flavor",
@@ -239,7 +223,6 @@
   "report.verify.verified_foreign": "Signature valid, but the key is not yours. The report was signed on another device",
   "report.verify.fp_foreign": "Foreign key fingerprint (SHA-256):",
   "report.verify.fp": "Key fingerprint (SHA-256):",
-
   "oos.bulk.pick": "Select",
   "oos.bulk.title": "Bulk add",
   "oos.bulk.selected": "{n} selected",
@@ -265,5 +248,8 @@
   "oos.bulk.nothing": "Nothing to add: all names are already in scope or excluded",
   "oos.bulk.busy": "Added to the scope: {n}. A scan is already running. Start a new one after it",
   "oos.bulk.started": "Added to the scope: {n} · scan started",
-  "oos.bulk.np_host": "Ports were not scanned: the address is {r}. The host was added to the scope as a name only."
+  "oos.bulk.np_host": "Ports were not scanned: the address is {r}. The host was added to the scope as a name only.",
+  "launch.url_scope_hint": "A URL covers only {host} without subdomains.",
+  "launch.url_to_domain": "Include subdomains ({host})",
+  "launch.url_upgraded": "Target switched to domain {host} (including subdomains)"
 }

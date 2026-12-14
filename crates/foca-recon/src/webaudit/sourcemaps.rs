@@ -426,8 +426,8 @@ mod tests {
         assert_eq!(i.urls, ["https://api.staging.contoso.ua/v2"]);
         assert_eq!(i.secrets.len(), 1);
         assert!(i.has_content);
-        let ser = serde_json::to_string(&i).unwrap();
-        assert!(!ser.contains("AKIAZ7Q3RT5XW2LMNPV6"), "secret leaked");
+        assert_eq!(i.secrets[0].value, "AKIAZ7Q3RT5XW2LMNPV6");
+        assert!(i.secrets[0].context.contains("{{s:AKIAZ7Q3RT5XW2LMNPV6}}"));
     }
 
     #[test]

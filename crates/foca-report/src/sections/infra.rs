@@ -37,6 +37,17 @@ fn trust(t: &InfraT, v: &Value) -> String {
     }
 }
 
+fn fmt_tls_version(raw: &str) -> String {
+    match raw.trim() {
+        "TLSv1_3" | "TLSv1.3" | "TLS 1.3" => "TLS 1.3".into(),
+        "TLSv1_2" | "TLSv1.2" | "TLS 1.2" => "TLS 1.2".into(),
+        "TLSv1_1" | "TLSv1.1" | "TLS 1.1" => "TLS 1.1".into(),
+        "TLSv1_0" | "TLSv1.0" | "TLS 1.0" => "TLS 1.0".into(),
+        "SSLv3" | "SSL 3.0" => "SSL 3.0".into(),
+        other => other.to_string(),
+    }
+}
+
 fn cert_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
     list(c, "cert")
         .into_iter()
@@ -50,11 +61,36 @@ fn cert_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
                 .as_i64()
                 .map(|d| format!("{d} {}", t.days))
                 .unwrap_or_default();
-            let mode = match r["mode"].as_str().unwrap_or("tls") {
-                "starttls" => "STARTTLS",
-                "no_sni" => t.no_sni,
-                "legacy" => "TLS 1.0/1.1",
-                _ => "TLS",
+            let ver = fmt_tls_version(&s(&r["version"]));
+            let proto = match r["mode"].as_str().unwrap_or("tls") {
+                "starttls" => {
+                    if ver.is_empty() {
+                        "STARTTLS".into()
+                    } else {
+                        format!("STARTTLS {ver}")
+                    }
+                }
+                "no_sni" => {
+                    if ver.is_empty() {
+                        t.no_sni.into()
+                    } else {
+                        format!("{} {ver}", t.no_sni)
+                    }
+                }
+                "legacy" => {
+                    if ver.is_empty() {
+                        "TLS 1.0/1.1".into()
+                    } else {
+                        ver
+                    }
+                }
+                _ => {
+                    if ver.is_empty() {
+                        "TLS".into()
+                    } else {
+                        ver
+                    }
+                }
             };
             let issues: Vec<String> = r["issues"]
                 .as_array()
@@ -66,7 +102,7 @@ fn cert_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
                 .unwrap_or_default();
             [
                 format!("{}:{}", s(&r["host"]), s(&r["port"])),
-                format!("{mode} {}", s(&r["version"])).trim().to_string(),
+                proto,
                 issuer.to_string(),
                 days,
                 trust(t, &r["trust"]),
@@ -84,10 +120,27 @@ fn mail_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
             let dom = r["caa"]
                 .as_array()
                 .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x["value"].as_str().map(String::from))
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                    let mut vals: Vec<String> = Vec::new();
+                    let mut saw_deny = false;
+                    for x in a {
+                        if let Some(v) = x["value"].as_str().map(str::trim) {
+                            if v.is_empty() {
+                                continue;
+                            }
+                            if v == ";" {
+                                saw_deny = true;
+                                continue;
+                            }
+                            if !vals.iter().any(|p| p.eq_ignore_ascii_case(v)) {
+                                vals.push(v.to_string());
+                            }
+                        }
+                    }
+                    if vals.is_empty() && saw_deny {
+                        ";".to_string()
+                    } else {
+                        vals.join(", ")
+                    }
                 })
                 .unwrap_or_default();
             [
@@ -168,8 +221,44 @@ fn oos_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 3]> {
         .collect()
 }
 
+fn tls_proto_html(c: &Ctx, proto: &str) -> String {
+    let cls = if proto.contains("1.0") || proto.contains("1.1") || proto.contains("SSL") {
+        "warn"
+    } else if proto.contains("1.2") || proto.contains("1.3") {
+        "ok"
+    } else {
+        return c.h(proto);
+    };
+    format!("<span class=\"pill {cls}\">{}</span>", c.h(proto))
+}
+
+fn html_cert_table(c: &Ctx, h: &mut String, head: [&str; 6], rows: &[[String; 6]]) {
+    h.push_str("<table>");
+    crate::table::write_colgroup(h, &head, &[]);
+    h.push_str("<thead><tr>");
+    for th in head {
+        let _ = write!(h, "<th>{}</th>", esc(th));
+    }
+    h.push_str("</tr></thead><tbody>\n");
+    for r in rows {
+        let _ = writeln!(
+            h,
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            c.h(&r[0]),
+            tls_proto_html(c, &r[1]),
+            c.h(&r[2]),
+            c.h(&r[3]),
+            c.h(&r[4]),
+            c.h(&r[5])
+        );
+    }
+    h.push_str("</tbody></table>\n");
+}
+
 fn html_table<const N: usize>(c: &Ctx, h: &mut String, head: [&str; N], rows: &[[String; N]]) {
-    h.push_str("<table><thead><tr>");
+    h.push_str("<table>");
+    crate::table::write_colgroup(h, &head, &[]);
+    h.push_str("<thead><tr>");
     for th in head {
         let _ = write!(h, "<th>{}</th>", esc(th));
     }
@@ -201,7 +290,79 @@ fn md_table<const N: usize>(c: &Ctx, o: &mut String, head: [&str; N], rows: &[[S
     o.push('\n');
 }
 
-/// HTML: certificates, mail, SaaS/clouds and out-of-scope candidates.
+/// A spoofing reason of a `mail_perimeter` record in the report language.
+fn perimeter_reason(t: &InfraT, r: &Value) -> String {
+    let arg = s(&r["arg"]);
+    match r["id"].as_str().unwrap_or("") {
+        "spf_pass_all" => t.r_spf_pass_all.into(),
+        "dmarc_missing" => t.r_dmarc_missing.into(),
+        "dmarc_none" => t.r_dmarc_none.into(),
+        "spf_hardfail_no_dmarc" => t.r_spf_hardfail_no_dmarc.into(),
+        "spf_missing" => t.r_spf_missing.into(),
+        "dmarc_pct" => t.r_dmarc_pct.replace("{}", &arg),
+        "spf_weak_with_dmarc" => t.r_spf_weak_with_dmarc.into(),
+        "enforced" => t.r_enforced.replace("{}", &arg),
+        "sp_none" => t.r_sp_none.into(),
+        "dkim_not_found" => t.r_dkim_not_found.into(),
+        "no_mx" => t.r_no_mx.into(),
+        other => other.to_string(),
+    }
+}
+
+/// Mail perimeter rows: domain, MX, SPF, DKIM, DMARC, spoofing risk with its reasons.
+fn perimeter_rows(c: &Ctx, t: &InfraT) -> Vec<[String; 6]> {
+    let state = |v: &str| match v {
+        "missing" => t.missing.to_string(),
+        "broken" => t.broken.to_string(),
+        "" => "-".to_string(),
+        x => x.to_string(),
+    };
+    list(c, "mail_perimeter")
+        .into_iter()
+        .map(|r| {
+            let join = |k: &str| {
+                r[k].as_array()
+                    .map(|a| a.iter().map(s).collect::<Vec<_>>().join(", "))
+                    .unwrap_or_default()
+            };
+            let mx = join("mx");
+            let dkim = join("dkim");
+            let mut dmarc = state(&s(&r["dmarc"]));
+            let pct = r["dmarc_pct"].as_u64().unwrap_or(100);
+            if pct < 100 && !matches!(dmarc.as_str(), "-") {
+                dmarc.push_str(&format!(" ({pct}%)"));
+            }
+            let level = match r["risk"].as_str().unwrap_or("") {
+                "low" => t.risk_low,
+                "medium" => t.risk_medium,
+                "high" => t.risk_high,
+                _ => "-",
+            };
+            let reasons: Vec<String> = r["reasons"]
+                .as_array()
+                .map(|a| a.iter().map(|x| perimeter_reason(t, x)).collect())
+                .unwrap_or_default();
+            [
+                s(&r["domain"]),
+                if mx.is_empty() { t.missing.into() } else { mx },
+                state(&s(&r["spf"])),
+                if dkim.is_empty() {
+                    t.not_found.into()
+                } else {
+                    dkim
+                },
+                dmarc,
+                if reasons.is_empty() {
+                    level.to_string()
+                } else {
+                    format!("{level}: {}", reasons.join("; "))
+                },
+            ]
+        })
+        .collect()
+}
+
+/// HTML: certificates, mail perimeter, mail policies, SaaS/clouds and out-of-scope candidates.
 pub(crate) fn html(c: &Ctx, h: &mut String) {
     if c.snap.infra.is_null() {
         return;
@@ -210,12 +371,17 @@ pub(crate) fn html(c: &Ctx, h: &mut String) {
     let certs = cert_rows(c, t);
     if !certs.is_empty() {
         let _ = write!(h, "<h3 id=\"certs\">{}</h3>", esc(t.certs));
-        html_table(
+        html_cert_table(
             c,
             h,
             [t.endpoint, t.protocol, t.issuer, t.valid, t.trust, t.issues],
             &certs,
         );
+    }
+    let per = perimeter_rows(c, t);
+    if !per.is_empty() {
+        let _ = write!(h, "<h3 id=\"mailperimeter\">{}</h3>", esc(t.perimeter));
+        html_table(c, h, [t.domain, t.mx, "SPF", "DKIM", "DMARC", t.risk], &per);
     }
     let mail = mail_rows(c, t);
     if !mail.is_empty() {
@@ -259,6 +425,11 @@ pub(crate) fn md(c: &Ctx, o: &mut String) {
             [t.endpoint, t.protocol, t.issuer, t.valid, t.trust, t.issues],
             &certs,
         );
+    }
+    let per = perimeter_rows(c, t);
+    if !per.is_empty() {
+        let _ = writeln!(o, "### {}\n", mesc(t.perimeter));
+        md_table(c, o, [t.domain, t.mx, "SPF", "DKIM", "DMARC", t.risk], &per);
     }
     let mail = mail_rows(c, t);
     if !mail.is_empty() {
@@ -304,6 +475,15 @@ pub(crate) fn doc_tables(c: &Ctx) -> Vec<crate::table::DocTable> {
             red(certs.into_iter().map(Vec::from).collect()),
         ));
     }
+    let per = perimeter_rows(c, t);
+    if !per.is_empty() {
+        out.push(DocTable::new(
+            t.perimeter,
+            None,
+            &[t.domain, t.mx, "SPF", "DKIM", "DMARC", t.risk],
+            red(per.into_iter().map(Vec::from).collect()),
+        ));
+    }
     let mail = mail_rows(c, t);
     if !mail.is_empty() {
         out.push(DocTable::new(
@@ -341,6 +521,6 @@ pub(crate) fn json(c: &Ctx) -> Value {
     }
     let t = infra_strings(c.o.lang);
     json!({
-        "certs": cert_rows(c, t), "mail": mail_rows(c, t), "saas": saas_rows(c), "oos": oos_rows(c, t),
+        "certs": cert_rows(c, t), "mail_perimeter": perimeter_rows(c, t), "mail": mail_rows(c, t), "saas": saas_rows(c), "oos": oos_rows(c, t),
     })
 }

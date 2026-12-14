@@ -105,15 +105,40 @@ fn title_line(s: &str) -> bool {
     !t.is_empty() && t.chars().count() <= 90 && !positions_in(t).is_empty()
 }
 
+/// Last `max` bytes of `s`, advanced to a UTF-8 character boundary.
+fn tail_bytes(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut i = s.len() - max;
+    while !s.is_char_boundary(i) {
+        i += 1;
+    }
+    &s[i..]
+}
+
+/// First `max` bytes of `s`, backed up to a UTF-8 character boundary.
+fn head_bytes(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut i = max;
+    while !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    &s[..i]
+}
+
 /// Position, academic title and degree: before the name on its line (closest first), right
 /// after it as an apposition (`Петренко І.В., доцент`), or on the line above when the name
 /// stands alone.
 pub fn title(c: &Ctx) -> Option<String> {
+    let before_win = tail_bytes(c.before, 360);
     let before: String = {
-        let n = c.before.chars().count();
-        c.before.chars().skip(n.saturating_sub(90)).collect()
+        let n = before_win.chars().count();
+        before_win.chars().skip(n.saturating_sub(90)).collect()
     };
-    let after: String = c.after.chars().take(70).collect();
+    let after: String = head_bytes(c.after, 280).chars().take(70).collect();
     let after_ok = {
         let a = after.trim_start();
         a.starts_with(',') || a.starts_with('–') || a.starts_with('-') || a.starts_with('(')
@@ -213,10 +238,45 @@ fn unit_tail(s: &str) -> Option<String> {
         }
         kept.push(w);
     }
+    // Drop trailing dangling conjunctions / prepositions left by a cut (`... процесу та`).
+    while kept.last().is_some_and(|w| {
+        matches!(
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+                .as_str(),
+            "та" | "і"
+                | "й"
+                | "и"
+                | "з"
+                | "із"
+                | "зі"
+                | "в"
+                | "у"
+                | "на"
+                | "до"
+                | "по"
+                | "за"
+                | "ім"
+                | "of"
+                | "and"
+                | "for"
+                | "in"
+                | "the"
+        )
+    }) {
+        kept.pop();
+    }
     let out = kept
         .join(" ")
         .trim_end_matches(|c: char| !c.is_alphanumeric() && c != '»' && c != ')')
         .to_string();
+    // Reject truncated title abbreviations mistaken for a department name (`кафедра проф`).
+    if matches!(
+        out.to_lowercase().as_str(),
+        "проф" | "доц" | "ст" | "асист" | "зав" | "акад" | "викл" | "чл-кор"
+    ) {
+        return None;
+    }
     (out.chars().filter(|c| c.is_alphabetic()).count() >= 4).then_some(out)
 }
 
@@ -230,7 +290,7 @@ fn unit_in(s: &str) -> Option<String> {
 /// Unit: from the text before the name on its line (`завідувач кафедри цивільного права`),
 /// the title line above, or the nearest unit heading within the previous lines.
 pub fn unit(c: &Ctx) -> Option<String> {
-    if let Some(u) = unit_in(c.before) {
+    if let Some(u) = unit_in(tail_bytes(c.before, 512)) {
         return Some(u);
     }
     if c.alone && c.li > 0 {
@@ -305,8 +365,7 @@ fn sig_marks(s: &str) -> bool {
 /// The name sits in a bibliography entry or a citation (`12. Петренко І.В. Назва // Журнал.
 /// 2020. С. 12`, `Carter E. Title. Vol. 3, pp. 1-9`): the person is a cited author.
 pub fn cited(c: &Ctx) -> bool {
-    const MARKS: [&str; 18] = [
-        "//",
+    const MARKS: [&str; 16] = [
         " / ",
         "[текст]",
         "посіб",
@@ -314,7 +373,6 @@ pub fn cited(c: &Ctx) -> bool {
         "вид-во",
         "к.:",
         "м.:",
-        "с. ",
         "pp.",
         "vol.",
         "et al",
@@ -326,8 +384,22 @@ pub fn cited(c: &Ctx) -> bool {
         "моногр",
     ];
     let line = c.lines[c.li].trim_start();
+    // Minified data lines (> 1 KiB) are not bibliography entries; lowercasing a multi-megabyte
+    // single-line JSON/CSV dump for every person would be O(N * line_len).
+    if line.len() > 1024 {
+        return false;
+    }
     let l = line.to_lowercase();
-    if MARKS.iter().any(|m| l.contains(m)) {
+    // `//` is a Slavic bibliography separator (`Назва // Журнал`), not a URL scheme (`https://`).
+    let has_bib_slash = l.match_indices("//").any(|(i, _)| !l[..i].ends_with(':'));
+    // `с. 12` is a page number in a citation, not a village name (`с. Петрівка`).
+    let has_bib_page = l.match_indices("с. ").any(|(i, _)| {
+        l[i + "с. ".len()..]
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_digit())
+    });
+    if has_bib_slash || has_bib_page || MARKS.iter().any(|m| l.contains(m)) {
         return true;
     }
     // `12. Name Title...`, `12.Name`, `12) Name`: a numbered entry followed by a year, a
@@ -342,10 +414,96 @@ pub fn cited(c: &Ctx) -> bool {
     numbered && (year || next.starts_with(',') || next.starts_with(|ch: char| ch.is_uppercase()))
 }
 
+/// Weak surname endings (`-ов`, `-ев`, `-ин`): towns, adjectives and possessives share them, so
+/// a two-word name ending this way needs a title, a unit or a signature next to it.
+pub fn weak_surname(name: &str) -> bool {
+    const WEAK: [&str; 16] = [
+        "ов", "ова", "ев", "ева", "єв", "єва", "ёв", "ёва", "ін", "іна", "ин", "ина", "ын", "ына",
+        "їн", "їна",
+    ];
+    let Some(last) = name.split_whitespace().last() else {
+        return false;
+    };
+    let l = last.to_lowercase();
+    l.chars()
+        .all(|c| Script::of(c) == Script::Cyrillic || !c.is_alphabetic())
+        && WEAK.iter().any(|s| l.ends_with(s))
+        && !l.ends_with("ишин")
+        && !l.ends_with("ишина")
+}
+
+/// A bibliography heading (`Список використаних джерел`, `Література`, `References`): the
+/// lines after it are cited works, not staff.
+pub fn bib_heading(line: &str) -> bool {
+    let h = heading_key(line);
+    if h.is_empty() || h.chars().count() > 60 {
+        return false;
+    }
+    const EXACT: [&str; 13] = [
+        "література",
+        "литература",
+        "джерела",
+        "references",
+        "bibliography",
+        "literature",
+        "works cited",
+        "sources",
+        "источники",
+        "библиография",
+        "бібліографія",
+        "використані джерела",
+        "використана література",
+    ];
+    const PREFIX: [&str; 6] = [
+        "список використан",
+        "список літератур",
+        "список джерел",
+        "список использованн",
+        "список литератур",
+        "перелік джерел",
+    ];
+    EXACT.contains(&h.as_str()) || PREFIX.iter().any(|p| h.starts_with(p))
+}
+
+/// A heading that ends a bibliography (`Додаток А`, `Appendix B`, `Приложение 1`).
+pub fn bib_end(line: &str) -> bool {
+    let h = heading_key(line);
+    h.chars().count() <= 60
+        && ["додаток", "додатки", "приложени", "appendix", "annex"]
+            .iter()
+            .any(|p| h.starts_with(p))
+}
+
+/// Lowercased heading text without numbering (`5.`, `IV.`) and trailing punctuation.
+fn heading_key(line: &str) -> String {
+    let t = line
+        .trim()
+        .trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | ')' | ' ' | '\t'))
+        .trim_end_matches([':', '.', ' ', '\t']);
+    t.to_lowercase()
+}
+
+/// A name that is part of an institution's name (`університет імені Тараса Шевченка`,
+/// `ім. М. Драгоманова`, `named after`): `before` is the text right before the name.
+pub fn commemorative(before: &str) -> bool {
+    let b = before.trim_end().to_lowercase();
+    ["імені", "ім.", "имени", "им.", "named after"]
+        .iter()
+        .any(|w| {
+            b.strip_suffix(w)
+                .is_some_and(|rest| rest.chars().next_back().is_none_or(|c| !c.is_alphabetic()))
+        })
+}
+
 pub fn signatory(c: &Ctx) -> bool {
     let line = c.lines[c.li];
     let slashed = c.before.trim_end().ends_with('/') && c.after.trim_start().starts_with('/');
-    if slashed || sig_marks(line) {
+    let marked = if line.len() <= 512 {
+        sig_marks(line)
+    } else {
+        sig_marks(tail_bytes(c.before, 160)) || sig_marks(head_bytes(c.after, 160))
+    };
+    if slashed || marked {
         return true;
     }
     let near = |k: usize| {

@@ -39,6 +39,129 @@ pub struct HostAlive {
     pub ports: Vec<PortState>,
 }
 
+pub use crate::client::normalize_proxy_url;
+
+/// Unified outbound TCP connector for `foca-net` (ADR-0013).
+///
+/// Routes all outbound TCP connections through the configured proxy (`socks5h://` with remote DNS
+/// or HTTP `CONNECT`) when present, and never bypasses an active proxy.
+#[derive(Debug, Clone, Default)]
+pub struct TcpConnector {
+    proxy: Option<String>,
+}
+
+impl TcpConnector {
+    /// Builds a connector inheriting the proxy configuration of `net`.
+    pub fn from_net(net: &NetClient) -> Self {
+        let proxy = net
+            .config()
+            .proxy
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(|p| normalize_proxy_url(p).unwrap_or_else(|_| p.to_string()));
+        Self { proxy }
+    }
+
+    /// Builds a connector from an optional raw proxy URL (`socks5://` is normalized to `socks5h://`).
+    pub fn from_proxy(proxy: Option<&str>) -> Result<Self, NetError> {
+        let proxy = match proxy.map(str::trim).filter(|p| !p.is_empty()) {
+            Some(p) => Some(normalize_proxy_url(p)?),
+            None => None,
+        };
+        Ok(Self { proxy })
+    }
+
+    pub fn has_proxy(&self) -> bool {
+        self.proxy.is_some()
+    }
+
+    pub fn proxy_url(&self) -> Option<&str> {
+        self.proxy.as_deref()
+    }
+
+    /// Opens a TCP tunnel strictly through the configured proxy (never falls back to direct).
+    pub async fn dial_proxy(
+        &self,
+        host: &str,
+        port: u16,
+        timeout: Duration,
+    ) -> Result<TcpStream, NetError> {
+        let Some(p) = self.proxy.as_deref() else {
+            return Err(NetError::Proxy(
+                "proxy required for dial_proxy: direct egress blocked".into(),
+            ));
+        };
+        dial_via_proxy(p, host, None, port, timeout).await
+    }
+
+    /// Connects to already verified `ips`, or through the configured proxy (never bypassing it).
+    pub async fn dial(
+        &self,
+        host: &str,
+        ips: &[IpAddr],
+        port: u16,
+        timeout: Duration,
+    ) -> Result<(TcpStream, Option<IpAddr>), NetError> {
+        if let Some(p) = self.proxy.as_deref() {
+            let s = dial_via_proxy(p, host, ips.first().copied(), port, timeout).await?;
+            return Ok((s, None));
+        }
+        let mut last = NetError::Dns(format!("{host}: no resolved addresses"));
+        for ip in ips {
+            match tokio::time::timeout(timeout, TcpStream::connect(SocketAddr::new(*ip, port)))
+                .await
+            {
+                Ok(Ok(s)) => return Ok((s, Some(*ip))),
+                Ok(Err(e)) => last = NetError::Request(e.to_string()),
+                Err(_) => last = NetError::Timeout,
+            }
+        }
+        Err(last)
+    }
+
+    /// Opens a scope-checked, rate-limited, logged TCP connection via [`NetClient`].
+    pub async fn connect(
+        net: &NetClient,
+        module: &str,
+        host: &str,
+        port: u16,
+        access: &Access,
+        timeout: Duration,
+    ) -> Result<(TcpStream, Option<IpAddr>), NetError> {
+        connect(net, module, host, port, access, timeout).await
+    }
+}
+
+async fn dial_via_proxy(
+    raw_proxy: &str,
+    host: &str,
+    ip: Option<IpAddr>,
+    port: u16,
+    timeout: Duration,
+) -> Result<TcpStream, NetError> {
+    let normalized = normalize_proxy_url(raw_proxy)?;
+    let pu = url::Url::parse(&normalized).map_err(|e| NetError::Proxy(e.to_string()))?;
+    let proxy_host = pu.host_str().unwrap_or("").trim_matches(['[', ']']);
+    let proxy_port = pu.port_or_known_default().unwrap_or(1080);
+    let mut s = tokio::time::timeout(timeout, TcpStream::connect((proxy_host, proxy_port)))
+        .await
+        .map_err(|_| NetError::Timeout)??;
+    let hs = async {
+        match pu.scheme() {
+            "socks5" | "socks5h" => socks5_connect(&mut s, &pu, host, ip, port).await,
+            "http" => http_connect(&mut s, &pu, host, port).await,
+            other => Err(NetError::Proxy(format!(
+                "scheme {other} not supported for TCP: direct egress blocked"
+            ))),
+        }
+    };
+    tokio::time::timeout(timeout, hs)
+        .await
+        .map_err(|_| NetError::Timeout)??;
+    Ok(s)
+}
+
 async fn socks5_connect(
     s: &mut TcpStream,
     proxy: &url::Url,
@@ -50,7 +173,7 @@ async fn socks5_connect(
     let pass = proxy.password().unwrap_or("");
     if user.len() > 255 || pass.len() > 255 || host.len() > 255 {
         return Err(NetError::Proxy(
-            "SOCKS5: длина хоста/логина/пароля превышает 255 байт".into(),
+            "SOCKS5: host/user/password exceeds 255 bytes".into(),
         ));
     }
     let auth = !user.is_empty();
@@ -62,7 +185,7 @@ async fn socks5_connect(
     let mut r = [0u8; 2];
     s.read_exact(&mut r).await?;
     if r[0] != 5 {
-        return Err(NetError::Proxy("не SOCKS5".into()));
+        return Err(NetError::Proxy("not a SOCKS5 proxy".into()));
     }
     match r[1] {
         0 => {}
@@ -74,30 +197,46 @@ async fn socks5_connect(
             s.write_all(&m).await?;
             s.read_exact(&mut r).await?;
             if r[1] != 0 {
-                return Err(NetError::Proxy("SOCKS5: неверный логин/пароль".into()));
+                return Err(NetError::Proxy("SOCKS5: authentication failed".into()));
             }
         }
         _ => {
             return Err(NetError::Proxy(
-                "SOCKS5: метод аутентификации не принят".into(),
+                "SOCKS5: authentication method rejected".into(),
             ))
         }
     }
+    // Always enforce socks5h:// semantics (RFC 1928 ATYP=0x03 domain name) for hostnames so
+    // resolution happens strictly on the proxy side with zero local DNS leaks.
     let mut m = vec![5, 1, 0];
-    match (proxy.scheme() == "socks5h", ip) {
-        (false, Some(IpAddr::V4(v))) => {
-            m.push(1);
-            m.extend_from_slice(&v.octets());
+    if let Ok(literal) = host.parse::<IpAddr>() {
+        match literal {
+            IpAddr::V4(v) => {
+                m.push(1);
+                m.extend_from_slice(&v.octets());
+            }
+            IpAddr::V6(v) => {
+                m.push(4);
+                m.extend_from_slice(&v.octets());
+            }
         }
-        (false, Some(IpAddr::V6(v))) => {
-            m.push(4);
-            m.extend_from_slice(&v.octets());
+    } else if !host.is_empty() {
+        m.push(3);
+        m.push(host.len() as u8);
+        m.extend_from_slice(host.as_bytes());
+    } else if let Some(addr) = ip {
+        match addr {
+            IpAddr::V4(v) => {
+                m.push(1);
+                m.extend_from_slice(&v.octets());
+            }
+            IpAddr::V6(v) => {
+                m.push(4);
+                m.extend_from_slice(&v.octets());
+            }
         }
-        _ => {
-            m.push(3);
-            m.push(host.len() as u8);
-            m.extend_from_slice(host.as_bytes());
-        }
+    } else {
+        return Err(NetError::Proxy("SOCKS5: empty target host".into()));
     }
     m.extend_from_slice(&port.to_be_bytes());
     s.write_all(&m).await?;
@@ -105,7 +244,7 @@ async fn socks5_connect(
     s.read_exact(&mut h).await?;
     if h[1] != 0 {
         return Err(NetError::Proxy(format!(
-            "SOCKS5: отказ соединения (код {})",
+            "SOCKS5: connection refused (code {})",
             h[1]
         )));
     }
@@ -117,7 +256,7 @@ async fn socks5_connect(
             s.read_exact(&mut l).await?;
             l[0] as usize
         }
-        _ => return Err(NetError::Proxy("SOCKS5: неверный ответ".into())),
+        _ => return Err(NetError::Proxy("SOCKS5: invalid reply".into())),
     };
     let mut rest = vec![0u8; skip + 2];
     s.read_exact(&mut rest).await?;
@@ -138,7 +277,7 @@ async fn http_connect(
     let pass = proxy.password().unwrap_or("");
     if has_crlf(host) || has_crlf(user) || has_crlf(pass) {
         return Err(NetError::Proxy(
-            "HTTP CONNECT: недопустимые символы CR/LF".into(),
+            "HTTP CONNECT: CR/LF characters not allowed".into(),
         ));
     }
     let auth_hdr = if !user.is_empty() || proxy.password().is_some() {
@@ -153,7 +292,7 @@ async fn http_connect(
     let mut b = [0u8; 1];
     while !buf.ends_with(b"\r\n\r\n") {
         if s.read(&mut b).await? == 0 || buf.len() > 8192 {
-            return Err(NetError::Proxy("HTTP CONNECT: обрыв".into()));
+            return Err(NetError::Proxy("HTTP CONNECT: unexpected EOF".into()));
         }
         buf.push(b[0]);
     }
@@ -207,45 +346,9 @@ pub(crate) async fn dial(
     port: u16,
     timeout: Duration,
 ) -> Result<(TcpStream, Option<IpAddr>), NetError> {
-    if let Some(p) = net
-        .config()
-        .proxy
-        .as_deref()
-        .filter(|p| !p.trim().is_empty())
-    {
-        let pu = url::Url::parse(p.trim()).map_err(|e| NetError::Proxy(e.to_string()))?;
-        let addr = format!(
-            "{}:{}",
-            pu.host_str().unwrap_or(""),
-            pu.port_or_known_default().unwrap_or(1080)
-        );
-        let mut s = tokio::time::timeout(timeout, TcpStream::connect(addr))
-            .await
-            .map_err(|_| NetError::Timeout)??;
-        let ip = ips.first().copied();
-        let hs = async {
-            match pu.scheme() {
-                "socks5" | "socks5h" => socks5_connect(&mut s, &pu, host, ip, port).await,
-                "http" => http_connect(&mut s, &pu, host, port).await,
-                other => Err(NetError::Proxy(format!(
-                    "схема {other} не поддерживается для TCP: прямой выход запрещён"
-                ))),
-            }
-        };
-        tokio::time::timeout(timeout, hs)
-            .await
-            .map_err(|_| NetError::Timeout)??;
-        return Ok((s, None));
-    }
-    let mut last = NetError::Dns(format!("{host}: нет адресов"));
-    for ip in ips {
-        match tokio::time::timeout(timeout, TcpStream::connect(SocketAddr::new(*ip, port))).await {
-            Ok(Ok(s)) => return Ok((s, Some(*ip))),
-            Ok(Err(e)) => last = NetError::Request(e.to_string()),
-            Err(_) => last = NetError::Timeout,
-        }
-    }
-    Err(last)
+    TcpConnector::from_net(net)
+        .dial(host, ips, port, timeout)
+        .await
 }
 
 async fn http_probe(s: &mut TcpStream, host: &str, timeout: Duration) -> bool {
@@ -543,5 +646,63 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err2, NetError::Proxy(_)), "{err2:?}");
+    }
+
+    #[test]
+    fn normalize_proxy_url_upgrades_socks5_to_socks5h() {
+        assert_eq!(
+            normalize_proxy_url("socks5://user:pass@127.0.0.1:9050").unwrap(),
+            "socks5h://user:pass@127.0.0.1:9050"
+        );
+        assert_eq!(
+            normalize_proxy_url("socks5h://127.0.0.1:1080").unwrap(),
+            "socks5h://127.0.0.1:1080"
+        );
+        assert_eq!(
+            normalize_proxy_url("http://127.0.0.1:8080").unwrap(),
+            "http://127.0.0.1:8080"
+        );
+    }
+
+    #[tokio::test]
+    async fn socks5_always_sends_atyp_domain_for_hostnames() {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let srv = tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut greeting = [0u8; 3];
+            s.read_exact(&mut greeting).await.unwrap();
+            assert_eq!(greeting, [5, 1, 0]);
+            s.write_all(&[5, 0]).await.unwrap();
+
+            let mut hdr = [0u8; 4];
+            s.read_exact(&mut hdr).await.unwrap();
+            assert_eq!(hdr[0], 5);
+            assert_eq!(hdr[1], 1);
+            assert_eq!(hdr[3], 3, "must send RFC 1928 ATYP=0x03 domain name");
+            let mut len = [0u8; 1];
+            s.read_exact(&mut len).await.unwrap();
+            let mut domain = vec![0u8; len[0] as usize];
+            s.read_exact(&mut domain).await.unwrap();
+            let mut port = [0u8; 2];
+            s.read_exact(&mut port).await.unwrap();
+            // Reply success bound to 0.0.0.0:0
+            s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+            (String::from_utf8(domain).unwrap(), u16::from_be_bytes(port))
+        });
+
+        // Even when configured as `socks5://` (without `h`) and with a resolved IP passed in,
+        // TcpConnector must send ATYP=0x03 with the domain name.
+        let conn =
+            TcpConnector::from_proxy(Some(&format!("socks5://127.0.0.1:{}", addr.port()))).unwrap();
+        let fake_ip: IpAddr = "192.0.2.1".parse().unwrap();
+        let (_stream, direct_ip) = conn
+            .dial("example.test", &[fake_ip], 443, Duration::from_secs(2))
+            .await
+            .unwrap();
+        assert!(direct_ip.is_none());
+        let (domain, port) = srv.await.unwrap();
+        assert_eq!(domain, "example.test");
+        assert_eq!(port, 443);
     }
 }

@@ -1441,6 +1441,8 @@ fn out_of_scope_tag_follows_latest_result() {
         status: foca_core::FindingStatus::New,
         host: "cdn.example.net".into(),
         category: "vuln".into(),
+        confidence: Default::default(),
+        surface: Default::default(),
         source: String::new(),
         module: String::new(),
         active: false,

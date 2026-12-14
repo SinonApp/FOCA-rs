@@ -328,7 +328,12 @@ pub(crate) async fn doc_clean(core: &Core, a: &Value) -> CmdResult {
                     .collect()
             })
             .unwrap_or_default();
-        let name = clean_name(&safe_name(&stored.doc.name));
+        let base_name = clean_name(&safe_name(&stored.doc.name));
+        let name = if out_dir.join(&base_name).exists() {
+            format!("{did}_{base_name}")
+        } else {
+            base_name
+        };
         let bytes = stored
             .local_path
             .as_deref()

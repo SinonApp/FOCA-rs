@@ -64,6 +64,9 @@ pub(crate) fn decompress(b: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Cap of the stream bytes read from one OLE file (modules × per-stream cap would reach ~800 MB).
+const MAX_TOTAL_READ: usize = 32 << 20;
+
 /// `(stream name, text offset)` of every module from the decompressed `dir` stream.
 fn modules(dir: &[u8]) -> Vec<(String, u32)> {
     let mut out = Vec::new();
@@ -74,7 +77,10 @@ fn modules(dir: &[u8]) -> Vec<(String, u32)> {
         let size = rd_u32le(dir, i + 2).unwrap_or(0) as usize;
         // PROJECTVERSION declares 4 but carries 6 bytes
         let size = if id == 0x0009 { 6 } else { size };
-        let data = dir.get(i + 6..(i + 6).saturating_add(size)).unwrap_or(&[]);
+        let Some(end) = i.checked_add(6).and_then(|s| s.checked_add(size)) else {
+            break; // 32-bit overflow: stop instead of looping forever
+        };
+        let data = dir.get(i + 6..end).unwrap_or(&[]);
         match id {
             0x001A => name = Some(String::from_utf8_lossy(data).into_owned()),
             0x0031 => {
@@ -84,7 +90,7 @@ fn modules(dir: &[u8]) -> Vec<(String, u32)> {
             }
             _ => {}
         }
-        i = i + 6 + size;
+        i = end;
     }
     out
 }
@@ -104,6 +110,8 @@ pub(crate) fn scan_ole(bytes: &[u8], meta: &mut Metadata) -> Vec<String> {
             .take(4)
             .collect();
         let mut lines = Vec::new();
+        // total of stream bytes read for one file (each read is capped separately)
+        let mut spent: usize = 0;
         for d in dirs {
             let parent = d[..d.len() - 3].to_string();
             let Some(dir) = read(&mut cf, &d).and_then(|r| decompress(&r)) else {
@@ -113,6 +121,10 @@ pub(crate) fn scan_ole(bytes: &[u8], meta: &mut Metadata) -> Vec<String> {
                 let Some(raw) = read(&mut cf, &format!("{parent}{stream}")) else {
                     continue;
                 };
+                spent = spent.saturating_add(raw.len());
+                if spent > MAX_TOTAL_READ {
+                    break;
+                }
                 let Some(src) = raw.get(off as usize..).and_then(decompress) else {
                     continue;
                 };

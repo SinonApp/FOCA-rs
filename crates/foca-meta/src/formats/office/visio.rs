@@ -14,6 +14,33 @@ use crate::{Ctx, MetaError};
 const MAX_NAMES: usize = 200;
 const MAX_COMMENTS: usize = 2000;
 
+/// Connection string without credentials: the value of `Pwd`/`Password`/key/token-like parts is
+/// replaced, the rest (server, database) stays.
+fn redact_conn(s: &str) -> String {
+    const SECRET: &[&str] = &[
+        "pwd",
+        "password",
+        "passwd",
+        "pass",
+        "secret",
+        "token",
+        "accountkey",
+        "sharedaccesskey",
+        "sharedaccesssignature",
+        "apikey",
+        "api key",
+    ];
+    s.split(';')
+        .map(|part| match part.split_once('=') {
+            Some((k, _)) if SECRET.contains(&k.trim().to_ascii_lowercase().as_str()) => {
+                format!("{}=***", k.trim())
+            }
+            _ => part.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 fn read_xml(
     z: &mut SafeZip,
     name: &str,
@@ -107,6 +134,11 @@ pub fn extract_vsdx(bytes: &[u8], ctx: &Ctx) -> Result<Metadata, MetaError> {
                 ("Command", "command"),
             ] {
                 if let Some(v) = c.attr(attr).and_then(clean_str) {
+                    let v = if attr == "ConnectionString" {
+                        redact_conn(&v)
+                    } else {
+                        v
+                    };
                     meta.fields
                         .insert(format!("visio:data.{:02}.{key}", i + 1), truncate(&v, 1024));
                     if attr == "ConnectionString" {

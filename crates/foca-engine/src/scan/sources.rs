@@ -95,11 +95,23 @@ pub(crate) const SRC_SUBDOMAINS: &str = "subdomains";
 /// Resolver steps of the subdomain source that can be skipped alone (`scan_skip_source`).
 pub(crate) const RESOLVER_STEPS: &[&str] = &["brute", "permute"];
 
+/// All controllable sub-steps of the network stage (`scan_control` kind `"step"`).
+pub(crate) const NETWORK_STEPS: &[&str] = &[
+    "resolve", "takeover", "brute", "permute", "rdap", "liveness", "tls",
+];
+
 /// Scan source: the TLS/X.509 inspector.
 pub(crate) const SRC_TLS: &str = "tls";
 
 /// Sources of the recon stage (ids from `SOURCES`).
-pub(crate) const RECON_SOURCES: &[&str] = &["recon", "webaudit", "wellknown", "buckets", "grepapp"];
+pub(crate) const RECON_SOURCES: &[&str] = &[
+    "recon",
+    "webaudit",
+    "wellknown",
+    "buckets",
+    "grepapp",
+    "emailintel",
+];
 
 pub const HOST_SOURCE_IDS: &[&str] = &[
     "crtname",
@@ -193,6 +205,13 @@ pub const SOURCES: &[(&str, &str, Option<&str>, bool, bool)] = &[
     ),
     ("buckets", "Облачные хранилища", None, false, false),
     ("grepapp", "grep.app (публичный код)", None, false, false),
+    (
+        "emailintel",
+        "Email Intel (DNS, сертификаты, RDAP, PGP, Gravatar)",
+        None,
+        false,
+        false,
+    ),
     ("ports", "Порты (TCP)", None, false, true),
     (
         "subdomains",
@@ -248,6 +267,10 @@ pub(crate) fn expand_exts(v: &[String]) -> Vec<String> {
             "wmv" => &["wma"],
             "ogg" => &["opus"],
             "kml" => &["kmz"],
+            "step" => &["stp", "ifc"],
+            "sqlite" => &["sqlite3", "db"],
+            "accdb" => &["mdb"],
+            "heic" => &["heif", "avif"],
             _ => &[],
         };
         for x in std::iter::once(e.as_str()).chain(rel.iter().copied()) {
@@ -278,7 +301,7 @@ pub fn source_modules(id: &str) -> &'static [&'static str] {
         "ports" => &["ports"],
         "subdomains" => &["subdomains"],
         "tls" => &["tls"],
-        "recon" | "webaudit" | "wellknown" | "buckets" | "grepapp" => &["recon"],
+        "recon" | "webaudit" | "wellknown" | "buckets" | "grepapp" | "emailintel" => &["recon"],
         _ => &["search"],
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "foca-rs"
-version = "2.0.0-beta.4.1"
+version = "2.0.0-beta.5"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -20,6 +20,7 @@ serde_json.workspace = true
 time.workspace = true
 foca-core.workspace = true
 foca-engine.workspace = true
+foca-net.workspace = true
 # Logging: tracing events (target foca::app) are written by the foca-engine subscriber to <data>/logs/foca.log.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }

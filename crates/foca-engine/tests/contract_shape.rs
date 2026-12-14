@@ -215,6 +215,20 @@ async fn contract_shape_matches_demo_backend_inner() {
         "finding_set_status",
         json!({ "project": id, "id": fid, "status": "confirmed" })
     );
+    let rule = s["findings"][0]["provenance"]["rule"]
+        .as_str()
+        .unwrap_or("secret")
+        .to_string();
+    c!(
+        "finding_bulk_triage",
+        "finding_bulk_triage",
+        json!({ "project": id, "rule": rule, "status": "accepted" })
+    );
+    e.call(
+        "finding_bulk_triage",
+        json!({ "project": id, "rule": rule, "status": "new" }),
+    )
+    .await;
     c!(
         "finding_update",
         "finding_update",
@@ -315,6 +329,21 @@ async fn contract_shape_matches_demo_backend_inner() {
         "secret_reveal",
         json!({ "project": id, "id": fref })
     );
+    c!(
+        "report_preview",
+        "report_preview",
+        json!({ "project": id, "opts": { "tpl": "Полный отчёт пентеста", "tpl_id": "full", "fmt": "html", "theme": "dark", "lang": "RU", "sections": { "summary": true, "findings": true } } })
+    );
+    c!(
+        "report_preview",
+        "report_preview",
+        json!({ "project": id, "opts": { "tpl_id": "full", "fmt": "md", "lang": "EN" } })
+    );
+    c!(
+        "report_preview",
+        "report_preview",
+        json!({ "project": id, "opts": { "tpl_id": "full", "fmt": "docx", "lang": "RU" } })
+    );
     let rep = c!(
         "report_build",
         "report_build",
@@ -328,7 +357,7 @@ async fn contract_shape_matches_demo_backend_inner() {
     c!(
         "report_build",
         "report_build",
-        json!({ "project": id, "template": "lab", "opts": { "fmt": "html", "lang": "UA" } })
+        json!({ "project": id, "template": "compliance", "opts": { "fmt": "html", "lang": "UA" } })
     );
     c!(
         "report_templates",

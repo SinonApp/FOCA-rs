@@ -165,10 +165,13 @@
       return addr.err ? bad(text, addr.err) : ok("ip", text);
     }
     match = text.match(/^\*\.(.+)$/);
-    if (match)
-      return DOM.test(match[1])
-        ? ok("wild", "*." + match[1].toLowerCase())
+    if (match) {
+      const rest = match[1].toLowerCase();
+      if (/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\.\*$/.test(rest)) return ok("wild", "*." + rest);
+      return DOM.test(rest)
+        ? ok("wild", "*." + rest)
         : bad(text, tx("launch.err_wild", "некорректный домен после «*.»"));
+    }
     if (DOM.test(text)) return ok("domain", text.toLowerCase());
     if (!text.includes(" ") && text.includes("."))
       return bad(text, tx("launch.err_domain", "некорректный домен"));
@@ -202,7 +205,7 @@
           }
         })()
       : t.type === "wild"
-        ? t.v.slice(2)
+        ? t.v.replace(/^\*\./, "").replace(/\.\*$/, "")
         : t.v;
 
   // ---------- profiles and modules ----------
@@ -376,16 +379,19 @@
   const DOC_GROUPS = [
     [
       "Документы и таблицы",
-      ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "rtf", "odt", "ods", "odp", "sxw"],
+      ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "rtf", "odt", "ods", "odp", "sxw", "txt", "csv"],
     ],
     ["Схемы и вёрстка", ["vsdx", "vsd", "pub", "indd", "svg", "wpd", "wps"]],
     ["Почта, календари, контакты", ["eml", "msg", "ics", "vcf"]],
-    ["Фото и видео", ["jpg", "png", "tiff", "heic", "mp4", "mov"]],
+    ["Фото и видео", ["jpg", "png", "tiff", "heic", "avif", "jxl", "mp4", "mov"]],
     ["Подключения, ярлыки, архивы", ["rdp", "ica", "lnk", "zip", "7z", "rar", "tar"]],
     ["Программы и пакеты", ["exe", "msi", "jar", "apk"]],
-    ["Чертежи и файлы печати", ["dwg", "dxf", "eps", "emf"]],
+    ["Чертежи и файлы печати", ["dwg", "dxf", "step", "eps", "emf"]],
     ["Аудио и видео", ["mp3", "wav", "avi", "mkv", "wmv", "flac", "ogg"]],
-    ["Геоданные и файлы разработчиков", ["kml", "gpx", "map", "ipynb"]],
+    [
+      "Геоданные и файлы разработчиков",
+      ["kml", "gpx", "geojson", "map", "ipynb", "har", "sqlite", "accdb", "torrent", "log"],
+    ],
   ];
   const DOC_TYPES = DOC_GROUPS.flatMap(g => g[1]);
   const DOC_DEFAULT = [
@@ -419,8 +425,35 @@
     "kml",
     "gpx",
     "ipynb",
+    // 2.0.0-beta.5: plain text, tabular exports and logs (junk .txt files are filtered by the core).
+    "txt",
+    "csv",
+    "log",
   ];
   DOC_GROUPS.forEach((g, i) => lzField(g, 0, `launch.docgrp_${i}`));
+  function syncDocGrp(idx) {
+    const g = DOC_GROUPS[idx];
+    const pg = F.page();
+    if (!g || !pg) return;
+    const exts = g[1];
+    const allOn = exts.every(d => wiz.docs.includes(d));
+    const btn = pg.querySelector(`.la-dg-btn[data-grp="${idx}"]`);
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(allOn));
+      btn.textContent = allOn
+        ? tx("launch.unselect_all", "Снять все")
+        : tx("launch.select_all", "Выбрать все");
+    }
+    const wrap = pg.querySelector(`.la-docs[data-grp="${idx}"]`);
+    if (wrap) {
+      for (const chip of wrap.querySelectorAll(".chip")) {
+        const d = (chip.dataset.act || "").replace("la-doc:", "");
+        const on = wiz.docs.includes(d);
+        chip.classList.toggle("on", on);
+        chip.setAttribute("aria-pressed", String(on));
+      }
+    }
+  }
   // User-Agent profiles: same ids as the core and Settings → Network (foca-net::ua); the value goes to
   // scan_start.ua.
   const UAS = {
@@ -656,6 +689,27 @@
       data-act="la-fix:${i}" role="button"
       aria-label="${esc(tx("launch.chip_fix_aria", "Исправить"))}"><span class="la-chip-v">${esc(e.v)}</span><span class="la-chip-t">${esc(e.err)}</span></span><button class="la-chip-x"
       data-act="la-delerr:${i}" aria-label="${esc(tx("launch.chip_drop_aria", "Убрать строку"))}">${ic("x")}</button></div></div>`;
+  function rootUrlUpgradeHint() {
+    const idx = wiz.targets.findIndex(t => {
+      if (t.type !== "url") return false;
+      try {
+        const u = new URL(t.v);
+        if (u.pathname && u.pathname !== "/") return false;
+        const h = u.hostname.toLowerCase();
+        if (!DOM.test(h)) return false;
+        return !wiz.targets.some(
+          x =>
+            (x.type === "domain" && x.v.toLowerCase() === h) ||
+            (x.type === "wild" && x.v.toLowerCase() === "*." + h),
+        );
+      } catch (e) {
+        return false;
+      }
+    });
+    if (idx < 0) return "";
+    const host = new URL(wiz.targets[idx].v).hostname.toLowerCase();
+    return `<div class="banner info la-gap">${ic("info")}<div>${esc(tx("launch.url_scope_hint", { host }, "URL покрывает только {host} без поддоменов."))} <button class="btn text sm" data-act="la-url-to-dom:${idx}">${esc(tx("launch.url_to_domain", { host }, "Включить поддомены ({host})"))}</button></div></div>`;
+  }
   function targetsBlock() {
     const cnt = {};
     wiz.targets.forEach(t => (cnt[t.type] = (cnt[t.type] || 0) + 1));
@@ -663,7 +717,8 @@
       .map(([k, n]) => `${(TYPES[k] || TYPES.domain).label}: ${n}`)
       .join(" · ");
     return `
-      ${wiz.targets.length ? `<div class="la-chips">${wiz.targets.map(chip).join("")}</div>` : wiz.errors.length ? `<p class="la-none">${esc(tx("launch.none_fix", "Корректных целей пока нет: исправьте строки с ошибкой ниже."))}</p>` : `<p class="la-none">${esc(wiz.mode === "scan" ? tx("launch.none_scan", "В скоупе проекта нет целей. Добавьте их на экране «Скоуп» или введите здесь. Для этого скана, только внешние источники.") : tx("launch.none_new", "Целей пока нет. Добавьте домен (example.com, *.example.com), URL (http/https), IP, CIDR или диапазон IP."))}</p>`}
+      ${wiz.targets.length ? `<div class="la-chips">${wiz.targets.map(chip).join("")}</div>` : wiz.errors.length ? `<p class="la-none">${esc(tx("launch.none_fix", "Корректных целей пока нет: исправьте строки с ошибкой ниже."))}</p>` : `<p class="la-none">${esc(wiz.mode === "scan" ? tx("launch.none_scan", "В скоупе проекта нет целей. Добавьте их на экране «Скоуп» или введите здесь. Для этого скана, только внешние источники.") : tx("launch.none_new", "Целей пока нет. Добавьте домен (example.com, *.example.com, *.example.*), URL (http/https), IP, CIDR или диапазон IP."))}</p>`}
+      ${rootUrlUpgradeHint()}
       ${
         wiz.mode === "scan" && extraTargets().length
           ? `<p class="fhint la-extra">${ic("info")}${esc(tx("launch.extra_pre", "Не из скоупа:"))} ${esc(
@@ -765,15 +820,15 @@
         enterkeyhint="done"></div><button class="btn tonal" data-act="la-excl-add">${esc(tx("common.add", "Добавить"))}</button></div>
 
       <h3 class="sub-h la-h3">${esc(tx("launch.doc_types", "Типы документов"))}${wiz.foundExts && wiz.foundExts.length ? `<small class="la-h3s">${esc(tx("launch.doc_types_found", "найденные в проекте выбраны"))}</small>` : ""}</h3>
-      ${DOC_GROUPS.map(
-        ([label, exts]) =>
-          `<div class="la-dg">${esc(label)}</div><div class="chips wrap la-docs">${exts
-            .map(
-              d => `<button class="chip ${wiz.docs.includes(d) ? "on" : ""}"
+      ${DOC_GROUPS.map(([label, exts], idx) => {
+        const allOn = exts.every(d => wiz.docs.includes(d));
+        return `<div class="la-dg"><span>${esc(label)}</span><button class="la-dg-btn" type="button" data-act="la-doc-grp:${idx}" data-grp="${idx}" aria-pressed="${allOn}">${esc(allOn ? tx("launch.unselect_all", "Снять все") : tx("launch.select_all", "Выбрать все"))}</button></div><div class="chips wrap la-docs" data-grp="${idx}">${exts
+          .map(
+            d => `<button class="chip ${wiz.docs.includes(d) ? "on" : ""}"
         data-act="la-doc:${d}" aria-pressed="${wiz.docs.includes(d)}">.${d}</button>`,
-            )
-            .join("")}</div>`,
-      ).join("")}
+          )
+          .join("")}</div>`;
+      }).join("")}
 
       <h3 class="sub-h la-h3">${esc(tx("launch.cc_depth", "Common Crawl: глубина"))}</h3>
       <div class="seg"
@@ -1275,6 +1330,19 @@
       wiz.draft = "";
       refreshTargets();
     },
+    "la-url-to-dom": i => {
+      const t = wiz.targets[+i];
+      if (!t || t.type !== "url") return;
+      try {
+        const host = new URL(t.v).hostname.toLowerCase();
+        const dom = parse(host);
+        if (!dom || dom.err) return;
+        wiz.targets.splice(+i, 1, dom);
+        if (wiz.mode === "project" && !wiz.pnameTouched) wiz.pname = defaultName();
+        refreshTargets();
+        F.snack(tx("launch.url_upgraded", { host }, "Цель изменена на домен {host} (включая поддомены)"));
+      } catch (e) {}
+    },
     "la-del": i => {
       const removed = wiz.targets.splice(+i, 1)[0];
       if (wiz.mode === "project" && !wiz.pnameTouched) wiz.pname = defaultName();
@@ -1471,6 +1539,23 @@
       i >= 0 ? wiz.docs.splice(i, 1) : wiz.docs.push(d);
       el.classList.toggle("on", i < 0);
       el.setAttribute("aria-pressed", i < 0);
+      const grp = DOC_GROUPS.findIndex(([, exts]) => exts.includes(d));
+      if (grp >= 0) syncDocGrp(grp);
+    },
+    "la-doc-grp": idx => {
+      const i = Number(idx);
+      const g = DOC_GROUPS[i];
+      if (!g) return;
+      const exts = g[1];
+      const allOn = exts.every(d => wiz.docs.includes(d));
+      if (allOn) {
+        wiz.docs = wiz.docs.filter(d => !exts.includes(d));
+      } else {
+        for (const d of exts) {
+          if (!wiz.docs.includes(d)) wiz.docs.push(d);
+        }
+      }
+      syncDocGrp(i);
     },
     "la-cc": v => {
       wiz.ccDepth = v;
@@ -1506,7 +1591,7 @@
     "la-excl-del": i => delExcl(+i, () => F.render(true)),
     // Any profile starts with a single tap, without confirmations.
     "la-start": () => {
-      if (!wiz.targets.length) return;
+      if (!wiz.targets.length || wiz.starting) return;
       if (modsOn().includes("subdomains") && subWl() === "custom" && !subWords().length) {
         F.snack(
           tx("launch.sub_empty", "Свой словарь перебора пуст. Добавьте имена или выберите другой словарь"),
@@ -1515,20 +1600,28 @@
         if (ta) ta.focus();
         return;
       }
-      startScan(needConfirm() === "active");
+      wiz.starting = true;
+      Promise.resolve(startScan(needConfirm() === "active")).finally(() => {
+        wiz.starting = false;
+      });
     },
     // Explicit "Save" of a new project without scanning.
     "la-save-only": () => {
-      if (!wiz.targets.length) return;
-      createProject().then(
-        p => {
-          wiz.leave = true;
-          clearDraft();
-          F.api.project_open(p.id).then(() => F.reset(["/projects", "/p/overview"]));
-          F.snack(tx("launch.project_saved", { name: p.name }, "Проект «{name}» сохранён"));
-        },
-        e => F.snack(tx("launch.project_err", { err: e.message || e }, "Не удалось создать проект: {err}")),
-      );
+      if (!wiz.targets.length || wiz.starting) return;
+      wiz.starting = true;
+      createProject()
+        .then(
+          p => {
+            wiz.leave = true;
+            clearDraft();
+            F.api.project_open(p.id).then(() => F.reset(["/projects", "/p/overview"]));
+            F.snack(tx("launch.project_saved", { name: p.name }, "Проект «{name}» сохранён"));
+          },
+          e => F.snack(tx("launch.project_err", { err: e.message || e }, "Не удалось создать проект: {err}")),
+        )
+        .finally(() => {
+          wiz.starting = false;
+        });
     },
     "la-leave-keep": () => {
       saveDraft();

@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use foca_analysis::infra::{self as rules_infra, InfraFinding};
-use foca_analysis::roles::{classify_host, HostRoles};
+use foca_analysis::roles::classify_host;
 use foca_core::Severity;
 use foca_net::dns::{DnsLookup, RType};
 use foca_net::tls::{self, AuditConfig, InspectOptions, Issue, StartTls, TlsInspection};
@@ -29,7 +29,7 @@ use futures_util::stream::{self, StreamExt};
 use serde_json::{json, Value};
 
 use super::{Ctx, Stop, RESOLVER_STEPS, SRC_SUBDOMAINS, SRC_TLS};
-use crate::analysis::facts::{self, NetFacts, NetHost};
+use crate::analysis::facts::{self, NetFacts};
 use crate::analysis::rules::{self, KnownHost};
 use crate::engine::lock;
 
@@ -41,17 +41,16 @@ const MAX_DOMAINS: usize = 5;
 const MAX_TLS_HOSTS: usize = 20;
 const MAX_TLS_HOSTS_HEADLESS: usize = 5;
 const ORIGIN_MIN_SCORE: u8 = 60;
-const ABANDONED_GRACE_DAYS: i64 = 30;
+const ABANDONED_GRACE_DAYS: i64 = 90;
+
+mod helpers;
+pub(in crate::scan) mod roles;
+
+pub(crate) use helpers::open_ports;
+use helpers::{add_finding, put};
 
 fn cancelled(e: &NetError) -> bool {
     matches!(e, NetError::Cancelled)
-}
-
-fn put(c: &Ctx, kind: &str, key: &str, v: &Value) {
-    let db = lock(&c.db);
-    if let Err(e) = db.infra_put(kind, key, v, Some(&c.scan_id)) {
-        tracing::warn!(target: "foca::scan", "infra {kind}/{key}: {e}");
-    }
 }
 
 /// Records an out-of-scope candidate (never requested): `kind` is `san`, `org_pivot`,
@@ -102,11 +101,6 @@ pub(crate) fn mail_policy_advice(id: &str) -> (&'static str, &'static str) {
     }
 }
 
-fn add_finding(f: &mut NetFacts, x: InfraFinding<'_>) {
-    let nf = rules_infra::finding(x);
-    f.findings.entry(nf.id).or_insert(nf);
-}
-
 /// A host found by an infrastructure module (provenance in `source`, no request made here).
 fn add_host(f: &mut NetFacts, name: &str, ips: &[String], source: &str, sid: &str) -> bool {
     let fresh = !f.hosts.contains_key(name);
@@ -129,15 +123,6 @@ fn add_host(f: &mut NetFacts, name: &str, ips: &[String], source: &str, sid: &st
         }
     }
     fresh
-}
-
-/// Open ports of a host confirmed by our liveness check or port scan (`port/tcp`, service).
-pub(crate) fn open_ports(h: &NetHost) -> Vec<(u16, String)> {
-    h.services
-        .iter()
-        .filter(|s| s.2 != "Shodan InternetDB")
-        .filter_map(|s| Some((s.0.split('/').next()?.parse().ok()?, s.1.clone())))
-        .collect()
 }
 
 /// Host name, address and open ports (`open_ports`).
@@ -261,6 +246,14 @@ pub(super) async fn passive(
         let mut pv = serde_json::to_value(&pol).unwrap_or_default();
         pv["domain"] = json!(d);
         put(c, "mail_policy", d, &pv);
+        // MX, SPF, DKIM and DMARC in one summary with the spoofing risk (report card)
+        let mp = foca_net::mail::mail_perimeter(d, &mail);
+        put(
+            c,
+            "mail_perimeter",
+            d,
+            &serde_json::to_value(&mp).unwrap_or_default(),
+        );
         for i in pol.issues.iter().filter(|i| i.sev != "info") {
             let (category, recommendation) = mail_policy_advice(&i.id);
             let nf = facts::net_finding(
@@ -388,17 +381,25 @@ pub(super) async fn passive(
                     &json!({ "domain": d, "certs": certs.len(), "timeline": tl, "abandoned": ab, "orgs": orgs }),
                 );
                 for a in &ab {
+                    // Skip hosts that already resolve to a live IP: an expired per-host cert in
+                    // crt.sh usually means migration to a wildcard certificate or CDN, not an
+                    // abandoned subdomain.
+                    if f.hosts
+                        .values()
+                        .any(|h| h.name.eq_ignore_ascii_case(&a.host) && !h.ip.is_empty())
+                    {
+                        continue;
+                    }
                     let roles = classify_host(&a.host, Some(d));
-                    let sev = rules_infra::role_boost(Severity::Low, Some(&roles));
                     add_finding(
                         f,
                         InfraFinding {
                             code: "ct_abandoned_subdomain",
-                            sev,
+                            sev: Severity::Low,
                             host: &a.host,
                             object: &a.host,
                             detail: &format!(
-                                "last certificate expired {} days ago ({} certificates)",
+                                "последний сертификат истёк {} дн. назад (сертификатов: {})",
                                 a.days_since_expiry, a.cert_count
                             ),
                             evidence: a.last_issuer.clone().unwrap_or_default(),
@@ -465,7 +466,17 @@ pub(super) async fn passive(
             .take(50)
             .cloned()
             .collect();
-        let cands = foca_net::cdn::collect_dns_candidates(dns.as_ref(), d, &subs).await;
+        let mut cands = foca_net::cdn::collect_dns_candidates(dns.as_ref(), d, &subs).await;
+        let keys = c.e.current_keys();
+        let otx_key = keys.get("otx").filter(|k| !k.is_empty());
+        cands.extend(
+            foca_net::cdn::collect_historical_candidates(&c.net, d, otx_key.as_deref(), None).await,
+        );
+        if let Some(st_key) = keys.get("st").filter(|k| !k.is_empty()) {
+            cands.extend(
+                foca_net::cdn::collect_securitytrails_historical(&c.net, d, &st_key, None).await,
+            );
+        }
         let an = foca_net::cdn::rank_origin_candidates(&front, &cands);
         put(
             c,
@@ -1223,8 +1234,24 @@ fn record_inspection(
     h.tls = Some(
         json!({ "port": ins.port, "version": ins.version, "issuer": ins.leaf().map(|l| l.issuer.text.clone()),
         "not_after": ins.leaf().map(|l| l.not_after), "days_left": audit.as_ref().map(|a| a.days_left),
-        "issues": issues.iter().map(|i| i.code.clone()).collect::<Vec<_>>() }),
+        "issues": issues.iter().map(|i| i.code.clone()).collect::<Vec<_>>(),
+        "emails": ins.leaf().map(cert_emails).unwrap_or_default() }),
     );
+}
+
+/// Addresses in a certificate: subject `emailAddress` and SAN `rfc822Name` (Email Intel).
+fn cert_emails(leaf: &foca_net::tls::x509::CertInfo) -> Vec<String> {
+    let mut v: Vec<String> = leaf
+        .subject
+        .email
+        .iter()
+        .chain(&leaf.san_email)
+        .map(|e| e.trim().to_ascii_lowercase())
+        .filter(|e| e.contains('@'))
+        .collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 fn opts() -> InspectOptions {
@@ -1251,7 +1278,7 @@ pub(super) async fn tls_standard(
         c.source_event(SRC_TLS, "off", None);
         return Ok(());
     }
-    if lock(&c.skip).contains(SRC_TLS) {
+    if lock(&c.skip).contains(SRC_TLS) || c.step_skipped("tls") {
         c.source_event(SRC_TLS, "skipped", None);
         return Ok(());
     }
@@ -1284,7 +1311,11 @@ pub(super) async fn tls_standard(
     let total = list.len();
     let mut sub = c.sub_begin("tls", total);
     let mut checked = 0usize;
-    let hold_keys = [format!("source:{SRC_TLS}")];
+    let hold_keys = [
+        format!("source:{SRC_TLS}"),
+        "step:tls".to_string(),
+        "stage:network".to_string(),
+    ];
     // up to `hosts_parallel` handshakes at once; certificates are recorded in list order
     let checks = {
         let (c, net, hold_keys) = (&*c, &net, &hold_keys);
@@ -1292,7 +1323,7 @@ pub(super) async fn tls_standard(
             .map(move |(host, port)| async move {
                 c.hold(hold_keys).await?;
                 // "Skip source" (scan_skip_source) takes effect between hosts
-                if lock(&c.skip).contains(SRC_TLS) {
+                if lock(&c.skip).contains(SRC_TLS) || c.step_skipped("tls") {
                     return Ok(None);
                 }
                 let r = tls::inspect_standard(net, &host, port, &opts()).await;
@@ -1358,6 +1389,54 @@ impl Probe {
             legacy: None,
         }
     }
+}
+
+fn legacy_report_to_probe(
+    rep: tls::LegacyReport,
+    host: &str,
+    port: u16,
+    starttls: Option<StartTls>,
+    have_cert: bool,
+    cfg: &AuditConfig,
+) -> Option<Probe> {
+    if rep.issues.is_empty() && (have_cert || rep.certs.is_empty()) {
+        return None;
+    }
+    // a server rustls cannot talk to: audit the certificate it sent in clear
+    let mut extra = rep.issues.clone();
+    if !have_cert {
+        if let Ok(a) = tls::audit_chain(&rep.certs, Some(host), cfg) {
+            extra.extend(a.issues);
+        }
+    }
+    let ins = TlsInspection {
+        host: host.to_string(),
+        port,
+        ip: None,
+        sni: Some(host.to_string()),
+        starttls,
+        version: rep.versions.iter().find(|v| v.supported).and_then(|v| {
+            serde_json::to_value(v.version)
+                .ok()
+                .and_then(|x| x.as_str().map(String::from))
+        }),
+        cipher: rep.versions.iter().find_map(|v| v.cipher.clone()),
+        alpn: None,
+        ocsp_stapled: false,
+        // raw hellos offer no ALPN / status_request
+        alpn_offered: false,
+        chain: rep
+            .certs
+            .iter()
+            .filter_map(|d| tls::parse_cert(d).ok())
+            .collect(),
+        chain_der: if have_cert { vec![] } else { rep.certs.clone() },
+        error: None,
+    };
+    let mut p = Probe::new("legacy", "tls-legacy", ins);
+    p.extra = extra;
+    p.legacy = Some(rep);
+    Some(p)
 }
 
 /// Active TLS checks after the ports stage (active level): legacy versions / weak ciphers on TLS
@@ -1431,51 +1510,9 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
                             .await
                         {
                             Ok(rep) => {
-                                if !rep.issues.is_empty() || (!have_cert && !rep.certs.is_empty()) {
-                                    // a server rustls cannot talk to: audit the certificate it sent in clear
-                                    let mut extra = rep.issues.clone();
-                                    if !have_cert {
-                                        if let Ok(a) =
-                                            tls::audit_chain(&rep.certs, Some(&host), cfg)
-                                        {
-                                            extra.extend(a.issues);
-                                        }
-                                    }
-                                    let ins = TlsInspection {
-                                        host: host.clone(),
-                                        port: *port,
-                                        ip: None,
-                                        sni: Some(host.clone()),
-                                        starttls: None,
-                                        version: rep
-                                            .versions
-                                            .iter()
-                                            .find(|v| v.supported)
-                                            .and_then(|v| {
-                                                serde_json::to_value(v.version)
-                                                    .ok()
-                                                    .and_then(|x| x.as_str().map(String::from))
-                                            }),
-                                        cipher: rep.versions.iter().find_map(|v| v.cipher.clone()),
-                                        alpn: None,
-                                        ocsp_stapled: false,
-                                        // raw hellos offer no ALPN / status_request
-                                        alpn_offered: false,
-                                        chain: rep
-                                            .certs
-                                            .iter()
-                                            .filter_map(|d| tls::parse_cert(d).ok())
-                                            .collect(),
-                                        chain_der: if have_cert {
-                                            vec![]
-                                        } else {
-                                            rep.certs.clone()
-                                        },
-                                        error: None,
-                                    };
-                                    let mut p = Probe::new("legacy", "tls-legacy", ins);
-                                    p.extra = extra;
-                                    p.legacy = Some(rep);
+                                if let Some(p) =
+                                    legacy_report_to_probe(rep, &host, *port, None, have_cert, cfg)
+                                {
                                     out.push(p);
                                 }
                             }
@@ -1483,14 +1520,40 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
                             Err(_) => {}
                         }
                     }
-                    if StartTls::for_port(*port).is_some() && !is_tls {
+                    if let Some(proto) = StartTls::for_port(*port).filter(|_| !is_tls) {
+                        let mut upgraded = false;
+                        let mut upgrade_refused = false;
                         match tls::starttls_inspect(net, &host, *port, None, &opts()).await {
                             Ok(ins) if !ins.chain.is_empty() => {
+                                upgraded = true;
                                 out.push(Probe::new("starttls", "starttls", ins));
                             }
                             Ok(_) => {}
                             Err(e) if cancelled(&e) => return Err(Stop::Cancelled),
+                            Err(foca_net::NetError::Parse(_)) => upgrade_refused = true,
                             Err(_) => {}
+                        }
+                        if !upgrade_refused {
+                            let lcfg = tls::LegacyConfig {
+                                starttls: Some(proto),
+                                ..tls::LegacyConfig::default()
+                            };
+                            match tls::probe_legacy(net, &host, *port, &lcfg).await {
+                                Ok(rep) => {
+                                    if let Some(p) = legacy_report_to_probe(
+                                        rep,
+                                        &host,
+                                        *port,
+                                        Some(proto),
+                                        upgraded,
+                                        cfg,
+                                    ) {
+                                        out.push(p);
+                                    }
+                                }
+                                Err(e) if cancelled(&e) => return Err(Stop::Cancelled),
+                                Err(_) => {}
+                            }
                         }
                     }
                 }
@@ -1519,118 +1582,91 @@ pub(super) async fn tls_active(c: &mut Ctx) -> Result<(), Stop> {
             .buffered(c.hosts_parallel())
     };
     tokio::pin!(probes);
+    let mut stop: Option<Stop> = None;
     while let Some(found) = probes.next().await {
-        for p in found? {
-            record_inspection(
-                c,
-                &mut f,
-                &hosts_known,
-                p.mode,
-                p.module,
-                &p.ins,
-                p.extra,
-                p.legacy.as_ref(),
-                &now,
-                &sid,
-            );
-            n += 1;
-        }
-    }
-    // origin candidates: confirmed only when the candidate IP is in scope (never otherwise)
-    let origins = lock(&c.db).infra_list("origin").unwrap_or_default();
-    for (domain, an) in origins {
-        for v in an["candidates"].as_array().cloned().unwrap_or_default() {
-            let Some(ip) = v["ip"].as_str() else { continue };
-            if (v["score"].as_u64().unwrap_or(0) as u8) < ORIGIN_MIN_SCORE
-                || shared.contains(ip)
-                || !rules::check(&c.scope, ip, &known).ok
-            {
-                continue;
-            }
-            c.gate().await?;
-            match tls::inspect_no_sni(&net, ip, 443, &opts()).await {
-                Ok(ins) if !ins.chain.is_empty() => {
-                    let extra: Vec<Issue> = tls::handshake::no_sni_issue(&ins, &domain)
-                        .into_iter()
-                        .collect();
+        match found {
+            Ok(list) => {
+                for p in list {
                     record_inspection(
                         c,
                         &mut f,
                         &hosts_known,
-                        "no_sni",
-                        "tls-no-sni",
-                        &ins,
-                        extra,
-                        None,
+                        p.mode,
+                        p.module,
+                        &p.ins,
+                        p.extra,
+                        p.legacy.as_ref(),
                         &now,
                         &sid,
                     );
                     n += 1;
                 }
-                Ok(_) => {}
-                Err(e) if cancelled(&e) => return Err(Stop::Cancelled),
-                Err(_) => {}
+            }
+            Err(e) => {
+                stop = Some(e);
+                break;
+            }
+        }
+    }
+    // origin candidates: confirmed only when the candidate IP is in scope (never otherwise)
+    if stop.is_none() {
+        let origins = lock(&c.db).infra_list("origin").unwrap_or_default();
+        'origins: for (domain, an) in origins {
+            for v in an["candidates"].as_array().cloned().unwrap_or_default() {
+                let Some(ip) = v["ip"].as_str() else { continue };
+                if (v["score"].as_u64().unwrap_or(0) as u8) < ORIGIN_MIN_SCORE
+                    || shared.contains(ip)
+                    || !rules::check(&c.scope, ip, &known).ok
+                {
+                    continue;
+                }
+                if let Err(e) = c.gate().await {
+                    stop = Some(e);
+                    break 'origins;
+                }
+                match tls::inspect_no_sni(&net, ip, 443, &opts()).await {
+                    Ok(ins) if !ins.chain.is_empty() => {
+                        let extra: Vec<Issue> = tls::handshake::no_sni_issue(&ins, &domain)
+                            .into_iter()
+                            .collect();
+                        record_inspection(
+                            c,
+                            &mut f,
+                            &hosts_known,
+                            "no_sni",
+                            "tls-no-sni",
+                            &ins,
+                            extra,
+                            None,
+                            &now,
+                            &sid,
+                        );
+                        n += 1;
+                    }
+                    Ok(_) => {}
+                    Err(e) if cancelled(&e) => {
+                        stop = Some(Stop::Cancelled);
+                        break 'origins;
+                    }
+                    Err(_) => {}
+                }
             }
         }
     }
     facts::put(&lock(&c.db), facts::K_NET, &f)?;
-    if n > 0 {
-        c.source_event(SRC_TLS, "ok", Some(n));
+    if n > 0 && !matches!(stop, Some(Stop::Cancelled)) {
+        c.source_event(
+            SRC_TLS,
+            if stop.is_some() { "skipped" } else { "ok" },
+            Some(n),
+        );
         let ids = super::reanalyze_bg(c).await?;
         c.findings_events(&ids);
     }
+    if let Some(e) = stop {
+        return Err(e);
+    }
     Ok(())
-}
-
-// ---------------------------------------------------------------- roles
-
-/// Classifies host names by role and raises exposure findings for live dev/admin/CI/DB hosts.
-pub(super) fn roles(c: &Ctx, f: &mut NetFacts, now: &str, sid: &str) {
-    if !c.module("infra") {
-        return;
-    }
-    let zone = c.domains.first().cloned();
-    let names: Vec<String> = f.hosts.keys().cloned().collect();
-    for n in names {
-        let r: HostRoles = classify_host(&n, zone.as_deref());
-        if r.tags.is_empty() {
-            continue;
-        }
-        let alive = f.hosts.get(&n).is_some_and(|h| !open_ports(h).is_empty());
-        let sev = r.exposure_severity(alive);
-        put(
-            c,
-            "role",
-            &n,
-            &json!({ "host": n, "roles": r.roles().into_iter().map(|x| x.as_str()).collect::<Vec<_>>(),
-                "tags": r.tags, "priority": r.priority, "alive": alive, "severity": sev }),
-        );
-        if alive && sev != Severity::Info {
-            let roles: Vec<&str> = r.roles().into_iter().map(|x| x.as_str()).collect();
-            add_finding(
-                f,
-                InfraFinding {
-                    code: "host_role_exposed",
-                    sev,
-                    host: &n,
-                    object: &n,
-                    detail: &format!("roles {}", roles.join(", ")),
-                    evidence: r
-                        .tags
-                        .iter()
-                        .map(|t| format!("{}: {}", t.role.as_str(), t.token))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    module: "roles",
-                    active: false,
-                    time: now,
-                    scan: Some(sid),
-                    url: None,
-                    tags: rules_infra::role_tags(Some(&r)),
-                },
-            );
-        }
-    }
 }
 
 // ---------------------------------------------------------------- views
@@ -1643,6 +1679,7 @@ pub(crate) fn view(db: &foca_store::ProjectDb) -> Value {
         "saas",
         "tenant",
         "mail_policy",
+        "mail_perimeter",
         "cert",
         "ct",
         "cdn",

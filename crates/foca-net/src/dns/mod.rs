@@ -23,11 +23,14 @@ use std::time::Duration;
 
 use hickory_resolver::config::{NameServerConfig, ResolverConfig, ResolverOpts};
 use hickory_resolver::net::runtime::TokioRuntimeProvider;
-use hickory_resolver::proto::rr::{RData, RecordType};
+use hickory_resolver::proto::op::{Message, Query, ResponseCode};
+use hickory_resolver::proto::rr::{Name, RData, RecordType};
 use hickory_resolver::TokioResolver;
 use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::client::{Access, NetClient};
+use crate::tcp::TcpConnector;
 use crate::{BoxFuture, NetError};
 
 /// DNS record type.
@@ -184,9 +187,13 @@ impl DnsConfig {
 }
 
 /// hickory-based resolver. Every query is logged (module `dns`, method `DNS`).
+/// When `net.has_proxy()` is true, queries are routed over TCP/53 via [`TcpConnector`]
+/// (`socks5h://` / HTTP CONNECT) so local UDP/53 DNS never leaks.
 pub struct HickoryDns {
     resolver: TokioResolver,
     net: NetClient,
+    servers: Vec<IpAddr>,
+    timeout: Duration,
 }
 
 impl HickoryDns {
@@ -208,7 +215,80 @@ impl HickoryDns {
         Ok(HickoryDns {
             resolver,
             net: net.clone(),
+            servers,
+            timeout: cfg.timeout,
         })
+    }
+
+    async fn lookup_tcp_proxied(&self, qname: &str, t: RType) -> Result<DnsAnswer, NetError> {
+        let name = Name::from_utf8(qname).map_err(|e| NetError::Dns(e.to_string()))?;
+        let mut req = Message::query();
+        req.metadata.id = 0x464F;
+        req.metadata.recursion_desired = true;
+        req.add_query(Query::query(name, t.to_hickory()));
+        let wire = req.to_vec().map_err(|e| NetError::Dns(e.to_string()))?;
+        if wire.len() > u16::MAX as usize {
+            return Err(NetError::Dns("DNS query exceeds TCP frame limit".into()));
+        }
+        let conn = TcpConnector::from_net(&self.net);
+        let mut last_err = NetError::Dns("no DNS servers configured".into());
+        for server in &self.servers {
+            let fut = async {
+                let mut stream = conn
+                    .dial_proxy(&server.to_string(), 53, self.timeout)
+                    .await?;
+                let len_prefix = (wire.len() as u16).to_be_bytes();
+                stream.write_all(&len_prefix).await?;
+                stream.write_all(&wire).await?;
+                let mut rlen = [0u8; 2];
+                stream.read_exact(&mut rlen).await?;
+                let n = u16::from_be_bytes(rlen) as usize;
+                let mut buf = vec![0u8; n];
+                stream.read_exact(&mut buf).await?;
+                let resp = Message::from_vec(&buf).map_err(|e| NetError::Dns(e.to_string()))?;
+                if resp.response_code == ResponseCode::NXDomain {
+                    return Ok(DnsAnswer {
+                        records: vec![],
+                        nxdomain: true,
+                    });
+                }
+                if resp.response_code != ResponseCode::NoError {
+                    return Err(NetError::Dns(format!(
+                        "TCP-DNS RCODE {:?}",
+                        resp.response_code
+                    )));
+                }
+                let records = resp
+                    .answers
+                    .iter()
+                    .map(|r| DnsRecord {
+                        name: norm_name(&r.name.to_string()),
+                        rtype: r.record_type().to_string(),
+                        ttl: r.ttl,
+                        value: rdata_value(&r.data),
+                    })
+                    .collect();
+                Ok(DnsAnswer {
+                    records,
+                    nxdomain: false,
+                })
+            };
+            match self
+                .net
+                .cancellable(tokio::time::timeout(self.timeout, fut))
+                .await
+            {
+                Ok(Ok(Ok(ans))) => return Ok(ans),
+                Ok(Ok(Err(e))) => last_err = e,
+                Ok(Err(_)) => last_err = NetError::Timeout,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(NetError::Dns(format!(
+            "{} {}: {last_err}",
+            norm_name(qname),
+            t.as_str()
+        )))
     }
 }
 
@@ -239,6 +319,24 @@ impl DnsLookup for HickoryDns {
                 &norm_name(name),
                 &Access::Passive,
             );
+            if self.net.has_proxy() {
+                return match self.lookup_tcp_proxied(&qname, t).await {
+                    Ok(ans) => {
+                        rec.status = Some(if ans.nxdomain { 3 } else { 0 });
+                        rec.bytes = ans.records.len() as u64;
+                        if ans.nxdomain {
+                            rec.error = Some("NXDOMAIN".into());
+                        }
+                        self.net.record(rec);
+                        Ok(ans)
+                    }
+                    Err(e) => {
+                        rec.error = Some(e.to_string());
+                        self.net.record(rec);
+                        Err(e)
+                    }
+                };
+            }
             let r = self
                 .net
                 .cancellable(self.resolver.lookup(qname.as_str(), t.to_hickory()))
@@ -593,5 +691,27 @@ mod tests {
         assert!(d.lookup("nope.a.ua", RType::A).await.unwrap().nxdomain);
         let alive = resolve_alive(Arc::new(d), &["www.a.ua".into(), "nope.a.ua".into()], 2).await;
         assert_eq!(alive.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn hickory_dns_with_dead_proxy_fails_closed_without_direct_udp() {
+        let sink = Arc::new(crate::sink::MemorySink::new());
+        let cfg = crate::NetConfig {
+            proxy: Some("socks5://127.0.0.1:9".into()),
+            retries: 0,
+            global_rps: None,
+            ..Default::default()
+        };
+        let net = NetClient::new(cfg, foca_core::Scope::default(), sink.clone()).unwrap();
+        let dns = HickoryDns::new(
+            &DnsConfig {
+                timeout: Duration::from_millis(300),
+                ..Default::default()
+            },
+            &net,
+        )
+        .unwrap();
+        let err = dns.lookup("example.com", RType::A).await.unwrap_err();
+        assert_eq!(err.code(), "dns");
     }
 }

@@ -65,7 +65,7 @@ export default async (page, { out, go, prep, W, fsc }) => {
   await open();
   let t = await text();
   check("never checked before the first check", t.includes("Not checked yet"), t.slice(0, 200));
-  check("installed version and flavor shown", t.includes("Installed: 2.0.0-beta.4.1 (FOSS)"), t.slice(0, 300));
+  check("installed version and flavor shown", t.includes("Installed: 2.0.0-beta.5 (FOSS)"), t.slice(0, 300));
   check("privacy note names the hosts", t.includes("api.github.com") && t.includes("User-Agent"));
   await demoCheck("up_to_date");
   t = await text();

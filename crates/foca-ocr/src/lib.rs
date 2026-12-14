@@ -124,6 +124,15 @@ impl Recognizer {
         ppi: u32,
         cancel: &dyn Fn() -> bool,
     ) -> Result<(String, u8), OcrError> {
+        let expected = (img.width as usize).checked_mul(img.height as usize);
+        if img.width == 0 || img.height == 0 || expected != Some(img.data.len()) {
+            return Err(OcrError::Decode(format!(
+                "invalid grayscale buffer: {}x{} != {} bytes",
+                img.width,
+                img.height,
+                img.data.len()
+            )));
+        }
         let (img, _) = deskew::deskew(img);
         #[cfg(tesseract_linked)]
         {

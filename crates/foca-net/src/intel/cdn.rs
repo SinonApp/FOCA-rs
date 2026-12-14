@@ -15,9 +15,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::net::IpAddr;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::client::{Access, NetClient, NetRequest};
 use crate::dns::{norm_name, DnsLookup, RType};
 
 static RANGES_GZ: &[u8] = include_bytes!("../../data/cloud_ranges.txt.gz");
@@ -91,28 +93,14 @@ pub fn provider_name(id: &str) -> &str {
 }
 
 struct Group {
-    provider: &'static str,
+    provider: String,
     kind: RangeKind,
     v4: Vec<(u32, u32, u8)>,
     v6: Vec<(u128, u128, u8)>,
 }
 
-fn intern(p: &str) -> &'static str {
-    const KNOWN: &[&str] = &[
-        "cloudflare",
-        "aws",
-        "azure",
-        "gcp",
-        "fastly",
-        "akamai",
-        "hetzner",
-        "digitalocean",
-    ];
-    KNOWN.iter().find(|k| **k == p).copied().unwrap_or("other")
-}
-
 fn parse_table(text: &str) -> Vec<Group> {
-    let mut groups: BTreeMap<(RangeKind, &'static str), Group> = BTreeMap::new();
+    let mut groups: BTreeMap<(RangeKind, String), Group> = BTreeMap::new();
     for line in text.lines() {
         let mut it = line.split('\t');
         let (Some(p), Some(k), Some(c)) = (it.next(), it.next(), it.next()) else {
@@ -127,13 +115,15 @@ fn parse_table(text: &str) -> Vec<Group> {
         let (Ok(addr), Ok(len)) = (addr.parse::<IpAddr>(), len.parse::<u8>()) else {
             continue;
         };
-        let provider = intern(p);
-        let g = groups.entry((kind, provider)).or_insert_with(|| Group {
-            provider,
-            kind,
-            v4: Vec::new(),
-            v6: Vec::new(),
-        });
+        let provider = p.trim().to_ascii_lowercase();
+        let g = groups
+            .entry((kind, provider.clone()))
+            .or_insert_with(|| Group {
+                provider,
+                kind,
+                v4: Vec::new(),
+                v6: Vec::new(),
+            });
         match addr {
             IpAddr::V4(a) if len <= 32 => {
                 let s = u32::from(a);
@@ -622,6 +612,197 @@ pub async fn collect_dns_candidates(
     out
 }
 
+fn is_global_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            !v4.is_private()
+                && !v4.is_loopback()
+                && !v4.is_link_local()
+                && !v4.is_broadcast()
+                && !v4.is_documentation()
+                && !v4.is_unspecified()
+                && !v4.is_multicast()
+        }
+        IpAddr::V6(v6) => {
+            !v6.is_loopback()
+                && !v6.is_unspecified()
+                && !v6.is_multicast()
+                && !v6.is_unique_local()
+                && !v6.is_unicast_link_local()
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct OtxPassiveDnsResp {
+    #[serde(default)]
+    passive_dns: Vec<OtxPassiveDnsEntry>,
+}
+
+#[derive(Deserialize)]
+struct OtxPassiveDnsEntry {
+    #[serde(default)]
+    address: String,
+    #[serde(default)]
+    hostname: String,
+    #[serde(default)]
+    record_type: String,
+}
+
+/// Extracts globally routable historical A/AAAA IP candidates for `domain` from an AlienVault OTX
+/// `passive_dns` JSON response.
+pub fn parse_otx_passive_dns_ips(body: &str, domain: &str) -> Vec<OriginCandidate> {
+    let Ok(parsed) = serde_json::from_str::<OtxPassiveDnsResp>(body) else {
+        return Vec::new();
+    };
+    let target = norm_name(domain);
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for entry in parsed.passive_dns {
+        if !matches!(entry.record_type.as_str(), "A" | "AAAA") {
+            continue;
+        }
+        if norm_name(&entry.hostname) != target {
+            continue;
+        }
+        let Ok(ip) = entry.address.trim().parse::<IpAddr>() else {
+            continue;
+        };
+        if !is_global_ip(ip) || !seen.insert(ip) {
+            continue;
+        }
+        out.push(OriginCandidate {
+            ip,
+            source: OriginSource::Historical("otx".into()),
+        });
+        if out.len() >= 50 {
+            break;
+        }
+    }
+    out
+}
+
+/// Fetches historical A/AAAA IPs for `domain` from AlienVault OTX passive DNS (`Access::Passive`).
+/// Never fails the caller: returns an empty list on network, HTTP or parse errors.
+pub async fn collect_historical_candidates(
+    net: &NetClient,
+    domain: &str,
+    otx_key: Option<&str>,
+    base_url: Option<&str>,
+) -> Vec<OriginCandidate> {
+    let domain = norm_name(domain);
+    if domain.is_empty() {
+        return Vec::new();
+    }
+    let base = base_url
+        .unwrap_or("https://otx.alienvault.com")
+        .trim_end_matches('/');
+    let url = format!("{base}/api/v1/indicators/domain/{domain}/passive_dns");
+    let Ok(mut req) = NetRequest::get(&url, "cdn", Access::Passive) else {
+        return Vec::new();
+    };
+    req = req
+        .header("accept", "application/json")
+        .timeout(Duration::from_secs(8))
+        .retries(0);
+    if let Some(key) = otx_key.map(str::trim).filter(|k| !k.is_empty()) {
+        req = req.header("X-OTX-API-KEY", key);
+    }
+    let Ok(resp) = net.send(req).await else {
+        return Vec::new();
+    };
+    if !resp.is_success() {
+        return Vec::new();
+    }
+    let Ok(body) = resp.text_limited(4 * 1024 * 1024).await else {
+        return Vec::new();
+    };
+    parse_otx_passive_dns_ips(&body, &domain)
+}
+
+#[derive(Deserialize)]
+struct StHistoryResp {
+    #[serde(default)]
+    records: Vec<StHistoryRecord>,
+}
+
+#[derive(Deserialize)]
+struct StHistoryRecord {
+    #[serde(default)]
+    values: Vec<StHistoryValue>,
+}
+
+#[derive(Deserialize)]
+struct StHistoryValue {
+    #[serde(default)]
+    ip: String,
+}
+
+/// Extracts globally routable historical A IPs from a SecurityTrails `/v1/history/{domain}/dns/a`
+/// JSON response.
+pub fn parse_securitytrails_history_ips(body: &str) -> Vec<OriginCandidate> {
+    let Ok(parsed) = serde_json::from_str::<StHistoryResp>(body) else {
+        return Vec::new();
+    };
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for rec in parsed.records {
+        for val in rec.values {
+            let Ok(ip) = val.ip.trim().parse::<IpAddr>() else {
+                continue;
+            };
+            if !is_global_ip(ip) || !seen.insert(ip) {
+                continue;
+            }
+            out.push(OriginCandidate {
+                ip,
+                source: OriginSource::Historical("securitytrails".into()),
+            });
+            if out.len() >= 50 {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+/// Fetches historical A-record IPs for `domain` from SecurityTrails (`Access::Passive`).
+/// Returns an empty list if `api_key` is blank or on any network/HTTP/parse error.
+pub async fn collect_securitytrails_historical(
+    net: &NetClient,
+    domain: &str,
+    api_key: &str,
+    base_url: Option<&str>,
+) -> Vec<OriginCandidate> {
+    let key = api_key.trim();
+    let domain = norm_name(domain);
+    if key.is_empty() || domain.is_empty() {
+        return Vec::new();
+    }
+    let base = base_url
+        .unwrap_or("https://api.securitytrails.com")
+        .trim_end_matches('/');
+    let url = format!("{base}/v1/history/{domain}/dns/a");
+    let Ok(req) = NetRequest::get(&url, "cdn", Access::Passive) else {
+        return Vec::new();
+    };
+    let req = req
+        .header("accept", "application/json")
+        .header("APIKEY", key)
+        .timeout(Duration::from_secs(8))
+        .retries(0);
+    let Ok(resp) = net.send(req).await else {
+        return Vec::new();
+    };
+    if !resp.is_success() {
+        return Vec::new();
+    }
+    let Ok(body) = resp.text_limited(4 * 1024 * 1024).await else {
+        return Vec::new();
+    };
+    parse_securitytrails_history_ips(&body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -816,5 +997,61 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn otx_passive_dns_filters_and_ranks_historical_origin() {
+        let body = r#"{
+            "passive_dns": [
+                {"address": "93.184.216.34", "hostname": "ex.com.", "record_type": "A"},
+                {"address": "93.184.216.34", "hostname": "EX.COM", "record_type": "A"},
+                {"address": "10.0.0.1", "hostname": "ex.com", "record_type": "A"},
+                {"address": "192.0.2.99", "hostname": "other.ex.com", "record_type": "A"},
+                {"address": "93.184.216.34", "hostname": "ex.com", "record_type": "CNAME"}
+            ]
+        }"#;
+        let hist = parse_otx_passive_dns_ips(body, "ex.com");
+        assert_eq!(
+            hist,
+            vec![OriginCandidate {
+                ip: ip("93.184.216.34"),
+                source: OriginSource::Historical("otx".into()),
+            }]
+        );
+        let mut cands = hist;
+        cands.push(OriginCandidate {
+            ip: ip("93.184.216.34"),
+            source: OriginSource::Mx("mail.ex.com".into()),
+        });
+        let front = [ip("104.16.1.1")];
+        let an = rank_origin_candidates(&front, &cands);
+        assert_eq!(an.candidates.len(), 1);
+        assert!(an.candidates[0].reasons.contains(&"historical".to_string()));
+        assert!(an.candidates[0]
+            .reasons
+            .contains(&"multi_source".to_string()));
+        assert_eq!(an.candidates[0].score, 50);
+    }
+
+    #[test]
+    fn securitytrails_history_filters_and_ranks_origin() {
+        let body = r#"{
+            "records": [
+                {"values": [{"ip": "93.184.216.34"}, {"ip": "127.0.0.1"}]},
+                {"values": [{"ip": "93.184.216.34"}, {"ip": "192.168.1.1"}]}
+            ]
+        }"#;
+        let hist = parse_securitytrails_history_ips(body);
+        assert_eq!(
+            hist,
+            vec![OriginCandidate {
+                ip: ip("93.184.216.34"),
+                source: OriginSource::Historical("securitytrails".into()),
+            }]
+        );
+        let front = [ip("104.16.1.1")];
+        let an = rank_origin_candidates(&front, &hist);
+        assert_eq!(an.candidates.len(), 1);
+        assert!(an.candidates[0].reasons.contains(&"historical".to_string()));
     }
 }

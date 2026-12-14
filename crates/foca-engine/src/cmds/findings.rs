@@ -74,6 +74,40 @@ impl Engine {
         Self::finding_json(&db, &map, &f)
     }
 
+    pub(crate) fn finding_bulk_triage(&self, a: &Value) -> CmdResult {
+        let pid = self.project_arg(a)?;
+        let rule = req_str(a, "rule")?.trim().to_string();
+        if rule.is_empty() {
+            return Err(CmdError::new("bad_args", "empty rule"));
+        }
+        let status_raw = req_str(a, "status")?;
+        let _ = fstatus(status_raw)?;
+        let db = self.db(&pid)?;
+        let db = lock(&db);
+        let map = facts::assign_fids(&db)?;
+        let filter_hashes: Option<Vec<u64>> = a.get("ids").and_then(Value::as_array).map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_u64)
+                .filter_map(|seq| map.hash_of(seq))
+                .collect()
+        });
+        let changed_hashes = db.finding_bulk_triage(&rule, status_raw, filter_hashes.as_deref())?;
+        let mut updated_ids: Vec<u64> = changed_hashes
+            .iter()
+            .filter_map(|h| {
+                let seq = map.get(*h);
+                (seq > 0).then_some(seq)
+            })
+            .collect();
+        updated_ids.sort_unstable();
+        Ok(json!({
+            "rule": rule,
+            "status": status_raw,
+            "updated": updated_ids.len(),
+            "ids": updated_ids,
+        }))
+    }
+
     /// `finding_playbook { project, id, lang? }`: contextual remediation playbook for one finding.
     /// The full CVE list of a product version from the offline NVD table, one page at a time
     /// (`cve_list`, `docs/API.md`): `product` is `CveSummary.product` (CPE keys, comma
@@ -112,20 +146,7 @@ impl Engine {
         let db = lock(&db);
         let (h, map) = self.finding_hash(&db, a)?;
         let f = db.finding(h)?;
-        let docs = db.documents(true)?;
-        let doc_names: Vec<String> = f
-            .provenance
-            .docs
-            .iter()
-            .filter_map(|did| docs.iter().find(|d| d.doc.id == *did))
-            .map(|d| {
-                if d.doc.name.is_empty() {
-                    d.doc.url.clone().unwrap_or_default()
-                } else {
-                    d.doc.name.clone()
-                }
-            })
-            .collect();
+        let doc_names = db.doc_names_by_ids(&f.provenance.docs)?;
         let pb = foca_analysis::playbooks::for_finding(&f, &doc_names, &lang);
         let mut v = serde_json::to_value(pb)?;
         v["id"] = json!(map.get(f.id));

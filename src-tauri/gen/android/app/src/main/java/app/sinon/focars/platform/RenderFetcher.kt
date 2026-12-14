@@ -306,30 +306,46 @@ object RenderFetcher {
   /** Public wrapper for [WebScreenshotter] so all process WebViews share ProxyController state. */
   fun ensureProxy(p: String, deadline: Long): String? = applyProxy(p, deadline)
 
-  /** Applies a proxy to all WebViews of the process; returns `null` on success, otherwise the refusal reason. */
+  /** Applies a proxy to all WebViews of the process (ADR-0013); returns `null` on success, otherwise the refusal reason.
+   *  Always calls `clearProxyOverride` before `setProxyOverride` (Android API 34+ reliability) and NEVER registers `.addDirect()`. */
   private fun applyProxy(p: String, deadline: Long): String? {
-    val want = p.trim().replace("socks5h://", "socks5://").replace("socks4a://", "socks4://").ifEmpty { null }
+    val trimmed = p.trim()
+    val want = if (trimmed.isEmpty()) null else trimmed
+    if (want != null && (want.startsWith("socks5://", ignoreCase = true) || want.startsWith("socks5h://", ignoreCase = true))) {
+      return "WebView requires local HTTP->SOCKS5 loopback bridge (socks5h:// via ProxyBridge)"
+    }
     if (want == proxyApplied) return null
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-      return if (want == null) null else "WebView не поддерживает прокси: запрос напрямую не отправлен"
+      return if (want == null) null else "WebView PROXY_OVERRIDE not supported: direct request blocked"
     }
     val done = CountDownLatch(1)
     val fail = AtomicReference<String?>(null)
     main.post {
       try {
         val pc = ProxyController.getInstance()
-        if (want == null) pc.clearProxyOverride({ it.run() }) { done.countDown() }
-        else {
+        if (want == null) {
+          pc.clearProxyOverride({ it.run() }) { done.countDown() }
+        } else {
           val b = ProxyConfig.Builder().addProxyRule(want)
           RenderLogic.PROXY_BYPASS.forEach { b.addBypassRule(it) }
-          pc.setProxyOverride(b.build(), { it.run() }) { done.countDown() }
+          val cfg = b.build()
+          // Android API 34+: clearProxyOverride before setProxyOverride so rule updates always apply.
+          // Never register .addDirect() fallback (fail-closed OPSEC).
+          pc.clearProxyOverride({ it.run() }) {
+            try {
+              pc.setProxyOverride(cfg, { it.run() }) { done.countDown() }
+            } catch (e: Throwable) {
+              fail.set("WebView setProxyOverride: $e")
+              done.countDown()
+            }
+          }
         }
-      } catch (e: Throwable) { fail.set("прокси WebView: $e"); done.countDown() }
+      } catch (e: Throwable) { fail.set("WebView proxy: $e"); done.countDown() }
     }
     done.await(maxOf(1000L, minOf(10_000L, deadline - System.currentTimeMillis())), TimeUnit.MILLISECONDS)
     fail.get()?.let { FLog.w(it); return it }
     proxyApplied = want
-    FLog.i("render: прокси WebView ${want ?: "снят"}")
+    FLog.i("render: WebView proxy ${want ?: "cleared"}")
     return null
   }
 

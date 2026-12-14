@@ -112,6 +112,11 @@ pub struct Bridge {
     /// Last monitoring schedule handed to WorkManager (avoids calling Kotlin when nothing
     /// changed).
     monitor_sent: Mutex<String>,
+    /// Active project id of a running `project_reextract` job (for foreground notification and
+    /// Stop button in the notification shade).
+    reextract_project: Mutex<Option<String>>,
+    /// Local HTTP→SOCKS5 loopback bridge for Android WebView (ADR-0013).
+    proxy_bridge: Arc<Mutex<Option<foca_net::ProxyBridge>>>,
 }
 
 /// Tauri state: `State<'_, Shared>`.
@@ -160,11 +165,53 @@ impl KeyProvider for NativeKeys {
     }
 }
 
+/// Async proxy resolver for callers already inside a Tokio runtime (such as [`NativeRender::fetch`]),
+/// avoiding nested `block_on` panics.
+async fn resolve_webview_proxy_async(
+    slot: &Arc<Mutex<Option<foca_net::ProxyBridge>>>,
+    raw: &str,
+) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        *lock(slot) = None;
+        return Ok(String::new());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("socks5://") || lower.starts_with("socks5h://") {
+        let normalized = foca_net::tcp::normalize_proxy_url(trimmed).map_err(|e| e.to_string())?;
+        {
+            let guard = lock(slot);
+            if let Some(existing) = guard.as_ref() {
+                if existing.upstream() == normalized {
+                    return Ok(existing.http_url());
+                }
+            }
+        }
+        let bridge = foca_net::ProxyBridge::start(&normalized)
+            .await
+            .map_err(|e| e.to_string())?;
+        let url = bridge.http_url();
+        *lock(slot) = Some(bridge);
+        return Ok(url);
+    }
+    *lock(slot) = None;
+    Ok(trimmed.to_string())
+}
+
+/// Translates a configured proxy into a WebView-compatible HTTP proxy URL (ADR-0013) from sync threads.
+fn resolve_webview_proxy(
+    slot: &Arc<Mutex<Option<foca_net::ProxyBridge>>>,
+    raw: &str,
+) -> Result<String, String> {
+    tauri::async_runtime::block_on(resolve_webview_proxy_async(slot, raw))
+}
+
 // Hidden WebView for search engines with a JS challenge (Startpage, Brave, Mojeek): Kotlin
 // RenderFetcher.
 
 struct NativeRender {
     native: Arc<dyn Native>,
+    proxy_bridge: Arc<Mutex<Option<foca_net::ProxyBridge>>>,
 }
 
 impl foca_engine::RenderFetch for NativeRender {
@@ -173,14 +220,23 @@ impl foca_engine::RenderFetch for NativeRender {
         req: foca_engine::RenderRequest,
     ) -> foca_engine::BoxFuture<'a, Result<foca_engine::RenderPage, String>> {
         let native = self.native.clone();
+        let proxy_bridge = self.proxy_bridge.clone();
         Box::pin(async move {
-            let args = serde_json::to_value(&req).map_err(|e| e.to_string())?;
+            let mut args = serde_json::to_value(&req).map_err(|e| e.to_string())?;
+            if let Some(raw_proxy) = args
+                .get("proxy")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+            {
+                let bridged = resolve_webview_proxy_async(&proxy_bridge, &raw_proxy).await?;
+                args["proxy"] = Value::String(bridged);
+            }
             // The call blocks the thread until the script finishes (seconds to minutes), so keep it off
             // the engine runtime.
             let r = tauri::async_runtime::spawn_blocking(move || native.call("render_fetch", args))
                 .await
                 .map_err(|e| format!("render_fetch: {e}"))??;
-            serde_json::from_value(r).map_err(|e| format!("ответ render_fetch: {e}"))
+            serde_json::from_value(r).map_err(|e| format!("render_fetch reply: {e}"))
         })
     }
 }
@@ -257,6 +313,7 @@ impl foca_engine::ReportSigner for NativeSigner {
 
 struct NativeScreenshotter {
     native: Arc<dyn Native>,
+    proxy_bridge: Arc<Mutex<Option<foca_net::ProxyBridge>>>,
 }
 
 impl foca_engine::WebScreenshotter for NativeScreenshotter {
@@ -264,7 +321,15 @@ impl foca_engine::WebScreenshotter for NativeScreenshotter {
         &self,
         req: &foca_engine::ScreenshotRequest,
     ) -> Result<foca_engine::ScreenshotRaw, String> {
-        let args = serde_json::to_value(req).map_err(|e| e.to_string())?;
+        let mut args = serde_json::to_value(req).map_err(|e| e.to_string())?;
+        if let Some(raw_proxy) = args
+            .get("proxy")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+        {
+            let bridged = resolve_webview_proxy(&self.proxy_bridge, &raw_proxy)?;
+            args["proxy"] = Value::String(bridged);
+        }
         let r = self.native.call("web_screenshot", args)?;
         let luma_9x8 = r
             .get("luma_9x8")
@@ -339,6 +404,8 @@ pub fn init(app: AppHandle, native_slot: Arc<OnceLock<Arc<dyn Native>>>) -> Shar
         window_lost: AtomicBool::new(false),
         attached: AtomicBool::new(false),
         monitor_sent: Mutex::new(String::new()),
+        reextract_project: Mutex::new(None),
+        proxy_bridge: Arc::new(Mutex::new(None)),
     });
     alog!(
         "мост: нативный слой {}",
@@ -386,6 +453,7 @@ impl Bridge {
         let ui_render: Option<Arc<dyn foca_engine::RenderFetch>> = self.native.real().then(|| {
             Arc::new(NativeRender {
                 native: self.native.clone(),
+                proxy_bridge: self.proxy_bridge.clone(),
             }) as Arc<dyn foca_engine::RenderFetch>
         });
         let ui_signer: Option<Arc<dyn foca_engine::ReportSigner>> = self.native.real().then(|| {
@@ -397,6 +465,7 @@ impl Bridge {
             self.native.real().then(|| {
                 Arc::new(NativeScreenshotter {
                     native: self.native.clone(),
+                    proxy_bridge: self.proxy_bridge.clone(),
                 }) as Arc<dyn foca_engine::WebScreenshotter>
             });
         let keys: Arc<dyn KeyProvider> = if self.native.real() {
@@ -608,7 +677,7 @@ impl Bridge {
     /// Returns whether a scan is running or the service is held; the process must not exit.
     fn busy(&self) -> (bool, bool) {
         let scanning = self.engine.get().is_some_and(|e| e.is_scanning());
-        (scanning, lock(&self.svc).running)
+        (scanning, lock(&self.svc).is_running())
     }
 
     fn send(&self, m: Msg) {
@@ -660,13 +729,26 @@ impl Bridge {
                 }
                 r
             }
+            "project_reextract" => {
+                let project = args
+                    .get("project")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let r = tauri::async_runtime::block_on(engine.invoke(cmd, args));
+                if r.is_ok() && !project.is_empty() {
+                    *lock(&self.reextract_project) = Some(project.clone());
+                    self.service_begin(&project);
+                }
+                r
+            }
             _ => tauri::async_runtime::block_on(engine.invoke(cmd, args)),
         }
     }
 
     /// Starts the scan service with the project title (safe to call repeatedly).
     fn service_begin(&self, project: &str) {
-        if lock(&self.svc).running {
+        if lock(&self.svc).is_running() {
             return;
         }
         let title = self
@@ -674,7 +756,7 @@ impl Bridge {
             .unwrap_or_else(|| project.to_string());
         {
             let mut s = lock(&self.svc);
-            if s.running || !s.claim_start(title) {
+            if s.is_running() || !s.claim_start(title) {
                 return; // already started by the worker on `started`
             }
         }
@@ -1034,6 +1116,36 @@ impl Bridge {
                     self.service_update();
                 }
             }
+            "reextract" => {
+                let stage = ev["stage"].as_str().unwrap_or("");
+                let project = ev["project"].as_str().unwrap_or("");
+                if matches!(stage, "done" | "cancelled" | "yielded" | "error") {
+                    *lock(&self.reextract_project) = None;
+                    if !self.engine.get().is_some_and(|e| e.is_scanning()) {
+                        self.service_stop();
+                    }
+                } else {
+                    if !project.is_empty() {
+                        *lock(&self.reextract_project) = Some(project.to_string());
+                        self.service_begin(project);
+                    }
+                    let done = ev["done"].as_u64().unwrap_or(0);
+                    let total = ev["total"].as_u64().unwrap_or(0);
+                    let pct = (done.min(total) * 100)
+                        .checked_div(total)
+                        .unwrap_or(0)
+                        .min(100);
+                    let prog_ev = json!({
+                        "progress": pct,
+                        "stage": stage,
+                        "done": done,
+                        "total": total,
+                    });
+                    if lock(&self.svc).apply_progress(&prog_ev) {
+                        self.service_update();
+                    }
+                }
+            }
             // In-app update download: progress, ready and failure in the notification shade.
             "update" => {
                 let phase = ev["phase"].as_str().unwrap_or("");
@@ -1129,20 +1241,28 @@ impl Bridge {
         if kind == "service" {
             match ev.get("action").and_then(Value::as_str) {
                 Some("stop") => {
-                    // "Stop" in the notification.
+                    // "Stop" in the notification: cancels either the active scan or re-analysis.
                     if let Some(engine) = self.engine.get() {
-                        let r = tauri::async_runtime::block_on(
-                            engine.invoke("scan_stop", json!({ "reason": "user" })),
-                        );
-                        if r.is_err() || !engine.is_scanning() {
+                        if let Some(proj) = lock(&self.reextract_project).clone() {
+                            let _ = tauri::async_runtime::block_on(
+                                engine.invoke("reextract_cancel", json!({ "project": proj })),
+                            );
+                        }
+                        if engine.is_scanning() {
+                            let r = tauri::async_runtime::block_on(
+                                engine.invoke("scan_stop", json!({ "reason": "user" })),
+                            );
+                            if r.is_err() || !engine.is_scanning() {
+                                self.service_stop();
+                            }
+                        } else {
                             self.service_stop();
                         }
                     } else {
                         self.service_stop();
                     }
                 }
-                Some("timeout") => lock(&self.svc).running = false,
-                Some("destroyed") => lock(&self.svc).running = false,
+                Some(a @ ("timeout" | "destroyed")) => lock(&self.svc).on_service_event(a),
                 _ => {}
             }
         }
@@ -1191,6 +1311,47 @@ impl Bridge {
         if action.is_some() {
             self.emit_net(action);
         }
+        // Sync WebView ProxyController with local HTTP→SOCKS5 loopback bridge (ADR-0013).
+        let raw_proxy = {
+            let n = &s["net"];
+            if let Some(p) = n
+                .get("proxy")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+            {
+                p.to_string()
+            } else if n.get("proxy_on").and_then(Value::as_bool).unwrap_or(false) {
+                let addr = n
+                    .get("addr")
+                    .and_then(Value::as_str)
+                    .unwrap_or("127.0.0.1:9050")
+                    .trim();
+                if addr.is_empty() {
+                    String::new()
+                } else if addr.contains("://") {
+                    addr.to_string()
+                } else {
+                    match n.get("type").and_then(Value::as_str).unwrap_or("socks5") {
+                        "http" | "https" => format!("http://{addr}"),
+                        _ => format!("socks5h://{addr}"),
+                    }
+                }
+            } else {
+                String::new()
+            }
+        };
+        match resolve_webview_proxy(&self.proxy_bridge, &raw_proxy) {
+            Ok(webview_proxy) => {
+                if let Err(e) = self
+                    .native
+                    .call("webview_proxy_set", json!({ "proxy": webview_proxy }))
+                {
+                    awarn!("webview_proxy_set: {e}");
+                }
+            }
+            Err(e) => awarn!("proxy_bridge: {e}"),
+        }
         self.monitor_sync(s);
     }
 
@@ -1206,14 +1367,14 @@ impl Bridge {
             match a {
                 Action::Pause(r) => {
                     engine.pause(r);
-                    lock(&self.svc).paused = Some(r.to_string());
+                    lock(&self.svc).on_policy(Some(r));
                     if r == "mobile_cap" {
                         self.notify_mobile_cap(&engine);
                     }
                 }
                 Action::Resume => {
                     engine.resume();
-                    lock(&self.svc).paused = None;
+                    lock(&self.svc).on_policy(None);
                 }
                 Action::Stop(r) => {
                     if let Err(e) = tauri::async_runtime::block_on(
@@ -1265,7 +1426,9 @@ impl Bridge {
         match self.native.call("scan_service_start", p) {
             Ok(v) => {
                 let running = v.get("running").and_then(Value::as_bool).unwrap_or(true);
-                lock(&self.svc).running = running;
+                if !running {
+                    lock(&self.svc).on_service_event("failed");
+                }
                 if running {
                     alog!("сервис скана запущен");
                 } else {
@@ -1282,7 +1445,7 @@ impl Bridge {
     }
 
     fn service_update(&self) {
-        if !lock(&self.svc).running {
+        if !lock(&self.svc).is_running() {
             return;
         }
         let p = self.service_payload();
@@ -1292,7 +1455,7 @@ impl Bridge {
     }
 
     fn service_stop(&self) {
-        lock(&self.svc).running = false;
+        lock(&self.svc).on_service_event("stopped");
         alog!("сервис скана: стоп");
         if let Err(e) = self.native.call("scan_service_stop", json!({})) {
             awarn!("scan_service_stop: {e}");
@@ -1513,11 +1676,11 @@ mod service_tests {
         // `scan_start` pre-starts the service; the `started` event arrives while the native
         // call is still in flight and must not issue a second start.
         assert!(s.claim_start("a".into()));
-        assert!(s.running);
+        assert!(s.is_running());
         assert!(!s.claim_start("a".into()));
         assert_eq!(s.title, "a");
         // After a failed start or a stop the next scan claims it again.
-        s.running = false;
+        s.on_service_event("stopped");
         assert!(s.claim_start("b".into()));
     }
 }

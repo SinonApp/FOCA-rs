@@ -17,12 +17,20 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use ring::signature::{UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::CmdError;
+
+fn sig_lock() -> MutexGuard<'static, ()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+}
 
 /// Schema identifier of the signature bundles this build writes for its own feed
 /// ([`DEFAULT_FEED_URL`]): every table of [`TABLES`], including the ones 2.0.0-beta.3 does not
@@ -988,7 +996,8 @@ pub(crate) fn status_with_pubkey(
     pubkey_bytes: &[u8; 32],
     today: time::Date,
 ) -> SigStatus {
-    let prev_exists = previous_path(data_dir).is_file();
+    let prev_exists = verified_bundle_at(&previous_path(data_dir), pubkey_bytes)
+        .is_some_and(|b| newer_than_builtin(&b));
     match verified_bundle_at(&current_path(data_dir), pubkey_bytes) {
         Some(b) if newer_than_builtin(&b) => {
             make_status(data_dir, Some(&b), true, pubkey_bytes, Some(today))
@@ -1143,6 +1152,7 @@ pub(crate) fn import_bundle_with_pubkey(
     pubkey_bytes: &[u8; 32],
     today: time::Date,
 ) -> Result<SigStatus, CmdError> {
+    let _guard = sig_lock();
     let bundle = parse_bundle(bundle_json)?;
     verify_bundle(&bundle, pubkey_bytes)?;
     if !newer_than_builtin(&bundle) {
@@ -1172,7 +1182,10 @@ fn install(data_dir: &Path, bundle: &SigBundleV1) -> Result<(), CmdError> {
     let cur = current_path(data_dir);
     let prev = previous_path(data_dir);
     if cur.is_file() {
-        let _ = fs::copy(&cur, &prev);
+        let prev_tmp = dir.join("previous.json.tmp");
+        if fs::copy(&cur, &prev_tmp).is_ok() {
+            let _ = fs::rename(&prev_tmp, &prev);
+        }
     }
     let tmp = dir.join("current.json.tmp");
     let serialized =
@@ -1204,6 +1217,7 @@ pub fn apply_feed(
     pubkey_bytes: &[u8; 32],
     now: time::OffsetDateTime,
 ) -> Result<SigStatus, CmdError> {
+    let _guard = sig_lock();
     let mut check = LastCheck {
         at: crate::util::iso(now),
         outcome: String::new(),
@@ -1257,6 +1271,7 @@ pub(crate) fn rollback_with_pubkey(
     pubkey_bytes: &[u8; 32],
     today: time::Date,
 ) -> Result<SigStatus, CmdError> {
+    let _guard = sig_lock();
     let cur = current_path(data_dir);
     let prev = previous_path(data_dir);
     if prev.is_file() {

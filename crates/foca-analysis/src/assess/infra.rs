@@ -7,7 +7,7 @@
 //! Severity comes from the caller (the network crate decides it), except for the role boost.
 
 use foca_core::api::{self, FindingProvenance, FindingRel};
-use foca_core::{FindingStatus, Severity};
+use foca_core::{FindingConfidence, FindingStatus, FindingSurface, Severity};
 
 use crate::roles::{HostRoles, Role};
 
@@ -53,6 +53,7 @@ pub const RULES: &[InfraRule] = &[
     InfraRule { code: "m365_federated_adfs", category: "cloud", title: "Вход в Microsoft 365 через AD FS ({})", recommendation: "AD FS, цель подбора паролей: включить блокировку extranet lockout и MFA, следить за входами." },
     InfraRule { code: "origin_exposed", category: "cloud", title: "Возможный исходный IP за CDN: {}", recommendation: "Разрешить доступ к исходному серверу только с адресов CDN; сменить IP, если он раскрыт." },
     InfraRule { code: "ct_abandoned_subdomain", category: "dns", title: "Заброшенный поддомен по CT: {}", recommendation: "Удалить DNS-записи неиспользуемого поддомена и проверить возможность захвата (takeover)." },
+    InfraRule { code: "dns_private_ip", category: "dns", title: "DNS возвращает внутренний IP-адрес: {}", recommendation: "Убрать внутренние/частные IP-адреса (RFC 1918, RFC 4193, CGNAT) из публичного DNS и настроить split-horizon DNS." },
     InfraRule { code: "host_role_exposed", category: "hosts", title: "Доступен служебный хост: {}", recommendation: "Ограничить доступ к служебному хосту (VPN, фильтр по IP, аутентификация) или убрать его из публичного DNS." },
 ];
 
@@ -86,10 +87,28 @@ pub struct InfraFinding<'a> {
     pub tags: Vec<String>,
 }
 
+/// Target attack surface for an infrastructure finding category.
+pub fn surface_for_category(category: &str) -> FindingSurface {
+    match category {
+        "dns" => FindingSurface::Dns,
+        "cloud" => FindingSurface::Cloud,
+        "docs" | "people" => FindingSurface::Document,
+        _ => FindingSurface::Server,
+    }
+}
+
 /// Builds the finding; an unknown code gets a generic title so no issue is lost.
 pub fn finding(x: InfraFinding<'_>) -> api::Finding {
     let r = rule(x.code);
     let rid = rule_id(x.code);
+    let category = r.map(|r| r.category).unwrap_or("infra");
+    let surface = surface_for_category(category);
+    let confidence = match x.code {
+        "host_role_exposed" | "origin_exposed" if !x.active => FindingConfidence::Heuristic,
+        "ct_abandoned_subdomain" => FindingConfidence::Heuristic,
+        "dns_wildcard" => FindingConfidence::Likely,
+        _ => FindingConfidence::Confirmed,
+    };
     let title = match r {
         Some(r) => r.title.replacen("{}", x.object, 1),
         None => format!("{} ({})", x.code, x.object),
@@ -100,7 +119,9 @@ pub fn finding(x: InfraFinding<'_>) -> api::Finding {
         sev: x.sev,
         status: FindingStatus::New,
         host: x.host.to_string(),
-        category: r.map(|r| r.category).unwrap_or("infra").into(),
+        category: category.into(),
+        confidence,
+        surface,
         source: source_label(x.module).into(),
         module: x.module.into(),
         active: x.active,

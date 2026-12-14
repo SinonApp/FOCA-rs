@@ -406,6 +406,7 @@ pub fn build(mentions: &[Mention], scope: &Scope, default_scan: Option<&str>) ->
                     ip: None,
                     source: source.clone(),
                     docs: a.docs.len() as u32,
+                    ..Default::default()
                 });
                 if k == "server" && !fq_first.contains(name) {
                     hosts.push(Host {

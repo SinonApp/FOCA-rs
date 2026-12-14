@@ -148,6 +148,7 @@ pub(crate) fn signers(an: &[&DocFacts], out: &mut Vec<Draft>) {
     }
     for k in order {
         let (s, list) = &by[&k];
+        let pol = &crate::policy::SeverityPolicy::builtin().forensics;
         let personal = s.rnokpp.is_some() || s.email.is_some() || s.title.is_some();
         let n = list.len();
         let mut f = grouped_base(
@@ -159,9 +160,9 @@ pub(crate) fn signers(an: &[&DocFacts], out: &mut Vec<Draft>) {
                 ru_n(n, "документ", "документа", "документов")
             ),
             if personal {
-                Severity::Medium
+                pol.signer_personal_sev
             } else {
-                Severity::Info
+                pol.signer_org_sev
             },
         );
         f.category = "people";
@@ -184,6 +185,31 @@ pub(crate) fn signers(an: &[&DocFacts], out: &mut Vec<Draft>) {
             .collect();
         out.push(f);
     }
+}
+
+/// Drop prefix-truncated URLs from the same document (e.g. a line-wrapped PDF text URL when
+/// the full `/URI` annotation URL is also present).
+fn dedup_url_prefixes(lines: &mut Vec<String>, min_pwd_prefix: usize) {
+    let snapshot = lines.clone();
+    lines.retain(|line| {
+        let Some((doc, url)) = line.split_once(": ") else {
+            return true;
+        };
+        let trimmed = url.trim_end_matches('/');
+        if min_pwd_prefix > 0 {
+            if let Some((_, pwd)) = trimmed.rsplit_once("pwd=") {
+                if pwd.len() < min_pwd_prefix {
+                    return true;
+                }
+            }
+        }
+        !snapshot.iter().any(|other| {
+            other != line
+                && other.split_once(": ").is_some_and(|(od, ou)| {
+                    od == doc && ou.len() > trimmed.len() && ou.starts_with(trimmed)
+                })
+        })
+    });
 }
 
 /// Cloud links and URLs with tokens: one finding per destination (a URL with a credential) or
@@ -248,7 +274,12 @@ pub(crate) fn links(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Draft>
         } else {
             "Проверить, что по публичным ссылкам доступны только материалы, предназначенные для публикации."
         };
-        f.evidence = per_doc_lines(&g.lines);
+        let mut lines = g.lines.clone();
+        dedup_url_prefixes(&mut lines, 0);
+        if lines.is_empty() {
+            continue;
+        }
+        f.evidence = per_doc_lines(&lines);
         f.docs = docs_of(&g.docs);
         f.people = people_of(&g.docs);
         f.fields = vec!["links".into()];
@@ -302,8 +333,54 @@ pub(crate) fn meetings(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Dra
             }
         }
     }
+    let pol = crate::policy::SeverityPolicy::builtin();
+    let ann_keys: Vec<String> = order.iter().filter(|k| by[*k].2).cloned().collect();
+    let collapse_ann = pol.grouping.group_public_meetings && ann_keys.len() >= 2;
+    if collapse_ann {
+        let mut all_lines: Vec<String> = Vec::new();
+        let mut all_docs: Vec<&DocFacts> = Vec::new();
+        let mut legacy: Vec<u64> = Vec::new();
+        for k in &ann_keys {
+            let (lines, docs, _) = &by[k];
+            legacy.push(finding_id("doc.meeting_passcode", &format!("meeting|{k}")));
+            for l in lines {
+                if !all_lines.contains(l) {
+                    all_lines.push(l.clone());
+                }
+            }
+            for d in docs {
+                if !all_docs.iter().any(|x| x.id == d.id) {
+                    all_docs.push(*d);
+                    legacy.push(finding_id("doc.meeting_passcode", &d.key));
+                }
+            }
+        }
+        dedup_url_prefixes(&mut all_lines, 10);
+        let n = all_docs.len();
+        let mut f = grouped_base(
+            "doc.meeting_passcode",
+            "meeting|announcements".to_string(),
+            format!(
+                "Ссылка на онлайн-встречу со встроенным паролем: {}",
+                ru_n(n, "документ", "документа", "документов")
+            ),
+            pol.forensics.meeting_announcement_sev,
+        );
+        f.mitre = "T1213 · Data from Information Repositories";
+        f.description = "Публичное объявление содержит ссылки подключения к Zoom/Teams/Meet с паролем прямо в ссылке (pwd=): войти может любой читатель. Для открытого мероприятия это ожидаемо, но пароль ничего не защищает.".into();
+        f.recommendation = "Для открытых мероприятий включить регистрацию или зал ожидания; для закрытых встреч не публиковать ссылку с паролем.";
+        f.evidence = per_doc_lines(&all_lines);
+        f.docs = docs_of(&all_docs);
+        f.people = people_of(&all_docs);
+        f.fields = vec!["links".into()];
+        f.legacy = legacy;
+        out.push(f);
+    }
     for k in order {
         let (lines, docs, announcement) = &by[&k];
+        if collapse_ann && *announcement {
+            continue;
+        }
         let n = docs.len();
         let mut f = grouped_base(
             "doc.meeting_passcode",
@@ -313,9 +390,9 @@ pub(crate) fn meetings(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Dra
                 ru_n(n, "документ", "документа", "документов")
             ),
             if *announcement {
-                Severity::Low
+                pol.forensics.meeting_announcement_sev
             } else {
-                Severity::Medium
+                pol.forensics.meeting_private_sev
             },
         );
         f.mitre = "T1213 · Data from Information Repositories";
@@ -325,7 +402,9 @@ pub(crate) fn meetings(per_doc: &[(&DocFacts, Vec<&LinkHit>)], out: &mut Vec<Dra
             "Документ содержит ссылки подключения к Zoom/Teams/Meet с паролем прямо в ссылке (pwd=): посторонний может войти на встречу.".into()
         };
         f.recommendation = "Для открытых мероприятий включить регистрацию или зал ожидания; для закрытых встреч не публиковать ссылку с паролем.";
-        f.evidence = per_doc_lines(lines);
+        let mut lines = lines.clone();
+        dedup_url_prefixes(&mut lines, 10);
+        f.evidence = per_doc_lines(&lines);
         f.docs = docs_of(docs);
         f.people = people_of(docs);
         f.fields = vec!["links".into()];
@@ -362,6 +441,8 @@ pub(crate) fn unlicensed(an: &[&DocFacts], out: &mut Vec<Draft>) {
             Severity::Low,
         );
         f.category = "sw";
+        f.surface = foca_core::FindingSurface::Workstation;
+        f.confidence = foca_core::FindingConfidence::Likely;
         f.source = "ПО → EOL";
         f.module = "analysis";
         f.mitre = "T1592.002 · Gather Victim Host Information: Software";
@@ -381,7 +462,6 @@ pub(crate) fn unlicensed(an: &[&DocFacts], out: &mut Vec<Draft>) {
 pub(crate) fn pii_title(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "rnokpp" => "РНОКПП (ІПН) физлица в документе",
-        "edrpou" => "Код ЄДРПОУ в документе",
         "iban" => "Номер счёта IBAN в документе",
         "card" => "Номер банковской карты в документе",
         "passport" => "Серия и номер паспорта в документе",
@@ -423,27 +503,212 @@ fn pii_values(p: &PiiFound) -> Vec<String> {
 }
 
 fn digits(s: &str) -> String {
-    s.chars().filter(char::is_ascii_alphanumeric).collect()
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// The sample line that holds `value` (formatting such as spaces ignored), else the first.
+/// The sample line that holds `value` (formatting such as spaces ignored).
+/// Never falls back to an unrelated sample (which would attribute a different value's context
+/// to a shared-value finding).
 fn sample_for<'a>(p: &'a PiiFound, value: &str) -> Option<&'a str> {
+    let needle = digits(value);
+    if needle.is_empty() {
+        return None;
+    }
     p.samples
         .iter()
-        .find(|s| digits(s).contains(value))
-        .or(p.samples.first())
+        .find(|s| digits(s).contains(&needle))
         .map(String::as_str)
 }
 
-/// Personal data: one finding per value seen in two or more documents; values found in one
-/// document stay in that document's finding (one per kind, as before).
+/// Personal data: groups noisy/non-bulk PII (phones, non-bulk RNOKPP/IBAN across multiple
+/// documents) into project summaries per `signatures/severity_policy.toml`, while keeping
+/// high-severity/bulk leaks and single-document findings clearly visible.
 pub(crate) fn pii(an: &[&DocFacts], out: &mut Vec<Draft>) {
-    // (kind, value) -> documents with their summary
+    let pol = crate::policy::SeverityPolicy::builtin();
+    let mut skip_grouped_kinds: std::collections::BTreeSet<&str> =
+        std::collections::BTreeSet::new();
+
+    // 1. Group phones across documents into one Low summary finding.
+    if pol.grouping.group_phones {
+        let phone_docs: Vec<(&DocFacts, &PiiFound)> = an
+            .iter()
+            .flat_map(|d| {
+                d.fx.pii
+                    .iter()
+                    .filter(|p| p.kind == "phone")
+                    .map(move |p| (*d, p))
+            })
+            .collect();
+        if phone_docs.len() >= 2 {
+            skip_grouped_kinds.insert("phone");
+            let n = phone_docs.len();
+            let total_vals: usize = {
+                let mut s = std::collections::BTreeSet::new();
+                for (_, p) in &phone_docs {
+                    for v in pii_values(p) {
+                        s.insert(v);
+                    }
+                }
+                s.len()
+            };
+            let mut f = Draft::new(
+                "pii",
+                "project|phone",
+                format!(
+                    "Номера телефонов в {}",
+                    ru_n(n, "документе", "документах", "документах")
+                ),
+                pol.pii.phone_sev,
+            );
+            f.source = "Персональные данные";
+            f.module = "pii";
+            f.category = "people";
+            f.mitre = "T1213 · Data from Information Repositories";
+            f.description = format!(
+                "В {} найдены телефонные номера (уникальных: {}). Проверьте, какие номера не являются публичными контактами.",
+                ru_n(n, "документе", "документах", "документах"),
+                if total_vals > 0 { total_vals } else { n }
+            );
+            f.recommendation = "Удалить личные номера телефонов из публикуемых документов (обезличить), оставив только официальные публичные контакты.";
+            let lines: Vec<String> = phone_docs
+                .iter()
+                .map(|(d, p)| {
+                    let s = p
+                        .samples
+                        .first()
+                        .map(String::as_str)
+                        .or_else(|| p.values.first().map(String::as_str))
+                        .unwrap_or("");
+                    format!("{}: {}", d.name, s)
+                })
+                .collect();
+            f.evidence = per_doc_lines(&lines);
+            let docs: Vec<&DocFacts> = phone_docs.iter().map(|(d, _)| *d).collect();
+            f.docs = docs_of(&docs);
+            f.fields = uniq_fields(phone_docs.iter().map(|(_, p)| p.location.clone()));
+            f.tags = if phone_docs
+                .iter()
+                .any(|(d, _)| d.fx.ocr_confidence.is_some())
+            {
+                vec!["pii", "ocr"]
+            } else {
+                vec!["pii"]
+            };
+            for (d, p) in &phone_docs {
+                f.legacy
+                    .push(finding_id("pii", &format!("{}|phone", d.key)));
+                for v in pii_values(p) {
+                    let lid = finding_id("pii", &format!("phone|{v}"));
+                    if !f.legacy.contains(&lid) {
+                        f.legacy.push(lid);
+                    }
+                }
+            }
+            out.push(f);
+        }
+    }
+
+    // 2. Group non-bulk RNOKPP / IBAN (below bulk threshold, not High/Critical) across multiple
+    //    documents into one summary finding per kind so repeated values never duplicate.
+    if pol.grouping.group_non_bulk_pii {
+        for (kind, title_prefix) in [
+            ("rnokpp", "РНОКПП (ІПН) физлиц"),
+            ("iban", "Номера счетов IBAN"),
+        ] {
+            let entries: Vec<(&DocFacts, &PiiFound)> = an
+                .iter()
+                .flat_map(|d| {
+                    d.fx.pii
+                        .iter()
+                        .filter(|p| {
+                            p.kind == kind && !matches!(p.sev, Severity::High | Severity::Critical)
+                        })
+                        .map(move |p| (*d, p))
+                })
+                .collect();
+            if entries.len() >= 2 {
+                skip_grouped_kinds.insert(kind);
+                let n = entries.len();
+                let sev = entries
+                    .iter()
+                    .map(|(_, p)| p.sev)
+                    .min()
+                    .unwrap_or(Severity::Low);
+                let total_vals: usize = {
+                    let mut s = std::collections::BTreeSet::new();
+                    for (_, p) in &entries {
+                        for v in pii_values(p) {
+                            s.insert(v);
+                        }
+                    }
+                    s.len()
+                };
+                let mut f = Draft::new(
+                    "pii",
+                    format!("project|{kind}"),
+                    format!(
+                        "{title_prefix} в {}",
+                        ru_n(n, "документе", "документах", "документах")
+                    ),
+                    sev,
+                );
+                f.source = "Персональные данные";
+                f.module = "pii";
+                f.category = "people";
+                f.mitre = "T1213 · Data from Information Repositories";
+                f.description = format!(
+                    "В {} найдено значений: {}. Значения проверены по контрольным суммам, где это возможно.",
+                    ru_n(n, "документе", "документах", "документах"),
+                    if total_vals > 0 { total_vals } else { n }
+                );
+                f.recommendation = "Удалить персональные данные из публикуемых документов (обезличить) или убрать документы; оценить уведомление владельцев данных.";
+                let lines: Vec<String> = entries
+                    .iter()
+                    .map(|(d, p)| {
+                        let s = p
+                            .samples
+                            .first()
+                            .map(String::as_str)
+                            .or_else(|| p.values.first().map(String::as_str))
+                            .unwrap_or("");
+                        format!("{}: {}", d.name, s)
+                    })
+                    .collect();
+                f.evidence = per_doc_lines(&lines);
+                let docs: Vec<&DocFacts> = entries.iter().map(|(d, _)| *d).collect();
+                f.docs = docs_of(&docs);
+                f.fields = uniq_fields(entries.iter().map(|(_, p)| p.location.clone()));
+                f.tags = if entries.iter().any(|(d, _)| d.fx.ocr_confidence.is_some()) {
+                    vec!["pii", "ocr"]
+                } else {
+                    vec!["pii"]
+                };
+                for (d, p) in &entries {
+                    f.legacy
+                        .push(finding_id("pii", &format!("{}|{kind}", d.key)));
+                    for v in pii_values(p) {
+                        let lid = finding_id("pii", &format!("{kind}|{v}"));
+                        if !f.legacy.contains(&lid) {
+                            f.legacy.push(lid);
+                        }
+                    }
+                }
+                out.push(f);
+            }
+        }
+    }
+
+    // (kind, value) -> documents with their summary (remaining kinds & bulk High/Critical docs)
     let mut by: BTreeMap<(String, String), Vec<(&DocFacts, &PiiFound)>> = BTreeMap::new();
     let mut vals: BTreeMap<(u64, String), Vec<String>> = BTreeMap::new();
+    let already_grouped = |p: &PiiFound| {
+        (p.kind == "phone" && skip_grouped_kinds.contains("phone"))
+            || (skip_grouped_kinds.contains(p.kind.as_str())
+                && !matches!(p.sev, Severity::High | Severity::Critical))
+    };
     for d in an {
         for p in &d.fx.pii {
-            if pii_title(&p.kind).is_none() {
+            if pii_title(&p.kind).is_none() || already_grouped(p) {
                 continue;
             }
             let v = pii_values(p);
@@ -453,13 +718,21 @@ pub(crate) fn pii(an: &[&DocFacts], out: &mut Vec<Draft>) {
                     e.push((d, p));
                 }
             }
-            vals.insert((d.id, p.kind.clone()), v);
+            let slot = vals.entry((d.id, p.kind.clone())).or_default();
+            for x in v {
+                if !slot.contains(&x) {
+                    slot.push(x);
+                }
+            }
         }
     }
     let shared: BTreeMap<&(String, String), &Vec<(&DocFacts, &PiiFound)>> =
         by.iter().filter(|(_, v)| v.len() >= 2).collect();
     for d in an {
         for p in &d.fx.pii {
+            if already_grouped(p) {
+                continue;
+            }
             let Some(title) = pii_title(&p.kind) else {
                 continue;
             };
@@ -474,14 +747,14 @@ pub(crate) fn pii(an: &[&DocFacts], out: &mut Vec<Draft>) {
             if !v.is_empty() && own.is_empty() {
                 continue;
             }
-            out.push(pii_doc_draft(
-                d,
-                p,
-                title,
-                own.len().max(1) as u32,
-                &v,
-                &own,
-            ));
+            let mut draft = pii_doc_draft(d, p, title, own.len().max(1) as u32, &v, &own);
+            // A merged finding of these values (2+ documents) that fell back to this single
+            // document finding hands its triage over (filtered to stored ids at finalize).
+            draft.legacy.extend(
+                v.iter()
+                    .map(|x| finding_id("pii", &format!("{}|{x}", p.kind))),
+            );
+            out.push(draft);
         }
     }
     for ((kind, value), list) in shared {
@@ -678,6 +951,380 @@ pub(crate) fn join_revisions(drafts: &mut Vec<Draft>) {
     *drafts = keep;
 }
 
+/// Collapses repetitive 1-per-doc findings into one project-level summary finding per rule,
+/// preserving every absorbed per-doc ID in `legacy` so existing triage carries over.
+fn collapse_matching<F>(
+    drafts: &mut Vec<Draft>,
+    by_id: &BTreeMap<u64, &DocFacts>,
+    pred: F,
+    key: &str,
+    title_fn: impl FnOnce(usize) -> String,
+) where
+    F: Fn(&Draft) -> bool,
+{
+    let count = drafts.iter().filter(|d| pred(d)).count();
+    if count < 2 {
+        return;
+    }
+    let mut matched: Vec<Draft> = Vec::with_capacity(count);
+    let mut rest: Vec<Draft> = Vec::with_capacity(drafts.len() - count);
+    for d in std::mem::take(drafts) {
+        if pred(&d) {
+            matched.push(d);
+        } else {
+            rest.push(d);
+        }
+    }
+    let first = &matched[0];
+    let sev = matched.iter().map(|d| d.sev).min().unwrap_or(first.sev);
+    let mut docs: Vec<u64> = matched
+        .iter()
+        .flat_map(|d| d.docs.iter().copied())
+        .collect();
+    docs.sort_unstable();
+    docs.dedup();
+    let n = docs.len().max(matched.len());
+    let mut g = Draft::new(first.rule, key.to_string(), title_fn(n), sev);
+    g.category = first.category;
+    g.surface = first.surface;
+    g.confidence = first.confidence;
+    g.source = first.source;
+    g.module = first.module;
+    g.mitre = first.mitre;
+    g.cvss = first.cvss.map(|_| super::draft::band_cvss(sev));
+    g.description = first.description.clone();
+    g.recommendation = first.recommendation;
+    let mut lines: Vec<String> = Vec::new();
+    for d in &matched {
+        let head = d.evidence.lines().next().unwrap_or("").trim();
+        let doc_name = d
+            .docs
+            .first()
+            .and_then(|id| by_id.get(id))
+            .map(|df| df.name.as_str());
+        let line = match (doc_name, head.is_empty()) {
+            (Some(nm), false) => format!("{nm}: {head}"),
+            (Some(nm), true) => nm.to_string(),
+            (None, false) => format!("{} — {head}", d.title),
+            (None, true) => d.title.clone(),
+        };
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+        for p in &d.people {
+            if !g.people.contains(p) && g.people.len() < 20 {
+                g.people.push(p.clone());
+            }
+        }
+        for f in &d.fields {
+            if !g.fields.contains(f) {
+                g.fields.push(f.clone());
+            }
+        }
+        for t in &d.tags {
+            if !g.tags.contains(t) {
+                g.tags.push(*t);
+            }
+        }
+        g.legacy.push(finding_id(d.rule, &d.key));
+        g.legacy.extend(d.legacy.iter().copied());
+    }
+    g.evidence = per_doc_lines(&lines);
+    g.docs = docs;
+    rest.push(g);
+    *drafts = rest;
+}
+
+/// Groups repetitive per-document findings across the project according to
+/// `signatures/severity_policy.toml`.
+pub(crate) fn group_project_noise(drafts: &mut Vec<Draft>, by_id: &BTreeMap<u64, &DocFacts>) {
+    let grp = &crate::policy::SeverityPolicy::builtin().grouping;
+    if grp.group_hidden_content_low {
+        collapse_matching(
+            drafts,
+            by_id,
+            |d| d.rule == "doc.hidden_content" && d.sev == Severity::Low && d.docs.len() == 1,
+            "project",
+            |n| {
+                format!(
+                    "Скрытый текст и скрытые строки/столбцы: {}",
+                    ru_n(n, "документ", "документа", "документов")
+                )
+            },
+        );
+    }
+    if grp.group_hidden_sheets {
+        collapse_matching(
+            drafts,
+            by_id,
+            |d| d.rule == "hidden-sheets" && d.sev == Severity::Low && d.docs.len() == 1,
+            "project",
+            |n| {
+                format!(
+                    "Скрытые листы в таблицах: {}",
+                    ru_n(n, "документ", "документа", "документов")
+                )
+            },
+        );
+    }
+    if grp.group_reviewer_comments {
+        collapse_matching(
+            drafts,
+            by_id,
+            |d| d.rule == "revisions" && d.sev == Severity::Low && d.docs.len() == 1,
+            "project|comments",
+            |n| {
+                format!(
+                    "Комментарии рецензентов: {}",
+                    ru_n(n, "документ", "документа", "документов")
+                )
+            },
+        );
+    }
+    if grp.group_pdf_revision_authors {
+        collapse_matching(
+            drafts,
+            by_id,
+            |d| d.rule == "doc.pdf_revision_authors" && d.docs.len() == 1,
+            "project",
+            |n| {
+                format!(
+                    "Разные авторы или программы в ревизиях PDF: {}",
+                    ru_n(n, "документ", "документа", "документов")
+                )
+            },
+        );
+    }
+    if grp.group_macros {
+        collapse_matching(
+            drafts,
+            by_id,
+            |d| d.rule == "macros" && d.docs.len() == 1,
+            "project",
+            |n| {
+                format!(
+                    "Документы с макросами VBA: {}",
+                    ru_n(n, "документ", "документа", "документов")
+                )
+            },
+        );
+    }
+}
+
+fn docx_pdf_stem(name: &str) -> Option<(bool, String)> {
+    let low = name.trim().to_ascii_lowercase();
+    if let Some(stem) = low.strip_suffix(".docx") {
+        (!stem.is_empty()).then(|| (true, stem.to_string()))
+    } else if let Some(stem) = low.strip_suffix(".pdf") {
+        (!stem.is_empty()).then(|| (false, stem.to_string()))
+    } else {
+        None
+    }
+}
+
+fn canonical_pair_rule(rule: &str) -> &str {
+    match rule {
+        "revisions" | "pdf-revisions" => "revisions",
+        other => other,
+    }
+}
+
+/// Merges per-document findings belonging to a DOCX+PDF pair with a matching filename stem (and
+/// compatible content/rule) into one combined finding.
+pub fn merge_docx_pdf_findings(
+    findings: &mut Vec<foca_core::api::Finding>,
+    docs: &[DocFacts],
+    prev: &BTreeMap<u64, crate::PrevFinding>,
+) -> Vec<u64> {
+    use std::collections::BTreeSet;
+
+    let mut stems: BTreeMap<String, (bool, bool, BTreeSet<u64>)> = BTreeMap::new();
+    let mut doc_stem: BTreeMap<u64, String> = BTreeMap::new();
+    let mut doc_name: BTreeMap<u64, String> = BTreeMap::new();
+    for d in docs {
+        doc_name.insert(d.id, d.name.clone());
+        if let Some((is_docx, stem)) = docx_pdf_stem(&d.name) {
+            let entry = stems.entry(stem.clone()).or_default();
+            if is_docx {
+                entry.0 = true;
+            } else {
+                entry.1 = true;
+            }
+            entry.2.insert(d.id);
+            doc_stem.insert(d.id, stem);
+        }
+    }
+    let paired_stems: BTreeSet<String> = stems
+        .into_iter()
+        .filter_map(|(stem, (has_docx, has_pdf, ids))| {
+            (has_docx && has_pdf && ids.len() >= 2).then_some(stem)
+        })
+        .collect();
+    if paired_stems.is_empty() {
+        return Vec::new();
+    }
+
+    type PairKey = (String, String);
+    let mut groups: BTreeMap<PairKey, Vec<usize>> = BTreeMap::new();
+    for (i, f) in findings.iter().enumerate() {
+        let doc_id = if f.provenance.docs.len() == 1 {
+            Some(f.provenance.docs[0])
+        } else if f.provenance.docs.is_empty() {
+            f.doc
+        } else {
+            None
+        };
+        let Some(did) = doc_id else { continue };
+        let Some(stem) = doc_stem.get(&did) else {
+            continue;
+        };
+        if !paired_stems.contains(stem) {
+            continue;
+        }
+        groups
+            .entry((
+                stem.clone(),
+                canonical_pair_rule(&f.provenance.rule).to_string(),
+            ))
+            .or_default()
+            .push(i);
+    }
+
+    let mut drop_idx: BTreeSet<usize> = BTreeSet::new();
+    let mut add = Vec::new();
+    let mut absorbed: Vec<u64> = Vec::new();
+    for ((stem, canon_rule), idxs) in groups {
+        if idxs.len() < 2 {
+            continue;
+        }
+        let mut members: Vec<foca_core::api::Finding> =
+            idxs.iter().map(|&i| findings[i].clone()).collect();
+        let distinct_exts: BTreeSet<bool> = members
+            .iter()
+            .filter_map(|f| f.doc.or_else(|| f.provenance.docs.first().copied()))
+            .filter_map(|id| doc_name.get(&id))
+            .filter_map(|n| docx_pdf_stem(n).map(|(is_docx, _)| is_docx))
+            .collect();
+        if distinct_exts.len() < 2 {
+            continue;
+        }
+        members.sort_by(|a, b| b.sev.rank().cmp(&a.sev.rank()).then(a.title.cmp(&b.title)));
+        let member_ids: Vec<u64> = members.iter().map(|f| f.id).collect();
+        let mut merged = members[0].clone();
+        merged.id = finding_id(
+            &merged.provenance.rule,
+            &format!("pair:{stem}:{canon_rule}"),
+        );
+        let mut ev = Vec::new();
+        for f in &members {
+            let fname = f
+                .doc
+                .or_else(|| f.provenance.docs.first().copied())
+                .and_then(|id| doc_name.get(&id))
+                .cloned()
+                .unwrap_or_default();
+            if !f.evidence.is_empty() {
+                if fname.is_empty() {
+                    ev.push(f.evidence.clone());
+                } else {
+                    ev.push(format!("[{fname}]\n{}", f.evidence));
+                }
+            }
+        }
+        if !ev.is_empty() {
+            merged.evidence = ev.join("\n\n");
+        }
+        let mut all_names = Vec::new();
+        for f in &members {
+            for &did in &f.provenance.docs {
+                if !merged.provenance.docs.contains(&did) {
+                    merged.provenance.docs.push(did);
+                }
+                if !merged.rel.docs.contains(&did) {
+                    merged.rel.docs.push(did);
+                }
+                if let Some(nm) = doc_name.get(&did) {
+                    if !all_names.contains(nm) {
+                        all_names.push(nm.clone());
+                    }
+                }
+            }
+            for t in &f.tags {
+                if !merged.tags.contains(t) {
+                    merged.tags.push(t.clone());
+                }
+            }
+            for p in &f.rel.people {
+                if !merged.rel.people.contains(p) {
+                    merged.rel.people.push(p.clone());
+                }
+            }
+            for fld in &f.provenance.fields {
+                if !merged.provenance.fields.contains(fld) {
+                    merged.provenance.fields.push(fld.clone());
+                }
+            }
+            if f.confidence > merged.confidence {
+                merged.confidence = f.confidence;
+            }
+        }
+        merged.provenance.docs.sort_unstable();
+        merged.rel.docs.sort_unstable();
+        if all_names.len() >= 2 && !merged.title.contains(&all_names[1]) {
+            if let Some(first) = all_names
+                .first()
+                .filter(|n| merged.title.contains(n.as_str()))
+            {
+                merged.title = merged.title.replacen(
+                    first.as_str(),
+                    &format!("{first} + {}", all_names[1]),
+                    1,
+                );
+            } else if let Some(stem) = merged.title.strip_suffix(')') {
+                merged.title = format!("{stem} + {})", all_names[1]);
+            } else {
+                merged.title = format!("{} + {}", merged.title, all_names[1]);
+            }
+        }
+        if let Some(p) = member_ids
+            .iter()
+            .chain(std::iter::once(&merged.id))
+            .filter_map(|id| prev.get(id))
+            .find(|p| p.status != foca_core::FindingStatus::New)
+            .or_else(|| prev.get(&merged.id))
+        {
+            merged.status = match p.status {
+                foca_core::FindingStatus::Fixed => foca_core::FindingStatus::New,
+                s => s,
+            };
+        }
+        for id in member_ids {
+            if id != merged.id && prev.contains_key(&id) && !absorbed.contains(&id) {
+                absorbed.push(id);
+            }
+        }
+        drop_idx.extend(idxs);
+        add.push(merged);
+    }
+
+    if drop_idx.is_empty() {
+        return Vec::new();
+    }
+    let mut i = 0usize;
+    findings.retain(|_| {
+        let keep = !drop_idx.contains(&i);
+        i += 1;
+        keep
+    });
+    for m in add {
+        absorbed.retain(|id| *id != m.id);
+        if !findings.iter().any(|x| x.id == m.id) {
+            findings.push(m);
+        }
+    }
+    absorbed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -723,23 +1370,20 @@ mod tests {
         let an: Vec<&DocFacts> = docs.iter().collect();
         let mut out = Vec::new();
         pii(&an, &mut out);
-        // one joined finding for the shared value, one per-document for the own value of d3
+        // Non-bulk RNOKPP across multiple documents collapses into 1 summary finding (no duplicate cards)
         assert_eq!(
             out.len(),
-            2,
+            1,
             "{:?}",
             out.iter().map(|d| &d.title).collect::<Vec<_>>()
         );
-        let g = out.iter().find(|d| d.docs.len() == 3).unwrap();
-        assert_eq!(g.title, "Один РНОКПП (ІПН) физлица в 3 документах");
+        let g = &out[0];
+        assert_eq!(g.title, "РНОКПП (ІПН) физлиц в 3 документах");
+        assert_eq!(g.docs, vec![1, 2, 3]);
         assert_eq!(g.evidence.lines().count(), 3);
         assert!(g.evidence.contains("d2.pdf: код 3012345678"));
-        assert_eq!(g.legacy.len(), 3);
-        let own = out.iter().find(|d| d.docs == vec![3]).unwrap();
-        assert!(own.description.contains("значений: 1"));
-        assert!(own.evidence.contains("3087654321") && !own.evidence.contains(shared));
-        // a value seen once keeps the old per-document key, so its triage stays
-        assert_eq!(own.key, "k3|rnokpp");
+        assert!(g.description.contains("значений: 2"));
+        assert!(g.legacy.len() >= 3);
     }
 
     #[test]
@@ -764,7 +1408,7 @@ mod tests {
         pii(&an, &mut out);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].docs, vec![1, 2]);
-        assert!(out[0].title.starts_with("Один РНОКПП"));
+        assert!(out[0].title.starts_with("РНОКПП (ІПН) физлиц"));
     }
 
     #[test]
@@ -792,7 +1436,7 @@ mod tests {
         scans(&an, &mut out);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].docs.len(), 4);
-        assert_eq!(out[0].sev, Severity::Medium);
+        assert_eq!(out[0].sev, Severity::Low);
         assert!(out[0].title.contains("4 документа"));
         let s = &out[1];
         assert_eq!(s.title, "Сканы без текстового слоя: 3 документа");

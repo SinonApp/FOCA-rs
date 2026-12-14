@@ -332,11 +332,18 @@ fn extract_embedded(bytes: &[u8], name: &str, ctx: &Ctx) -> Option<Result<Metada
     Some(extract_ctx(bytes, Some(name), ctx))
 }
 
+/// Maximum nesting depth of CMS SignedData wrappers (КЕП).
+const MAX_CMS_DEPTH: u32 = 4;
+
 fn extract_ctx(bytes: &[u8], name_hint: Option<&str>, ctx: &Ctx) -> Result<Metadata, MetaError> {
     // a CMS SignedData wrapper (КЕП): the document inside is parsed as the document itself,
     // the signer's certificate goes to its signatures
     if let Some((cms, inner)) = formats::signature::cms_wrapper(bytes) {
-        let mut meta = extract_ctx(&inner, name_hint, ctx)?;
+        if ctx.depth >= MAX_CMS_DEPTH || !ctx.can_descend() {
+            return Err(MetaError::TooDeep("вложенные CMS-обёртки".into()));
+        }
+        ctx.spend(inner.len() as u64)?;
+        let mut meta = extract_ctx(&inner, name_hint, &ctx.nested())?;
         let mut s = formats::signature::from_cms(foca_core::SignatureKind::Cms, "cms", &cms);
         s.digest_valid = cms.digest_matches(&[&inner]);
         meta.signatures.push(s);
@@ -399,14 +406,23 @@ fn extract_ctx(bytes: &[u8], name_hint: Option<&str>, ctx: &Ctx) -> Result<Metad
         DocFormat::Kml => geo::extract_kml(bytes, ctx)?,
         DocFormat::Kmz => geo::extract_kmz(bytes, ctx)?,
         DocFormat::Gpx => geo::extract_gpx(bytes, ctx)?,
+        DocFormat::GeoJson => geo::extract_geojson(bytes, ctx)?,
+        DocFormat::Step => cad::extract_step(bytes, ctx)?,
         DocFormat::SourceMap => dev::extract_sourcemap(bytes)?,
         DocFormat::Ipynb => dev::extract_notebook(bytes)?,
+        DocFormat::Har => dev::extract_har(bytes)?,
+        DocFormat::Sqlite => dev::extract_sqlite(bytes)?,
+        DocFormat::Access => dev::extract_access(bytes)?,
+        DocFormat::Torrent => dev::extract_torrent(bytes)?,
         DocFormat::Rtf => rtf::extract(bytes, ctx)?,
         DocFormat::Gif | DocFormat::Webp | DocFormat::Jxl | DocFormat::Jp2 => {
             raster::extract(bytes, format, ctx)?
         }
         DocFormat::Raw => raw::extract(bytes, ctx)?,
         DocFormat::Txt => formats::text::plain::extract(bytes),
+        DocFormat::Cert => formats::signature::cert::extract(bytes)?,
+        DocFormat::Mbox => formats::mail::mbox::extract(bytes, ctx)?,
+        DocFormat::Xps => formats::pdf::xps::extract(bytes, ctx)?,
         DocFormat::Unknown => return Err(MetaError::Unsupported("неизвестная сигнатура".into())),
     };
     meta.format = format;
@@ -440,9 +456,14 @@ pub fn text(bytes: &[u8], limits: &Limits) -> Result<String, MetaError> {
 fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
     // the text of a КЕП wrapper is the text of the signed document inside
     if let Some((_, inner)) = formats::signature::cms_wrapper(bytes) {
-        return text_ctx(&inner, ctx);
+        if ctx.depth >= MAX_CMS_DEPTH || !ctx.can_descend() {
+            return Err(MetaError::TooDeep("вложенные CMS-обёртки".into()));
+        }
+        ctx.spend(inner.len() as u64)?;
+        return text_ctx(&inner, &ctx.nested());
     }
-    match detect(bytes) {
+    let fmt = detect(bytes);
+    match fmt {
         DocFormat::Docx | DocFormat::Xlsx | DocFormat::Pptx => ooxml::text(bytes, ctx),
         DocFormat::Odt | DocFormat::Ods | DocFormat::Odp | DocFormat::Odg | DocFormat::Sxw => {
             odf::text(bytes, ctx)
@@ -452,7 +473,7 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         DocFormat::Rdp | DocFormat::Ica => Ok(util::decode_text(bytes)),
         DocFormat::Doc | DocFormat::Xls | DocFormat::Ppt | DocFormat::Ole => ole::text(bytes, ctx),
         DocFormat::Jpeg | DocFormat::Png | DocFormat::Tiff => {
-            let m = image::extract(bytes, DocFormat::Jpeg, ctx)?;
+            let m = image::extract(bytes, fmt, ctx)?;
             let mut out = String::new();
             for v in [&m.title, &m.description, &m.author, &m.keywords]
                 .into_iter()
@@ -469,15 +490,22 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         }
         DocFormat::Eml => eml::text(bytes, ctx),
         DocFormat::Msg => msg::text(bytes, ctx),
-        DocFormat::Ics | DocFormat::Vcf | DocFormat::Dxf | DocFormat::Kml | DocFormat::Gpx => {
-            Ok(util::decode_text(bytes))
-        }
+        DocFormat::Ics
+        | DocFormat::Vcf
+        | DocFormat::Dxf
+        | DocFormat::Kml
+        | DocFormat::Gpx
+        | DocFormat::GeoJson
+        | DocFormat::Step => Ok(util::decode_text(bytes)),
         DocFormat::SourceMap => dev::sourcemap_text(bytes),
         DocFormat::Ipynb => dev::notebook_text(bytes),
+        DocFormat::Har => dev::har_text(bytes),
         DocFormat::Rtf => rtf::text(bytes, ctx),
         DocFormat::Vsdx => visio::text_vsdx(bytes, ctx),
         DocFormat::Vsd | DocFormat::Pub | DocFormat::Wps | DocFormat::Msi => ole::text(bytes, ctx),
         DocFormat::Lnk
+        | DocFormat::Sqlite
+        | DocFormat::Torrent
         | DocFormat::Indd
         | DocFormat::Wpd
         | DocFormat::Wks
@@ -512,8 +540,12 @@ fn text_ctx(bytes: &[u8], ctx: &Ctx) -> Result<String, MetaError> {
         | DocFormat::Webp
         | DocFormat::Jxl
         | DocFormat::Jp2
-        | DocFormat::Raw => extract_ctx(bytes, None, ctx).map(|m| metadata_text(&m)),
+        | DocFormat::Raw
+        | DocFormat::Mbox
+        | DocFormat::Access => extract_ctx(bytes, None, ctx).map(|m| metadata_text(&m)),
         DocFormat::Txt => Ok(formats::text::plain::text(bytes)),
+        DocFormat::Cert => Ok(formats::signature::cert::text(bytes)),
+        DocFormat::Xps => formats::pdf::xps::text(bytes, ctx),
         // without a name a text file has no signature: plain text is returned as is
         DocFormat::Unknown
             if formats::detect::is_text(bytes)
@@ -558,8 +590,9 @@ fn metadata_text(m: &Metadata) -> String {
     out
 }
 
-/// Runs third-party parsing code with panic catching. This is only a safety net: Android
-/// release builds use `panic=abort`, so the real protection is validating input beforehand.
+/// Runs third-party parsing code with panic catching. This is only a safety net: stack overflows
+/// and aborts still bypass `catch_unwind`, so the real protection is validating input beforehand
+/// and enforcing recursion/budget limits.
 pub(crate) fn guard<T>(
     what: &'static str,
     f: impl FnOnce() -> Result<T, MetaError>,

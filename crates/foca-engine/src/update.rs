@@ -36,11 +36,16 @@ fn err(code: &str, message: impl Into<String>) -> CmdError {
 }
 
 fn flavor_arg(a: &Value) -> Result<String, CmdError> {
-    let f = arg_str(a, "flavor").unwrap_or("foss").trim();
-    if su::FLAVORS.contains(&f) {
-        Ok(f.to_string())
+    let raw = arg_str(a, "flavor").unwrap_or("foss").trim();
+    let lower = raw.to_ascii_lowercase();
+    let norm = lower.strip_prefix("universal").unwrap_or(&lower);
+    if su::FLAVORS.contains(&norm) {
+        Ok(norm.to_string())
     } else {
-        Err(err("bad_args", format!("неизвестный вариант сборки: {f}")))
+        Err(err(
+            "bad_args",
+            format!("неизвестный вариант сборки: {raw}"),
+        ))
     }
 }
 
@@ -204,6 +209,8 @@ impl Engine {
             Ok(()) => {
                 st.last_error = None;
                 st.backoff_until = 0;
+                st.checked_at = self.now_iso();
+                st.checked_epoch = now;
                 if self.cached_candidate(&st, &flavor, include_pre).is_some() {
                     "available"
                 } else {
@@ -218,8 +225,6 @@ impl Engine {
                 "error"
             }
         };
-        st.checked_at = self.now_iso();
-        st.checked_epoch = now;
         su::write_state(self.data_dir(), &st)?;
         tracing::info!(target: "foca::engine", "проверка обновлений: {outcome}");
         let mut v = self.update_view(&st, &flavor, include_pre);
@@ -351,13 +356,13 @@ impl Engine {
             let version = cand.release.version.clone();
             let r = e.download_run(&cand, cancel.clone()).await;
             let ev = match r {
-                Ok(path) => json!({ "type": "update", "phase": "ready", "version": version,
-                    "path": path.to_string_lossy(), "received": cand.apk.size, "total": cand.apk.size,
-                    "asset": cand.apk.name }),
-                Err(_) if cancel.is_cancelled() => {
+                _ if cancel.is_cancelled() => {
                     e.discard_download(&cand.apk.name);
                     json!({ "type": "update", "phase": "cancelled", "version": version })
                 }
+                Ok(path) => json!({ "type": "update", "phase": "ready", "version": version,
+                    "path": path.to_string_lossy(), "received": cand.apk.size, "total": cand.apk.size,
+                    "asset": cand.apk.name }),
                 Err(x) => {
                     tracing::warn!(target: "foca::engine", "обновление {version}: {} {}", x.code, x.message);
                     json!({ "type": "update", "phase": "failed", "version": version,
@@ -505,9 +510,22 @@ impl Engine {
         let mut resp = net.send(req).await.map_err(net_err)?;
         let status = resp.status();
         let append = match status {
-            206 if have > 0 => true,
+            206 if have > 0 => {
+                let want_prefix = format!("bytes {have}-");
+                let ok_range = resp
+                    .header("content-range")
+                    .is_some_and(|cr| cr.trim().starts_with(&want_prefix));
+                if !ok_range {
+                    let _ = std::fs::remove_file(part);
+                    return Err(err(
+                        "update_http",
+                        "загрузка APK: некорректный заголовок Content-Range",
+                    ));
+                }
+                true
+            }
             200 => false,
-            416 if have > 0 && have == cand.apk.size => return Ok(()),
+            416 if have > 0 && cand.apk.size > 0 && have == cand.apk.size => return Ok(()),
             _ => {
                 return Err(err("update_http", format!("загрузка APK: HTTP {status}")));
             }
@@ -515,6 +533,11 @@ impl Engine {
         if !append {
             have = 0;
         }
+        let max_apk_size: u64 = if cand.apk.size > 0 {
+            cand.apk.size
+        } else {
+            512 << 20
+        };
         let mut f = std::fs::OpenOptions::new()
             .create(true)
             .write(true)
@@ -526,8 +549,8 @@ impl Engine {
         while let Some(chunk) = resp.chunk().await.map_err(net_err)? {
             f.write_all(&chunk)?;
             have += chunk.len() as u64;
-            if cand.apk.size > 0 && have > cand.apk.size {
-                return Err(err("update_size", "APK больше заявленного размера"));
+            if have > max_apk_size {
+                return Err(err("update_size", "APK больше допустимого размера"));
             }
             if last.elapsed() >= PROGRESS_EVERY {
                 last = std::time::Instant::now();
@@ -558,4 +581,20 @@ fn file_sha256(p: &Path) -> Result<String, CmdError> {
         h.update(&buf[..n]);
     }
     Ok(su::hex_encode(&h.finalize()))
+}
+
+#[cfg(test)]
+mod flavor_tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_gradle_abi_flavor_dimension() {
+        assert_eq!(flavor_arg(&json!({"flavor": "foss"})).unwrap(), "foss");
+        assert_eq!(
+            flavor_arg(&json!({"flavor": "universalFoss"})).unwrap(),
+            "foss"
+        );
+        assert_eq!(flavor_arg(&json!({})).unwrap(), "foss");
+        assert!(flavor_arg(&json!({"flavor": "bogus"})).is_err());
+    }
 }

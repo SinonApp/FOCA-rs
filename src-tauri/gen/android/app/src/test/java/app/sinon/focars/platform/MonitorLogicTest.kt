@@ -65,4 +65,40 @@ class MonitorLogicTest {
     assertEquals("/open/contoso", MonitorLogic.headlessRoute("contoso", "done"))
     assertEquals("/open/contoso/scan", MonitorLogic.headlessRoute("contoso", "budget"))
   }
+
+  @Test
+  fun vpnAwareNetworkTracking() {
+    val wifi = MonitorLogic.NetSnapshot(
+      id = 100L, hasInternet = true, validated = true, vpn = false,
+      wifi = true, cellular = false, ethernet = false, metered = false
+    )
+    val vpn1 = MonitorLogic.NetSnapshot(
+      id = 200L, hasInternet = true, validated = true, vpn = true,
+      wifi = false, cellular = false, ethernet = false, metered = false
+    )
+    val s1 = MonitorLogic.summarizeNetworks(mapOf(100L to wifi, 200L to vpn1))
+    assertTrue(s1.online)
+    assertTrue(s1.vpn)
+    assertEquals("wifi", s1.transport)
+    assertEquals(200L, s1.vpnNetId)
+
+    // Captive portal (hasInternet=true, validated=false) must NOT report online
+    val unvalidated = wifi.copy(validated = false)
+    val sUnval = MonitorLogic.summarizeNetworks(mapOf(100L to unvalidated))
+    assertFalse(sUnval.online)
+    assertEquals("none", sUnval.transport)
+
+    // VPN over cellular (no Wi-Fi) must still report online + vpn + cellular
+    val cell = MonitorLogic.NetSnapshot(
+      id = 101L, hasInternet = true, validated = true, vpn = false,
+      wifi = false, cellular = true, ethernet = false, metered = true
+    )
+    val vpn2 = vpn1.copy(id = 201L)
+    val s2 = MonitorLogic.summarizeNetworks(mapOf(101L to cell, 201L to vpn2))
+    assertTrue(s2.online)
+    assertTrue(s2.vpn)
+    assertEquals("cellular", s2.transport)
+    assertTrue(s2.metered)
+    assertEquals(201L, s2.vpnNetId)
+  }
 }

@@ -430,7 +430,7 @@ impl<'a> Ifd<'a> {
             rd_u16le(self.base, o)
         } else {
             self.base
-                .get(o..o + 2)
+                .get(o..o.checked_add(2)?)
                 .map(|s| u16::from_be_bytes([s[0], s[1]]))
         }
     }
@@ -448,10 +448,12 @@ impl<'a> Ifd<'a> {
         let mut out = Vec::new();
         let n = self.u16(at).unwrap_or(0).min(512) as usize;
         for i in 0..n {
-            let e = at + 2 + i * 12;
-            let (Some(tag), Some(ty), Some(count)) =
-                (self.u16(e), self.u16(e + 2), self.u32(e + 4))
-            else {
+            let e = at.saturating_add(2 + i * 12);
+            let (Some(tag), Some(ty), Some(count)) = (
+                self.u16(e),
+                self.u16(e.saturating_add(2)),
+                self.u32(e.saturating_add(4)),
+            ) else {
                 break;
             };
             let unit = match ty {
@@ -466,9 +468,10 @@ impl<'a> Ifd<'a> {
                 continue;
             }
             let val = if size <= 4 {
-                self.base.get(e + 8..e + 8 + size)
+                self.base
+                    .get(e.saturating_add(8)..e.saturating_add(8 + size))
             } else {
-                self.u32(e + 8)
+                self.u32(e.saturating_add(8))
                     .and_then(|o| self.base.get(o as usize..(o as usize).saturating_add(size)))
             };
             if let Some(v) = val {

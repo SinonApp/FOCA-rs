@@ -102,10 +102,11 @@ case $mode in
       name=${name#\*}
       if [ -f "$dist/$name" ]; then
         present=$((present + 1))
-        [ "$(sha256sum -- "$dist/$name" | cut -d' ' -f1)" = "$hash" ] || die "$name: SHA-256 mismatch"
+        [ "$(sha256sum -- "$dist/$name" | cut -d' ' -f1)" = "${hash,,}" ] || die "$name: SHA-256 mismatch"
         echo "$name: OK"
       fi
     done <"$dist/SHA256SUMS.txt"
+    [ "$present" -gt 0 ] || die "no APK files found in $dist matching SHA256SUMS.txt"
     echo "verified $present APK against SHA256SUMS.txt"
     ;;
   *) usage ;;

@@ -59,10 +59,21 @@ fn main() {
     println!("cargo:rustc-link-lib=static=tesseract");
     println!("cargo:rustc-link-lib=static=leptonica");
     if target.contains("android") {
-        // The static C++ runtime keeps the APK free of a separate libc++_shared.so; rustc needs
-        // the sysroot directory to find it.
+        // Copy only libc++_static.a and libc++abi.a into OUT_DIR instead of putting the NDK
+        // sysroot lib directory on the linker search path: that directory also holds static
+        // libc.a/libm.a/libdl.a, which shadows the API-level libc.so/libm.so/libdl.so and
+        // crashes on Android with SIGSEGV (uninitialized static bionic globals).
         if let Some(dir) = ndk_lib_dir(&target) {
-            println!("cargo:rustc-link-search=native={}", dir.display());
+            let out_cpp = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("cpp");
+            let _ = std::fs::create_dir_all(&out_cpp);
+            for lib_name in ["libc++_static.a", "libc++abi.a"] {
+                let src = dir.join(lib_name);
+                let dst = out_cpp.join(lib_name);
+                if src.is_file() {
+                    let _ = std::fs::copy(&src, &dst);
+                }
+            }
+            println!("cargo:rustc-link-search=native={}", out_cpp.display());
         }
         println!("cargo:rustc-link-lib=static=c++_static");
         println!("cargo:rustc-link-lib=static=c++abi");

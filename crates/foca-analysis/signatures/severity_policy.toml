@@ -1,0 +1,95 @@
+# Declarative severity, threshold and grouping policy for FOCA-rs findings.
+# Grounded in CISA SSVC (Track / Track* / Attend / Act) and OWASP Risk Rating.
+# All numeric thresholds and severity tiers are configured here rather than hardcoded in Rust.
+
+[pii]
+# Single vs Bulk PII (SSVC Attend vs Act):
+# 1..9 unique tax IDs (RNOKPP/INN) -> Medium; >= 10 unique values in one document -> High.
+bulk_rnokpp_min = 10
+rnokpp_single_sev = "medium"
+rnokpp_bulk_sev = "high"
+
+# IBAN in public documents: institutional requisites -> Low, single personal IBAN -> Medium,
+# >= 10 unique personal IBANs in one document -> High.
+bulk_iban_min = 10
+iban_org_sev = "low"
+iban_single_sev = "medium"
+iban_bulk_sev = "high"
+
+# Payment cards, passports, ID cards remain High; phones remain Low.
+card_sev = "high"
+passport_sev = "high"
+id_card_sev = "high"
+phone_sev = "low"
+marking_default_sev = "medium"
+
+[forensics]
+# Hidden rows/cols/text in spreadsheets & Office documents:
+# Default Low (grouped across project); Medium on PII or confidentiality markers;
+# High only on secrets, credentials, payment cards, passports, or bulk tax IDs.
+hidden_default_sev = "low"
+hidden_pii_sev = "medium"
+hidden_secret_sev = "high"
+
+# Text recovered from older PDF revisions:
+# High only when secrets or strong PII appear in the recovered fragment;
+# Medium for connected prose (>= min_words & >= min_letters); Low for short fragments; Info for numbers.
+removed_text_secret_sev = "high"
+removed_text_prose_sev = "medium"
+removed_text_short_sev = "low"
+removed_text_noise_sev = "info"
+removed_text_min_words = 3
+removed_text_min_letters = 15
+
+# Different authors or tools in PDF revisions (grouped across project): Low.
+pdf_revision_authors_sev = "low"
+
+# Qualified electronic signature (КЕП/QES) signer certificate metadata:
+# Public signature certificate -> Low (when RNOKPP/email/title present) or Info (org only).
+signer_personal_sev = "low"
+signer_org_sev = "info"
+
+# Meeting links with embedded passcode (pwd=): Low for public announcements, Medium otherwise.
+meeting_announcement_sev = "low"
+meeting_private_sev = "medium"
+
+# Reviewer comments & tracked revisions:
+revisions_comments_sev = "low"
+revisions_changes_sev = "medium"
+
+# Hidden sheets in Excel/ODS:
+hidden_sheets_default_sev = "low"
+hidden_sheets_sensitive_sev = "medium"
+
+# VBA macros:
+macros_sev = "medium"
+
+[exposure]
+# Employee names from document metadata: Low reconnaissance exposure.
+mass_names_min_people = 5
+mass_names_sev = "low"
+
+# End-of-life software:
+# Desktop/workstation apps (Office, Photoshop, Acrobat) -> Low;
+# Server-side generators (wkhtmltopdf, Ghostscript, TCPDF, 1C, SSRS) -> Medium.
+eol_workstation_sev = "low"
+eol_server_sev = "medium"
+eol_os_sev = "low"
+
+# Missing HSTS over HTTPS: Low without login form/session cookie, Medium when auth surface is present.
+hsts_missing_no_auth_sev = "low"
+hsts_missing_with_auth_sev = "medium"
+
+[grouping]
+# Collapse repetitive 1-per-doc signals into one project-level summary finding per rule
+# (preserving legacy per-doc finding IDs so existing user triage carries over).
+group_phones = true
+group_non_bulk_pii = true
+group_hidden_content_low = true
+group_hidden_sheets = true
+group_reviewer_comments = true
+group_public_meetings = true
+group_pdf_revision_authors = true
+group_macros = true
+group_anomalies_by_code = true
+group_lineages = true

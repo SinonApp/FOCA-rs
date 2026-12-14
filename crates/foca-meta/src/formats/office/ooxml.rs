@@ -764,7 +764,7 @@ fn ranges(v: &[u32], fmt: impl Fn(u32) -> String) -> Vec<(u32, u32, String)> {
     let mut out: Vec<(u32, u32, String)> = Vec::new();
     for &x in v {
         match out.last_mut() {
-            Some((_, e, _)) if *e + 1 == x => *e = x,
+            Some((_, e, _)) if e.checked_add(1) == Some(x) => *e = x,
             _ => out.push((x, x, String::new())),
         }
     }
@@ -861,7 +861,7 @@ fn hidden_cells(z: &mut SafeZip, ctx: &Ctx, meta: &mut Metadata) -> Result<(), M
                 let r: u32 = row
                     .attr("r")
                     .and_then(|v| v.parse().ok())
-                    .unwrap_or(i as u32 + 1);
+                    .unwrap_or((i as u32).saturating_add(1));
                 let hidden = row.attr("hidden").is_some_and(|v| v == "1" || v == "true");
                 let grouped = row
                     .attr("outlineLevel")
@@ -902,14 +902,16 @@ fn hidden_cells(z: &mut SafeZip, ctx: &Ctx, meta: &mut Metadata) -> Result<(), M
         hidden_rows.dedup();
         for (s, e, label) in ranges(&hidden_rows, |x| x.to_string()) {
             let mut vals: Vec<String> = Vec::new();
-            for r in s..=e.min(s + 1000) {
+            for r in s..=e.min(s.saturating_add(1000)) {
                 vals.extend(row_text.get(&r).cloned().unwrap_or_default());
             }
             push_hidden(meta, "row", format!("{name}!{label}"), &vals);
         }
+        collapsed.sort_unstable();
+        collapsed.dedup();
         for (s, e, label) in ranges(&collapsed, |x| x.to_string()) {
             let mut vals: Vec<String> = Vec::new();
-            for r in s..=e.min(s + 1000) {
+            for r in s..=e.min(s.saturating_add(1000)) {
                 vals.extend(row_text.get(&r).cloned().unwrap_or_default());
             }
             push_hidden(meta, "collapsed_rows", format!("{name}!{label}"), &vals);

@@ -17,7 +17,7 @@ pub enum Case {
     Ins,
 }
 
-/// Lowercases and folds apostrophe variants to `'`.
+/// Lowercases and folds apostrophe variants to `'` (dropping combining dot above from `İ`).
 pub fn fold(w: &str) -> String {
     w.chars()
         .map(|c| match c {
@@ -25,6 +25,7 @@ pub fn fold(w: &str) -> String {
             c => c,
         })
         .flat_map(char::to_lowercase)
+        .filter(|&c| c != '\u{0307}')
         .collect()
 }
 
@@ -297,6 +298,10 @@ pub fn surname_nom(w: &str, g: Gender, c: Case) -> String {
             ("ля", "ль"),
             ("ня", "нь"),
             ("ря", "р"),
+            // I declension (`Сковорода`, `Зозуля`).
+            ("лі", "ля"),
+            ("и", "а"),
+            ("у", "а"),
             ("а", ""),
         ],
         (Gender::Male, Case::Dat) => &[
@@ -317,6 +322,8 @@ pub fn surname_nom(w: &str, g: Gender, c: Case) -> String {
             ("ію", "ій"),
             ("лю", "ль"),
             ("у", ""),
+            ("лі", "ля"),
+            ("і", "а"),
         ],
         (Gender::Male, Case::Ins) => &[
             ("енком", "енко"),
@@ -335,6 +342,9 @@ pub fn surname_nom(w: &str, g: Gender, c: Case) -> String {
             ("ієм", "ій"),
             ("лем", "ль"),
             ("ом", ""),
+            ("ою", "а"),
+            ("ею", "я"),
+            ("єю", "я"),
         ],
         (Gender::Female, Case::Gen) => &[
             ("ської", "ська"),
@@ -349,6 +359,8 @@ pub fn surname_nom(w: &str, g: Gender, c: Case) -> String {
             ("евой", "ева"),
             ("иной", "ина"),
             ("ої", "а"),
+            ("лі", "ля"),
+            ("и", "а"),
         ],
         (Gender::Female, Case::Dat) => &[
             ("ській", "ська"),
@@ -359,6 +371,8 @@ pub fn surname_nom(w: &str, g: Gender, c: Case) -> String {
             ("іній", "іна"),
             ("овой", "ова"),
             ("иной", "ина"),
+            ("лі", "ля"),
+            ("і", "а"),
         ],
         (Gender::Female, Case::Acc) => &[
             ("ську", "ська"),
@@ -368,6 +382,8 @@ pub fn surname_nom(w: &str, g: Gender, c: Case) -> String {
             ("еву", "ева"),
             ("іну", "іна"),
             ("ину", "ина"),
+            ("лю", "ля"),
+            ("у", "а"),
         ],
         (Gender::Female, Case::Ins) => &[
             ("ською", "ська"),
@@ -379,6 +395,8 @@ pub fn surname_nom(w: &str, g: Gender, c: Case) -> String {
             ("овой", "ова"),
             ("иной", "ина"),
             ("ою", "а"),
+            ("ею", "я"),
+            ("єю", "я"),
         ],
         _ => &[],
     };
@@ -421,13 +439,41 @@ pub fn surname_guess(w: &str) -> String {
         ("іної", "іна"),
         ("іною", "іна"),
         ("ового", "ов"),
-        ("ової", "ова"),
+        ("овому", "ов"),
+        ("овим", "ов"),
+        ("атого", "атий"),
+        ("атому", "атий"),
+        ("атим", "атий"),
+        ("ного", "ний"),
+        ("ному", "ний"),
+        ("ним", "ний"),
+        ("чого", "чий"),
+        ("чому", "чий"),
+        ("чим", "чий"),
+        ("кого", "кий"),
+        ("кому", "кий"),
+        ("лого", "лий"),
+        ("лому", "лий"),
+        ("овича", "ович"),
+        ("овичу", "ович"),
+        ("овичем", "ович"),
+        ("евича", "евич"),
+        ("евичу", "евич"),
+        ("евичем", "евич"),
+        ("євича", "євич"),
+        ("євичу", "євич"),
         ("ником", "ник"),
         ("никові", "ник"),
         ("чуком", "чук"),
         ("чукові", "чук"),
         ("юком", "юк"),
         ("юкові", "юк"),
+        ("аком", "ак"),
+        ("акові", "ак"),
+        ("уком", "ук"),
+        ("укові", "ук"),
+        ("іком", "ік"),
+        ("ікові", "ік"),
     ];
     for (from, to) in rules {
         if let Some(s) = swap(w, &l, from, to) {
@@ -496,5 +542,20 @@ mod tests {
         assert_eq!(surname_guess("Шевченка"), "Шевченко");
         assert_eq!(surname_guess("Бойко"), "Бойко");
         assert_eq!(title_case("КОВАЛЬ-ЛИСЕНКО"), "Коваль-Лисенко");
+        // I declension (`Сковорода`) and II declension (`Мельник`) in every oblique case.
+        assert_eq!(surname_nom("Сковороди", Male, Gen), "Сковорода");
+        assert_eq!(surname_nom("Сковороді", Male, Dat), "Сковорода");
+        assert_eq!(surname_nom("Сковороду", Male, Acc), "Сковорода");
+        assert_eq!(surname_nom("Сковородою", Male, Ins), "Сковорода");
+        assert_eq!(surname_nom("Зозулею", Female, Ins), "Зозуля");
+        assert_eq!(surname_nom("Сковороди", Female, Gen), "Сковорода");
+        assert_eq!(surname_nom("Сковороді", Female, Dat), "Сковорода");
+        assert_eq!(surname_nom("Сковороду", Female, Acc), "Сковорода");
+        assert_eq!(surname_nom("Мельникові", Male, Dat), "Мельник");
+        assert_eq!(surname_nom("Мельнику", Male, Dat), "Мельник");
+        assert_eq!(surname_nom("Мельником", Male, Ins), "Мельник");
+        assert_eq!(surname_nom("Вишневського", Male, Gen), "Вишневський");
+        assert_eq!(surname_nom("Вишневської", Female, Gen), "Вишневська");
+        assert_eq!(surname_guess("Вишневського"), "Вишневський");
     }
 }

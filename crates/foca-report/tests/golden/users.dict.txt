@@ -21,14 +21,11 @@ harvey.p
 hogwarts
 i.bird
 i.britton
-i.informatica
 i.petrenko
 i.petrenko-2
 ibird
 ibritton
-iinformatica
-informatica
-informatica.i
+idhw.idhw.informatica
 ipetrenko
 ipetrenko-2
 j.roe

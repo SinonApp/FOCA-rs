@@ -34,22 +34,23 @@ fn cloud_of(holder: &str) -> &'static str {
     }
 }
 
+/// The scan's DNS resolver: the configured one, or (through a proxy or Tor) DoH via the same
+/// proxy (`settings.net.dns_mode`, `auto` by default).
+pub(super) fn scan_dns(c: &Ctx) -> Result<Arc<dyn foca_net::dns::DnsLookup>, Stop> {
+    if let Some(d) = &c.e.cfg.dns {
+        return Ok(d.clone());
+    }
+    let mode = c.e.store().settings_get().unwrap_or_default()["net"]["dns_mode"]
+        .as_str()
+        .map(foca_net::doh::DnsMode::parse)
+        .unwrap_or_default();
+    foca_net::doh::resolver(mode, &Default::default(), &c.net)
+        .map_err(|e| Stop::Error(e.to_string()))
+}
+
 pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
     let cfg = c.e.cfg.clone();
-    let dns: Arc<dyn foca_net::dns::DnsLookup> = match &cfg.dns {
-        Some(d) => d.clone(),
-        // through a proxy or Tor: DoH via the same proxy (settings.net.dns_mode, `auto` by default)
-        None => {
-            let mode = c.e.store().settings_get().unwrap_or_default()["net"]["dns_mode"]
-                .as_str()
-                .map(foca_net::doh::DnsMode::parse)
-                .unwrap_or_default();
-            match foca_net::doh::resolver(mode, &Default::default(), &c.net) {
-                Ok(d) => d,
-                Err(e) => return Err(Stop::Error(e.to_string())),
-            }
-        }
-    };
+    let dns = scan_dns(c)?;
     let now = c.e.now_iso();
     let sid = c.scan_id.clone();
     let mut f: NetFacts = facts::get(&lock(&c.db), facts::K_NET);
@@ -124,7 +125,7 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
         if sel.tls() {
             infra::tls_standard(c, &mut f, &hosts_known, &now, &sid).await?;
         }
-        infra::roles(c, &mut f, &now, &sid);
+        infra::roles::roles(c, &mut f, &now, &sid).await?;
         facts::put(&lock(&c.db), facts::K_NET, &f)?;
         let new = reanalyze_bg(c).await?;
         c.findings_events(&new);
@@ -234,8 +235,14 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
     // 1b. infrastructure (all levels): SaaS, M365 tenant, mail policies, CT history, CDN/origin
     infra::passive(c, &dns, &mut f, &now, &sid).await?;
     c.progress(4, 1.0 / steps);
-    // 2. subdomains from CT: addresses and dangling CNAMEs (excluded names are never touched)
-    let cand: Vec<String> = f
+    // 2. subdomains from CT and passive sources: addresses and dangling CNAMEs
+    // (excluded names are never touched). Prioritize by number of confirming sources and shorter
+    // depth rather than alphabetical order so large scopes never drop `i..z` hosts (`mail.`,
+    // `my.`, `lg.`, `wiki.`, `status.`).
+    let hsrc: std::collections::BTreeMap<String, Vec<String>> =
+        facts::get(&lock(&c.db), K_HOST_SRC);
+    let resolve_limit = if m_ct { cfg.host_limit.max(1000) } else { 0 };
+    let mut cand: Vec<String> = f
         .ct_hosts
         .iter()
         .filter(|h| {
@@ -244,20 +251,27 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
                 .any(|d| *h == d || h.ends_with(&format!(".{d}")))
         })
         .filter(|h| in_scope(h, &hosts_known).code != "excluded")
-        .take(if m_ct { cfg.host_limit } else { 0 })
         .cloned()
         .collect();
+    prioritize_resolve_candidates(&mut cand, &hsrc);
+    cand.truncate(resolve_limit);
     c.gate().await?;
-    let hsrc: std::collections::BTreeMap<String, Vec<String>> =
-        facts::get(&lock(&c.db), K_HOST_SRC);
     let sub = c.sub_begin("resolve", cand.len());
-    let alive = foca_net::dns::resolve_alive(dns.clone(), &cand, 4).await;
-    c.sub_end(
-        sub,
-        cand.len(),
-        "done",
-        &format!("с адресом: {}", alive.len()),
-    );
+    c.hold(&["step:resolve".into(), "stage:network".into()])
+        .await?;
+    let alive = if c.step_skipped("resolve") {
+        c.sub_end(sub, 0, "skipped", "пропущено пользователем");
+        Vec::new()
+    } else {
+        let alive = foca_net::dns::resolve_alive(dns.clone(), &cand, 12).await;
+        c.sub_end(
+            sub,
+            cand.len(),
+            "done",
+            &format!("с адресом: {}", alive.len()),
+        );
+        alive
+    };
     for (h, ips) in alive {
         let x = f.host(&h);
         if x.source.is_empty() || x.source == "crt.sh" {
@@ -275,27 +289,33 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
             .collect();
     }
     let mut sub = c.sub_begin("takeover", cand.len());
-    let checked = takeover::check_all(
-        dns.clone(),
-        &cand,
-        takeover::CONCURRENCY,
-        c.pause.clone(),
-        c.cancel.clone(),
-        |n| c.sub_tick(&mut sub, n, cand.len(), Value::Null),
-    )
-    .await?;
-    let mut hits = 0usize;
-    for dg in checked.iter().filter_map(|i| i.dangling.as_ref()) {
-        hits += 1;
-        dangling(&mut f, dg, &now, &sid);
+    c.hold(&["step:takeover".into(), "stage:network".into()])
+        .await?;
+    if c.step_skipped("takeover") {
+        c.sub_end(sub, 0, "skipped", "пропущено пользователем");
+    } else {
+        let checked = takeover::check_all(
+            dns.clone(),
+            &cand,
+            takeover::CONCURRENCY,
+            c.pause.clone(),
+            c.cancel.clone(),
+            |n| c.sub_tick(&mut sub, n, cand.len(), Value::Null),
+        )
+        .await?;
+        let mut hits = 0usize;
+        for dg in checked.iter().filter_map(|i| i.dangling.as_ref()) {
+            hits += 1;
+            dangling(&mut f, dg, &now, &sid);
+        }
+        // a CNAME to a live resource of a known service: its HTTP answer tells an unclaimed one
+        // (a request to the target host, so never at the passive level)
+        let http: Vec<_> = checked.into_iter().filter_map(|i| i.http).collect();
+        if c.level != "external" && !http.is_empty() {
+            takeover::http_check(c, &mut f, http, &now, &sid).await?;
+        }
+        c.sub_end(sub, cand.len(), "done", &format!("висячих CNAME: {hits}"));
     }
-    // a CNAME to a live resource of a known service: its HTTP answer tells an unclaimed one
-    // (a request to the target host, so never at the passive level)
-    let http: Vec<_> = checked.into_iter().filter_map(|i| i.http).collect();
-    if c.level != "external" && !http.is_empty() {
-        takeover::http_check(c, &mut f, http, &now, &sid).await?;
-    }
-    c.sub_end(sub, cand.len(), "done", &format!("висячих CNAME: {hits}"));
     // 2b. subdomain enumeration (standard/full): brute force, permutations, NSEC, PTR
     infra::enumerate(c, &dns, &mut f, &hosts_known, &now, &sid).await?;
     c.progress(4, 2.0 / steps);
@@ -327,8 +347,15 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
     let recon_net = c.group_net("recon")?;
     let n_ips = ips.len();
     let mut sub = (n_ips > 0).then(|| c.sub_begin("rdap", n_ips));
+    let mut rdap_done = 0usize;
+    let mut rdap_skipped = false;
     for (k, (name, ip)) in ips.into_iter().enumerate() {
-        c.gate().await?;
+        c.hold(&["step:rdap".into(), "stage:network".into()])
+            .await?;
+        if c.step_skipped("rdap") {
+            rdap_skipped = true;
+            break;
+        }
         if let Some(s) = sub.as_mut() {
             c.sub_tick(s, k, n_ips, Value::Null);
         }
@@ -344,9 +371,15 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
                 h.cloud = cloud_of(&holder).into();
             }
         }
+        rdap_done = k + 1;
     }
     if let Some(s) = sub.take() {
-        c.sub_end(s, n_ips, "done", "");
+        c.sub_end(
+            s,
+            if rdap_skipped { rdap_done } else { n_ips },
+            if rdap_skipped { "skipped" } else { "done" },
+            "",
+        );
     }
     // 3b. Shodan InternetDB (keyless, passive): ports, CPEs and CVEs by host IP
     if m_ct
@@ -420,7 +453,11 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
             let (c, target_net, ports) = (&*c, &target_net, &cfg.alive_ports);
             stream::iter(names)
                 .map(move |n| async move {
-                    c.gate().await?;
+                    c.hold(&["step:liveness".into(), "stage:network".into()])
+                        .await?;
+                    if c.step_skipped("liveness") {
+                        return Ok::<_, Stop>(None);
+                    }
                     let r = foca_net::tcp::tcp_alive_checked(
                         target_net,
                         &n,
@@ -429,14 +466,18 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
                         verify_proto,
                     )
                     .await;
-                    Ok::<_, Stop>((n, r))
+                    Ok::<_, Stop>(Some((n, r)))
                 })
                 .buffered(c.hosts_parallel())
         };
         tokio::pin!(probes);
         let mut k = 0usize;
+        let mut liveness_skipped = false;
         while let Some(r) = probes.next().await {
-            let (n, r) = r?;
+            let Some((n, r)) = r? else {
+                liveness_skipped = true;
+                continue;
+            };
             k += 1;
             c.sub_tick(&mut sub, k, n_names, Value::Null);
             match r {
@@ -474,7 +515,12 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
                 Err(_) => {}
             }
         }
-        c.sub_end(sub, n_names, "done", &format!("отвечают: {live}"));
+        c.sub_end(
+            sub,
+            if liveness_skipped { k } else { n_names },
+            if liveness_skipped { "skipped" } else { "done" },
+            &format!("отвечают: {live}"),
+        );
     }
     // 4b. TLS certificate inspection of live in-scope hosts (standard/full)
     infra::tls_standard(c, &mut f, &hosts_known, &now, &sid).await?;
@@ -521,9 +567,53 @@ pub(super) async fn stage_network(c: &mut Ctx) -> Result<(), Stop> {
             }
         }
     }
-    infra::roles(c, &mut f, &now, &sid);
+    infra::roles::roles(c, &mut f, &now, &sid).await?;
     facts::put(&lock(&c.db), facts::K_NET, &f)?;
     let new = reanalyze_bg(c).await?;
     c.findings_events(&new);
     Ok(())
+}
+
+/// Orders subdomain resolution candidates so hosts confirmed by more passive sources (and shorter
+/// domain depths) are resolved before one-off deep historical names.
+fn prioritize_resolve_candidates(
+    cand: &mut [String],
+    hsrc: &std::collections::BTreeMap<String, Vec<String>>,
+) {
+    cand.sort_by(|a, b| {
+        let sa = hsrc.get(a).map_or(0, Vec::len);
+        let sb = hsrc.get(b).map_or(0, Vec::len);
+        let da = a.bytes().filter(|&c| c == b'.').count();
+        let db = b.bytes().filter(|&c| c == b'.').count();
+        sb.cmp(&sa).then(da.cmp(&db)).then(a.cmp(b))
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prioritize_resolve_candidates_puts_multi_source_and_shallow_hosts_first() {
+        let mut cand = vec![
+            "a01.old.beta.example.com".to_string(),
+            "a02.old.beta.example.com".to_string(),
+            "mail.example.com".to_string(),
+            "wiki.example.com".to_string(),
+        ];
+        let mut hsrc = std::collections::BTreeMap::new();
+        hsrc.insert("a01.old.beta.example.com".into(), vec!["subcenter".into()]);
+        hsrc.insert("a02.old.beta.example.com".into(), vec!["subcenter".into()]);
+        hsrc.insert(
+            "mail.example.com".into(),
+            vec!["crtname".into(), "subcenter".into(), "thc".into()],
+        );
+        hsrc.insert(
+            "wiki.example.com".into(),
+            vec!["crtname".into(), "subcenter".into()],
+        );
+        prioritize_resolve_candidates(&mut cand, &hsrc);
+        assert_eq!(cand[0], "mail.example.com");
+        assert_eq!(cand[1], "wiki.example.com");
+    }
 }

@@ -1,7 +1,7 @@
 .tbx-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
   padding-bottom: 6px;
   margin-bottom: 10px;
 }
@@ -77,6 +77,19 @@
 
 .tbx-kv {
   margin-top: 8px;
+}
+
+.tbx-kv .v.mono {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.tbx-box .row-t {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  display: block;
+  -webkit-line-clamp: unset;
 }
 
 .tbx-chips {

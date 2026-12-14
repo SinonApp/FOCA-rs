@@ -27,15 +27,9 @@ android {
     }
     flavorDimensions += "distribution"
     productFlavors {
-        // Both flavors ship the same code (OCR runs in Rust via Tesseract); the names stay so
-        // installed builds keep updating from their own release asset.
-        // SELF_UPDATE: in-app update from GitHub Releases (both flavors ship there); a store
-        // build sets it to false and the install commands refuse.
+        // Single FOSS APK build (`FOCA-rs-<ver>-foss-arm64.apk`): keeps `universalFossRelease`
+        // task names, `BuildConfig.FLAVOR == "foss"`, and in-app self-update enabled.
         create("foss") {
-            dimension = "distribution"
-            buildConfigField("boolean", "SELF_UPDATE", "true")
-        }
-        create("play") {
             dimension = "distribution"
             buildConfigField("boolean", "SELF_UPDATE", "true")
         }

@@ -539,9 +539,27 @@ mark.fx-hl {
 
 /* Wizard: document type groups; finding card: link to the source document. */
 .la-dg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   margin: 10px 2px 6px;
   font-size: 0.82rem;
   color: var(--text-3);
+}
+.la-dg-btn {
+  min-height: 44px;
+  padding: 0 8px;
+  margin: -10px -8px -10px 0;
+  background: none;
+  border: 0;
+  color: var(--acc);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .fd-todoc-r {
   margin: 6px 2px 0;

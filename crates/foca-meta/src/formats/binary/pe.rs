@@ -418,13 +418,13 @@ fn authenticode(meta: &mut Metadata, b: &[u8], off: usize, size: usize) {
     let end = off.saturating_add(size).min(b.len());
     let mut at = off;
     let mut n = 0;
-    while at + 8 <= end && n < 4 {
+    while at.saturating_add(8) <= end && n < 4 {
         let len = rd_u32le(b, at).unwrap_or(0) as usize;
         let ty = rd_u16le(b, at + 6).unwrap_or(0);
         if len < 8 {
             break;
         }
-        let blob = &b[at + 8..(at + len).min(end)];
+        let blob = &b[at + 8..at.saturating_add(len).min(end)];
         if ty == 2 {
             if let Some(cms) = signature::find_cms(blob) {
                 meta.signatures.push(signature::from_cms(

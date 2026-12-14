@@ -18,14 +18,15 @@
 //!   outdated HTTP server versions per the `foca-recon` rules (`ports.outdated`).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use foca_core::api::ScopeDto;
 use foca_core::Severity;
 use foca_net::ports::{
-    device_intercepts_tcp, mass_open, parse_ports, scan_ports, top_ports, PortResult, PortScan,
-    PortScanConfig, INTERCEPT_PROBES, UNRELIABLE_INTERCEPT,
+    device_intercepts_tcp, mass_open, parse_ports, scan_ports_with_hooks, top_ports, PortResult,
+    PortScan, PortScanConfig, PortScanHooks, INTERCEPT_PROBES, UNRELIABLE_INTERCEPT,
 };
 use foca_net::NetError;
 use serde::{Deserialize, Serialize};
@@ -220,6 +221,15 @@ const SENSITIVE: &[Sensitive] = &[
     Sensitive { port: 21, name: "FTP", svc: "ftp", sev: Severity::Medium,
         risk: "FTP передаёт учётные данные и файлы без шифрования; анонимный вход нередко открыт по ошибке.",
         rec: "Замените на SFTP/FTPS, отключите анонимный вход, ограничьте доступ по адресам." },
+    Sensitive { port: 110, name: "POP3", svc: "pop3", sev: Severity::Medium,
+        risk: "POP3 без TLS передаёт логин, пароль и письма открытым текстом.",
+        rec: "Отключите открытый POP3 (110/tcp) или переведите на POP3S (995/tcp) / StartTLS." },
+    Sensitive { port: 143, name: "IMAP", svc: "imap", sev: Severity::Medium,
+        risk: "IMAP без TLS передаёт учётные данные и переписку открытым текстом.",
+        rec: "Отключите открытый IMAP (143/tcp) или переведите на IMAPS (993/tcp) с обязательным TLS." },
+    Sensitive { port: 1723, name: "PPTP", svc: "pptp", sev: Severity::High,
+        risk: "PPTP использует уязвимый MS-CHAPv2 (поддаётся быстрому перебору и перехвату ключей).",
+        rec: "Отключите PPTP (1723/tcp) и перейдите на WireGuard, OpenVPN или IPsec IKEv2." },
     Sensitive { port: 3389, name: "RDP", svc: "rdp", sev: Severity::High,
         risk: "Удалённый рабочий стол Windows в интернете: главная точка входа шифровальщиков (перебор паролей, уязвимости RDP).",
         rec: "Закройте порт снаружи; доступ: через VPN или RD Gateway с MFA, включите NLA и блокировку при переборе." },
@@ -303,11 +313,19 @@ const ADMIN_PANELS: &[(&str, &str, Severity)] = &[
     ("ilo", "HPE iLO", Severity::High),
     ("idrac", "Dell iDRAC", Severity::High),
     ("cpanel", "cPanel / WHM", Severity::Medium),
+    ("cpsrvd", "cPanel / WHM", Severity::Medium),
     ("plesk", "Plesk", Severity::Medium),
     ("portainer", "Portainer", Severity::High),
 ];
 
 fn admin_panel_of(p: &PortResult) -> Option<(&'static str, Severity)> {
+    if p.confirmed {
+        match p.port {
+            2082 | 2083 => return Some(("cPanel", Severity::Medium)),
+            2086 | 2087 => return Some(("WHM", Severity::Medium)),
+            _ => {}
+        }
+    }
     let t = format!(
         "{} {}",
         p.banner.as_deref().unwrap_or(""),
@@ -345,7 +363,7 @@ pub fn port_findings_also(
     };
     for p in &r.open {
         let label = port_label(p);
-        if let Some(s) = sensitive_of(p) {
+        if let Some(s) = sensitive_of(p).filter(|s| !(p.tls && matches!(s.port, 110 | 143))) {
             if !p.confirmed {
                 let why = match p.detail.as_deref() {
                     Some("client-cert") => " TLS требует клиентский сертификат, без него доступа нет.",
@@ -551,6 +569,33 @@ fn first_ip(s: &str) -> Option<String> {
         .map(String::from)
 }
 
+/// Normalizes and deduplicates a list of technology labels (`nginx 1.24.0, nginx` -> `nginx 1.24.0`).
+pub fn normalize_tech_list(items: impl IntoIterator<Item = String>, limit: usize) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for raw in items {
+        let norm = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        if norm.is_empty() || norm == "-" {
+            continue;
+        }
+        let low = norm.to_ascii_lowercase();
+        let prod = low.split_whitespace().next().unwrap_or("");
+        if let Some(pos) = out.iter().position(|e| {
+            let el = e.to_ascii_lowercase();
+            el == low || (el.split_whitespace().next().unwrap_or("") == prod && prod.len() >= 2)
+        }) {
+            if norm.len() > out[pos].len() {
+                out[pos] = norm;
+            }
+            continue;
+        }
+        out.push(norm);
+        if out.len() >= limit {
+            break;
+        }
+    }
+    out.join(", ")
+}
+
 /// Applies a scan result to the host: `ports_scan` and `services`.
 pub fn apply(h: &mut NetHost, r: &PortScan, info: PortsScanInfo) {
     let mut info = info;
@@ -573,17 +618,25 @@ pub fn apply(h: &mut NetHost, r: &PortScan, info: PortsScanInfo) {
             None => h.services.push((k, p.service.clone(), label)),
         }
     }
-    if h.tech.is_empty() || h.tech == "-" {
-        let t: Vec<String> = r
-            .open
-            .iter()
-            .filter(|p| p.product.is_some())
-            .map(port_label)
-            .take(4)
-            .collect();
-        if !t.is_empty() {
-            h.tech = t.join(", ");
-        }
+    let existing = if h.tech.is_empty() || h.tech == "-" {
+        Vec::new()
+    } else {
+        h.tech
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .collect::<Vec<_>>()
+    };
+    let merged = normalize_tech_list(
+        existing.into_iter().chain(
+            r.open
+                .iter()
+                .filter(|p| p.product.is_some())
+                .map(port_label),
+        ),
+        4,
+    );
+    if !merged.is_empty() {
+        h.tech = merged;
     }
     info.open = r.open.clone();
     h.ports_scan = Some(serde_json::to_value(info).unwrap_or(Value::Null));
@@ -940,15 +993,27 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
     }
     let c: &Ctx = c;
     // open ports so far over all hosts, for the live counter
-    let open_live = std::sync::atomic::AtomicUsize::new(0);
+    let open_live = AtomicUsize::new(0);
+    let total_ports = n * ports.len().max(1);
+    let ports_done = AtomicUsize::new(0);
+    let sub_ports = Arc::new(Mutex::new(c.sub_begin("ports", total_ports)));
     let board = c.host_board(n);
     let items: Vec<(String, (String, Vec<String>))> = list
         .into_iter()
         .map(|(ip, names)| (names[0].clone(), (ip, names)))
         .collect();
     let work = |i: usize, (ip, names): (String, Vec<String>)| {
-        let (cfg, spec, ports, sid, now, open_live, board) =
-            (&cfg, &spec, &ports, &sid, &now, &open_live, &board);
+        let (cfg, spec, ports, sid, now, open_live, ports_done, sub_ports, board) = (
+            &cfg,
+            &spec,
+            &ports,
+            &sid,
+            &now,
+            &open_live,
+            &ports_done,
+            &sub_ports,
+            &board,
+        );
         async move {
             let mut out = PortsOut::default();
             if lock(&c.skip).contains(SOURCE) {
@@ -994,7 +1059,21 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
             }
             let child = c.cancel.child_token();
             let net = c.group_net("target")?.with_cancel(child.clone());
-            let fut = scan_ports(&net, &host, cfg);
+            let host_done = Arc::new(AtomicUsize::new(0));
+            let host_pause = Arc::new(AtomicBool::new(
+                c.pause.borrow().is_some()
+                    || c.is_held(&["stage:ports".to_string(), "source:ports".to_string()]),
+            ));
+            let mut reported_done = 0usize;
+            let fut = scan_ports_with_hooks(
+                &net,
+                &host,
+                cfg,
+                PortScanHooks {
+                    progress: Some(host_done.clone()),
+                    pause: Some(host_pause.clone()),
+                },
+            );
             tokio::pin!(fut);
             let deadline = tokio::time::sleep(per_host);
             tokio::pin!(deadline);
@@ -1007,10 +1086,32 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
                     _ = &mut deadline, if !timed_out => { timed_out = true; child.cancel(); }
                     _ = c.cancel.cancelled() => { child.cancel(); }
                     _ = tick.tick() => {
+                        let paused = c.pause.borrow().is_some()
+                            || c.is_held(&["stage:ports".to_string(), "source:ports".to_string()]);
+                        host_pause.store(paused, Ordering::Relaxed);
                         if !skipped && lock(&c.skip).contains(SOURCE) { skipped = true; child.cancel(); }
+                        let hd = host_done.load(Ordering::Relaxed);
+                        let delta = hd.saturating_sub(reported_done);
+                        if delta > 0 {
+                            reported_done = hd;
+                            let agg = ports_done.fetch_add(delta, Ordering::Relaxed) + delta;
+                            let frac = (hd as f64 / ports.len().max(1) as f64).min(0.99);
+                            board.set_progress(i, frac);
+                            c.progress(idx, board.fraction());
+                            c.sub_tick(
+                                &mut lock(sub_ports),
+                                agg.min(total_ports),
+                                total_ports,
+                                json!({ "open": open_live.load(Ordering::Relaxed) }),
+                            );
+                        }
                     }
                 }
             };
+            let hd = host_done.load(Ordering::Relaxed);
+            if hd > reported_done {
+                ports_done.fetch_add(hd - reported_done, Ordering::Relaxed);
+            }
             if c.cancel.is_cancelled() {
                 return Err(Stop::Cancelled);
             }
@@ -1065,14 +1166,20 @@ pub(super) async fn stage_ports(c: &mut Ctx) -> Result<(), Stop> {
         }
     };
     let outs = c.each_host(&board, items, work).await;
-    c.host_board_end(
-        board,
-        if matches!(&outs, Ok(o) if o.iter().all(|x| x.end != HostEnd::Skipped)) {
-            "done"
-        } else {
-            "skipped"
-        },
-    );
+    let sub_state = if matches!(&outs, Ok(o) if o.iter().all(|x| x.end != HostEnd::Skipped)) {
+        "done"
+    } else {
+        "skipped"
+    };
+    if let Ok(sp) = Arc::try_unwrap(sub_ports) {
+        c.sub_end(
+            sp.into_inner().unwrap_or_else(|e| e.into_inner()),
+            ports_done.load(Ordering::Relaxed).min(total_ports),
+            sub_state,
+            "",
+        );
+    }
+    c.host_board_end(board, sub_state);
     let outs = outs?;
     let open_total: usize = outs.iter().map(|o| o.open).sum();
     let new_findings: usize = outs.iter().map(|o| o.new_findings).sum();
@@ -1414,5 +1521,55 @@ mod tests {
         let (gone, del) = reconcile(&mut g, "h", &scan(vec![], 100, None), false);
         assert_eq!((gone, del.len()), (1, 1));
         assert!(g.hosts["h"].services.iter().all(|s| s.0 != "3389/tcp"));
+    }
+
+    #[test]
+    fn confirmed_pptp_pop3_imap_cpanel_and_deduped_tech() {
+        use foca_core::{FindingConfidence, FindingSurface};
+
+        let mut web80 = pr(80, "http", Some("Server: nginx/1.24.0"));
+        web80.product = Some("nginx".into());
+        web80.version = Some("1.24.0".into());
+        let mut web443 = pr(443, "https", Some("Server: nginx/1.24.0"));
+        web443.product = Some("nginx".into());
+        web443.version = Some("1.24.0".into());
+        let mut web8080 = pr(8080, "http", Some("Server: nginx"));
+        web8080.product = Some("nginx".into());
+        let mut ssh = pr(22, "ssh", Some("SSH-2.0-OpenSSH_9.9"));
+        ssh.product = Some("OpenSSH".into());
+        ssh.version = Some("9.9".into());
+
+        let pptp = pr(1723, "pptp", Some("PPTP"));
+        let pop3 = pr(110, "pop3", Some("+OK Dovecot ready"));
+        let imap = pr(143, "imap", Some("* OK Dovecot ready"));
+        let cp_http = pr(2082, "http", Some("HTTP/1.1 200 OK"));
+        let cp_tls = pr(2083, "https", Some("HTTP/1.1 200 OK"));
+        let whm_http = pr(2086, "http", Some("HTTP/1.1 200 OK"));
+        let whm_tls = pr(2087, "https", Some("HTTP/1.1 200 OK"));
+
+        let r = PortScan {
+            open: vec![
+                web80, web443, web8080, ssh, pptp, pop3, imap, cp_http, cp_tls, whm_http, whm_tls,
+            ],
+            ..scan(vec![], 100, None)
+        };
+        let mut h = NetHost::default();
+        apply(&mut h, &r, PortsScanInfo::default());
+        assert_eq!(
+            h.tech, "nginx 1.24.0, OpenSSH 9.9",
+            "h.tech must normalize and deduplicate: {:?}",
+            h.tech
+        );
+
+        let fs = port_findings("srv.example.test", &r, "2026-12-02T00:00:00Z", "s1");
+        for port in [1723u16, 110, 143, 2082, 2083, 2086, 2087] {
+            let f = fs
+                .iter()
+                .find(|x| x.title.contains(&format!(":{port}")))
+                .unwrap_or_else(|| panic!("missing confirmed finding for port {port}: {fs:#?}"));
+            assert_eq!(f.confidence, FindingConfidence::Confirmed, "port {port}");
+            assert_eq!(f.surface, FindingSurface::Server, "port {port}");
+            assert_ne!(f.sev, Severity::Info, "port {port} must not be Info");
+        }
     }
 }

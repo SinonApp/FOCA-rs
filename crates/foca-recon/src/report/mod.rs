@@ -16,6 +16,9 @@ use std::collections::BTreeSet;
 use foca_core::Severity;
 use serde::{Deserialize, Serialize};
 
+pub mod contacts;
+pub mod emailintel;
+
 use crate::buckets::{find_buckets, merge_buckets, Bucket, BucketStatus};
 use crate::favicon::{favicon_hash, find_icon_links, FaviconHash, IconLink};
 use crate::grepapp::GrepAppResult;
@@ -25,6 +28,7 @@ use crate::tech::Technology;
 use crate::tech::{detect, detect_with, extract_analytics_ids, AnalyticsId, PageInput, SiteExtra};
 use crate::wellknown::WellKnownReport;
 use crate::ReconFinding;
+use contacts::{extract_page_contacts, SiteContacts};
 
 /// A downloaded script.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -98,6 +102,8 @@ pub struct ReconReport {
     /// `scripts`).
     pub script_candidates: Vec<String>,
     pub buckets: Vec<Bucket>,
+    #[serde(default)]
+    pub contacts: SiteContacts,
     pub wellknown: Option<WellKnownReport>,
     pub grepapp: Option<GrepAppResult>,
     pub findings: Vec<ReconFinding>,
@@ -133,6 +139,7 @@ pub fn analyze_site(input: &ReconInput) -> ReconReport {
             rep.js.push(a);
         }
         bucket_lists.push(find_buckets(&p.html, &p.url));
+        rep.contacts.merge(extract_page_contacts(&p.html));
         let base = url::Url::parse(&p.url).ok();
         for src in crate::tech::extract_script_srcs(&p.html) {
             let abs = base
@@ -144,6 +151,11 @@ pub fn analyze_site(input: &ReconInput) -> ReconReport {
                 rep.script_candidates.push(abs);
             }
         }
+    }
+    // addresses of the target's own domain written in its public JS bundles
+    for s in &input.scripts {
+        rep.contacts
+            .merge(contacts::extract_script_emails(&s.body, &input.target));
     }
     // later rendered pages (single-page app fallback) add only their browser signals
     for b in input.browser.iter().skip(1) {
@@ -417,6 +429,14 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
                 _ if s.sev.rank() < Severity::High.rank() => Severity::High,
                 _ => s.sev,
             };
+            let shown = if s.value.is_empty() {
+                s.masked.clone()
+            } else {
+                format!(
+                    "{{{{s:{}}}}}",
+                    foca_core::api::escape_secret_marker(&s.value)
+                )
+            };
             if sev == Severity::Medium && public_client_key(s, host) {
                 let mut x = f(
                     "recon.js_secret",
@@ -434,7 +454,7 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
                         .as_deref()
                         .map(|h| format!(" ({h})"))
                         .unwrap_or_default(),
-                    s.masked
+                    shown
                 );
                 x.recommendation = "Публичный клиентский ключ стороннего виджета: проверьте, что он ограничен доменом.".into();
                 x.evidence = s.context.clone();
@@ -452,7 +472,10 @@ pub fn build_findings(r: &ReconReport) -> Vec<ReconFinding> {
                 host,
             );
             x.mitre = "T1552.001".into();
-            x.description = format!("В общедоступном JavaScript ({}, строка {}) найдено значение, похожее на «{}» (маска {}).", js.source_url, s.line, s.title, s.masked);
+            x.description = format!(
+                "В общедоступном JavaScript ({}, строка {}) найдено значение, похожее на «{}» (маска {}).",
+                js.source_url, s.line, s.title, shown
+            );
             x.recommendation = "Отозвать и перевыпустить ключ, убрать секреты из клиентского кода (выдавать через бэкенд), проверить журналы использования.".into();
             x.evidence = s.context.clone();
             x.url = Some(js.source_url.clone());
@@ -701,18 +724,18 @@ mod tests {
         let wk = report_from_bodies([(
             WellKnownKind::Robots,
             "https://web.archive.org/x",
-            include_str!("../tests/fixtures/robots.txt"),
+            include_str!("../../tests/fixtures/robots.txt"),
         )]);
         ReconInput {
             target: "ex.com".into(),
             pages: vec![PageInput {
                 url: "https://ex.com/".into(),
                 headers: vec![("Server".into(), "nginx/1.18.0".into())],
-                html: include_str!("../tests/fixtures/wp_page.html").into(),
+                html: include_str!("../../tests/fixtures/wp_page.html").into(),
             }],
             scripts: vec![ScriptInput {
                 url: "https://ex.com/static/js/app.js".into(),
-                body: include_str!("../tests/fixtures/app.js").into(),
+                body: include_str!("../../tests/fixtures/app.js").into(),
             }],
             favicon: Some(FaviconInput {
                 url: "https://ex.com/favicon.ico".into(),
@@ -843,16 +866,17 @@ mod tests {
         let core = bl.to_finding("2026-11-21T00:00:00Z");
         assert_eq!(core.module, "recon");
         assert_eq!(core.id, bl.stable_id());
-        // Secrets do not leak into the serialized report.
-        let js = serde_json::to_string(&r).unwrap();
-        for raw in [
-            "AKIAZ7Q3LMN4PRS2TUV6",
-            "sk_live_4eC39HqLyjWDarjtT1zdp7dc",
-            "Zx81Kq0pLm2Nv7Rt5Yw3",
-            "ghp_aB3dE5gH7jK9mN1pQ3sT5vX7zA9cE1gI3kM5",
-        ] {
-            assert!(!js.contains(raw), "{raw}");
-        }
+        // Secrets in findings are wrapped in `{{s:…}}` markers so the UI displays full values
+        // while masked reports/exports and AI payloads redact them automatically.
+        let secret_findings: Vec<&ReconFinding> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule == "recon.js_secret")
+            .collect();
+        assert!(!secret_findings.is_empty());
+        assert!(secret_findings
+            .iter()
+            .all(|f| f.description.contains("{{s:") && f.evidence.contains("{{s:")));
         // The input is serializable (bytes as base64).
         let back: ReconInput =
             serde_json::from_str(&serde_json::to_string(&input()).unwrap()).unwrap();

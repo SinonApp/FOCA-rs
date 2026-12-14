@@ -15,6 +15,10 @@ regex.workspace = true
 toml.workspace = true
 strsim.workspace = true
 flate2.workspace = true
+tract-onnx = "0.21"
+rlibphonenumber = "2.2"
+iban_validation_rs = "0.1"
+stdnum = "0.2"
 
 [dev-dependencies]
 foca-meta.workspace = true

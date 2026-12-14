@@ -27,8 +27,9 @@ use network::stage_network;
 use search::stage_search;
 pub(crate) use sources::{
     default_modules, expand_exts, profile_id, source_enabled, source_modules, ACTIVE_MODULES,
-    DOC_SOURCE_IDS, HOST_SOURCE_IDS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX, RETRY_SOURCES,
-    SEARCH_SOURCES, SOURCES, SRC_SUBDOMAINS, SRC_TLS, STAGES, TARGET_MODULES, WEBVIEW_SOURCES,
+    DOC_SOURCE_IDS, HOST_SOURCE_IDS, NETWORK_STEPS, RECON_SOURCES, RESOLVER_STEPS, RETRY_PREFIX,
+    RETRY_SOURCES, SEARCH_SOURCES, SOURCES, SRC_SUBDOMAINS, SRC_TLS, STAGES, TARGET_MODULES,
+    WEBVIEW_SOURCES,
 };
 
 /// Returns the core scope for a scan level: `external` is empty (nothing touches the target),
@@ -74,7 +75,12 @@ pub(crate) fn known_hosts(db: &ProjectDb) -> Vec<KnownHost> {
         .collect()
 }
 
+/// Maximum number of discovered TLD zones expanded from a single `*.brand.*` target.
+const MAX_BRAND_ZONES: usize = 15;
+
 /// Returns the network names of targets (domains, URL hosts) for search and DNS.
+/// Brand wildcards (`*.brand.*`) are excluded here and dynamically expanded into live TLD zones
+/// via passive CT/urlscan + Mozilla Public Suffix List in [`expand_brand_wildcards`].
 fn target_domains(sc: &ScopeDto, targets: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for v in targets {
@@ -84,15 +90,230 @@ fn target_domains(sc: &ScopeDto, targets: &[String]) -> Vec<String> {
             .find(|t| t.v.eq_ignore_ascii_case(v))
             .map(|t| t.kind.clone());
         let d = match rules::entry(v, ty.as_deref()) {
-            rules::Entry::Domain(d) | rules::Entry::Wild(d) => d,
+            rules::Entry::Domain(d) => d,
+            rules::Entry::Wild(d) if !d.ends_with(".*") => d,
             rules::Entry::Url(h) if rules::ip4(&h).is_none() => h,
             _ => continue,
         };
-        if !d.is_empty() && !out.contains(&d) {
+        if !d.is_empty() && !d.contains('*') && !out.contains(&d) {
             out.push(d);
         }
     }
     out
+}
+
+/// Extracts brand labels from `*.brand.*` targets in `targets`.
+fn brand_wildcards(sc: &ScopeDto, targets: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for v in targets {
+        let ty = sc
+            .targets
+            .iter()
+            .find(|t| t.v.eq_ignore_ascii_case(v))
+            .map(|t| t.kind.clone());
+        if let rules::Entry::Wild(d) = rules::entry(v, ty.as_deref()) {
+            if let Some(brand) = d.strip_suffix(".*") {
+                if !brand.is_empty() && !out.iter().any(|x| x == brand) {
+                    out.push(brand.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Extracts unique registrable domains matching `brand` (using Mozilla Public Suffix List) from
+/// passive `crt.sh` and `urlscan.io` JSON responses — zero hardcoded TLD lists.
+///
+/// Ranked by signal strength (`urlscan.io` active web presence → distinct CT subdomains → CT
+/// certificate count → alphabetical) so real infrastructure zones beat alphabetically-earlier
+/// parked/bulk-registered domains when truncated to [`MAX_BRAND_ZONES`].
+fn extract_brand_domains(
+    brand: &str,
+    crt: Option<&Value>,
+    urlscan: Option<&Value>,
+) -> Vec<(String, bool)> {
+    #[derive(Default)]
+    struct ZoneScore {
+        urlscan_hits: usize,
+        ct_subdomains: BTreeSet<String>,
+        ct_certs: usize,
+    }
+    let mut scores: std::collections::BTreeMap<String, ZoneScore> =
+        std::collections::BTreeMap::new();
+    let parse_names = |raw: &str| -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for part in raw.lines() {
+            let name = part
+                .trim()
+                .trim_start_matches("*.")
+                .trim_end_matches('.')
+                .to_ascii_lowercase();
+            if name.is_empty() || name.contains('*') || name.contains(' ') {
+                continue;
+            }
+            if let Some(reg) = foca_net::dns::psl::registrable_domain(&name) {
+                if reg.split_once('.').is_some_and(|(lbl, _)| lbl == brand) {
+                    out.push((reg, name));
+                }
+            }
+        }
+        out
+    };
+    if let Some(arr) = crt.and_then(Value::as_array) {
+        for row in arr {
+            let mut row_zones: BTreeSet<String> = BTreeSet::new();
+            for field in ["common_name", "name_value"] {
+                if let Some(s) = row.get(field).and_then(Value::as_str) {
+                    for (reg, name) in parse_names(s) {
+                        row_zones.insert(reg.clone());
+                        scores.entry(reg).or_default().ct_subdomains.insert(name);
+                    }
+                }
+            }
+            for reg in row_zones {
+                scores.entry(reg).or_default().ct_certs += 1;
+            }
+        }
+    }
+    if let Some(arr) = urlscan
+        .and_then(|v| v.get("results"))
+        .and_then(Value::as_array)
+    {
+        for row in arr {
+            let mut row_zones: BTreeSet<String> = BTreeSet::new();
+            if let Some(s) = row
+                .get("page")
+                .and_then(|p| p.get("domain"))
+                .and_then(Value::as_str)
+            {
+                for (reg, _) in parse_names(s) {
+                    row_zones.insert(reg);
+                }
+            }
+            if let Some(s) = row
+                .get("task")
+                .and_then(|t| t.get("domain"))
+                .and_then(Value::as_str)
+            {
+                for (reg, _) in parse_names(s) {
+                    row_zones.insert(reg);
+                }
+            }
+            for reg in row_zones {
+                scores.entry(reg).or_default().urlscan_hits += 1;
+            }
+        }
+    }
+    let mut ranked: Vec<(String, ZoneScore)> = scores.into_iter().collect();
+    ranked.sort_by(|(da, sa), (db, sb)| {
+        (sb.urlscan_hits > 0)
+            .cmp(&(sa.urlscan_hits > 0))
+            .then_with(|| sb.urlscan_hits.cmp(&sa.urlscan_hits))
+            .then_with(|| sb.ct_subdomains.len().cmp(&sa.ct_subdomains.len()))
+            .then_with(|| sb.ct_certs.cmp(&sa.ct_certs))
+            .then_with(|| da.cmp(db))
+    });
+    ranked
+        .into_iter()
+        .map(|(d, s)| (d, s.urlscan_hits > 0))
+        .collect()
+}
+
+/// Dynamically resolves `*.brand.*` targets into concrete live `<brand>.<tld>` zones using passive
+/// `crt.sh` + `urlscan.io` wildcard search, Mozilla Public Suffix List (`foca_net::dns::psl`),
+/// and passive DNS (`NS`/`A`) liveness verification. External APIs never receive literal `brand.*`.
+async fn expand_brand_wildcards(c: &mut Ctx) -> Result<(), Stop> {
+    let req: Vec<String> = lock(&c.st).targets.clone();
+    let brands = brand_wildcards(&c.scope, &req);
+    if brands.is_empty() {
+        return Ok(());
+    }
+    let dns = network::scan_dns(c).ok();
+    use futures_util::stream::{self, StreamExt};
+    let mut discovered: Vec<String> = Vec::new();
+    for brand in &brands {
+        let crt_url = format!("https://crt.sh/?q={brand}.%25&output=json");
+        let us_url = format!("https://urlscan.io/api/v1/search/?q=page.domain:{brand}.*&size=100");
+        let (crt_res, us_res) = tokio::join!(
+            tokio::time::timeout(
+                Duration::from_secs(15),
+                c.net.get_text(&crt_url, "crt", foca_net::Access::Passive),
+            ),
+            tokio::time::timeout(
+                Duration::from_secs(15),
+                c.net
+                    .get_text(&us_url, "urlscan", foca_net::Access::Passive),
+            ),
+        );
+        let crt_val = crt_res
+            .ok()
+            .and_then(|r| r.ok())
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+        let us_val = us_res
+            .ok()
+            .and_then(|r| r.ok())
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+        let candidates: Vec<(String, bool)> =
+            extract_brand_domains(brand, crt_val.as_ref(), us_val.as_ref())
+                .into_iter()
+                .filter(|(d, _)| rules::check(&c.scope, d, &[]).ok && !c.domains.contains(d))
+                .take(MAX_BRAND_ZONES * 3)
+                .collect();
+        let live: Vec<String> = if let Some(dns) = &dns {
+            stream::iter(candidates)
+                .map(|(cand, from_urlscan)| {
+                    let dns = dns.clone();
+                    async move {
+                        let has = |rt: foca_net::dns::RType| {
+                            let dns = dns.clone();
+                            let cand = cand.clone();
+                            async move {
+                                tokio::time::timeout(Duration::from_secs(4), dns.lookup(&cand, rt))
+                                    .await
+                                    .ok()
+                                    .and_then(|r| r.ok())
+                                    .is_some_and(|v| !v.records.is_empty())
+                            }
+                        };
+                        // Active A/AAAA/MX avoids parked NS-only brand-protection TLDs; urlscan
+                        // hits already proved live web presence so NS is accepted as fallback.
+                        let ok = has(foca_net::dns::RType::A).await
+                            || has(foca_net::dns::RType::AAAA).await
+                            || has(foca_net::dns::RType::MX).await
+                            || (from_urlscan && has(foca_net::dns::RType::NS).await);
+                        ok.then_some(cand)
+                    }
+                })
+                .buffered(12)
+                .filter_map(|x| async move { x })
+                .take(MAX_BRAND_ZONES)
+                .collect()
+                .await
+        } else {
+            candidates
+                .into_iter()
+                .map(|(d, _)| d)
+                .take(MAX_BRAND_ZONES)
+                .collect()
+        };
+        for d in live {
+            if !c.domains.contains(&d) {
+                c.domains.push(d.clone());
+                discovered.push(d);
+            }
+        }
+    }
+    discovered.sort();
+    if !discovered.is_empty() {
+        tracing::info!(
+            target: "foca::scan",
+            "{}: раскрытие *.brand.* (CT/urlscan + PSL) → {}",
+            c.scan_id,
+            discovered.join(", ")
+        );
+    }
+    Ok(())
 }
 
 /// Expands direct IP, CIDR, IP-range, and IP-host URL targets into bounded IPv4 addresses,
@@ -551,6 +772,7 @@ pub(crate) fn documents_storage_note_sample() -> String {
 }
 
 pub(crate) async fn pipeline(mut c: Ctx) -> Result<(), Stop> {
+    expand_brand_wildcards(&mut c).await?;
     let mut i = c.start_stage;
     while i < STAGES.len() {
         let stage = &STAGES[i];
@@ -721,6 +943,49 @@ mod target_tests {
         assert_eq!(
             doms,
             vec!["example.com", "sub.example.com", "portal.example.com"]
+        );
+        let brand_sc = ScopeDto {
+            targets: vec![ScopeTarget {
+                v: "*.example.*".into(),
+                kind: "wild".into(),
+            }],
+            ..Default::default()
+        };
+        let brand_req = vec!["*.example.*".to_string()];
+        assert!(
+            target_domains(&brand_sc, &brand_req).is_empty(),
+            "literal brand.* must never be sent to external APIs"
+        );
+        assert_eq!(brand_wildcards(&brand_sc, &brand_req), vec!["example"]);
+        let crt_mock = json!([
+            { "common_name": "example.art", "name_value": "example.art" },
+            { "common_name": "example.beer", "name_value": "example.beer" },
+            { "common_name": "*.example.com", "name_value": "api.example.com\nwiki.example.net\nevilexample.com" },
+            { "common_name": "mail.example.com", "name_value": "mail.example.com" },
+            { "common_name": "portal.example.com.ua", "name_value": "portal.example.com.ua" }
+        ]);
+        let us_mock = json!({
+            "results": [
+                { "page": { "domain": "docs.example.cloud" } },
+                { "task": { "domain": "example-fake.org" } }
+            ]
+        });
+        let extracted: Vec<String> =
+            extract_brand_domains("example", Some(&crt_mock), Some(&us_mock))
+                .into_iter()
+                .map(|(d, _)| d)
+                .collect();
+        // urlscan-verified zone first, then multi-subdomain CT zone, then 1-cert parked zones.
+        assert_eq!(
+            extracted,
+            vec![
+                "example.cloud",
+                "example.com",
+                "example.art",
+                "example.beer",
+                "example.com.ua",
+                "example.net",
+            ]
         );
         let ips = target_ips(&sc, &req, 64);
         assert_eq!(

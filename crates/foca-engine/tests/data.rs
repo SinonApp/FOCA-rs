@@ -6,6 +6,7 @@ mod data {
     mod bundle;
     mod demo_case;
     mod files;
+    mod findings_bulk;
     mod hygiene;
     mod offline;
     mod reextract;

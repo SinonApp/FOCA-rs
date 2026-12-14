@@ -130,6 +130,19 @@ class FocaPlugin(private val created: Activity) : Plugin(created) {
     }
   }
 
+  /** Applies or clears the process-wide WebView ProxyController override (ADR-0013).
+   *  Expects either empty string (clear) or an HTTP proxy URL (e.g. local Rust HTTP->SOCKS5 bridge). */
+  @Command
+  fun webview_proxy_set(invoke: Invoke) {
+    val proxy = invoke.getArgs().getString("proxy", null)?.trim() ?: ""
+    val err = RenderFetcher.ensureProxy(proxy, System.currentTimeMillis() + 10_000L)
+    if (err != null) {
+      invoke.reject(err, "proxy")
+    } else {
+      invoke.resolve(JSObject().put("ok", true).put("proxy", proxy))
+    }
+  }
+
   /** Opens an external `http`/`https` link in the system browser (`platform_open_url`);
    *  any other scheme is rejected, a device without a browser gets a `platform` error. */
   @Command

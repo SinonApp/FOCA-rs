@@ -797,6 +797,7 @@ pub(super) async fn stage_fuzz(c: &mut Ctx) -> Result<(), Stop> {
     // findings stored by any worker since the last re-analysis
     let dirty = Arc::new(AtomicBool::new(false));
     let board = c.host_board(n);
+    let sub_fuzz = Arc::new(Mutex::new(c.sub_begin("fuzz_paths", 0)));
     let items: Vec<(String, ())> = tasks.iter().map(|t| (t.base.to_string(), ())).collect();
     let tasks = &tasks;
     let work = |i: usize, _: ()| {
@@ -809,7 +810,7 @@ pub(super) async fn stage_fuzz(c: &mut Ctx) -> Result<(), Stop> {
             now.clone(),
             sid.clone(),
         );
-        let (dirty, shared, board) = (dirty.clone(), &shared, &board);
+        let (dirty, shared, board, sub_fuzz) = (dirty.clone(), &shared, &board, &sub_fuzz);
         async move {
             let out = |stop| HostOut {
                 stop,
@@ -899,6 +900,13 @@ pub(super) async fn stage_fuzz(c: &mut Ctx) -> Result<(), Stop> {
                             if let Some(agg) = agg {
                                 c.fuzz_event("running", &agg, where_.clone());
                                 c.progress(idx, board.fraction() * 0.8);
+                                let total_planned = agg.planned.max(agg.checked);
+                                c.sub_tick(
+                                    &mut lock(sub_fuzz),
+                                    usize::try_from(agg.checked).unwrap_or(usize::MAX),
+                                    usize::try_from(total_planned).unwrap_or(usize::MAX),
+                                    json!({ "hits": agg.found }),
+                                );
                             }
                         }
                     }
@@ -924,19 +932,35 @@ pub(super) async fn stage_fuzz(c: &mut Ctx) -> Result<(), Stop> {
     let outs = match c.each_host(&board, items, work).await {
         Ok(o) => o,
         Err(e) => {
+            if let Ok(sf) = Arc::try_unwrap(sub_fuzz) {
+                let checked = lock(&shared).total().checked;
+                c.sub_end(
+                    sf.into_inner().unwrap_or_else(|e| e.into_inner()),
+                    usize::try_from(checked).unwrap_or(usize::MAX),
+                    "skipped",
+                    "",
+                );
+            }
             c.host_board_end(board, "skipped");
             return Err(e);
         }
     };
     let final_stop = stage_stop(&outs);
-    c.host_board_end(
-        board,
-        if final_stop == StopReason::Cancelled {
-            "skipped"
-        } else {
-            "done"
-        },
-    );
+    let fstate = if final_stop == StopReason::Cancelled {
+        "skipped"
+    } else {
+        "done"
+    };
+    if let Ok(sf) = Arc::try_unwrap(sub_fuzz) {
+        let checked = lock(&shared).total().checked;
+        c.sub_end(
+            sf.into_inner().unwrap_or_else(|e| e.into_inner()),
+            usize::try_from(checked).unwrap_or(usize::MAX),
+            fstate,
+            "",
+        );
+    }
+    c.host_board_end(board, fstate);
     if dirty.swap(false, Ordering::SeqCst) {
         let new = reanalyze_bg(c).await?;
         c.findings_events(&new);

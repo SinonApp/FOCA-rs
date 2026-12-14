@@ -21,6 +21,7 @@ kind = "office"
 vendors = ["Microsoft"]
 products = '^(Office|Office Outlook|Outlook|Word|Excel|PowerPoint|Publisher|Project|Visual Basic for Applications.*|Office and WordPad|MSCOMCTL\.OCX)$'
 match = 'microsoft.*\b(office|word|excel|powerpoint|outlook|publisher|visio|onenote|access|project)\b'
+cpes = ["microsoft:office", "microsoft:word", "microsoft:excel", "microsoft:powerpoint", "microsoft:outlook"]
 
 [[product]]
 key = "ms_windows"
@@ -29,6 +30,7 @@ kind = "os"
 vendors = ["Microsoft"]
 products = '^(Windows|Windows .*|Win32k|SMBv1.*|SMBv3|Graphics Device Interface.*|Graphics Component|DirectX.*|Task Scheduler|Netlogon|Remote Desktop Services|Kerberos.*|Active Directory|Ancillary Function Driver.*|Client-Server Run-time Subsystem.*|DWM Core Library|Internet Key Exchange.*|Enhanced Cryptographic Provider|WinVerifyTrust function|ATM Font Driver|HTTP Protocol Stack|HTTP\.sys|MSHTML|XML Core Services|Streaming Service.*|Update Notification Manager|SmartScreen Prompt|WordPad|Input Method Editor.*|Hyper-V.*)$'
 match = '\bwindows\b'
+cpes = ["microsoft:windows_10", "microsoft:windows_11", "microsoft:windows_7", "microsoft:windows_server_2008", "microsoft:windows_server_2012", "microsoft:windows_server_2016", "microsoft:windows_server_2019", "microsoft:windows_server_2022"]
 
 [[product]]
 key = "ms_ie"
@@ -37,6 +39,7 @@ kind = "browser"
 vendors = ["Microsoft"]
 products = '^(Internet Explorer.*|Edge.*|Silverlight)$'
 match = 'internet explorer|\bmsie\b|microsoft edge'
+cpes = ["microsoft:internet_explorer", "microsoft:edge"]
 
 [[product]]
 key = "ms_exchange"
@@ -45,6 +48,7 @@ kind = "mail"
 vendors = ["Microsoft"]
 products = '^Exchange( Server)?$'
 match = '\bexchange\b|outlook web (app|access)|\bowa\b'
+cpes = ["microsoft:exchange_server"]
 
 [[product]]
 key = "ms_sharepoint"
@@ -53,6 +57,7 @@ kind = "web"
 vendors = ["Microsoft"]
 products = 'SharePoint'
 match = 'sharepoint'
+cpes = ["microsoft:sharepoint_server"]
 
 [[product]]
 key = "ms_iis"
@@ -61,6 +66,7 @@ kind = "server"
 vendors = ["Microsoft"]
 products = '^Internet Information Services'
 match = '\biis\b|internet information services'
+cpes = ["microsoft:internet_information_services", "microsoft:iis"]
 
 [[product]]
 key = "ms_sql"
@@ -69,6 +75,7 @@ kind = "server"
 vendors = ["Microsoft"]
 products = '^SQL Server$'
 match = 'sql server|\bmssql\b'
+cpes = ["microsoft:sql_server"]
 
 [[product]]
 key = "ms_adfs"
@@ -77,6 +84,7 @@ kind = "server"
 vendors = ["Microsoft"]
 products = '^Active Directory Federation Services$'
 match = '\bad ?fs\b|federation services'
+cpes = ["microsoft:active_directory_federation_services"]
 
 [[product]]
 key = "ms_dotnet"
@@ -85,6 +93,7 @@ kind = "server"
 vendors = ["Microsoft"]
 products = '^\.NET Framework'
 match = 'asp\.net|\.net framework'
+cpes = ["microsoft:.net_framework"]
 
 [[product]]
 key = "adobe_acrobat"
@@ -93,6 +102,7 @@ kind = "pdf"
 vendors = ["Adobe"]
 products = 'Acrobat|Reader'
 match = '\bacrobat\b|adobe reader|\bdistiller\b|pdfmaker'
+cpes = ["adobe:acrobat", "adobe:acrobat_dc", "adobe:acrobat_reader_dc"]
 
 [[product]]
 key = "adobe_coldfusion"
@@ -101,6 +111,7 @@ kind = "web"
 vendors = ["Adobe"]
 products = 'ColdFusion'
 match = 'coldfusion'
+cpes = ["adobe:coldfusion"]
 
 [[product]]
 key = "adobe_flash"
@@ -109,6 +120,7 @@ kind = "browser"
 vendors = ["Adobe"]
 products = 'Flash Player'
 match = 'flash player|shockwave flash'
+cpes = ["adobe:flash_player"]
 
 [[product]]
 key = "adobe_magento"
@@ -117,6 +129,7 @@ kind = "web"
 vendors = ["Adobe"]
 products = 'Magento'
 match = 'magento'
+cpes = ["adobe:magento", "magento:magento"]
 
 [[product]]
 key = "apache_httpd"
@@ -125,6 +138,7 @@ kind = "server"
 vendors = ["Apache"]
 products = '^(HTTP Server|Apache)$'
 match = '^apache( http server| httpd)?(\s*/?\s*\d.*)?$|\bhttpd\b'
+cpes = ["apache:http_server"]
 
 [[product]]
 key = "apache_tomcat"
@@ -133,6 +147,8 @@ kind = "server"
 vendors = ["Apache"]
 products = '^Tomcat$'
 match = 'tomcat'
+cpes = ["apache:tomcat"]
+windows_only_cves = ["CVE-2017-12615"]
 
 [[product]]
 key = "apache_struts"
@@ -141,6 +157,7 @@ kind = "web"
 vendors = ["Apache"]
 products = 'Struts'
 match = 'struts'
+cpes = ["apache:struts"]
 
 [[product]]
 key = "apache_log4j"
@@ -149,6 +166,7 @@ kind = "server"
 vendors = ["Apache"]
 products = 'Log4j'
 match = 'log4j'
+cpes = ["apache:log4j"]
 
 [[product]]
 key = "oracle_java"
@@ -157,6 +175,7 @@ kind = "server"
 vendors = ["Oracle"]
 products = 'Java|JRockit'
 match = '^java\b|\bjre\b|\bjdk\b|java\(tm\)'
+cpes = ["oracle:jdk", "oracle:jre"]
 
 [[product]]
 key = "oracle_weblogic"
@@ -181,6 +200,8 @@ kind = "server"
 vendors = ["PHP", "PHP Group"]
 products = '^(PHP|FastCGI Process Manager.*)$'
 match = '^php\b'
+cpes = ["php:php"]
+windows_only_cves = ["CVE-2024-4577"]
 
 [[product]]
 key = "wordpress"
@@ -189,6 +210,7 @@ kind = "web"
 vendors = ["WordPress"]
 products = '^(WordPress Core|Core)$'
 match = 'wordpress'
+cpes = ["wordpress:wordpress"]
 
 [[product]]
 key = "joomla"
@@ -197,6 +219,7 @@ kind = "web"
 vendors = ["Joomla!"]
 products = '.'
 match = 'joomla'
+cpes = ["joomla:joomla!"]
 
 [[product]]
 key = "drupal"
@@ -205,6 +228,7 @@ kind = "web"
 vendors = ["Drupal"]
 products = '.'
 match = 'drupal'
+cpes = ["drupal:drupal"]
 
 [[product]]
 key = "atlassian_confluence"
@@ -277,6 +301,7 @@ kind = "mail"
 vendors = ["Roundcube"]
 products = '.'
 match = 'roundcube'
+cpes = ["roundcube:webmail"]
 
 [[product]]
 key = "zimbra"
@@ -293,6 +318,7 @@ kind = "web"
 vendors = ["GitLab"]
 products = '.'
 match = 'gitlab'
+cpes = ["gitlab:gitlab"]
 
 [[product]]
 key = "jenkins"
@@ -373,6 +399,7 @@ kind = "mobile"
 vendors = ["Apple"]
 products = '\biOS\b|iPadOS'
 match = '\bios\b|\biphone\b|\bipad\b'
+cpes = ["apple:iphone_os"]
 
 [[product]]
 key = "apple_macos"
@@ -381,6 +408,7 @@ kind = "os"
 vendors = ["Apple"]
 products = 'macOS|OS X'
 match = '\bmac ?os\b|\bos x\b|quartz pdfcontext'
+cpes = ["apple:macos", "apple:mac_os_x"]
 
 [[product]]
 key = "android"
@@ -389,6 +417,7 @@ kind = "mobile"
 vendors = ["Android"]
 products = '.'
 match = '\bandroid\b'
+cpes = ["google:android"]
 
 [[product]]
 key = "samsung_mobile"
@@ -405,6 +434,7 @@ kind = "browser"
 vendors = ["Google"]
 products = '^(Chrom(e|ium).*|Skia|Dawn)$'
 match = '\bchrome\b|chromium|\bskia\b'
+cpes = ["google:chrome"]
 
 [[product]]
 key = "mozilla"
@@ -413,6 +443,7 @@ kind = "browser"
 vendors = ["Mozilla"]
 products = 'Firefox|Thunderbird'
 match = 'firefox|thunderbird'
+cpes = ["mozilla:firefox", "mozilla:thunderbird"]
 
 [[product]]
 key = "ghostscript"
@@ -421,6 +452,7 @@ kind = "pdf"
 vendors = ["Artifex"]
 products = 'Ghostscript'
 match = 'ghostscript'
+cpes = ["artifex:ghostscript"]
 
 [[product]]
 key = "winrar"
@@ -429,6 +461,7 @@ kind = "tool"
 vendors = ["RARLAB"]
 products = '.'
 match = 'winrar'
+cpes = ["rarlab:winrar"]
 
 [[product]]
 key = "sevenzip"

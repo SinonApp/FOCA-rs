@@ -38,14 +38,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 
-pub use data::{Counts, LogSummary, Overview, RequestEntry, ResultSnapshot};
+pub use data::{
+    Counts, LogSummary, Overview, RequestEntry, ResultSnapshot, ScanDiff, ScanDiffSummary,
+};
 pub use export::{export, export_with_log, Artifact};
+pub use formats::docx::{preview_outline as preview_docx, DocxHeading, DocxPreview, DocxStyleInfo};
 pub use formats::logo::{self, LogoError, LogoImage, LOGO_MAX_BYTES, LOGO_MAX_SIDE};
 /// Finding text in a language (`text`, `provenance.rule`, `lang`), as reports show it.
 pub use ftext::translate as translate_finding_text;
 pub use opts::{
-    AiSummary, DictKind, ExportFormat, ExportKind, ExportOptions, Lang, Logo, MdLayout,
-    ReportFormat, ReportOptions, SecretMode, Sections, Template, AI_SUMMARY_DATA_KEY,
+    AiSummary, DictKind, DiffSpec, ExportFormat, ExportKind, ExportOptions, Lang, Logo, MdLayout,
+    ReportFormat, ReportOptions, ReportTheme, SecretMode, Sections, Template, AI_SUMMARY_DATA_KEY,
 };
 pub use sections::custody;
 pub use svg::Visuals;
@@ -162,6 +165,8 @@ pub fn report_file_name(snap: &Snapshot, o: &ReportOptions, version: u32) -> Str
 /// Rendering context of one report.
 pub(crate) struct Ctx<'a> {
     pub snap: &'a Snapshot,
+    /// Unmasked snapshot used for custody input digests so the report table matches `.sig.json`.
+    pub raw_snap: &'a Snapshot,
     pub log: &'a [RequestEntry],
     pub o: &'a ReportOptions,
     pub t: &'static i18n::Strings,
@@ -181,6 +186,7 @@ pub(crate) struct Ctx<'a> {
     /// Report number of every included finding: position in the severity-sorted active
     /// list, then the fixed list continues the sequence.
     pub num: BTreeMap<u64, usize>,
+    pub diff: Option<data::ScanDiff<'a>>,
 }
 
 /// One block of the AI summary text, reduced to what every format can show safely.
@@ -429,9 +435,6 @@ pub fn tpl_label(t: Template, l: Lang) -> &'static str {
         (Template::Compliance, Lang::Ru) => "КСЗИ / Соответствие",
         (Template::Compliance, Lang::Uk) => "КСЗІ / Відповідність",
         (Template::Compliance, Lang::En) => "КСЗІ / Compliance",
-        (Template::Lab, Lang::Ru) => "Лабораторная работа",
-        (Template::Lab, Lang::Uk) => "Лабораторна робота",
-        (Template::Lab, Lang::En) => "Laboratory work",
     }
 }
 
@@ -489,6 +492,15 @@ pub fn build_report_with_visuals(
     o: &ReportOptions,
     now: OffsetDateTime,
 ) -> ReportArtifact {
+    let o_eff;
+    let o = if o.mask && o.secrets == SecretMode::Full {
+        let mut c = o.clone();
+        c.secrets = SecretMode::Partial;
+        o_eff = c;
+        &o_eff
+    } else {
+        o
+    };
     // Finding texts (written by the core in Russian) are localized; CSV/JSON keep the data as
     // is.
     let pii = sections::forensics::pii_meta(snap);
@@ -577,13 +589,40 @@ pub fn build_report_with_visuals(
                 })
                 .collect();
             for f in s.findings.iter_mut().filter(|f| dups.contains(&f.title)) {
-                let what = f
+                let mut ids: Vec<u64> = Vec::new();
+                for id in f
                     .doc
-                    .or_else(|| f.provenance.docs.first().copied())
-                    .and_then(|d| names.get(&d).cloned())
+                    .into_iter()
+                    .chain(f.rel.docs.iter().copied())
+                    .chain(f.provenance.docs.iter().copied())
+                {
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+                let what = ids
+                    .first()
+                    .and_then(|d| names.get(d).cloned())
+                    .map(|first| {
+                        if ids.len() > 1 {
+                            format!("{first} (+{})", ids.len() - 1)
+                        } else {
+                            first
+                        }
+                    })
                     .unwrap_or_else(|| f.host.clone());
                 if !what.is_empty() && !f.title.contains(&what) {
                     f.title = format!("{} · {what}", f.title);
+                }
+            }
+            // Findings on the same documents (two shared phone numbers of one pair of files)
+            // still collide: number the repeats.
+            let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+            for f in s.findings.iter_mut() {
+                let n = seen.entry(f.title.clone()).or_insert(0);
+                *n += 1;
+                if *n > 1 {
+                    f.title = format!("{} ({n})", f.title);
                 }
             }
             titled = s;
@@ -593,7 +632,10 @@ pub fn build_report_with_visuals(
         snap
     };
     // The masking option works on the data itself, so every section, format and the preview
-    // render the same masked values.
+    // render the same masked values. Build the PII name/email/login table from the raw snapshot
+    // before masking it so Visuals and RequestLog still match the original strings.
+    let raw_snap = snap;
+    let pii_redactor = o.mask.then(|| mask::Pii::new(snap));
     let masked;
     let snap = if o.mask {
         masked = mask::mask_snapshot(snap);
@@ -602,10 +644,13 @@ pub fn build_report_with_visuals(
         snap
     };
     let sel = data::select(snap, o);
+    let diff = o.diff.as_ref().and_then(|d| data::compute_diff(snap, d, o));
     let pages = data::pages_estimate(o, sel.main.len(), sel.fixed.len());
-    let res = ResultSnapshot::build(snap, &sel, pages);
+    let mut res = ResultSnapshot::build(snap, &sel, pages);
+    if let Some(d) = &diff {
+        res.diff = Some(d.summary.clone());
+    }
     let ov = data::overview(snap, o.lang);
-    let ls = data::log_summary(log);
     let version = o.version.unwrap_or_else(|| next_version(snap));
     let file_name = report_file_name(snap, o, version);
     let doc_names = snap
@@ -617,13 +662,39 @@ pub fn build_report_with_visuals(
         })
         .collect();
     let red = mask::Redactor::new(snap, o.secrets, o.lang);
+    let masked_log;
+    let log = if let Some(p) = &pii_redactor {
+        let mask_str = |s: &str| {
+            let r = red.text(s);
+            let (r, _) = foca_analysis::pii::redact(&r);
+            p.text(&red.text(&r))
+        };
+        masked_log = log
+            .iter()
+            .map(|e| {
+                let mut e = e.clone();
+                e.url = mask_str(&e.url);
+                e.host = mask_str(&e.host);
+                e.error = e.error.as_deref().map(&mask_str);
+                e.note = e.note.as_deref().map(&mask_str);
+                e
+            })
+            .collect::<Vec<_>>();
+        masked_log.as_slice()
+    } else {
+        log
+    };
+    let ls = data::log_summary(log);
     let vis = if matches!(
         o.fmt,
         ReportFormat::Html | ReportFormat::Md | ReportFormat::Docx
     ) {
-        let pii = o.mask.then(|| mask::Pii::new(snap));
-        vis.map_text(&|s| match &pii {
-            Some(p) => red.text(&p.text(&foca_analysis::pii::redact(s).0)),
+        vis.map_text(&|s| match &pii_redactor {
+            Some(p) => {
+                let r = red.text(s);
+                let (r, _) = foca_analysis::pii::redact(&r);
+                p.text(&red.text(&r))
+            }
             None => red.text(s),
         })
     } else {
@@ -638,6 +709,7 @@ pub fn build_report_with_visuals(
         .collect();
     let ctx = Ctx {
         snap,
+        raw_snap,
         log,
         o,
         t: i18n::strings(o.lang),
@@ -652,6 +724,7 @@ pub fn build_report_with_visuals(
         vis,
         pii,
         num,
+        diff,
     };
     let bytes = match o.fmt {
         ReportFormat::Html if o.tpl.is_standalone() => templates::render_html(&ctx).into_bytes(),
@@ -699,10 +772,11 @@ pub fn build_report_with_visuals(
 /// Returns the options in the `report_build.opts` shape (the logo is reduced to a flag,
 /// without the image).
 pub fn normalized_opts(o: &ReportOptions) -> Value {
-    json!({
+    let mut v = json!({
         "tpl": tpl_label(o.tpl, o.lang),
         "tpl_id": match o.tpl { Template::Summary => "brief", t => t.id() },
         "fmt": o.fmt.ext(),
+        "theme": o.theme.id(),
         "lang": o.lang.ui(),
         "min_sev": o.min_sev.map(data::sev_id).unwrap_or("all"),
         "confirmed": o.confirmed,
@@ -713,7 +787,11 @@ pub fn normalized_opts(o: &ReportOptions) -> Value {
         "mask": o.mask,
         "company": o.company,
         "logo": !matches!(o.logo, Logo::None),
-    })
+    });
+    if let (Some(d), Some(obj)) = (&o.diff, v.as_object_mut()) {
+        obj.insert("diff".into(), json!(d));
+    }
+    v
 }
 
 /// `report_templates`: `[{ id, title, description }]` in the UI language (`full` first).

@@ -34,6 +34,7 @@ example.test A 127.0.0.1
 example.test MX 10 mail.example.test
 example.test TXT \"v=spf1 ip4:127.0.0.1 ~all\"
 example.test NS ns1.example.test
+example.test SOA ns1.example.test. hostmaster.example.test. 1 7200 3600 1209600 3600
 _dmarc.example.test TXT \"v=DMARC1; p=none\"
 www.example.test A 127.0.0.1
 mail.example.test A 127.0.0.2
@@ -372,7 +373,13 @@ pub fn config(dir: &Path, base: &str) -> EngineConfig {
     for id in foca_engine::HOST_SOURCE_IDS
         .iter()
         .chain(foca_engine::DOC_SOURCE_IDS)
-        .chain(&["internetdb", "grepapp", "hibp"])
+        .chain(&[
+            "internetdb",
+            "grepapp",
+            "hibp",
+            "emailintel_keyserver",
+            "emailintel_gravatar",
+        ])
         .chain(foca_engine::INFRA_SOURCE_IDS)
     {
         cfg.endpoints.sources.insert(id.to_string(), base.into());

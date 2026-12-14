@@ -27,11 +27,12 @@ mod lang;
 mod latin;
 mod merge;
 mod morph;
+pub mod onnx_ner;
 mod other;
 mod slavic;
 mod titles;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub use contacts::{ContactKind, PhoneHit};
 use lang::{fold, registry, Script};
@@ -210,54 +211,93 @@ pub(crate) fn init_gap(line: &str, a: &Tok, b: &Tok) -> bool {
     cs.next() == Some('.') && cs.all(|c| c == ' ' || c == '\u{a0}') && gap.len() <= 4
 }
 
-/// Per-document lowercase vocabulary: a capitalised word that the document also writes in
-/// lowercase is an ordinary word, not a surname.
-pub(crate) struct Vocab(HashSet<String>);
+/// Per-document capitalization vocabulary:
+/// - `lower`: words written in all-lowercase somewhere in the document.
+/// - `mid_cap`: words written capitalized strictly mid-sentence (not at line/sentence start).
+///
+/// A word with `lower` and without `mid_cap` (`R_mid == 0`) is an ordinary noun/role that only
+/// got capitalized at sentence/line starts (`Замовник Микола Олександрович`, `Franco Dictatorship`).
+pub(crate) struct Vocab {
+    lower: HashSet<String>,
+    mid_cap: HashSet<String>,
+}
 
 impl Vocab {
     fn new(text: &str) -> Self {
-        let mut set = HashSet::new();
+        let mut lower = HashSet::new();
+        let mut mid_cap = HashSet::new();
         let word = |c: char| c.is_alphabetic() || is_apos(c) || c == '-';
-        let mut start: Option<usize> = None;
-        let mut prev: Option<char> = None;
-        let mut add = |s: usize, e: usize, before: Option<char>, after: Option<char>| {
-            let w = &text[s..e];
-            // Parts of e-mail addresses, URLs and identifiers are not vocabulary.
-            let glued = |c: Option<char>| {
-                c.is_some_and(|c| matches!(c, '.' | '@' | '/' | '_' | ':') || c.is_ascii_digit())
-            };
-            if w.chars().next().is_some_and(char::is_lowercase)
-                && !w.chars().any(char::is_uppercase)
-                && w.chars().count() >= 3
-                && !glued(before)
-                && !glued(after)
-            {
-                set.insert(fold(w));
-            }
+        let glued = |c: Option<char>| {
+            c.is_some_and(|c| matches!(c, '.' | '@' | '/' | '_' | ':') || c.is_ascii_digit())
         };
-        let mut before: Option<char> = None;
-        for (i, c) in text.char_indices() {
-            match (word(c), start) {
-                (true, None) => {
-                    start = Some(i);
-                    before = prev;
+        for line in text.lines() {
+            let mut start: Option<usize> = None;
+            let mut prev: Option<char> = None;
+            let mut before: Option<char> = None;
+            let mut add = |s: usize, e: usize, bef: Option<char>, aft: Option<char>| {
+                let w = &line[s..e];
+                if w.chars().count() < 3 || glued(bef) || glued(aft) {
+                    return;
                 }
-                (false, Some(s)) => {
-                    add(s, i, before, Some(c));
-                    start = None;
+                if w.chars().next().is_some_and(char::is_lowercase)
+                    && !w.chars().any(char::is_uppercase)
+                {
+                    let f = fold(w);
+                    // Also record nominative stem for inflected Cyrillic lowercase nouns
+                    // (e.g. `замовника` / `замовником` -> `замовник`, `директора` -> `директор`).
+                    if Script::of_word(w) == Script::Cyrillic {
+                        for suf in [
+                            "ові", "еві", "ами", "ями", "ом", "ем", "єм", "ів", "ам", "ям", "ах",
+                            "ях", "ою", "ею", "єю", "а", "у", "і", "и", "е", "ю", "я",
+                        ] {
+                            if let Some(stem) = f.strip_suffix(suf) {
+                                if stem.chars().count() >= 5 {
+                                    lower.insert(stem.to_string());
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    lower.insert(f);
+                } else if is_cap(w) {
+                    let pre = line[..s].trim_end();
+                    let is_start = pre.is_empty()
+                        || pre.ends_with(['.', '!', '?', ':', ';', '—', '–', '-', '•', '\t']);
+                    if !is_start {
+                        mid_cap.insert(fold(w));
+                    }
                 }
-                _ => {}
+            };
+            for (i, c) in line.char_indices() {
+                match (word(c), start) {
+                    (true, None) => {
+                        start = Some(i);
+                        before = prev;
+                    }
+                    (false, Some(s)) => {
+                        add(s, i, before, Some(c));
+                        start = None;
+                    }
+                    _ => {}
+                }
+                prev = Some(c);
             }
-            prev = Some(c);
+            if let Some(s) = start {
+                add(s, line.len(), before, None);
+            }
         }
-        if let Some(s) = start {
-            add(s, text.len(), before, None);
-        }
-        Vocab(set)
+        Vocab { lower, mid_cap }
     }
 
     pub fn common(&self, w: &str) -> bool {
-        self.0.contains(&fold(w))
+        self.lower.contains(&fold(w))
+    }
+
+    /// `true` when the word appears lowercase in the document and is never capitalized
+    /// mid-sentence (`R_mid == 0`): strong evidence of a common noun or role heading.
+    pub fn only_start_cap(&self, w: &str) -> bool {
+        let k = fold(w);
+        self.lower.contains(&k) && !self.mid_cap.contains(&k)
     }
 }
 
@@ -357,6 +397,21 @@ fn compose(base: char, mark: char) -> Option<char> {
         ('G', '\u{306}', 'Ğ'),
         ('s', '\u{327}', 'ş'),
         ('S', '\u{327}', 'Ş'),
+        // Polish diacritics (NFD -> NFC)
+        ('n', '\u{301}', 'ń'),
+        ('N', '\u{301}', 'Ń'),
+        ('c', '\u{301}', 'ć'),
+        ('C', '\u{301}', 'Ć'),
+        ('s', '\u{301}', 'ś'),
+        ('S', '\u{301}', 'Ś'),
+        ('z', '\u{301}', 'ź'),
+        ('Z', '\u{301}', 'Ź'),
+        ('z', '\u{307}', 'ż'),
+        ('Z', '\u{307}', 'Ż'),
+        ('a', '\u{328}', 'ą'),
+        ('A', '\u{328}', 'Ą'),
+        ('e', '\u{328}', 'ę'),
+        ('E', '\u{328}', 'Ę'),
     ];
     TABLE
         .iter()
@@ -383,12 +438,32 @@ fn find_in_line(line: &str, v: &Vocab, doc_lang: &'static str) -> Vec<Found> {
         ));
     }
     if has(Script::Latin) {
-        out.extend(latin::find(
-            line,
-            &t,
-            v,
-            r.lang_for(Script::Latin, doc_lang),
-        ));
+        let lat_lang = r.lang_for(Script::Latin, doc_lang);
+        if let Some(ner_hits) = onnx_ner::find_latin_line(line) {
+            let lat_hits = latin::find(line, &t, v, lat_lang);
+            let mut merged: Vec<Found> = ner_hits
+                .into_iter()
+                .map(|(name, s, e)| Found {
+                    name,
+                    form: NameForm::GivenSurname,
+                    s,
+                    e,
+                    lang: lat_lang,
+                })
+                .collect();
+            // Keep structured `Last, First` or initials forms that ONNX may skip.
+            for f in lat_hits {
+                let is_structured = f.form == NameForm::Initials
+                    || line.get(f.s..f.e).is_some_and(|sub| sub.contains(','));
+                let overlaps = merged.iter().any(|m| f.s < m.e && m.s < f.e);
+                if is_structured && !overlaps {
+                    merged.push(f);
+                }
+            }
+            out.extend(merged);
+        } else {
+            out.extend(latin::find(line, &t, v, lat_lang));
+        }
     }
     if has(Script::Han) || has(Script::Hangul) {
         out.extend(cjk::find(line, doc_lang));
@@ -406,7 +481,9 @@ fn find_in_line(line: &str, v: &Vocab, doc_lang: &'static str) -> Vec<Found> {
     out.sort_by_key(|f| (f.s, std::cmp::Reverse(f.e)));
     let mut kept: Vec<Found> = Vec::new();
     for f in out {
-        if !kept.iter().any(|k| k.s < f.e && f.s < k.e) {
+        // `out` is sorted by ascending `s`, so `f` overlaps `kept` iff it starts before the
+        // previous kept span ends.
+        if kept.last().is_none_or(|k| f.s >= k.e) {
             kept.push(f);
         }
     }
@@ -469,7 +546,24 @@ pub fn scan(text: &str) -> TextScan {
         .map(|li| find_wrapped(&lines, li, &vocab, doc_lang))
         .collect();
     let cs = contacts::scan(text, &lines, doc_lang);
+    // Lines after a bibliography heading up to an appendix heading are cited works.
+    let mut in_bib = false;
+    let bib: Vec<bool> = lines
+        .iter()
+        .map(|l| {
+            if titles::bib_heading(l) {
+                in_bib = true;
+                false
+            } else {
+                if titles::bib_end(l) {
+                    in_bib = false;
+                }
+                in_bib
+            }
+        })
+        .collect();
     let mut people = Vec::new();
+    let mut slot: HashMap<(usize, usize), usize> = HashMap::new();
     for (li, fs) in found.iter().enumerate() {
         for (k, f) in fs.iter().enumerate() {
             if people.len() >= MAX_PEOPLE {
@@ -485,23 +579,52 @@ pub fn scan(text: &str) -> TextScan {
                 after: &line[f.e..to],
                 alone: fs.len() == 1,
             };
+            if titles::commemorative(ctx.before) {
+                continue;
+            }
             let sig = titles::signatory(&ctx);
+            let title = titles::title(&ctx);
+            let unit = titles::unit(&ctx);
+            if f.form == NameForm::GivenSurname
+                && titles::weak_surname(&f.name)
+                && title.is_none()
+                && unit.is_none()
+                && !sig
+            {
+                continue;
+            }
+            // A position next to the name (`Завідувач кафедри доц. ...` after the list) marks
+            // staff even inside a bibliography zone.
+            let cited = !sig && ((bib[li] && title.is_none()) || titles::cited(&ctx));
             let mut m = Mention {
                 name: f.name.clone(),
                 form: f.form,
                 lang: f.lang,
                 line: li + 1,
-                title: titles::title(&ctx),
-                unit: titles::unit(&ctx),
+                title,
+                unit,
                 signatory: sig,
-                cited: !sig && titles::cited(&ctx),
+                cited,
                 phones: vec![],
                 emails: vec![],
                 ids: vec![],
             };
             // Contacts on the same line after this name and before the next one; on lines
-            // without names, the closest single-name line within two lines.
-            for c in &cs.list {
+            // without names, the closest single-name line within two lines. `cs.list` is sorted
+            // by `(li, col)`, so binary-search the narrow window instead of scanning all contacts.
+            let c_start = if fs.len() == 1 {
+                cs.list.partition_point(|c| c.li < li.saturating_sub(2))
+            } else {
+                cs.list.partition_point(|c| (c.li, c.col) < (li, f.s))
+            };
+            for c in &cs.list[c_start..] {
+                if fs.len() == 1 {
+                    if c.li > li + 2 {
+                        break;
+                    }
+                } else if c.li > li || c.col >= to {
+                    break;
+                }
                 let own = if c.li == li {
                     (c.col >= f.s && c.col < to) || (fs.len() == 1)
                 } else {
@@ -518,15 +641,16 @@ pub fn scan(text: &str) -> TextScan {
                 }
                 match (c.kind, &c.value) {
                     ("phone", Some(v)) if !m.phones.contains(v) => m.phones.push(v.clone()),
-                    ("email", Some(v)) if !m.emails.contains(v) => m.emails.push(v.clone()),
                     ("phone" | "email" | "address" | "edrpou", _) => {}
                     (k, _) if !m.ids.contains(&k) => m.ids.push(k),
                     _ => {}
                 }
             }
+            slot.insert((li, k), people.len());
             people.push(m);
         }
     }
+    link_emails(&cs.list, &found, &slot, &mut people);
     let mut emails: Vec<String> = Vec::new();
     for c in cs.list.iter().filter(|c| c.kind == "email") {
         if let Some(v) = &c.value {
@@ -541,6 +665,50 @@ pub fn scan(text: &str) -> TextScan {
         phones: cs.phones.clone(),
         emails,
         counts: cs.counts(),
+    }
+}
+
+/// `true` when the local part of `email` fits the name (`i.petrenko`, `ipetrenko`, `petrenko`,
+/// `ivan.petrenko` for `Петренко Іван Васильович`).
+fn email_fits(name: &str, email: &str) -> bool {
+    crate::people::compatible(&crate::people::parse(name), &crate::people::parse(email))
+}
+
+/// Links e-mail addresses to people. An address belongs to a person when it is in the same
+/// line (cell) as that one name, or when its local part fits the name: on a line with several
+/// names (only the fitting one gets it) and on a nearby line without names (only the closest
+/// single-name line, no other names in between). Addresses that fit nobody stay unlinked.
+fn link_emails(
+    list: &[contacts::Contact],
+    found: &[Vec<Found>],
+    slot: &HashMap<(usize, usize), usize>,
+    people: &mut [Mention],
+) {
+    for c in list.iter().filter(|c| c.kind == "email") {
+        let Some(v) = &c.value else { continue };
+        let here = found.get(c.li).map(Vec::len).unwrap_or(0);
+        let target = match here {
+            1 => slot.get(&(c.li, 0)).copied(),
+            0 => nearest_name_line(found, c.li)
+                .filter(|&li| {
+                    !(c.li.min(li)..=c.li.max(li))
+                        .any(|x| x != li && found.get(x).is_some_and(|f| !f.is_empty()))
+                })
+                .and_then(|li| slot.get(&(li, 0)).copied())
+                .filter(|&i| email_fits(&people[i].name, v)),
+            n => {
+                let fits: Vec<usize> = (0..n)
+                    .filter_map(|k| slot.get(&(c.li, k)).copied())
+                    .filter(|&i| email_fits(&people[i].name, v))
+                    .collect();
+                (fits.len() == 1).then(|| fits[0])
+            }
+        };
+        if let Some(i) = target {
+            if !people[i].emails.contains(v) {
+                people[i].emails.push(v.clone());
+            }
+        }
     }
 }
 

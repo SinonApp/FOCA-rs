@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -30,6 +31,8 @@ object DeviceMonitor {
   private var charging = false
   private var thermal = 0
   private var pendingOffline: Runnable? = null
+  /** Active networks tracked asynchronously by networkHandle (ADR-0013). */
+  private val networks = LinkedHashMap<Long, MonitorLogic.NetSnapshot>()
 
   @Synchronized
   fun start(ctx: Context) {
@@ -47,50 +50,76 @@ object DeviceMonitor {
     lastPower?.let { FocaBus.send(JSObject(it)) }
   }
 
-  // Network.
+  // Network (VPN-aware, ADR-0013).
+  private fun snapshotOf(network: Network, caps: NetworkCapabilities): MonitorLogic.NetSnapshot {
+    val id = if (Build.VERSION.SDK_INT >= 23) network.networkHandle else network.hashCode().toLong()
+    val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    val vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    val wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    val cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+    val ethernet = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    val metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    return MonitorLogic.NetSnapshot(id, hasInternet, validated, vpn, wifi, cellular, ethernet, metered)
+  }
+
   private fun startNetwork(ctx: Context) {
     val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-    val now = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-    publishNet(now)
-    cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+    cm.activeNetwork?.let { net ->
+      cm.getNetworkCapabilities(net)?.let { caps ->
+        val snap = snapshotOf(net, caps)
+        networks[snap.id] = snap
+      }
+    }
+    publishSummary()
+    // Remove NET_CAPABILITY_NOT_VPN so VPN connect/disconnect and interface changes are delivered.
+    val req = NetworkRequest.Builder()
+      .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+      .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+      .build()
+    cm.registerNetworkCallback(req, object : ConnectivityManager.NetworkCallback() {
       override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-        main.post { publishNet(caps) }
+        main.post {
+          val snap = snapshotOf(network, caps)
+          networks[snap.id] = snap
+          publishSummary()
+        }
       }
       override fun onLost(network: Network) {
-        // On a Wi-Fi → cellular switch the old network's onLost arrives first and the new one a moment later,
-        // so "offline" is reported only if no other network appears within 2 s.
+        val id = if (Build.VERSION.SDK_INT >= 23) network.networkHandle else network.hashCode().toLong()
         main.post {
-          pendingOffline?.let { main.removeCallbacks(it) }
-          val r = Runnable { publishNet(null) }
-          pendingOffline = r
-          main.postDelayed(r, 2000)
+          val removed = networks.remove(id)
+          if (removed?.vpn == true) {
+            // VPN drop must be reported immediately for Kill-Switch (ADR-0013).
+            publishSummary()
+          } else if (networks.isEmpty()) {
+            // Brief grace window for Wi-Fi <-> cellular handoff when no VPN dropped.
+            pendingOffline?.let { main.removeCallbacks(it) }
+            val r = Runnable { publishSummary() }
+            pendingOffline = r
+            main.postDelayed(r, 2000)
+          } else {
+            publishSummary()
+          }
         }
       }
     })
   }
 
-  private fun publishNet(caps: NetworkCapabilities?) {
-    if (caps != null) pendingOffline?.let { main.removeCallbacks(it); pendingOffline = null }
-    val online = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    val transport = when {
-      caps == null || !online -> "none"
-      caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
-      caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
-      caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
-      else -> "other"
-    }
-    val vpn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-    val metered = caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+  private fun publishSummary() {
+    val summary = MonitorLogic.summarizeNetworks(networks)
+    if (summary.online) pendingOffline?.let { main.removeCallbacks(it); pendingOffline = null }
     val ev = JSObject()
       .put("kind", "net")
-      .put("online", online)
-      .put("transport", transport)
-      .put("vpn", vpn)
-      .put("metered", metered)
+      .put("online", summary.online)
+      .put("transport", summary.transport)
+      .put("vpn", summary.vpn)
+      .put("metered", summary.metered)
+    summary.vpnNetId?.let { ev.put("vpn_net_id", it) }
     val s = ev.toString()
     if (s == lastNet) return
     lastNet = s
-    FLog.i("сеть: online=$online $transport vpn=$vpn metered=$metered")
+    FLog.i("net: online=${summary.online} ${summary.transport} vpn=${summary.vpn} vpnId=${summary.vpnNetId} metered=${summary.metered}")
     FocaBus.send(ev)
   }
 

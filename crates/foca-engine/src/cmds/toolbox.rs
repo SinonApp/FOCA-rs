@@ -110,73 +110,44 @@ impl ToolSink {
 }
 
 /// Spoofing risk of a domain from the mail analysis: `low` | `medium` | `high` | `unknown`,
-/// with the reasons in plain words.
+/// with the reasons in plain words (levels and reason ids: [`foca_net::mail::spoofing_level`]).
 fn spoofing_risk(m: &foca_net::mail::MailReport, complete: bool) -> (&'static str, Vec<String>) {
-    let mut why: Vec<String> = Vec::new();
     if !complete {
-        why.push("DNS ответил не на все запросы: оценка неполная".into());
-        return ("unknown", why);
-    }
-    let multiple = |id: &str| m.issues.iter().any(|i| i.id == id);
-    let spf_all = m.spf.as_ref().and_then(|s| s.all);
-    let spf_redirect = m.spf.as_ref().is_some_and(|s| s.redirect.is_some());
-    let spf_broken = multiple("spf_multiple") || multiple("spf_too_many_lookups");
-    let dmarc_p = m
-        .dmarc
-        .as_ref()
-        .map(|d| d.p.as_str())
-        .filter(|_| !multiple("dmarc_multiple"));
-    let dmarc_pct = m.dmarc.as_ref().map(|d| d.pct).unwrap_or(100);
-    let enforced = matches!(dmarc_p, Some("reject") | Some("quarantine"));
-    let level = if spf_all == Some('+') {
-        why.push("SPF +all разрешает отправку писем от домена любому серверу".into());
-        "high"
-    } else if !enforced {
-        match dmarc_p {
-            None => why.push("нет действующей записи DMARC: поле From можно подделать".into()),
-            Some(_) => {
-                why.push("DMARC p=none только собирает отчёты и не блокирует подделку".into())
-            }
-        }
-        if spf_all == Some('-') && !spf_broken {
-            why.push(
-                "SPF -all отсекает чужие серверы, но без DMARC адрес в From не защищён".into(),
-            );
-            "medium"
-        } else {
-            if m.spf.is_none() {
-                why.push("нет SPF-записи".into());
-            }
-            "high"
-        }
-    } else if dmarc_pct < 100 {
-        why.push(format!("DMARC применяется только к {dmarc_pct}% писем"));
-        "medium"
-    } else if m.spf.is_none() || spf_broken || !(matches!(spf_all, Some('-' | '~')) || spf_redirect)
-    {
-        why.push(
-            "DMARC принудительный, но SPF отсутствует или не работает: остаётся только DKIM".into(),
+        return (
+            "unknown",
+            vec!["DNS ответил не на все запросы: оценка неполная".into()],
         );
-        "medium"
-    } else {
-        why.push(format!(
-            "DMARC p={} для всех писем и SPF {}: подделка отклоняется получателями",
-            dmarc_p.unwrap_or(""),
-            spf_all
-                .map(|c| format!("{c}all"))
-                .unwrap_or_else(|| "redirect".into())
-        ));
-        "low"
-    };
-    if m.dmarc.as_ref().and_then(|d| d.sp.as_deref()) == Some("none") && enforced {
-        why.push("sp=none: поддомены не защищены DMARC".into());
     }
-    if m.dkim_selectors.is_empty() && m.has_mx {
-        why.push("DKIM-селекторы из словаря не найдены (это не доказывает отсутствие DKIM)".into());
-    }
-    if !m.has_mx {
-        why.push("у домена нет MX: для него не нужна почта, политика должна запрещать всё (-all, p=reject)".into());
-    }
+    let (level, reasons) = foca_net::mail::spoofing_level(m);
+    let why = reasons
+        .iter()
+        .map(|r| match r.id.as_str() {
+            "spf_pass_all" => "SPF +all разрешает отправку писем от домена любому серверу".into(),
+            "dmarc_missing" => "нет действующей записи DMARC: поле From можно подделать".into(),
+            "dmarc_none" => "DMARC p=none только собирает отчёты и не блокирует подделку".into(),
+            "spf_hardfail_no_dmarc" => {
+                "SPF -all отсекает чужие серверы, но без DMARC адрес в From не защищён".into()
+            }
+            "spf_missing" => "нет SPF-записи".into(),
+            "dmarc_pct" => format!("DMARC применяется только к {}% писем", r.arg),
+            "spf_weak_with_dmarc" => {
+                "DMARC принудительный, но SPF отсутствует или не работает: остаётся только DKIM"
+                    .into()
+            }
+            "enforced" => {
+                let (p, spf) = r.arg.split_once("; ").unwrap_or((r.arg.as_str(), ""));
+                format!(
+                    "DMARC {p} для всех писем и SPF {spf}: подделка отклоняется получателями"
+                )
+            }
+            "sp_none" => "sp=none: поддомены не защищены DMARC".into(),
+            "dkim_not_found" => {
+                "DKIM-селекторы из словаря не найдены (это не доказывает отсутствие DKIM)".into()
+            }
+            "no_mx" => "у домена нет MX: для него не нужна почта, политика должна запрещать всё (-all, p=reject)".into(),
+            other => other.to_string(),
+        })
+        .collect();
     (level, why)
 }
 
@@ -508,6 +479,36 @@ fn host_target(raw: &str) -> Result<HostTarget, CmdError> {
         port: u.port(),
         url: explicit.then_some(clean),
     })
+}
+
+/// Scope for `tool_host`: the requested host plus its `www.` / apex counterpart for domain names
+/// (so standard `https://example.com/` -> `https://www.example.com/` redirects succeed while
+/// third-party redirects are still refused and logged).
+fn host_scope(host: &str, port: Option<u16>, raw: &str) -> Result<(Scope, String), CmdError> {
+    let host_lit = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    let with_port = |h: &str| match port {
+        Some(p) => format!("https://{h}:{p}/"),
+        None => format!("https://{h}/"),
+    };
+    let mut lines = vec![with_port(&host_lit)];
+    if host.parse::<std::net::IpAddr>().is_err() && host.contains('.') {
+        if let Some(apex) = host.strip_prefix("www.") {
+            if apex.contains('.') {
+                lines.push(with_port(apex));
+            }
+        } else {
+            lines.push(with_port(&format!("www.{host}")));
+        }
+    }
+    let (scope, errs) = Scope::from_lines(&lines.join("\n"), "");
+    if !errs.is_empty() || !scope.allows_host(host) {
+        return Err(bad_args(format!("адрес «{raw}» не поддерживается")));
+    }
+    Ok((scope, host_lit))
 }
 
 /// A GET with a capped body that keeps non-2xx responses (their headers matter too).
@@ -869,20 +870,11 @@ pub(crate) async fn tool_host(core: &Core, a: &Value) -> CmdResult {
         Some(p) => format!("{}:{p}", tg.host),
         None => tg.host.clone(),
     };
-    let host_lit = if tg.host.contains(':') {
-        format!("[{}]", tg.host)
-    } else {
-        tg.host.clone()
-    };
+    let (scope, host_lit) = host_scope(&tg.host, tg.port, raw)?;
     let authority = match tg.port {
         Some(p) => format!("{host_lit}:{p}"),
         None => host_lit.clone(),
     };
-    // the scope is exactly this host: redirects elsewhere are refused and logged
-    let (scope, errs) = Scope::from_lines(&format!("https://{authority}/"), "");
-    if !errs.is_empty() || !scope.allows_host(&tg.host) {
-        return Err(bad_args(format!("адрес «{raw}» не поддерживается")));
-    }
     let cancel = CancellationToken::new();
     let (net, sink) = tool_net(core, "host", scope, Some("target"), &cancel)?;
     let candidates: Vec<String> = match &tg.url {
@@ -981,7 +973,10 @@ pub(crate) async fn tool_host(core: &Core, a: &Value) -> CmdResult {
             out["header_issues"] = serde_json::to_value(&audit.issues)?;
             out["headers"] = serde_json::to_value(&audit)?;
             out["technologies"] = serde_json::to_value(&techs)?;
-            // favicon: the first icon link, otherwise /favicon.ico
+            // favicon: the first icon link on this host (or its www/apex redirect target), otherwise /favicon.ico
+            let final_host = url::Url::parse(&final_url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string));
             let icon = foca_recon::favicon::find_icon_links(&html, &final_url)
                 .into_iter()
                 .map(|l| l.url)
@@ -992,6 +987,9 @@ pub(crate) async fn tool_host(core: &Core, a: &Value) -> CmdResult {
                             x.host_str().map(|h| {
                                 h.eq_ignore_ascii_case(&host_lit)
                                     || h.eq_ignore_ascii_case(&tg.host)
+                                    || final_host
+                                        .as_deref()
+                                        .is_some_and(|fh| h.eq_ignore_ascii_case(fh))
                             })
                         })
                         .unwrap_or(false)
@@ -1137,5 +1135,23 @@ mod tests {
         assert_eq!(t.port, Some(8080));
         assert_eq!(t.url.unwrap().as_str(), "http://127.0.0.1:8080/x");
         assert!(host_target("ftp://example.test").is_err());
+    }
+
+    #[test]
+    fn host_scope_allows_www_and_apex_counterpart_only() {
+        let (s, _) = host_scope("google.com", None, "google.com").unwrap();
+        assert!(s.allows_host("google.com"));
+        assert!(s.allows_host("www.google.com"));
+        assert!(!s.allows_host("accounts.google.com"));
+        assert!(!s.allows_host("evil.example"));
+
+        let (s2, _) = host_scope("www.google.com", None, "www.google.com").unwrap();
+        assert!(s2.allows_host("www.google.com"));
+        assert!(s2.allows_host("google.com"));
+        assert!(!s2.allows_host("mail.google.com"));
+
+        let (s3, _) = host_scope("127.0.0.1", Some(8080), "127.0.0.1:8080").unwrap();
+        assert!(s3.allows_host("127.0.0.1"));
+        assert!(!s3.allows_host("www.127.0.0.1"));
     }
 }

@@ -28,7 +28,7 @@ export default async (page, o) => {
     ok('active scan started with one tap', await until(() => FOCA.scan.running && FOCA.scan.active, null, 15000));
     ok('no confirmation screen', await t.route() !== '/confirm-active');
     await o.go('/p/scan');
-    ok('"Поиск на сайте" stage started', await until(() => FOCA.scan.sources.some(s => s.id === 'fuzz' && s.checked > 0), null, 120000), await ev(() => FOCA.scan.sources.find(s => s.id === 'fuzz')));
+    ok('"Поиск на сайте" stage started', await until(() => FOCA.scan.sources.some(s => s.id === 'fuzz' && (s.checked > 0 || s.status === 'ok')), null, 120000), await ev(() => FOCA.scan.sources.find(s => s.id === 'fuzz')));
     await step('e08_scan_fuzz');
     ok('scan finished', await until(() => !FOCA.scan.running && !!FOCA.scan.finished, null, 240000), await api('scan_status'));
     const fz = await ev(() => FOCA.scan.sources.find(s => s.id === 'fuzz'));

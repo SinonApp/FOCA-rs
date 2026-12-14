@@ -13,98 +13,9 @@ use foca_core::Scope;
 use crate::people::{ident_key, Cluster, NameCand, Resolved};
 use crate::translit::skeleton;
 
-/// Role local parts (`info@`, `hr@`, …).
-const ROLE_LOCALS: &[&str] = &[
-    "info",
-    "admin",
-    "administrator",
-    "support",
-    "help",
-    "helpdesk",
-    "hr",
-    "jobs",
-    "career",
-    "careers",
-    "tender",
-    "tenders",
-    "office",
-    "sales",
-    "contact",
-    "contacts",
-    "noreply",
-    "no-reply",
-    "donotreply",
-    "webmaster",
-    "postmaster",
-    "hostmaster",
-    "dmarc",
-    "abuse",
-    "security",
-    "press",
-    "media",
-    "pr",
-    "marketing",
-    "buh",
-    "accounting",
-    "finance",
-    "kadry",
-    "reception",
-    "secretary",
-    "mail",
-    "root",
-    "billing",
-    "service",
-    "feedback",
-    "hello",
-    "team",
-    "it",
-    "legal",
-    "privacy",
-    "dpo",
-    "zakupki",
-    "zakupivli",
-    "kancelaria",
-    "kanc",
-    "post",
-    "news",
-    "newsletter",
-    "orders",
-    "order",
-    "shop",
-    "manager",
-    "director",
-    "ceo",
-    "pressa",
-];
-
-/// Public webmail providers, never treated as a corporate domain.
-const WEBMAIL: &[&str] = &[
-    "gmail.com",
-    "googlemail.com",
-    "outlook.com",
-    "hotmail.com",
-    "live.com",
-    "yahoo.com",
-    "icloud.com",
-    "me.com",
-    "ukr.net",
-    "i.ua",
-    "meta.ua",
-    "mail.ru",
-    "yandex.ru",
-    "yandex.ua",
-    "bigmir.net",
-    "proton.me",
-    "protonmail.com",
-    "gmx.net",
-    "gmx.de",
-    "aol.com",
-    "rambler.ru",
-];
-
 pub fn is_role(addr: &str) -> bool {
     let local = addr.split('@').next().unwrap_or("").to_lowercase();
-    ROLE_LOCALS.contains(&local.as_str())
+    crate::identity::lists::is_role_local(&local)
 }
 
 pub fn domain_of(addr: &str) -> &str {
@@ -202,11 +113,28 @@ pub fn may_hold_address(line: &str) -> bool {
 pub fn find_in_line(line: &str) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = Vec::new();
     if line.contains('@') {
-        let mut from = 0;
+        let mut from = 0usize;
+        let bytes = line.as_bytes();
         for a in find_in_text(line) {
-            if let Some(i) = line[from..].to_lowercase().find(&a) {
-                out.push((from + i, a.clone()));
-                from += i + a.len();
+            let needle = a.as_bytes();
+            let found = if from <= bytes.len() && !needle.is_empty() {
+                bytes[from..]
+                    .windows(needle.len())
+                    .position(|w| w.eq_ignore_ascii_case(needle))
+            } else {
+                None
+            };
+            if let Some(i) = found {
+                let col = from + i;
+                if line.is_char_boundary(col) {
+                    out.push((col, a.clone()));
+                } else {
+                    out.push((0, a.clone()));
+                }
+                from = (col + needle.len()).min(bytes.len());
+                while from < bytes.len() && !line.is_char_boundary(from) {
+                    from += 1;
+                }
             } else {
                 out.push((0, a));
             }
@@ -339,7 +267,7 @@ fn corporate_domains(addrs: &BTreeSet<String>, scope: &Scope) -> Vec<String> {
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
     for a in addrs {
         let d = domain_of(a);
-        if !d.is_empty() && !WEBMAIL.contains(&d) {
+        if !d.is_empty() && !crate::identity::lists::is_free_email_domain(d) {
             *count.entry(d.to_string()).or_default() += 1;
         }
     }
@@ -654,5 +582,13 @@ mod tests {
         assert_eq!(v, vec!["o.kovalenko@contoso.example", "info@x.ua"]);
         assert!(is_role("HR@corp.ua"));
         assert!(!valid_addr("x@localhost"));
+    }
+
+    #[test]
+    fn find_in_line_handles_multibyte_case_expansion_without_panic() {
+        let hits = find_in_line("İa@b.comПc@d.com");
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        assert_eq!(hits[0].1, "a@b.com");
+        assert_eq!(hits[1].1, "c@d.com");
     }
 }

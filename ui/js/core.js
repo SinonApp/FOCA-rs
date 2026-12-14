@@ -15,10 +15,18 @@
   F.esc = esc;
   // decodeURIComponent that keeps the raw text on malformed escapes (e.g. a stray "%" in a URL).
   F.decode = s => {
+    const raw = String(s ?? "");
+    if (!/%[0-9A-Fa-f]{2}/.test(raw)) return raw;
     try {
-      return decodeURIComponent(s);
-    } catch (e) {
-      return String(s ?? "");
+      return decodeURIComponent(raw);
+    } catch {
+      return raw.replace(/(?:%[0-9A-Fa-f]{2})+/g, m => {
+        try {
+          return decodeURIComponent(m);
+        } catch {
+          return m;
+        }
+      });
     }
   };
   F.ic = ic;
@@ -184,6 +192,7 @@
       if (bundle.ui && typeof bundle.ui === "object") i18nState.dict = bundle.ui;
       // Finding texts written by the core in Russian are rendered from this catalog (ui/js/ftext.js).
       if (F.ftext) F.ftext.setCatalog(i18nState.lang, bundle.findings || null);
+      F.guides = (bundle && bundle.guides) || null;
       if (bundle.help && typeof bundle.help === "object") i18nState.helpCache[i18nState.lang] = bundle.help;
       syncStaticChrome();
       if (!silent) {
@@ -1467,18 +1476,9 @@
       F.demo.mode = "normal";
       F.render(true);
     },
-    reveal: (id, el) => {
-      // Reveal a secret (in the app, after biometric confirmation).
-      const s =
-        el.closest("[data-secret-wrap]")?.querySelector(".secret") ||
-        el.parentElement.querySelector(".secret");
-      if (s) {
-        s.classList.toggle("masked");
-        el.innerHTML = ic(s.classList.contains("masked") ? "eye" : "eye-off");
-      }
-    },
-    copy: txt => {
-      F.clipCopy(txt);
+    copy: (txt, opts) => {
+      const sensitive = !!(opts && typeof opts === "object" && "sensitive" in opts && opts.sensitive);
+      F.clipCopy(txt, { sensitive });
       F.snack(
         F.clipAutoClear()
           ? F.t("app.copied", "Скопировано · буфер очистится через 30\u00a0с")

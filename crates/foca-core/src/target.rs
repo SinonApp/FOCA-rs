@@ -135,6 +135,16 @@ impl Target {
             return Ok(t);
         }
         if let Some(base) = s.strip_prefix("*.") {
+            if let Some(brand) = base.strip_suffix(".*") {
+                let b = brand.to_ascii_lowercase();
+                if is_brand_label(&b) {
+                    return Ok(Target::Wildcard {
+                        base: format!("{b}.*"),
+                        unicode: None,
+                    });
+                }
+                return Err(TargetError::InvalidDomain(s.to_string()));
+            }
             let (name, unicode) = normalize_domain(base)?;
             return Ok(Target::Wildcard {
                 base: name,
@@ -198,7 +208,10 @@ impl Target {
     pub fn covers_host(&self, host: &str) -> bool {
         match self {
             Target::Domain { name, .. } => host == name || is_subdomain_of(host, name),
-            Target::Wildcard { base, .. } => is_subdomain_of(host, base),
+            Target::Wildcard { base, .. } => match base.strip_suffix(".*") {
+                Some(brand) => matches_brand_wildcard(host, brand),
+                None => is_subdomain_of(host, base),
+            },
             Target::Url { host: h, .. } => h == host,
             _ => false,
         }
@@ -249,6 +262,37 @@ pub fn is_subdomain_of(host: &str, parent: &str) -> bool {
     host.len() > parent.len() + 1
         && host.ends_with(parent)
         && host.as_bytes()[host.len() - parent.len() - 1] == b'.'
+}
+
+fn is_brand_label(s: &str) -> bool {
+    s.len() >= 3
+        && s.len() <= 63
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Matches `*.<brand>.*` against `<brand>.<tld>`, `<sub...>.<brand>.<tld>`, and two-level ccTLD
+/// forms like `api.<brand>.com.ua`, without matching substrings like `evil<brand>.com`.
+pub fn matches_brand_wildcard(host: &str, brand: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 {
+        return false;
+    }
+    let last = labels[labels.len() - 1];
+    if last.len() < 2 || !last.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return false;
+    }
+    if labels[labels.len() - 2] == brand {
+        return true;
+    }
+    let sld = labels[labels.len() - 2];
+    labels.len() >= 3
+        && last.len() == 2
+        && (2..=4).contains(&sld.len())
+        && sld.bytes().all(|b| b.is_ascii_alphabetic())
+        && labels[labels.len() - 3] == brand
 }
 
 /// Maps IPv4-mapped IPv6 (`::ffff:a.b.c.d`) to IPv4 and leaves other addresses unchanged.
@@ -610,5 +654,19 @@ mod tests {
         assert!(is_subdomain_of("a.contoso.example", "contoso.example"));
         assert!(!is_subdomain_of("evilcontoso.example", "contoso.example"));
         assert!(!is_subdomain_of("contoso.example", "contoso.example"));
+    }
+
+    #[test]
+    fn brand_wildcard_matches_tlds_and_subdomains() {
+        let t = p("*.contoso.*");
+        assert_eq!(t.to_string(), "*.contoso.*");
+        assert!(t.covers_host("contoso.com"));
+        assert!(t.covers_host("api.contoso.com"));
+        assert!(t.covers_host("admin.beta.contoso.net"));
+        assert!(t.covers_host("api.contoso.com.ua"));
+        assert!(!t.covers_host("evilcontoso.com"));
+        assert!(!t.covers_host("contoso-fake.com"));
+        assert!(Target::parse("*.ab.*").is_err());
+        assert!(Target::parse("*.a.b.*").is_err());
     }
 }

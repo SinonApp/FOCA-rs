@@ -55,10 +55,12 @@ enum Action {
     Media,
 }
 
-/// XML-DSig package signatures and VBA project signatures.
+/// XML-DSig package signatures, VBA project signatures and the document thumbnail (a rendering
+/// of the first page: it keeps the text and images that were removed or redacted).
 fn is_signature_part(name: &str) -> bool {
     let n = name.trim_start_matches('/');
     n.starts_with("_xmlsignatures/")
+        || n.starts_with("docProps/thumbnail.")
         || n.rsplit('/')
             .next()
             .is_some_and(|f| f.starts_with("vbaProjectSignature"))
@@ -67,6 +69,7 @@ fn is_signature_part(name: &str) -> bool {
 /// True if a relationship target or content-type part name points at a signature part.
 fn refers_to_signature(target: &str) -> bool {
     target.contains("_xmlsignatures/")
+        || target.contains("docProps/thumbnail.")
         || target.contains("vbaProjectSignature")
         || target.ends_with("origin.sigs")
 }

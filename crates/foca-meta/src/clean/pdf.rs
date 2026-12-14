@@ -281,7 +281,18 @@ pub(crate) fn clean_pdf(
                 let mut nd = cl.dict(d);
                 let raw = b.get(*s..*e).unwrap_or(&[]);
                 let mut data = Cow::Borrowed(raw);
-                if dname(d, "Filter") == Some("DCTDecode") && dname(d, "Subtype") == Some("Image") {
+                // `/DCTDecode`, `/DCT`, `[/DCTDecode]` (a lone filter, as a name or a one-element
+                // array) are plain JPEGs; chained filters (`[/FlateDecode /DCTDecode]`) are not
+                // rewritten here
+                let lone_dct = match dget(d, "Filter") {
+                    Some(Obj::Name(n)) => matches!(n.as_str(), "DCTDecode" | "DCT"),
+                    Some(Obj::Arr(a)) => matches!(
+                        a.as_slice(),
+                        [Obj::Name(n)] if matches!(n.as_str(), "DCTDecode" | "DCT")
+                    ),
+                    _ => false,
+                };
+                if lone_dct && dname(d, "Subtype") == Some("Image") {
                     if let Ok(j) = clean_jpeg(raw) {
                         data = Cow::Owned(j);
                     }

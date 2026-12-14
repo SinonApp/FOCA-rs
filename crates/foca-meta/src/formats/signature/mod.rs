@@ -15,6 +15,7 @@ use x509_parser::prelude::{FromDer, X509Certificate, X509Name};
 
 use crate::util::{find, truncate};
 
+pub(crate) mod cert;
 pub(crate) mod kep;
 
 const MAX_DEPTH: usize = 32;
@@ -621,6 +622,12 @@ pub(crate) fn find_cms(blob: &[u8]) -> Option<Cms> {
 pub(crate) fn vba_signature(blob: &[u8], source: &str) -> Option<Signature> {
     let cms = find_cms(blob)?;
     Some(from_cms(SignatureKind::Vba, source, &cms))
+}
+
+/// Signature in an OLE2 compound document stream (`\x05DigitalSignature` / `\x05DigitalSignatureEx`).
+pub(crate) fn ole_signature(blob: &[u8], source: &str) -> Option<Signature> {
+    let cms = find_cms(blob)?;
+    Some(from_cms(SignatureKind::Ole, source, &cms))
 }
 
 /// Decodes base64, ignoring whitespace. Invalid input yields `None`.

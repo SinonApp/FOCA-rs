@@ -1205,6 +1205,16 @@
          "string"
         ]
        },
+       "confidence": {
+        "t": [
+         "string"
+        ]
+       },
+       "surface": {
+        "t": [
+         "string"
+        ]
+       },
        "source": {
         "t": [
          "string"
@@ -3024,6 +3034,28 @@
            ]
           }
          }
+        },
+        "emailintel": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "status": {
+           "t": [
+            "string"
+           ]
+          },
+          "n": {
+           "t": [
+            "number"
+           ]
+          },
+          "error": {
+           "t": [
+            "null"
+           ]
+          }
+         }
         }
        }
       },
@@ -3893,6 +3925,48 @@
             }
            }
           }
+         }
+        }
+       }
+      },
+      "email_intel": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "addr": {
+          "t": [
+           "string"
+          ]
+         },
+         "sources": {
+          "t": [
+           "array"
+          ],
+          "items": {
+           "t": [
+            "string"
+           ]
+          }
+         },
+         "pgp": {
+          "t": [
+           "bool"
+          ]
+         },
+         "wkd": {
+          "t": [
+           "bool"
+          ]
+         },
+         "gravatar": {
+          "t": [
+           "bool"
+          ]
          }
         }
        }
@@ -5021,6 +5095,16 @@
          "string"
         ]
        },
+       "confidence": {
+        "t": [
+         "string"
+        ]
+       },
+       "surface": {
+        "t": [
+         "string"
+        ]
+       },
        "source": {
         "t": [
          "string"
@@ -6838,6 +6922,28 @@
            ]
           }
          }
+        },
+        "emailintel": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "status": {
+           "t": [
+            "string"
+           ]
+          },
+          "n": {
+           "t": [
+            "number"
+           ]
+          },
+          "error": {
+           "t": [
+            "null"
+           ]
+          }
+         }
         }
        }
       },
@@ -7706,6 +7812,48 @@
             }
            }
           }
+         }
+        }
+       }
+      },
+      "email_intel": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "addr": {
+          "t": [
+           "string"
+          ]
+         },
+         "sources": {
+          "t": [
+           "array"
+          ],
+          "items": {
+           "t": [
+            "string"
+           ]
+          }
+         },
+         "pgp": {
+          "t": [
+           "bool"
+          ]
+         },
+         "wkd": {
+          "t": [
+           "bool"
+          ]
+         },
+         "gravatar": {
+          "t": [
+           "bool"
+          ]
          }
         }
        }
@@ -8691,6 +8839,85 @@
            ]
           },
           "detail": {
+           "t": [
+            "string"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "mail_perimeter": {
+     "t": [
+      "array"
+     ],
+     "items": {
+      "t": [
+       "object"
+      ],
+      "keys": {
+       "domain": {
+        "t": [
+         "string"
+        ]
+       },
+       "mx": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "string"
+         ]
+        }
+       },
+       "spf": {
+        "t": [
+         "string"
+        ]
+       },
+       "dkim": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "string"
+         ]
+        }
+       },
+       "dmarc": {
+        "t": [
+         "string"
+        ]
+       },
+       "dmarc_pct": {
+        "t": [
+         "number"
+        ]
+       },
+       "risk": {
+        "t": [
+         "string"
+        ]
+       },
+       "reasons": {
+        "t": [
+         "array"
+        ],
+        "items": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "id": {
+           "t": [
+            "string"
+           ]
+          },
+          "arg": {
            "t": [
             "string"
            ]
@@ -11375,6 +11602,16 @@
       "string"
      ]
     },
+    "confidence": {
+     "t": [
+      "string"
+     ]
+    },
+    "surface": {
+     "t": [
+      "string"
+     ]
+    },
     "source": {
      "t": [
       "string"
@@ -11496,6 +11733,34 @@
     }
    }
   },
+  "finding_bulk_triage": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "rule": {
+     "t": [
+      "string"
+     ]
+    },
+    "status": {
+     "t": [
+      "string"
+     ]
+    },
+    "updated": {
+     "t": [
+      "number"
+     ]
+    },
+    "ids": {
+     "t": [
+      "array"
+     ],
+     "items": null
+    }
+   }
+  },
   "finding_update": {
    "t": [
     "object"
@@ -11527,6 +11792,16 @@
      ]
     },
     "category": {
+     "t": [
+      "string"
+     ]
+    },
+    "confidence": {
+     "t": [
+      "string"
+     ]
+    },
+    "surface": {
      "t": [
       "string"
      ]
@@ -11708,6 +11983,16 @@
      ]
     },
     "category": {
+     "t": [
+      "string"
+     ]
+    },
+    "confidence": {
+     "t": [
+      "string"
+     ]
+    },
+    "surface": {
      "t": [
       "string"
      ]
@@ -15644,6 +15929,228 @@
     }
    }
   },
+  "report_preview": {
+   "t": [
+    "object"
+   ],
+   "keys": {
+    "fmt": {
+     "t": [
+      "string"
+     ]
+    },
+    "theme": {
+     "t": [
+      "string"
+     ]
+    },
+    "lang": {
+     "t": [
+      "string"
+     ]
+    },
+    "tpl": {
+     "t": [
+      "string"
+     ]
+    },
+    "file_name": {
+     "t": [
+      "string"
+     ]
+    },
+    "kind": {
+     "t": [
+      "string"
+     ]
+    },
+    "html": {
+     "t": [
+      "null",
+      "string"
+     ]
+    },
+    "text": {
+     "t": [
+      "null",
+      "string"
+     ]
+    },
+    "docx": {
+     "t": [
+      "null",
+      "object"
+     ],
+     "keys": {
+      "headings": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "level": {
+          "t": [
+           "number"
+          ]
+         },
+         "title": {
+          "t": [
+           "string"
+          ]
+         }
+        }
+       }
+      },
+      "styles": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "object"
+        ],
+        "keys": {
+         "id": {
+          "t": [
+           "string"
+          ]
+         },
+         "name": {
+          "t": [
+           "string"
+          ]
+         },
+         "color": {
+          "t": [
+           "null",
+           "string"
+          ]
+         },
+         "size_pt": {
+          "t": [
+           "null",
+           "number"
+          ]
+         }
+        }
+       }
+      },
+      "has_chart": {
+       "t": [
+        "bool"
+       ]
+      },
+      "has_logo": {
+       "t": [
+        "bool"
+       ]
+      },
+      "table_count": {
+       "t": [
+        "number"
+       ]
+      },
+      "bytes": {
+       "t": [
+        "number"
+       ]
+      }
+     }
+    },
+    "result": {
+     "t": [
+      "object"
+     ],
+     "keys": {
+      "finding_ids": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "number"
+        ]
+       }
+      },
+      "fixed_ids": {
+       "t": [
+        "array"
+       ],
+       "items": {
+        "t": [
+         "number"
+        ]
+       }
+      },
+      "counts": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "crit": {
+         "t": [
+          "number"
+         ]
+        },
+        "high": {
+         "t": [
+          "number"
+         ]
+        },
+        "warn": {
+         "t": [
+          "number"
+         ]
+        },
+        "low": {
+         "t": [
+          "number"
+         ]
+        },
+        "info": {
+         "t": [
+          "number"
+         ]
+        }
+       }
+      },
+      "total": {
+       "t": [
+        "number"
+       ]
+      },
+      "risk": {
+       "t": [
+        "number"
+       ]
+      },
+      "risk_level": {
+       "t": [
+        "string"
+       ]
+      },
+      "pages": {
+       "t": [
+        "number"
+       ]
+      },
+      "project_risk": {
+       "t": [
+        "number"
+       ]
+      },
+      "at_scan": {
+       "t": [
+        "string"
+       ]
+      }
+     }
+    }
+   }
+  },
   "report_build": {
    "t": [
     "object"
@@ -15700,6 +16207,11 @@
        ]
       },
       "lang": {
+       "t": [
+        "string"
+       ]
+      },
+      "theme": {
        "t": [
         "string"
        ]
@@ -19503,6 +20015,116 @@
       }
      }
     },
+    "guides": {
+     "t": [
+      "object"
+     ],
+     "keys": {
+      "labels": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "heading": {
+         "t": [
+          "string"
+         ]
+        },
+        "summary": {
+         "t": [
+          "string"
+         ]
+        },
+        "risk": {
+         "t": [
+          "string"
+         ]
+        },
+        "verify": {
+         "t": [
+          "string"
+         ]
+        },
+        "fix": {
+         "t": [
+          "string"
+         ]
+        },
+        "false_positive": {
+         "t": [
+          "string"
+         ]
+        }
+       }
+      },
+      "rules": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "secret": {
+         "t": [
+          "string"
+         ]
+        },
+        "pii": {
+         "t": [
+          "string"
+         ]
+        }
+       }
+      },
+      "guides": {
+       "t": [
+        "object"
+       ],
+       "keys": {
+        "general": {
+         "t": [
+          "object"
+         ],
+         "keys": {
+          "key": {
+           "t": [
+            "string"
+           ]
+          },
+          "title": {
+           "t": [
+            "string"
+           ]
+          },
+          "summary": {
+           "t": [
+            "string"
+           ]
+          },
+          "risk": {
+           "t": [
+            "string"
+           ]
+          },
+          "verify": {
+           "t": [
+            "string"
+           ]
+          },
+          "fix": {
+           "t": [
+            "string"
+           ]
+          },
+          "false_positive": {
+           "t": [
+            "string"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
     "help": {
      "t": [
       "null",
@@ -20101,6 +20723,11 @@
       "number"
      ]
     },
+    "fingerprint": {
+     "t": [
+      "string"
+     ]
+    },
     "md": {
      "t": [
       "string"
@@ -20178,6 +20805,16 @@
          "tokens_thoughts": {
           "t": [
            "number"
+          ]
+         },
+         "fingerprint": {
+          "t": [
+           "string"
+          ]
+         },
+         "outdated": {
+          "t": [
+           "bool"
           ]
          }
         }
@@ -20260,6 +20897,16 @@
         "t": [
          "number"
         ]
+       },
+       "fingerprint": {
+        "t": [
+         "string"
+        ]
+       },
+       "outdated": {
+        "t": [
+         "bool"
+        ]
        }
       }
      }
@@ -20338,6 +20985,16 @@
        "tokens_thoughts": {
         "t": [
          "number"
+        ]
+       },
+       "fingerprint": {
+        "t": [
+         "string"
+        ]
+       },
+       "outdated": {
+        "t": [
+         "bool"
         ]
        }
       }

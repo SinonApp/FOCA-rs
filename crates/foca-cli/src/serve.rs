@@ -237,7 +237,33 @@ async fn serve(o: ServeOpts) -> Result<bool> {
 struct Req {
     method: String,
     path: String,
+    host: Option<String>,
+    origin: Option<String>,
+    referer: Option<String>,
+    content_type: Option<String>,
     body: Vec<u8>,
+}
+
+fn is_loopback_host(h: &str) -> bool {
+    let h = h.trim().to_ascii_lowercase();
+    let host_only = if let Some(rest) = h.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        h.split(':').next().unwrap_or("")
+    };
+    matches!(host_only, "127.0.0.1" | "localhost" | "::1")
+}
+
+fn is_loopback_origin(v: &str) -> bool {
+    let v = v.trim();
+    let Some(rest) = v
+        .strip_prefix("http://")
+        .or_else(|| v.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    is_loopback_host(authority)
 }
 
 async fn read_req(s: &mut TcpStream) -> std::io::Result<Option<Req>> {
@@ -262,10 +288,24 @@ async fn read_req(s: &mut TcpStream) -> std::io::Result<Option<Req>> {
     let method = first.next().unwrap_or("").to_string();
     let target = first.next().unwrap_or("/").to_string();
     let mut cl = 0usize;
+    let mut host = None;
+    let mut origin = None;
+    let mut referer = None;
+    let mut content_type = None;
     for l in lines {
         if let Some((k, v)) = l.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("content-length") {
-                cl = v.trim().parse().unwrap_or(0);
+            let k = k.trim();
+            let v = v.trim();
+            if k.eq_ignore_ascii_case("content-length") {
+                cl = v.parse().unwrap_or(0);
+            } else if k.eq_ignore_ascii_case("host") {
+                host = Some(v.to_string());
+            } else if k.eq_ignore_ascii_case("origin") {
+                origin = Some(v.to_string());
+            } else if k.eq_ignore_ascii_case("referer") {
+                referer = Some(v.to_string());
+            } else if k.eq_ignore_ascii_case("content-type") {
+                content_type = Some(v.to_string());
             }
         }
     }
@@ -281,7 +321,15 @@ async fn read_req(s: &mut TcpStream) -> std::io::Result<Option<Req>> {
         body.extend_from_slice(&tmp[..n]);
     }
     let path = target.split(['?', '#']).next().unwrap_or("/").to_string();
-    Ok(Some(Req { method, path, body }))
+    Ok(Some(Req {
+        method,
+        path,
+        host,
+        origin,
+        referer,
+        content_type,
+        body,
+    }))
 }
 
 async fn respond(s: &mut TcpStream, status: u16, ctype: &str, body: &[u8]) -> std::io::Result<()> {
@@ -308,6 +356,23 @@ async fn conn(mut s: TcpStream, ctx: Arc<Ctx>) -> Result<()> {
     };
     match (r.method.as_str(), r.path.as_str()) {
         ("POST", "/invoke") => {
+            let host_ok = r.host.as_deref().is_some_and(is_loopback_host);
+            let origin_ok = r.origin.as_deref().is_none_or(is_loopback_origin);
+            let referer_ok = r.referer.as_deref().is_none_or(is_loopback_origin);
+            let ct_ok = r
+                .content_type
+                .as_deref()
+                .is_some_and(|ct| ct.to_ascii_lowercase().starts_with("application/json"));
+            if !host_ok || !origin_ok || !referer_ok || !ct_ok {
+                respond(
+                    &mut s,
+                    403,
+                    "application/json; charset=utf-8",
+                    br#"{"error":{"code":"forbidden","message":"cross-origin or invalid request"}}"#,
+                )
+                .await?;
+                return Ok(());
+            }
             let (status, body) = match serde_json::from_slice::<Value>(&r.body) {
                 Ok(v) => {
                     let cmd = v["cmd"].as_str().unwrap_or("").to_string();
@@ -440,10 +505,22 @@ async fn platform(ctx: &Ctx, p: &str, a: &Value) -> Result<Value, CmdError> {
             }
             let dst = ctx.data.join("Download").join("FOCA-rs");
             std::fs::create_dir_all(&dst)?;
-            std::fs::copy(&path, dst.join(&name))?;
-            Ok(
-                json!({ "ok": true, "path": format!("Download/FOCA-rs/{name}"), "uri": null, "stub": true }),
-            )
+            let safe_name = std::path::Path::new(&name)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| !n.is_empty() && *n != "." && *n != ".." && !n.contains(['/', '\\']))
+                .ok_or_else(|| CmdError::new("bad_args", "invalid file name for platform_save"))?;
+            let out_path = dst.join(safe_name);
+            if out_path.parent() != Some(dst.as_path()) {
+                return Err(CmdError::new("bad_args", "invalid destination path"));
+            }
+            std::fs::copy(&path, &out_path)?;
+            Ok(json!({
+                "ok": true,
+                "path": format!("Download/FOCA-rs/{safe_name}"),
+                "uri": null,
+                "stub": true
+            }))
         }
         "biometric" => Ok(json!({ "ok": true, "available": true, "stub": true })),
         "secure" => Ok(json!({ "ok": true, "applied": false, "stub": true })),

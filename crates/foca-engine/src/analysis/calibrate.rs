@@ -92,7 +92,19 @@ fn absorb(into: &mut api::Finding, from: &api::Finding) {
     if from.sev.rank() > into.sev.rank() {
         into.sev = from.sev;
     }
-    push_lines(&mut into.description, &from.description);
+    let filtered_desc: Vec<&str> = from
+        .description
+        .lines()
+        .filter(|line| {
+            let l = line.to_ascii_lowercase();
+            let contradicts = (into.surface == foca_core::FindingSurface::Server
+                && l.contains("рабочих станц"))
+                || (into.surface == foca_core::FindingSurface::Workstation
+                    && l.contains("серверн"));
+            !contradicts
+        })
+        .collect();
+    push_lines(&mut into.description, &filtered_desc.join("\n"));
     push_lines(&mut into.evidence, &from.evidence);
     for d in &from.rel.docs {
         if !into.rel.docs.contains(d) && into.rel.docs.len() < 50 {
@@ -212,10 +224,13 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
             }
         }
     }
-    // CVEs per edition with every app key of the edition at once: a CVE of Office itself
-    // counts once, not once per Word, Excel, ...
+    // NVD CVEs only for Office entries with patch-level build precision (unified policy);
+    // coarse marketing editions (2007/2010/2013/2016/2019/2021) carry EOL + KEV-after-EOL only.
     let mut editions: Vec<(String, Vec<String>, Option<u16>)> = Vec::new();
     for s in &versions {
+        if !foca_analysis::vercmp::has_patch_precision(&s.ver) {
+            continue;
+        }
         let Some(ed) = cve::office_editions(&s.ver).into_iter().next() else {
             continue;
         };
@@ -308,6 +323,8 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     f.source = "ПО → EOL".into();
     f.cve = cves.into_iter().take(25).collect();
     f.tags = vec!["outdated".into(), "workstation".into(), "nvd".into()];
+    f.surface = foca_core::FindingSurface::Workstation;
+    f.confidence = foca_core::FindingConfidence::Likely;
     if !kev_parts.is_empty() {
         f.tags.push("kev".into());
     }
@@ -317,12 +334,30 @@ fn merge_office(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     a.findings.push(f);
 }
 
-/// Document software (not Office) and OS: one finding per product family (all versions of a
-/// product share the end-of-life finding), capped at medium.
+fn major_branch(a: &Analysis, kind: SubjectKind, id: &str) -> String {
+    if kind != SubjectKind::Software {
+        return String::new();
+    }
+    let Some(s) = a.software.iter().find(|s| s.id == id) else {
+        return String::new();
+    };
+    let ver = s.ver.trim().trim_start_matches(['m', 'M', 'v', 'V']);
+    if let Some(maj) = ver
+        .split('.')
+        .next()
+        .filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    {
+        return maj.to_string();
+    }
+    s.id.clone()
+}
+
+/// Document software (not Office) and OS: one finding per product branch (distinct major
+/// release branches like Distiller 5.0 vs 11.0 stay separated), capped at medium for workstation.
 fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
     let office = office_ids(a);
-    // (kind, family eol id or subject id) -> subject ids
-    let mut groups: Vec<(SubjectKind, String, Vec<String>)> = Vec::new();
+    // (kind, family eol id or subject id, major branch) -> subject ids
+    let mut groups: Vec<(SubjectKind, String, String, Vec<String>)> = Vec::new();
     for (kind, id) in ins
         .kev
         .iter()
@@ -335,22 +370,35 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
         let fam = eol_id(&a.software, kind, &id)
             .map(|x| x.to_string())
             .unwrap_or_else(|| id.clone());
-        match groups.iter_mut().find(|g| g.0 == kind && g.1 == fam) {
+        let branch = major_branch(a, kind, &id);
+        match groups
+            .iter_mut()
+            .find(|g| g.0 == kind && g.1 == fam && g.2 == branch)
+        {
             Some(g) => {
-                if !g.2.contains(&id) {
-                    g.2.push(id);
+                if !g.3.contains(&id) {
+                    g.3.push(id);
                 }
             }
-            None => groups.push((kind, fam, vec![id])),
+            None => groups.push((kind, fam, branch, vec![id])),
         }
     }
-    for (kind, _, members) in groups {
+    let fam_counts: Vec<(SubjectKind, String)> = groups
+        .iter()
+        .map(|(k, fam, _, _)| (*k, fam.clone()))
+        .collect();
+    for (kind, fam, _, members) in groups {
+        let multi_branch = fam_counts
+            .iter()
+            .filter(|(k, f)| *k == kind && f == &fam)
+            .count()
+            > 1;
         let server = kind == SubjectKind::Software
             && a.software
                 .iter()
                 .any(|s| members.contains(&s.id) && s.side == "server");
         // KEV first (the head keeps its id and triage, as before families), then the family
-        // end-of-life finding, then CVE findings.
+        // end-of-life finding (only when a single branch exists), then CVE findings.
         let mut ids: Vec<u64> = Vec::new();
         for id in &members {
             ids.extend(
@@ -360,8 +408,10 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
                     .map(kev_id),
             );
         }
-        for id in &members {
-            ids.extend(eol_id(&a.software, kind, id));
+        if !multi_branch {
+            for id in &members {
+                ids.extend(eol_id(&a.software, kind, id));
+            }
         }
         for id in &members {
             ids.extend(
@@ -392,6 +442,44 @@ fn merge_products(a: &mut Analysis, ins: &Insights, prev: &PrevState) {
                 cap(f, Severity::Medium);
                 if !f.tags.iter().any(|t| t == "workstation") {
                     f.tags.push("workstation".into());
+                }
+                f.surface = foca_core::FindingSurface::Workstation;
+            } else {
+                f.surface = foca_core::FindingSurface::Server;
+            }
+        }
+    }
+    // Deduplicate OS KEV findings already covered by a Software KEV finding for the same
+    // product_key and version (e.g. `macOS 26.0` vs `macOS Quartz PDFContext 26.0`).
+    let sw_kevs: Vec<(String, String, u64)> = ins
+        .kev
+        .iter()
+        .filter(|k| k.subject.kind == SubjectKind::Software && !k.subject.ver.is_empty())
+        .map(|k| {
+            (
+                k.product_key.clone(),
+                k.subject.ver.trim().to_ascii_lowercase(),
+                kev_id(k),
+            )
+        })
+        .filter(|(_, _, id)| a.findings.iter().any(|f| f.id == *id))
+        .collect();
+    for k in ins
+        .kev
+        .iter()
+        .filter(|k| k.subject.kind == SubjectKind::Os && !k.subject.ver.is_empty())
+    {
+        let ver_l = k.subject.ver.trim().to_ascii_lowercase();
+        let os_fid = kev_id(k);
+        if let Some((_, _, sw_fid)) = sw_kevs
+            .iter()
+            .find(|(pk, v, _)| pk == &k.product_key && v == &ver_l)
+        {
+            if os_fid != *sw_fid && a.findings.iter().any(|f| f.id == os_fid) {
+                if let Some(os_f) = take(a, prev, os_fid) {
+                    if let Some(sw_f) = a.findings.iter_mut().find(|f| f.id == *sw_fid) {
+                        absorb(sw_f, &os_f);
+                    }
                 }
             }
         }
@@ -450,10 +538,127 @@ fn calibrate_servers(a: &mut Analysis, ins: &Insights) {
     }
 }
 
+/// Filters live hosts out of passive `infra.ct_abandoned_subdomain` findings, caps severity to
+/// `Low` / `Heuristic` (no DNS takeover proof), and collapses 2+ entries into a single summary.
+fn group_ct_abandoned(a: &mut Analysis, prev: &PrevState, now: &str) {
+    const RULE: &str = "infra.ct_abandoned_subdomain";
+    let live_hosts: BTreeSet<String> = a
+        .hosts
+        .iter()
+        .filter(|h| !h.ip.is_empty())
+        .map(|h| h.name.to_ascii_lowercase())
+        .collect();
+    let mut kept: Vec<api::Finding> = Vec::new();
+    let mut remaining: Vec<api::Finding> = Vec::with_capacity(a.findings.len());
+    for mut f in a.findings.drain(..) {
+        if f.provenance.rule != RULE {
+            remaining.push(f);
+            continue;
+        }
+        if !f.host.is_empty() && live_hosts.contains(&f.host.to_ascii_lowercase()) {
+            if prev.findings.contains_key(&f.id) && !a.dropped.contains(&f.id) {
+                a.dropped.push(f.id);
+            }
+            a.resolved.retain(|x| *x != f.id);
+            continue;
+        }
+        if f.sev.rank() > Severity::Low.rank() {
+            f.sev = Severity::Low;
+        }
+        f.confidence = foca_core::FindingConfidence::Heuristic;
+        kept.push(f);
+    }
+    a.findings = remaining;
+    if kept.len() <= 1 {
+        a.findings.extend(kept);
+        return;
+    }
+    let count = kept.len();
+    let first_host = kept[0].host.clone();
+    let host_label = if count == 1 {
+        first_host
+    } else {
+        format!("{first_host} (+{})", count - 1)
+    };
+    let mut ev_lines: Vec<String> = kept
+        .iter()
+        .take(25)
+        .map(|f| {
+            let detail = f
+                .description
+                .split_once(": ")
+                .map(|(_, d)| d.trim())
+                .filter(|d| !d.is_empty())
+                .unwrap_or(&f.evidence);
+            if detail.is_empty() {
+                f.host.clone()
+            } else {
+                format!("{} — {detail}", f.host)
+            }
+        })
+        .collect();
+    if count > 25 {
+        ev_lines.push(format!("… и ещё {}", count - 25));
+    }
+    let mut tags: Vec<String> = Vec::new();
+    let mut legacy: Vec<u64> = Vec::new();
+    for f in &kept {
+        for t in &f.tags {
+            if !tags.contains(t) {
+                tags.push(t.clone());
+            }
+        }
+        legacy.push(f.id);
+        if prev.findings.contains_key(&f.id) && !a.dropped.contains(&f.id) {
+            a.dropped.push(f.id);
+        }
+        a.resolved.retain(|x| *x != f.id);
+    }
+    let first_scan = kept.iter().find_map(|f| f.first_scan.as_deref());
+    let mut summary = finding(
+        RULE,
+        "project|ct_abandoned",
+        format!("Истёкшие сертификаты поддоменов в CT: {count}"),
+        Severity::Low,
+        "dns",
+        "",
+        "В логах Certificate Transparency (crt.sh) найдены поддомены, чьи последние отдельные сертификаты истекли. Это пассивная эвристика без проверки DNS: поддомен мог перейти на wildcard-сертификат или CDN. Проверьте DNS на висячие CNAME (takeover).".into(),
+        "Удалить DNS-записи неиспользуемых поддоменов и проверить возможность захвата (takeover).",
+        ev_lines.join("\n"),
+        vec![],
+        now,
+        first_scan,
+    );
+    summary.host = host_label;
+    summary.source = "CT (crt.sh)".into();
+    summary.module = "crt".into();
+    summary.confidence = foca_core::FindingConfidence::Heuristic;
+    summary.surface = foca_core::FindingSurface::Dns;
+    summary.tags = tags;
+    restore_triage(&mut summary, prev);
+    if !prev.findings.contains_key(&summary.id) {
+        if let Some(old) = legacy.iter().find_map(|id| prev.findings.get(id)) {
+            if old.status != foca_core::FindingStatus::New {
+                summary.status = old.status;
+            }
+            if summary.notes.is_empty() {
+                summary.notes = old.notes.clone();
+            }
+        }
+    }
+    a.findings.push(summary);
+}
+
 /// Runs every calibration step and recomputes the risk (see the module docs).
 pub fn apply(a: &mut Analysis, ins: &Insights, prev: &PrevState, now: &str) {
     merge_office(a, ins, prev, now);
     merge_products(a, ins, prev);
+    for id in foca_analysis::merge_docx_pdf_findings(&mut a.findings, &a.facts, &prev.findings) {
+        if !a.dropped.contains(&id) {
+            a.dropped.push(id);
+        }
+    }
+    group_ct_abandoned(a, prev, now);
     calibrate_servers(a, ins);
     for f in &mut a.findings {
         if f.tags.iter().any(|t| t == OUT_OF_SCOPE_TAG) {
@@ -568,7 +773,12 @@ mod tests {
             NOW,
             None,
         );
-        f.id = eol_id(sw, SubjectKind::Software, id).unwrap();
+        let key = sw
+            .iter()
+            .find(|s| s.id == id)
+            .map(foca_analysis::findings::eol_software_key)
+            .unwrap_or_else(|| id.to_string());
+        f.id = finding_id("eol-software", &key);
         f
     }
 
@@ -632,9 +842,12 @@ mod tests {
         assert!(f.description.contains(
             "Microsoft Office Word 2010: документов 3, последний 2024-05-01, поддержка завершена 2020-10-13."
         ));
-        assert!(f
-            .description
-            .contains("Microsoft Office 2010: известных CVE"));
+        assert!(
+            !f.description
+                .contains("Microsoft Office 2010: известных CVE"),
+            "coarse marketing editions must not run NVD CVE matching: {}",
+            f.description
+        );
         assert!(f.cvss.is_none_or(|c| cvss_band(c) == Severity::Medium));
         assert_eq!(f.rel.docs, vec![7, 8]);
     }
@@ -649,6 +862,7 @@ mod tests {
                 id: "lo6".into(),
                 name: "LibreOffice 6".into(),
                 side: "workstation".into(),
+                eol: true,
                 ..Default::default()
             },
             Software {
@@ -736,5 +950,197 @@ mod tests {
         assert!(a.findings[0].tags.contains(&CONTEXT_TAG.to_string()));
         assert_eq!(a.findings[0].cvss, None);
         assert_eq!(a.risk.score, Some(0));
+    }
+
+    #[test]
+    fn distiller_branches_stay_separated_without_contradictory_paragraphs() {
+        let mut a = Analysis::default();
+        a.software = vec![
+            Software {
+                id: "distiller5".into(),
+                name: "Acrobat Distiller".into(),
+                ver: "5.0".into(),
+                cpe: vec!["adobe:acrobat".into()],
+                side: "workstation".into(),
+                eol: true,
+                ..Default::default()
+            },
+            Software {
+                id: "distiller11".into(),
+                name: "Acrobat Distiller".into(),
+                ver: "11.0".into(),
+                cpe: vec!["adobe:acrobat".into()],
+                side: "workstation".into(),
+                eol: true,
+                ..Default::default()
+            },
+        ];
+        a.facts = vec![
+            doc(
+                1,
+                "distiller5",
+                "https://www.example.com/a.pdf",
+                "www.example.com",
+            ),
+            doc(
+                2,
+                "distiller11",
+                "https://www.example.com/b.pdf",
+                "www.example.com",
+            ),
+        ];
+        let ins = Insights {
+            cve: vec![
+                m(
+                    "distiller5",
+                    "Acrobat Distiller",
+                    "5.0",
+                    "workstation",
+                    sum("5.0", 7.8, 0),
+                ),
+                m(
+                    "distiller11",
+                    "Acrobat Distiller",
+                    "11.0",
+                    "workstation",
+                    sum("11.0", 8.8, 1),
+                ),
+            ],
+            ..Default::default()
+        };
+        run(&mut a, &ins);
+        let distiller_findings: Vec<&api::Finding> = a
+            .findings
+            .iter()
+            .filter(|f| f.title.contains("Distiller"))
+            .collect();
+        assert_eq!(
+            distiller_findings.len(),
+            2,
+            "Distiller 5.0 and 11.0 branches must remain separate findings, got {distiller_findings:?}"
+        );
+    }
+
+    #[test]
+    fn ct_abandoned_drops_live_hosts_caps_low_and_groups() {
+        let mut a = Analysis::default();
+        a.hosts.push(api::Host {
+            name: "mail.example.com".into(),
+            ip: "198.51.100.10".into(),
+            scope: "in_scope".into(),
+            ..Default::default()
+        });
+        let mk_ct = |host: &str, sev: Severity, days: i64| {
+            foca_analysis::infra::finding(foca_analysis::infra::InfraFinding {
+                code: "ct_abandoned_subdomain",
+                sev,
+                host,
+                object: host,
+                detail: &format!("последний сертификат истёк {days} дн. назад (сертификатов: 2)"),
+                evidence: "Let's Encrypt".into(),
+                module: "crt",
+                active: false,
+                time: NOW,
+                scan: None,
+                url: None,
+                tags: vec![],
+            })
+        };
+        a.findings = vec![
+            mk_ct("mail.example.com", Severity::Low, 120),
+            mk_ct("admin.beta.example.com", Severity::Medium, 300),
+            mk_ct("api.beta.example.com", Severity::Medium, 310),
+        ];
+        apply(&mut a, &Insights::default(), &PrevState::default(), NOW);
+        let ct: Vec<&api::Finding> = a
+            .findings
+            .iter()
+            .filter(|f| f.provenance.rule == "infra.ct_abandoned_subdomain")
+            .collect();
+        assert_eq!(
+            ct.len(),
+            1,
+            "live host must be dropped and remaining CT entries grouped into 1 finding: {ct:#?}"
+        );
+        assert_eq!(ct[0].sev, Severity::Low);
+        assert_eq!(ct[0].confidence, foca_core::FindingConfidence::Heuristic);
+        assert!(!ct[0].evidence.contains("mail.example.com"));
+        assert!(ct[0].evidence.contains("admin.beta.example.com"));
+        assert!(ct[0].evidence.contains("api.beta.example.com"));
+    }
+
+    #[test]
+    fn kev_tech_on_out_of_scope_host_becomes_info_context() {
+        let mut a = Analysis::default();
+        a.hosts.push(api::Host {
+            name: "lg.example.com".into(),
+            ip: "198.51.100.20".into(),
+            scope: "out_of_scope".into(),
+            ..Default::default()
+        });
+        let ins = Insights {
+            kev: vec![foca_analysis::kev::KevMatch {
+                subject: foca_analysis::kev::KevSubject {
+                    kind: SubjectKind::Tech,
+                    id: "lg.example.com".into(),
+                    name: "Apache HTTP Server".into(),
+                    ver: "2.4.37".into(),
+                    eol: false,
+                    eol_date: None,
+                    docs: 0,
+                    context: String::new(),
+                },
+                product_key: "apache:http_server".into(),
+                product_label: "Apache HTTP Server".into(),
+                sev: Severity::High,
+                confidence: "likely".into(),
+                score: 80,
+                title: String::new(),
+                reason: String::new(),
+                total: 1,
+                ransomware: 0,
+                after_eol: 0,
+                cves: vec![foca_analysis::kev::KevRef {
+                    cve: "CVE-2021-40438".into(),
+                    name: "Apache SSRF".into(),
+                    date_added: "2021-12-01".into(),
+                    ransomware: false,
+                    enrich: None,
+                }],
+            }],
+            ..Default::default()
+        };
+        let mut produced = crate::analysis::insights::findings(&a, &ins, NOW, None);
+        a.findings.append(&mut produced);
+        apply(&mut a, &ins, &PrevState::default(), NOW);
+        let kev = a
+            .findings
+            .iter()
+            .find(|f| f.provenance.rule == RULE_KEV)
+            .expect("KEV finding kept as out-of-scope context");
+        assert_eq!(kev.sev, Severity::Info);
+        assert!(kev.tags.iter().any(|t| t == OUT_OF_SCOPE_TAG));
+        assert!(kev.tags.iter().any(|t| t == CONTEXT_TAG));
+        assert_eq!(a.risk.score.unwrap_or(0), 0);
+
+        // DNS-resolved in-scope hosts have empty `scope` in DB before DTO rendering: must NOT
+        // be falsely downgraded as out-of-scope.
+        let mut a_in = Analysis::default();
+        a_in.hosts.push(api::Host {
+            name: "lg.example.com".into(),
+            ip: "198.51.100.20".into(),
+            scope: String::new(),
+            ..Default::default()
+        });
+        let mut produced_in = crate::analysis::insights::findings(&a_in, &ins, NOW, None);
+        a_in.findings.append(&mut produced_in);
+        apply(&mut a_in, &ins, &PrevState::default(), NOW);
+        let kev_in = a_in
+            .findings
+            .iter()
+            .find(|f| f.provenance.rule == RULE_KEV)
+            .expect("in-scope KEV finding present");
+        assert!(!kev_in.tags.iter().any(|t| t == OUT_OF_SCOPE_TAG));
+        assert_eq!(kev_in.sev, Severity::High);
     }
 }

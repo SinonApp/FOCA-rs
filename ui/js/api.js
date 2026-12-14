@@ -189,6 +189,7 @@
     db.patterns = snap.patterns || [];
     db.hosts = (snap.hosts || []).map(hostView);
     db.pcs = (snap.pcs || []).map(x => localized({ ...x }, { source: FT.hostSource }));
+    db.os = snap.os || [];
     db.paths = snap.paths || [];
     db.printers = (snap.printers || []).map(p => ({ ...p, n: p.docs }));
     db.secrets = (snap.secrets || []).map(x => secretView(x));
@@ -261,6 +262,7 @@
           time,
           rel: { people: [], pcs: [], docs: [], ...(f.rel || {}) },
           provenance: {
+            ...(f.provenance || {}),
             get source() {
               return FT.source(f.source);
             },
@@ -697,6 +699,13 @@
     // "Skip source" (a stuck or slow search source) → a source event with status skipped.
     scan_skip_source: id => run("scan_skip_source", { id }),
     scan_retry_source: id => run("scan_retry_source", { id }),
+    scan_retry_failed: (scan_id = null) =>
+      run("scan_retry_failed", scan_id ? { project: cur(), scan_id } : { project: cur() }),
+    scan_retest: (finding_ids = null) =>
+      run(
+        "scan_retest",
+        finding_ids && finding_ids.length ? { project: cur(), finding_ids } : { project: cur() },
+      ),
     scan_control: (kind, id, action) => run("scan_control", { kind, id, action }),
     // Site file search (foca-fuzz): offline estimate and wordlists (docs/API.md).
     fuzz_estimate: (o = {}) => run("fuzz_estimate", { project: cur(), ...o }),
@@ -720,6 +729,20 @@
       return run("finding_set_status", { project: cur(), id: +id, status }, r => {
         if (f && r) f.status = r.status;
       }).then(r => {
+        refreshList();
+        return r;
+      });
+    },
+    finding_bulk_triage: (rule, status, ids = null) => {
+      const idSet = Array.isArray(ids) ? new Set(ids.map(Number)) : null;
+      F.db.findings.forEach(f => {
+        const fr = f.provenance && f.provenance.rule;
+        if (fr === rule && (!idSet || idSet.has(f.id))) f.status = status;
+      });
+      F.emit("db", { kind: "findings", rule });
+      const args = { project: cur(), rule, status };
+      if (Array.isArray(ids)) args.ids = ids.map(Number);
+      return run("finding_bulk_triage", args).then(r => {
         refreshList();
         return r;
       });
@@ -802,6 +825,9 @@
     ocr_status: () => run("ocr_status", {}),
     ocr_model_download: lang => run("ocr_model_download", { lang }),
     ocr_model_remove: lang => run("ocr_model_remove", { lang }),
+    ner_status: () => run("ner_status", {}),
+    ner_model_download: () => run("ner_model_download", {}),
+    ner_model_remove: () => run("ner_model_remove", {}),
     // --- export, AI, PIN, full wipe ---
     export_build: (kind, fmt, opts = {}) => run("export_build", { project: cur(), kind, fmt, opts }),
     ai_models_list: (provider, base_url, refresh = false, show_all = false) =>
@@ -877,9 +903,15 @@
         REPORTS_VIEW.history.unshift(x);
         F.emit("db", { kind: "reports" });
       }),
+    report_preview: (opts, template) =>
+      run("report_preview", template ? { project: cur(), opts, template } : { project: cur(), opts }),
     report_delete: id => {
-      F.db.reports = F.db.reports.filter(r => r.id !== +id);
-      return run("report_delete", { project: cur(), id: +id });
+      const rid = +id;
+      F.db.reports = F.db.reports.filter(r => r.id !== rid);
+      const idx = REPORTS_VIEW.history.findIndex(r => r.id === rid);
+      if (idx >= 0) REPORTS_VIEW.history.splice(idx, 1);
+      F.emit("db", { kind: "reports" });
+      return run("report_delete", { project: cur(), id: rid });
     },
     // --- Android platform (docs/API.md, "Platform commands"; stubs in demo mode) ---
     platform_share: o => run("platform_share", { project: cur(), ...o }),

@@ -625,3 +625,384 @@ fn cve_summary_per_product_in_reports() {
         }
     }
 }
+
+/// Regression guard: EN/UK/RU findings (including netmap, calibrate, ports, tls/audit,
+/// infra.dns_private_ip, mta_sts_policy_unreachable) leave zero untranslated RU/EN prose, and the
+/// report reference guide renders localized 5-field guidance in HTML, MD, and DOCX.
+#[test]
+fn findings_s3_i18n_and_reference_guide_localized() {
+    use foca_analysis::infra::{self, InfraFinding};
+    use foca_core::{FindingSurface, Severity};
+    use foca_report::svg::netmap::{NetKind, NetMap, NetNode};
+    use foca_report::svg::Visuals;
+    use std::io::Read as _;
+
+    let mut s = fixture().snap.clone();
+    // 1. Canonical RU TLS/infra + infra.dns_private_ip findings
+    for (i, (code, detail)) in [
+        (
+            "tls_no_ocsp_stapling",
+            "сервер не прикладывает OCSP-ответ (OCSP stapling)",
+        ),
+        ("tls_no_alpn", "протокол ALPN не согласован (нет HTTP/2)"),
+        (
+            "cert_hostname_mismatch",
+            "app.contoso.example не указан в [*.other.example]",
+        ),
+        ("cert_expired", "истёк 3 дн. назад"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut nf = infra::finding(InfraFinding {
+            code,
+            sev: Severity::Info,
+            host: "app.contoso.example",
+            object: "app.contoso.example:443",
+            detail,
+            evidence: String::new(),
+            module: "tls",
+            active: true,
+            time: "2026-11-26T21:55:00Z",
+            scan: Some("scan1"),
+            url: None,
+            tags: vec![],
+        });
+        nf.id = 998_100 + i as u64;
+        s.findings.push(nf);
+    }
+    let mut priv_dns = infra::finding(InfraFinding {
+        code: "dns_private_ip",
+        sev: Severity::Low,
+        host: "intranet.contoso.example",
+        object: "intranet.contoso.example",
+        detail: "10.0.1.5",
+        evidence: "intranet.contoso.example -> 10.0.1.5".into(),
+        module: "dns",
+        active: false,
+        time: "2026-11-26T21:55:00Z",
+        scan: Some("scan1"),
+        url: Some("dns://intranet.contoso.example".into()),
+        tags: vec!["internal".into()],
+    });
+    priv_dns.id = 998_150;
+    s.findings.push(priv_dns);
+
+    // 2. Ports findings with confirmed protocol text, auth extra, POP3/IMAP/PPTP, cPanel/WHM
+    let mut p_pop3 = s.findings[0].clone();
+    p_pop3.id = 998_200;
+    p_pop3.title = "Открытый сервис POP3 из интернета: mail.contoso.example:110".into();
+    p_pop3.description = "Порт 110/tcp (POP3) на mail.contoso.example (198.51.100.10) принимает соединения из интернета, протокол подтверждён ответом сервиса. POP3 без TLS передаёт логин, пароль и письма открытым текстом. Сервис требует авторизацию: риск перебора паролей и уязвимостей.".into();
+    p_pop3.recommendation =
+        "Отключите открытый POP3 (110/tcp) или переведите на POP3S (995/tcp) / StartTLS.".into();
+    p_pop3.evidence = "mail.contoso.example:110 открыт (pop3)".into();
+    p_pop3.provenance.rule = "ports-exposed".into();
+    p_pop3.surface = FindingSurface::Server;
+    s.findings.push(p_pop3);
+
+    let mut p_admin = s.findings[0].clone();
+    p_admin.id = 998_201;
+    p_admin.title = "Панель администрирования cPanel из интернета: cp.contoso.example:2083".into();
+    p_admin.description = "На cp.contoso.example:2083 (198.51.100.11) отвечает cPanel, интерфейс управления инфраструктурой доступен из интернета: перебор паролей, уязвимости панели, полный контроль при компрометации.".into();
+    p_admin.recommendation = "Уберите панель из интернета: доступ только из VPN/сети управления, MFA, актуальные обновления.".into();
+    p_admin.provenance.rule = "ports-admin".into();
+    s.findings.push(p_admin);
+
+    // 3. calibrate sw.office_outdated lines with EOL date & without EOL date
+    let mut off = s.findings[0].clone();
+    off.id = 998_300;
+    off.title = "Устаревший Microsoft Office на рабочих станциях: версий 2".into();
+    off.description = "Microsoft Office Word 2010: документов 3, последний 2024-05-01, поддержка завершена 2020-10-13.\nMicrosoft Office Excel 2013: документов 1, последний 2024-02-01, снято с поддержки.".into();
+    off.recommendation = "Обновить Microsoft Office до поддерживаемой версии и включить централизованное обновление; учитывать при оценке фишинговых рисков.".into();
+    off.provenance.rule = "sw.office_outdated".into();
+    s.findings.push(off);
+
+    // 4. mta_sts_policy_unreachable parse error
+    let mut mta = s.findings[0].clone();
+    mta.id = 998_400;
+    mta.title = "Запись MTA-STS есть, но файл политики недоступен".into();
+    mta.description = "разбор ответа: некорректная политика MTA-STS".into();
+    mta.provenance.rule = "mail-mta_sts_policy_unreachable".into();
+    s.findings.push(mta);
+
+    // 5. Multi-host cert-grouped infra finding (`portmerge`) & host_role_exposed detail
+    let mut pm = infra::finding(InfraFinding {
+        code: "cert_expired",
+        sev: Severity::High,
+        host: "a.contoso.example",
+        object: "a.contoso.example:443",
+        detail: "истёк 5 дн. назад",
+        evidence: String::new(),
+        module: "tls",
+        active: true,
+        time: "2026-11-26T21:55:00Z",
+        scan: Some("scan1"),
+        url: None,
+        tags: vec![],
+    });
+    pm.id = 998_410;
+    pm.description
+        .push_str("\nЗатронутые хосты (2): a.contoso.example, b.contoso.example");
+    s.findings.push(pm);
+
+    let mut role_f = infra::finding(InfraFinding {
+        code: "host_role_exposed",
+        sev: Severity::Medium,
+        host: "panel.contoso.example",
+        object: "panel.contoso.example",
+        detail: "роли: admin, auth",
+        evidence: String::new(),
+        module: "roles",
+        active: true,
+        time: "2026-11-26T21:55:00Z",
+        scan: Some("scan1"),
+        url: None,
+        tags: vec![],
+    });
+    role_f.id = 998_420;
+    s.findings.push(role_f);
+
+    // 6. Paired DOCX+PDF finding (`merge_docx_pdf_findings`) with parenthesized title
+    let mut d1 = s.docs[0].clone();
+    d1.id = 998_901;
+    d1.name = "notice.docx".into();
+    let mut d2 = s.docs[0].clone();
+    d2.id = 998_902;
+    d2.name = "notice.pdf".into();
+    s.docs.push(d1);
+    s.docs.push(d2);
+    let mut pair_a = s.findings[0].clone();
+    pair_a.id = 998_430;
+    pair_a.status = foca_core::FindingStatus::New;
+    pair_a.tags.clear();
+    pair_a.doc = Some(998_901);
+    pair_a.provenance.rule = "doc.bad_redaction".into();
+    pair_a.provenance.docs = vec![998_901];
+    pair_a.rel.docs = vec![998_901];
+    pair_a.title = "Невидимый текст под белой заливкой (notice.docx)".into();
+    let mut pair_b = pair_a.clone();
+    pair_b.id = 998_431;
+    pair_b.status = foca_core::FindingStatus::New;
+    pair_b.doc = Some(998_902);
+    pair_b.provenance.docs = vec![998_902];
+    pair_b.rel.docs = vec![998_902];
+    pair_b.title = "Невидимый текст под белой заливкой (notice.pdf)".into();
+    let mut pair_list = vec![pair_a, pair_b];
+    let pair_facts = [
+        foca_analysis::DocFacts {
+            id: 998_901,
+            name: "notice.docx".into(),
+            analyzed: true,
+            ..Default::default()
+        },
+        foca_analysis::DocFacts {
+            id: 998_902,
+            name: "notice.pdf".into(),
+            analyzed: true,
+            ..Default::default()
+        },
+    ];
+    let _ =
+        foca_analysis::merge_docx_pdf_findings(&mut pair_list, &pair_facts, &Default::default());
+    s.findings.extend(pair_list);
+
+    // 5. netmap unknown domain node
+    let vis = Visuals {
+        netmap: NetMap {
+            nodes: vec![
+                NetNode {
+                    id: "domain:unknown".into(),
+                    label: "Внутренняя сеть (домен не установлен)".into(),
+                    kind: NetKind::Domain,
+                    role: None,
+                    critical: false,
+                    parent: None,
+                },
+                NetNode {
+                    id: "srv:db1".into(),
+                    label: "db1.internal".into(),
+                    kind: NetKind::Server,
+                    role: None,
+                    critical: false,
+                    parent: Some("domain:unknown".into()),
+                },
+            ],
+        },
+        ..Visuals::default()
+    };
+
+    // RU must not have raw EN audit leftovers.
+    let ru_html = text(&foca_report::build_report_with_visuals(
+        &s,
+        &[],
+        &vis,
+        &ReportOptions {
+            lang: Lang::Ru,
+            ..opts(ReportFormat::Html)
+        },
+        NOW,
+    ));
+    for bad in [
+        "does not staple an OCSP response",
+        "no ALPN protocol negotiated",
+        "not an MTA-STS policy",
+    ] {
+        assert!(!ru_html.contains(bad), "RU leaked EN string {bad:?}");
+    }
+    assert!(ru_html.contains("Справочник по находкам") && ru_html.contains("Ложное срабатывание"));
+
+    // EN must translate all added prose & 5-field guide labels.
+    let en_md = text(&foca_report::build_report_with_visuals(
+        &s,
+        &[],
+        &vis,
+        &ReportOptions {
+            lang: Lang::En,
+            ..opts(ReportFormat::Md)
+        },
+        NOW,
+    ));
+    let en_html = text(&foca_report::build_report_with_visuals(
+        &s,
+        &[],
+        &vis,
+        &ReportOptions {
+            lang: Lang::En,
+            ..opts(ReportFormat::Html)
+        },
+        NOW,
+    ));
+    for body in [&en_md, &en_html] {
+        assert!(
+            body.contains("Internal network (domain unknown)"),
+            "missing translated netmap in EN"
+        );
+        assert!(
+            body.contains("support ended 2020-10-13"),
+            "missing calibrate EOL date in EN"
+        );
+        assert!(
+            body.contains("no longer supported"),
+            "missing calibrate EOL in EN"
+        );
+        assert!(
+            body.contains("Port 110/tcp (POP3)"),
+            "missing POP3 port translation in EN"
+        );
+        assert!(
+            body.contains("does not staple an OCSP response"),
+            "missing OCSP translation in EN"
+        );
+        assert!(
+            body.contains("Admin panel cPanel"),
+            "missing ports-admin translation in EN"
+        );
+        assert!(body.contains("private IP"), "missing dns_private_ip in EN");
+        assert!(
+            body.contains("not an MTA-STS policy"),
+            "missing MTA-STS parse error in EN"
+        );
+        assert!(
+            body.contains("Affected hosts (2): a.contoso.example, b.contoso.example"),
+            "missing EN portmerge hosts line"
+        );
+        assert!(
+            body.contains("roles: admin, auth"),
+            "missing EN host_role_exposed roles"
+        );
+        assert!(
+            body.contains("Invisible text under a white fill (notice.docx + notice.pdf)"),
+            "missing EN merged DOCX+PDF title"
+        );
+        for ru_leak in [
+            "поддержка завершена",
+            "снято с поддержки",
+            "протокол подтверждён",
+            "Панель администрирования",
+            "некорректная политика",
+            "не прикладывает OCSP",
+            "внутренний IP-адрес",
+            "домен не установлен",
+            "Затронутые хосты",
+            "Невидимый текст",
+            "роли:",
+        ] {
+            assert!(!body.contains(ru_leak), "EN leaked Russian {ru_leak:?}");
+        }
+        assert!(
+            body.contains("False positive"),
+            "missing EN guide 5th field"
+        );
+    }
+
+    // UK must translate to Ukrainian cleanly.
+    let uk_md = text(&foca_report::build_report_with_visuals(
+        &s,
+        &[],
+        &vis,
+        &ReportOptions {
+            lang: Lang::Uk,
+            ..opts(ReportFormat::Md)
+        },
+        NOW,
+    ));
+    for ru_leak in [
+        "поддержка завершена",
+        "снято с поддержки",
+        "протокол подтверждён",
+        "Панель администрирования",
+        "некорректная политика",
+        "не прикладывает OCSP",
+        "внутренний IP-адрес",
+        "домен не установлен",
+        "принимает соединения",
+        "писем",
+        "авторизацию",
+        "перебора",
+        "Затронутые хосты",
+        "Невидимый текст",
+        "заливкой",
+        "роли:",
+    ] {
+        assert!(!uk_md.contains(ru_leak), "UK leaked Russian {ru_leak:?}");
+    }
+    assert!(
+        uk_md.contains("Уражені хости (2): a.contoso.example, b.contoso.example"),
+        "missing UK portmerge hosts line"
+    );
+    assert!(
+        uk_md.contains("ролі: admin, auth"),
+        "missing UK host_role_exposed roles"
+    );
+    assert!(
+        uk_md.contains("Невидимий текст під білою заливкою (notice.docx + notice.pdf)"),
+        "missing UK merged DOCX+PDF title"
+    );
+    assert!(
+        uk_md.contains("Внутрішня мережа (домен не встановлено)"),
+        "missing UK netmap label"
+    );
+    assert!(
+        uk_md.contains("Хибне спрацювання"),
+        "missing UK guide label"
+    );
+
+    // DOCX also includes the localized reference guide.
+    let en_docx = foca_report::build_report_with_visuals(
+        &s,
+        &[],
+        &vis,
+        &ReportOptions {
+            lang: Lang::En,
+            ..opts(ReportFormat::Docx)
+        },
+        NOW,
+    );
+    let mut ar = zip::ZipArchive::new(std::io::Cursor::new(en_docx.bytes)).unwrap();
+    let mut xml = String::new();
+    ar.by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    assert!(xml.contains("False positive"), "missing EN guide in DOCX");
+}

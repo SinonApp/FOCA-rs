@@ -59,6 +59,58 @@ pub fn safe_href(url: &str) -> Option<&str> {
     Some(u)
 }
 
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Decodes contiguous UTF-8 percent-encoded sequences (`%D0%9E...`, `%20`) for readable
+/// display labels while preserving the raw `href` and leaving malformed/control/reserved ASCII escapes intact.
+pub fn decode_percent_utf8(s: &str) -> String {
+    if !s.contains('%') {
+        return s.to_string();
+    }
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let start = i;
+            let mut decoded = Vec::new();
+            while i + 2 < bytes.len() && bytes[i] == b'%' {
+                let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) else {
+                    break;
+                };
+                decoded.push((hi << 4) | lo);
+                i += 3;
+            }
+            if !decoded.is_empty() {
+                if let Ok(text) = std::str::from_utf8(&decoded) {
+                    let safe_chars = text.chars().all(|c| {
+                        !c.is_control()
+                            && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                            && (!c.is_ascii() || c == ' ')
+                    });
+                    if safe_chars {
+                        out.push_str(text);
+                        continue;
+                    }
+                }
+                out.push_str(&s[start..i]);
+                continue;
+            }
+        }
+        let ch = s[i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 /// Escapes Markdown (CommonMark/Obsidian) in a table row or paragraph: inline markup
 /// characters and `|` (cells) are escaped, line breaks become `<br>`, HTML is neutralized
 /// with backslash escapes (`\<img\>`), and `&` is escaped only where it would start an

@@ -404,6 +404,8 @@
     EN: F.t("look.lang_en", "English"),
   });
   function renderRoot() {
+    loadOcr(false);
+    const ocrOn = !!(((F.db.settings || {}).ocr || {}).enabled && (!ocrState.data || ocrState.data.ready));
     const k = keyStats(),
       n = state.net,
       power = state.power,
@@ -422,7 +424,7 @@
         ${item("search", "var(--accent)", F.t("settings.sources", "Источники"), F.t("settings.sources_sub", "Что опрашивает поиск: архивы, поддомены, дорки: без ключа"), "/settings/sources")}
         ${item("globe", "var(--accent)", F.t("settings.crawl", "Обход сайта"), F.t("settings.crawl_sub", "Глубина, лимиты, файлы во внешних хранилищах, фото для EXIF"), "/settings/crawl")}
         ${item("folder", "var(--accent)", F.t("settings.wordlists", "Словари"), F.t("settings.wordlists_sub", "Поиск забытых файлов на сайте: встроенные, большие, свои; скорость и бюджет"), "/settings/wordlists")}
-        ${item("st-sig", "var(--ok)", F.t("settings.sigs_ocr", "Базы сигнатур и OCR"), `${F.t("settings.sigs_sub", "ПО, CVE, секреты")} · ${((F.db.settings || {}).ocr || {}).enabled ? F.t("settings.ocr_on", "Офлайн-OCR вкл.") : F.t("settings.ocr_off", "Офлайн-OCR выкл.")}`, "/settings/signatures")}
+        ${item("st-sig", "var(--ok)", F.t("settings.sigs_ocr", "Базы сигнатур и OCR"), `${F.t("settings.sigs_sub", "ПО, CVE, секреты")} · ${ocrOn ? F.t("settings.ocr_on", "Офлайн-OCR вкл.") : F.t("settings.ocr_off", "Офлайн-OCR выкл.")}`, "/settings/signatures")}
         ${item("plug", "var(--info)", F.t("settings.plugins", "Плагины"), F.t("settings.plugins_sub", "Дополнительные модули и источники"), "/settings/plugins")}
         ${item("spark", "var(--info)", F.t("settings.ai_item", "ИИ-сводка"), "OpenAI, Anthropic, Gemini, DeepSeek, Grok, Groq, Mistral, OpenRouter…", "/settings/ai")}
       </div>
@@ -439,7 +441,7 @@
         ${item("download", "var(--accent)", F.t("update.title", "Обновления"), F.t("update.row_sub", "Проверка и установка новых версий с GitHub"), "/settings/update")}
         ${item("bug", "", F.t("settings.debug", "Отладка"), F.t("settings.debug_sub", "Журналы, запросы, сбои, устройство"), "/settings/debug")}
         ${item("info", "var(--accent)", F.t("settings.help", "Помощь"), F.t("settings.help_sub", "Офлайн-справка и глоссарий"), "/help")}
-        ${item("info", "", F.t("settings.about", "О программе"), `FOCA-rs ${aboutMeta.version || "2.0.0-beta.4.1"} · GPL-3.0`, "/settings/about", F.betaChip ? F.betaChip() : "")}
+        ${item("info", "", F.t("settings.about", "О программе"), `FOCA-rs ${aboutMeta.version || "2.0.0-beta.5"} · GPL-3.0`, "/settings/about", F.betaChip ? F.betaChip() : "")}
       </div>`;
   }
   F.route("/settings", {
@@ -920,7 +922,7 @@
       ],
       honest: [
         F.t("settings.ua_honest", "Честный FOCA-rs"),
-        "FOCA-rs/" + ((F.state.aboutMeta && F.state.aboutMeta.version) || F.APP_VERSION || "2.0.0-beta.4.1"),
+        "FOCA-rs/" + ((F.state.aboutMeta && F.state.aboutMeta.version) || F.APP_VERSION || "2.0.0-beta.5"),
       ],
       custom: [F.t("settings.custom", "Свой"), custom || ""],
     }[id];
@@ -1258,9 +1260,34 @@
         el.disabled = false;
         el.innerHTML = `${ic("server")}${esc(F.t("settings.check_proxy_addr", "Проверить прокси по указанному адресу"))}`;
         if (res) {
-          res.innerHTML = r.ok
-            ? `<span class="ok">${ic("check")}<b class="mono">${esc(r.out_ip || "-")}</b> · ${esc(r.country || "-")} · ${esc(r.latency_ms)} ${esc(F.t("settings.ms", "мс"))} · ${esc(ipKindLabel(r.ip_kind))}${r.org ? " (" + esc(r.org) + ")" : ""}</span>`
-            : `<span class="bad">${ic("alert")}${esc(r.error || F.t("settings.proxy_noresp", "Прокси не отвечает"))}</span>`;
+          const chHtml = ch => {
+            if (!ch) return "";
+            const rows = [
+              [F.t("settings.chan_http", "HTTP"), ch.http],
+              [F.t("settings.chan_tcp", "Raw TCP"), ch.raw_tcp],
+              [F.t("settings.chan_dns", "DNS"), ch.dns],
+              [F.t("settings.chan_webview", "WebView"), ch.webview],
+            ]
+              .filter(([, c]) => c)
+              .map(
+                ([lbl, c]) =>
+                  `<span class="${c.ok ? "ok" : "bad"}">${esc(lbl)}: <b class="mono">${esc(c.exit_ip || c.error || "-")}</b></span>`,
+              )
+              .join(" · ");
+            const warns = [];
+            if (ch.route_mismatch)
+              warns.push(F.t("settings.warn_route_mismatch", "Несовпадение маршрутов каналов"));
+            if (ch.dns_leak) warns.push(F.t("settings.warn_dns_leak", "Обнаружена утечка DNS"));
+            const warnHtml = warns.length
+              ? `<div class="bad">${ic("alert")}${esc(warns.join(" · "))}</div>`
+              : "";
+            return `<div class="sub">${rows}</div>${warnHtml}`;
+          };
+          res.innerHTML =
+            (r.ok
+              ? `<span class="ok">${ic("check")}<b class="mono">${esc(r.out_ip || "-")}</b> · ${esc(r.country || "-")} · ${esc(r.latency_ms)} ${esc(F.t("settings.ms", "мс"))} · ${esc(ipKindLabel(r.ip_kind))}${r.org ? " (" + esc(r.org) + ")" : ""}</span>`
+              : `<span class="bad">${ic("alert")}${esc(r.error || F.t("settings.proxy_noresp", "Прокси не отвечает"))}</span>`) +
+            chHtml(r.channels);
         }
       })
       .catch(e => {
@@ -2607,6 +2634,19 @@
   // the version in src-tauri/tauri.conf.json or a language lacks a line, so the note cannot go stale.
   const CHANGES = [
     [
+      "2.0.0-beta.5",
+      "2026-12-02",
+      [
+        "Офлайн-OCR на устройстве (Tesseract 5) в обеих сборках Android: распознавание сканов на украинском, русском и английском",
+        "70+ форматов: добавлены GeoJSON, STEP/IFC, HAR, SQLite 3, MS Access (.mdb/.accdb), BitTorrent, AVIF/JXL, .txt/.csv/.log, EML DKIM/List-Id и маркеры macOS в ZIP",
+        "Реальные версии ОС (Windows 10/11, 8, 7, Vista, XP, macOS, Linux с EOL и CVE) и карточка рабочей станции с часовым поясом и локалью",
+        "Граф связей Infra-First по умолчанию, цветные карточки слоёв, поиск узлов и ускорение загрузки аналитики с кэшированием в ядре",
+        "Фильтр «Из метаданных / Из текста» в «Людях» и порционная пагинация списков на проектах с 1\u00a0000+ документов",
+        "Точность на реальном корпусе (1\u00a0088 файлов): −75% ложных ПДн, точный подбор CVE, устранение O(N²) пауз и STIX-маскирование",
+        "Обновлённый дизайн отчётов HTML/PDF, DOCX и Markdown, кнопка «Выбрать все» по группам файлов при запуске и исправления сканера TLS/mta-sts",
+      ],
+    ],
+    [
       "2.0.0-beta.4.1",
       "2026-11-27",
       [
@@ -2657,7 +2697,7 @@
   // Exposed for checks: the version the in-app note describes.
   F.whatsNew = { version: CHANGES[0][0], date: CHANGES[0][1], count: CHANGES[0][2].length };
   // Build version shown until platform_device_info answers (bumped with tauri.conf.json).
-  const APP_VERSION_FALLBACK = "2.0.0-beta.4.1";
+  const APP_VERSION_FALLBACK = "2.0.0-beta.5";
   const aboutMeta = (F.state.aboutMeta = F.state.aboutMeta || {
     version: APP_VERSION_FALLBACK,
     flavor: "foss",
@@ -3023,12 +3063,12 @@
       d => {
         ocrState.data = d;
         ocrState.loading = false;
-        if (F.current() === "/settings/signatures") F.render(true);
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
       },
       e => {
         ocrState.loading = false;
         ocrState.error = (e && e.message) || String(e || "error");
-        if (F.current() === "/settings/signatures") F.render(true);
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
       },
     );
   }
@@ -3074,6 +3114,58 @@
       </div>
       ${ui.secH(F.t("settings.ocr_langs", "Языки распознавания"))}
       <div class="list st-ocr-langs">${langs}</div>`;
+  }
+  // Optional on-device ONNX NER (tract-onnx, DistilBERT multilingual INT8 for Latin hybrid mode).
+  const nerState = { data: null, loading: false, busy: false, error: "" };
+  function loadNer(force = false) {
+    if (!F.api || !F.api.ner_status) return;
+    if (nerState.loading || (nerState.data && !force)) return;
+    nerState.loading = true;
+    F.api.ner_status().then(
+      d => {
+        nerState.data = d;
+        nerState.loading = false;
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
+      },
+      e => {
+        nerState.loading = false;
+        nerState.error = (e && e.message) || String(e || "error");
+        if (F.current() === "/settings/signatures" || F.current() === "/settings") F.render(true);
+      },
+    );
+  }
+  function renderNer(ner) {
+    loadNer(false);
+    const d = nerState.data;
+    if (!d) return nerState.error ? `<p class="fhint">${esc(nerState.error)}</p>` : ui.skeletonCards(1);
+    const mb = (Number(d.bytes || 0) / 1e6)
+      .toFixed(1)
+      .replace(".", F.i18n && F.i18n.lang() === "en" ? "." : ",");
+    const ready = !!d.ready;
+    const enabled = !!ner.enabled && ready;
+    const btn = d.installed
+      ? `<button class="btn sm" data-act="st-ner-rm" ${nerState.busy ? "disabled" : ""}>${ic("trash")}${esc(F.t("settings.ocr_remove", "Удалить"))}</button>`
+      : `<button class="btn sm tonal" data-act="st-ner-dl" ${nerState.busy ? "disabled" : ""}>${ic(nerState.busy ? "spin" : "download", nerState.busy ? "spin" : "")}${esc(F.t("settings.ocr_download", "Скачать"))}</button>`;
+    return `
+      ${!ready ? `<div class="banner info">${ic("info")}<div>${esc(F.t("settings.ner_need_model", "Опциональная модель DistilBERT INT8 (136 МБ, tract-onnx) усиливает поиск латинских имён (EN/DE/FR/IT/PL/ES) и отсекает географию/организации. Кириллица всегда работает через быстрый встроенный движок. Загружается через прокси приложения и проверяется по SHA-256."))}</div></div>` : ""}
+      <div class="list">
+        <div class="row">
+          ${ui.leadIcon("users", enabled ? "var(--ok)" : "")}
+          <div class="body">
+            <div class="t">${esc(F.t("settings.ner_t", "Нейросетевой NER для латиницы (ONNX)"))}</div>
+            <div class="s">${esc(F.t("settings.ner_s", "Локальный tract-onnx на устройстве, документы никуда не отправляются. Гибрид поверх встроенного движка."))}</div>
+          </div>
+          <div class="tail">${ui.toggle(enabled, "st-ner-tog", `aria-label="${esc(F.t("settings.ner_aria", "Нейросетевой ONNX NER"))}" ${ready ? "" : "disabled"}`)}</div>
+        </div>
+        <div class="row">
+          ${ui.leadIcon("db", d.installed ? "var(--ok)" : "")}
+          <div class="body">
+            <div class="t">${esc(F.t("settings.ner_pack", "DistilBERT Multilingual NER (INT8)"))}</div>
+            <div class="s">${esc(d.installed ? F.t("settings.ocr_installed", { mb }, "Установлен, {mb} МБ") : F.t("settings.ocr_size", { mb }, "{mb} МБ"))}</div>
+          </div>
+          <div class="tail">${btn}</div>
+        </div>
+      </div>`;
   }
   function renderSig() {
     loadAboutMeta();
@@ -3297,7 +3389,10 @@
           }),
         )
         .join("")}</div>
-      <p class="fhint st-hint">${ic("lock")}${esc(F.t("settings.ocr_hint", "Включается после загрузки моделей. Распознанный текст индексируется в FTS5 и проверяется детекторами ПДн и секретов; находки из него помечены как OCR."))}</p>`;
+      <p class="fhint st-hint">${ic("lock")}${esc(F.t("settings.ocr_hint", "Включается после загрузки моделей. Распознанный текст индексируется в FTS5 и проверяется детекторами ПДн и секретов; находки из него помечены как OCR."))}</p>
+
+      ${ui.secH(F.t("settings.ner_h", "Нейросетевой поиск людей (ONNX NER)"))}
+      ${renderNer((F.db.settings || {}).ner || { enabled: false })}`;
   }
   F.route("/settings/signatures", {
     title: () => F.t("signatures.title", "Базы сигнатур"),
@@ -3327,16 +3422,22 @@
     },
     "st-sigauto": mode => {
       if (!["off", "daily", "weekly"].includes(mode) || !F.api.settings_set) return;
+      const prev = sigState.data ? sigState.data.auto : null;
       if (sigState.data) sigState.data.auto = { ...(sigState.data.auto || {}), mode };
       F.render(true);
       F.api
         .settings_set({ signatures: { auto: mode } })
         .then(() => loadSigStatus(true))
-        .catch(() => {});
+        .catch(e => {
+          if (sigState.data) sigState.data.auto = prev;
+          F.snack((e && e.message) || F.t("settings.err_pill", "Ошибка"));
+          if (F.current() === "/settings/signatures") F.render(true);
+        });
     },
     "st-sigwifi": (_, el) => {
       if (!sigState.data || !F.api.settings_set) return;
-      const a = sigState.data.auto || {};
+      const prev = sigState.data.auto;
+      const a = prev || {};
       const next = a.wifi_only === false;
       sigState.data.auto = { ...a, wifi_only: next };
       const tgl = el && (el.classList.contains("toggle") ? el : el.querySelector(".toggle"));
@@ -3344,7 +3445,11 @@
       F.api
         .settings_set({ signatures: { wifi_only: next } })
         .then(() => loadSigStatus(true))
-        .catch(() => {});
+        .catch(e => {
+          if (sigState.data) sigState.data.auto = prev;
+          F.snack((e && e.message) || F.t("settings.err_pill", "Ошибка"));
+          if (F.current() === "/settings/signatures") F.render(true);
+        });
     },
     "st-sigupd": () => {
       if (!F.api || !F.api.signatures_update || sigState.busy) return;
@@ -3454,7 +3559,7 @@
           // the first model switches OCR on in the core: refresh the settings copy
           (F.api.settings_get ? F.api.settings_get() : Promise.resolve(null))
             .then(st => {
-              if (st) F.db.settings = st;
+              if (st) Object.assign(F.db.settings || (F.db.settings = {}), st);
             })
             .catch(() => {})
             .then(() => F.current() === "/settings/signatures" && F.render(true));
@@ -3475,6 +3580,51 @@
       F.api.ocr_model_remove(lang).then(
         d => {
           ocrState.data = d;
+          if (F.current() === "/settings/signatures") F.render(true);
+        },
+        e => F.snack((e && e.message) || F.t("settings.ocr_rm_fail", "Не удалось удалить модель")),
+      );
+    },
+    "st-ner-tog": () => {
+      if (!(nerState.data && nerState.data.ready)) return;
+      const cur = ((F.db.settings || {}).ner || {}).enabled;
+      F.api.settings_set({ ner: { enabled: !cur } }).then(() => {
+        loadNer(true);
+        F.render(true);
+      });
+    },
+    "st-ner-dl": () => {
+      if (!F.api.ner_model_download || nerState.busy) return;
+      nerState.busy = true;
+      F.render(true);
+      F.api.ner_model_download().then(
+        d => {
+          nerState.busy = false;
+          nerState.data = d;
+          (F.api.settings_get ? F.api.settings_get() : Promise.resolve(null))
+            .then(st => {
+              if (st) Object.assign(F.db.settings || (F.db.settings = {}), st);
+            })
+            .catch(() => {})
+            .then(() => F.current() === "/settings/signatures" && F.render(true));
+          F.snack(F.t("settings.ner_downloaded", "Модель ONNX NER установлена"));
+        },
+        e => {
+          nerState.busy = false;
+          F.snack(
+            F.coreMsg((e && e.message) || "", e && e.message_msg) ||
+              F.t("settings.ocr_dl_fail", "Не удалось скачать модель"),
+          );
+          if (F.current() === "/settings/signatures") F.render(true);
+        },
+      );
+    },
+    "st-ner-rm": () => {
+      if (!F.api.ner_model_remove || nerState.busy) return;
+      F.api.ner_model_remove().then(
+        d => {
+          nerState.data = d;
+          if (F.db.settings && F.db.settings.ner) F.db.settings.ner.enabled = false;
           if (F.current() === "/settings/signatures") F.render(true);
         },
         e => F.snack((e && e.message) || F.t("settings.ocr_rm_fail", "Не удалось удалить модель")),

@@ -101,7 +101,8 @@ impl Engine {
         let explicit = arg_str(a, "url").map(str::trim).filter(|u| !u.is_empty());
         let feeds = &self.inner.cfg.endpoints;
         let url = explicit.unwrap_or(feeds.sig_feed.as_str());
-        let mut fetched = self.fetch_sig_feed(url).await;
+        let mut retry_after: Option<i64> = None;
+        let mut fetched = self.fetch_sig_feed(url, &mut retry_after).await;
         if let Err(e) = &fetched {
             if e.code == "bad_args" {
                 return Err(e.clone());
@@ -112,7 +113,7 @@ impl Engine {
         // published there.
         if explicit.is_none() && matches!(&fetched, Err(e) if e.code == "not_published") {
             used = feeds.sig_feed_fallback.as_str();
-            fetched = self.fetch_sig_feed(used).await;
+            fetched = self.fetch_sig_feed(used, &mut retry_after).await;
         }
         let rate_limited = matches!(&fetched, Err(e) if e.code == "rate_limited");
         let result = sigbundle::apply_feed(
@@ -124,7 +125,7 @@ impl Engine {
         );
         let outcome = match &result {
             Ok(_) => sigauto::Outcome::Done,
-            Err(_) if rate_limited => sigauto::Outcome::RateLimited(None),
+            Err(_) if rate_limited => sigauto::Outcome::RateLimited(retry_after),
             Err(_) => sigauto::Outcome::Failed,
         };
         sigauto::record(&mut sched, &set, now, outcome);
@@ -146,7 +147,11 @@ impl Engine {
     }
 
     /// Downloads a signature feed URL (HTTPS, public host; plain HTTP only to loopback).
-    async fn fetch_sig_feed(&self, url: &str) -> Result<String, CmdError> {
+    async fn fetch_sig_feed(
+        &self,
+        url: &str,
+        retry_after: &mut Option<i64>,
+    ) -> Result<String, CmdError> {
         let parsed = url::Url::parse(url).ok().filter(|u| {
             let scheme_ok = match u.scheme() {
                 "https" => true,
@@ -166,22 +171,34 @@ impl Engine {
                 "URL фида сигнатур должен использовать HTTPS и публичный хост",
             ));
         }
-        match self.net_client(Scope::default(), Arc::new(foca_net::NullSink)) {
-            Ok(net) => match net.get_text(url, "signatures", Access::Passive).await {
-                Ok(raw) => Ok(raw),
-                Err(foca_net::NetError::Status(s @ (404 | 410))) => {
-                    Err(CmdError::new("not_published", format!("HTTP {s}")))
-                }
-                Err(e @ foca_net::NetError::Status(429 | 403)) => Err(CmdError::new(
+        let net = self.net_client(Scope::default(), Arc::new(foca_net::NullSink))?;
+        let req = foca_net::NetRequest::get(url, "signatures", Access::Passive)
+            .map_err(|e| CmdError::new("net", format!("Загрузка пакета сигнатур: {e}")))?;
+        let resp = net
+            .send(req)
+            .await
+            .map_err(|e| CmdError::new("net", format!("Загрузка пакета сигнатур: {e}")))?;
+        let status = resp.status();
+        match status {
+            200..=299 => resp
+                .text_limited(32 << 20)
+                .await
+                .map_err(|e| CmdError::new("net", format!("Загрузка пакета сигнатур: {e}"))),
+            404 | 410 => Err(CmdError::new("not_published", format!("HTTP {status}"))),
+            429 | 403 => {
+                *retry_after = resp
+                    .header("retry-after")
+                    .and_then(|v| v.trim().parse::<i64>().ok())
+                    .filter(|&s| s > 0);
+                Err(CmdError::new(
                     "rate_limited",
-                    format!("Загрузка пакета сигнатур: {e}"),
-                )),
-                Err(e) => Err(CmdError::new(
-                    "net",
-                    format!("Загрузка пакета сигнатур: {e}"),
-                )),
-            },
-            Err(e) => Err(e),
+                    format!("Загрузка пакета сигнатур: HTTP {status}"),
+                ))
+            }
+            _ => Err(CmdError::new(
+                "net",
+                format!("Загрузка пакета сигнатур: HTTP {status}"),
+            )),
         }
     }
 
@@ -276,6 +293,92 @@ impl Engine {
         let model = foca_ocr::models::find(lang).ok_or_else(|| fail(ModelError::UnknownLang))?;
         ocr_models::remove(&self.ocr_dir(), model).map_err(fail)?;
         self.ocr_status()
+    }
+
+    // ================= Optional on-device ONNX NER (tract-onnx) =================
+
+    fn ner_dir(&self) -> std::path::PathBuf {
+        self.inner
+            .cfg
+            .data_dir
+            .join("models")
+            .join(foca_analysis::textpeople::onnx_ner::MODEL_DIR_NAME)
+    }
+
+    /// Loads or unloads the optional ONNX NER engine according to `settings.ner.enabled`.
+    pub(crate) fn sync_ner_runtime(&self) {
+        let enabled = self
+            .store()
+            .settings_get()
+            .ok()
+            .and_then(|s| s["ner"]["enabled"].as_bool())
+            .unwrap_or(false);
+        let dir = self.ner_dir();
+        let target = if enabled { Some(dir.as_path()) } else { None };
+        if let Err(e) = foca_analysis::textpeople::onnx_ner::configure(target) {
+            tracing::warn!(target: "foca::ner", "ONNX NER load failed: {e}");
+        }
+    }
+
+    /// `ner_status {}` → optional ONNX NER engine availability, install state, and toggle.
+    pub(crate) fn ner_status(&self) -> CmdResult {
+        let enabled = self
+            .store()
+            .settings_get()?
+            .get("ner")
+            .and_then(|n| n.get("enabled"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        if enabled {
+            self.sync_ner_runtime();
+        }
+        Ok(crate::services::ner_models::status_json(
+            &self.ner_dir(),
+            enabled,
+        ))
+    }
+
+    /// `ner_model_download {}` → downloads the pinned DistilBERT INT8 ONNX model + vocab.txt
+    /// through the app's proxy settings (`TcpConnector`), verifies SHA-256, installs atomically,
+    /// and enables the hybrid Latin NER enhancer.
+    pub(crate) async fn ner_model_download(&self) -> CmdResult {
+        use crate::services::ner_models::{self, NerModelError};
+        use foca_analysis::textpeople::onnx_ner;
+        let fail = |e: NerModelError| CmdError::new(e.code(), e.to_string());
+        let net_err =
+            |e: foca_net::NetError| CmdError::new("net", format!("NER model download: {e}"));
+        let net = self.net_client(Scope::default(), Arc::new(foca_net::NullSink))?;
+        let base = onnx_ner::DEFAULT_BASE_URL.trim_end_matches('/');
+        let dir = self.ner_dir();
+        for file in onnx_ner::FILES {
+            let url = format!("{base}/{}", file.remote_path);
+            let req =
+                foca_net::NetRequest::get(&url, "ner_models", Access::Passive).map_err(net_err)?;
+            let r = net
+                .send(req)
+                .await
+                .map_err(net_err)?
+                .ensure_success()
+                .map_err(net_err)?;
+            let limit = file.bytes.saturating_add(1024 * 1024);
+            let bytes = r.bytes_limited(limit).await.map_err(net_err)?;
+            ner_models::install_file(&dir, file, &bytes).map_err(fail)?;
+        }
+        self.store()
+            .settings_set(&json!({ "ner": { "enabled": true } }))?;
+        self.sync_ner_runtime();
+        self.ner_status()
+    }
+
+    /// `ner_model_remove {}` → unloads and deletes the installed ONNX NER model pack.
+    pub(crate) fn ner_model_remove(&self) -> CmdResult {
+        use crate::services::ner_models::{self, NerModelError};
+        let _ = foca_analysis::textpeople::onnx_ner::configure(None);
+        ner_models::remove_all(&self.ner_dir())
+            .map_err(|e: NerModelError| CmdError::new(e.code(), e.to_string()))?;
+        self.store()
+            .settings_set(&json!({ "ner": { "enabled": false } }))?;
+        self.ner_status()
     }
 
     // ================= Sandboxed plugin engine =================

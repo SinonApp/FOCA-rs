@@ -397,7 +397,8 @@ fn cr3(meta: &mut Metadata, b: &[u8], ctx: &Ctx) {
                     let s = buf
                         .get(p + 8..p + 16)
                         .map(|s| u64::from_be_bytes(s.try_into().unwrap_or([0; 8])));
-                    (16, s.unwrap_or(0) as usize)
+                    // a 64-bit size beyond the address space is not truncated (32-bit builds)
+                    (16, s.and_then(|v| usize::try_from(v).ok()).unwrap_or(0))
                 }
                 s => (8, s),
             };

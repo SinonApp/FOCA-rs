@@ -43,7 +43,7 @@ fn logo_name(raw: &str, mime: &str) -> String {
 }
 
 /// Template ids accepted by `report_build.template` (see `report_templates`).
-pub(crate) const REPORT_TEMPLATES: [&str; 4] = ["full", "executive", "compliance", "lab"];
+pub(crate) const REPORT_TEMPLATES: [&str; 3] = ["full", "executive", "compliance"];
 
 fn sidecar_path(report_path: &std::path::Path, suffix: &str) -> PathBuf {
     let mut os = report_path.as_os_str().to_os_string();
@@ -109,13 +109,36 @@ impl Engine {
         Ok(v)
     }
 
+    fn computed_insights(
+        &self,
+        id: &str,
+        db: &foca_store::ProjectDb,
+    ) -> Result<std::sync::Arc<crate::analysis::insights::Computed>, CmdError> {
+        let tok = db.cache_token()?;
+        {
+            let cache = lock(&self.inner.insights_cache);
+            if let Some((cached_tok, c)) = cache.get(id) {
+                if *cached_tok == tok {
+                    return Ok(std::sync::Arc::clone(c));
+                }
+            }
+        }
+        let c = std::sync::Arc::new(crate::analysis::insights::compute(db, self.now())?);
+        let mut cache = lock(&self.inner.insights_cache);
+        if cache.len() >= 2 && !cache.contains_key(id) {
+            cache.clear();
+        }
+        cache.insert(id.to_string(), (tok, std::sync::Arc::clone(&c)));
+        Ok(c)
+    }
+
     /// `insights_get { project, layers?, min_group? }`: org chart, lineage, anomalies, KEV,
     /// internal network map, clustered graph view, chronology by year and the 7×24 activity.
     pub(crate) fn insights_get(&self, a: &Value) -> CmdResult {
         let id = self.project_arg(a)?;
         let db = self.db(&id)?;
         let db = lock(&db);
-        let c = crate::analysis::insights::compute(&db, self.now())?;
+        let c = self.computed_insights(&id, &db)?;
         Ok(crate::analysis::insights::view(&c, a))
     }
 
@@ -146,7 +169,7 @@ impl Engine {
             }
         };
         let limit = util::arg_u64(a, "limit").unwrap_or(3) as usize;
-        let c = crate::analysis::insights::compute(&db, self.now())?;
+        let c = self.computed_insights(&id, &db)?;
         Ok(crate::analysis::insights::chains(&c, &start, limit))
     }
 
@@ -155,19 +178,24 @@ impl Engine {
         let id = self.project_arg(a)?;
         let db = self.db(&id)?;
         let db = lock(&db);
-        let c = crate::analysis::insights::compute(&db, self.now())?;
-        let rep = crate::analysis::insights::attack_paths_report(&c);
-        serde_json::to_value(rep).map_err(Into::into)
+        let c = self.computed_insights(&id, &db)?;
+        serde_json::to_value(&c.attack_paths).map_err(Into::into)
     }
 
-    pub(crate) fn report_build(&self, a: &Value) -> CmdResult {
-        let id = self.project_arg(a)?;
+    fn build_report_in_memory(
+        &self,
+        id: &str,
+        a: &Value,
+    ) -> Result<(crate::BuiltReport, Value, bool), CmdError> {
         let b = self.builder()?;
-        let (snap, _) = self.core_snapshot(&id)?;
-        let db = self.db(&id)?;
+        let (snap, _) = self.core_snapshot(id)?;
+        let db = self.db(id)?;
         let log = lock(&db).requests(None, false)?;
         let mut want_custody = a.get("custody").and_then(Value::as_bool).unwrap_or(false);
         let mut opts = a.get("opts").cloned().unwrap_or(json!({}));
+        if opts.is_null() {
+            opts = json!({});
+        }
         if let Some(o) = opts.as_object_mut() {
             o.remove("size");
             o.remove("now");
@@ -186,6 +214,35 @@ impl Engine {
                 }
                 o.insert("template".into(), json!(t));
             }
+            if let Some(d) = a
+                .get("diff")
+                .filter(|v| !v.is_null())
+                .or_else(|| o.get("diff").filter(|v| !v.is_null()))
+                .cloned()
+            {
+                let pick = |k1: &str, k2: &str| {
+                    d.get(k1)
+                        .or_else(|| d.get(k2))
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                };
+                let (Some(sa), Some(sb)) = (pick("scan_a", "a"), pick("scan_b", "b")) else {
+                    return Err(CmdError::new(
+                        "bad_args",
+                        "укажите scan_a и scan_b для diff-отчёта",
+                    ));
+                };
+                let scans = lock(&db).scans()?;
+                if !scans.iter().any(|s| s.id == sa) || !scans.iter().any(|s| s.id == sb) {
+                    return Err(CmdError::new(
+                        "bad_args",
+                        format!("скан не найден: {sa} / {sb}"),
+                    ));
+                }
+                o.insert("diff".into(), json!({ "scan_a": sa, "scan_b": sb }));
+            }
             let explicit_lang = o
                 .get("lang")
                 .and_then(Value::as_str)
@@ -193,10 +250,8 @@ impl Engine {
             if explicit_lang.is_none() {
                 o.insert("lang".into(), json!(self.ui_lang().ui()));
             }
-        }
-        // The executor (header/cover) defaults to the name saved in Settings → Report; nothing is
-        // hard-coded, an empty name stays empty.
-        if let Some(o) = opts.as_object_mut() {
+            // The executor (header/cover) defaults to the name saved in Settings → Report; nothing is
+            // hard-coded, an empty name stays empty.
             let given = o
                 .get("company")
                 .and_then(Value::as_str)
@@ -211,10 +266,8 @@ impl Engine {
                     o.insert("company".into(), json!(c));
                 }
             }
-        }
-        // `logo: true` means "use the logo from Settings → Report": the saved image replaces
-        // the flag; without one the report falls back to the company initials.
-        if let Some(o) = opts.as_object_mut() {
+            // `logo: true` means "use the logo from Settings → Report": the saved image replaces
+            // the flag; without one the report falls back to the company initials.
             if o.get("logo") == Some(&Value::Bool(true)) {
                 if let Some(data) = self
                     .store()
@@ -224,8 +277,6 @@ impl Engine {
                     o.insert("logo".into(), json!(data));
                 }
             }
-        }
-        if let Some(o) = opts.as_object_mut() {
             if !o.contains_key(AI_SUMMARY_DATA_KEY) {
                 // A summary written before the findings changed is left out: it may cite
                 // findings that are gone or counts that no longer hold.
@@ -246,8 +297,15 @@ impl Engine {
                 }
             }
         }
-        let vis = self.report_visuals(&id, &snap);
+        let vis = self.report_visuals(id, &snap);
         let built = b.build_report(&snap, &log, &vis, &opts, self.now())?;
+        Ok((built, opts, want_custody))
+    }
+
+    pub(crate) fn report_build(&self, a: &Value) -> CmdResult {
+        let id = self.project_arg(a)?;
+        let (built, _, want_custody) = self.build_report_in_memory(&id, a)?;
+        let db = self.db(&id)?;
         let dir = self.inner.cfg.data_dir.join("reports").join(&id);
         std::fs::create_dir_all(&dir)?;
         let report_path = dir.join(&built.file_name);
@@ -259,6 +317,78 @@ impl Engine {
         let mut v = json!([serde_json::to_value(saved)?]);
         self.add_report_paths(&id, &mut v);
         Ok(v[0].take())
+    }
+
+    pub(crate) fn report_preview(&self, a: &Value) -> CmdResult {
+        let id = self.project_arg(a)?;
+        let (built, opts, _) = self.build_report_in_memory(&id, a)?;
+        let req_fmt = opts
+            .get("fmt")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "html".into());
+        let fmt = match req_fmt.as_str() {
+            "pdf" => "pdf",
+            "html" | "htm" => "html",
+            "md" | "markdown" => "md",
+            "docx" | "word" => "docx",
+            "csv" => "csv",
+            "json" => "json",
+            _ => "html",
+        };
+        let theme = built.record["opts"]["theme"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("editorial");
+        let (kind, html, text, docx) = match fmt {
+            "html" | "pdf" => (
+                "html",
+                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
+                Value::Null,
+                Value::Null,
+            ),
+            "md" => (
+                "markdown",
+                Value::Null,
+                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
+                Value::Null,
+            ),
+            "docx" => {
+                #[cfg(feature = "report")]
+                let outline = foca_report::preview_docx(&built.bytes)
+                    .and_then(|d| serde_json::to_value(d).ok())
+                    .unwrap_or(Value::Null);
+                #[cfg(not(feature = "report"))]
+                let outline = json!({
+                    "headings": [],
+                    "styles": [],
+                    "has_chart": false,
+                    "has_logo": false,
+                    "table_count": 0,
+                    "bytes": built.bytes.len(),
+                });
+                ("docx", Value::Null, Value::Null, outline)
+            }
+            _ => (
+                "text",
+                Value::Null,
+                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
+                Value::Null,
+            ),
+        };
+        Ok(json!({
+            "fmt": fmt,
+            "theme": theme,
+            "lang": built.record["lang"],
+            "tpl": built.record["tpl"],
+            "file_name": built.file_name,
+            "kind": kind,
+            "html": html,
+            "text": text,
+            "docx": docx,
+            "result": built.record["result"],
+        }))
     }
 
     /// `report_logo_get {}`: `{ logo: null | { data, mime, name, w, h, bytes } }`, the logo saved
@@ -350,7 +480,7 @@ impl Engine {
             return Value::Null;
         };
         let db = lock(&db);
-        match crate::analysis::insights::compute(&db, self.now()) {
+        match self.computed_insights(id, &db) {
             Ok(c) => {
                 let v = crate::analysis::insights::visuals(&c, &snap.findings);
                 if v.is_empty() {

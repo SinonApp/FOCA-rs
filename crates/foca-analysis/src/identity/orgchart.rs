@@ -253,14 +253,9 @@ fn combine(ws: impl Iterator<Item = u8>) -> u8 {
 }
 
 fn org_key(name: &str) -> String {
-    #[rustfmt::skip]
-    const FORMS: &[&str] = &[
-        "тов", "ооо", "llc", "ltd", "inc", "пат", "прат", "ат", "ао", "пао", "оао", "зао", "дп",
-        "кп", "фоп", "gmbh", "jsc", "plc", "corp", "corporation", "company",
-    ];
     tokens(name)
         .into_iter()
-        .filter(|t| !FORMS.contains(&t.as_str()))
+        .filter(|t| !crate::identity::lists::is_org_form(t))
         .collect::<Vec<_>>()
         .join(" ")
 }

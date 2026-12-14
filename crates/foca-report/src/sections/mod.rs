@@ -3,6 +3,7 @@
 
 pub mod custody;
 pub(crate) mod forensics;
+pub(crate) mod guides;
 pub(crate) mod infra;
 pub(crate) mod ports;
 pub(crate) mod recon;

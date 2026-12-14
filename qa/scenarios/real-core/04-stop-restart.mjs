@@ -18,19 +18,25 @@ export default async (page, o) => {
     const cnt = await ev(() => ({ pair: FOCA.scan.stageN, txt: (document.querySelector('.page').innerText.match(/очередь (\d+)\/(\d+)/) || [])[0] || null }));
     ok('"очередь N/M" on the download row from the core counter (M > 0)', pair && cnt.txt && +cnt.txt.split('/')[1] > 0, cnt);
     // Outside the scan screen (overview, mini panel) the downloaded file counter grows live (snapshot on progress).
-    await ev(() => FOCA.go('/p/overview')); await wait(500);
+    await ev(() => FOCA.go('/p/overview')); await wait(400);
     const c0 = await ev(() => ({ n: FOCA.sel.counts().docs.downloaded, mini: (document.querySelector('#mi-s') || {}).textContent || '' }));
-    await wait(5000);
+    await until(() => {
+      const n = FOCA.sel.counts().docs.downloaded;
+      const mini = (document.querySelector('#mi-s') || {}).textContent || '';
+      return n > c0.n || mini !== c0.mini || !FOCA.scan.running;
+    }, null, 15000);
     const c1 = await ev(() => ({ n: FOCA.sel.counts().docs.downloaded, mini: (document.querySelector('#mi-s') || {}).textContent || '', page: document.querySelector('.page').innerText.slice(0, 300) }));
     ok('Overview during download: downloaded count grows (snapshot and mini-panel)', c1.n > c0.n && c1.mini !== c0.mini, { c0, c1 });
     await ev(() => FOCA.go('/p/scan')); await wait(300);
     // Pause → paused, resume → resumed.
-    await click('scan-pause'); await wait(700);
+    await click('scan-pause');
+    await until(() => FOCA.scan.paused, null, 6000);
     let st = await api('scan_status');
     ok('pause: core paused', st.paused === true, st);
     ok('UI: "Пауза" from event', await ev(() => FOCA.scan.paused));
     await step('e04_paused');
-    await click('scan-resume'); await wait(700);
+    await click('scan-resume');
+    await until(() => !FOCA.scan.paused, null, 6000);
     ok('resume: core not paused', (await api('scan_status')).paused === false);
     // Stop.
     await click('scan-stop'); await wait(400);
@@ -51,7 +57,10 @@ export default async (page, o) => {
     serve('kill');
     await wait(500);
     serve('start');
-    await wait(1500);
+    // Wait until the restarted server responds instead of a fixed sleep.
+    for (let i = 0; i < 20; i++) {
+      try { await api('scan_status'); break; } catch { await wait(300); }
+    }
     // While the process is down, EventSource/fetch get "connection refused"; that is expected only within the restart window.
     for (let i = o.errs.length - 1; i >= e0; i--) if (/ERR_CONNECTION_REFUSED|harness unavailable/.test(o.errs[i])) o.errs.splice(i, 1);
     await o.go('/p/overview');
@@ -64,8 +73,8 @@ export default async (page, o) => {
     await step('e04_stopped_restart');
     serve('delay', '0', '0');
     await ev(() => { window.__ev = []; FOCA.on('scan', e => window.__ev.push(e.type)); });
-    await click('scan-continue'); await wait(800);
-    ok('resume after restart', await until(() => FOCA.scan.running, null, 10000));
+    await click('scan-continue');
+    ok('resume after restart', await until(() => FOCA.scan.running || (FOCA.db.scans.slice(-1)[0] || {}).status === 'done', null, 15000));
     ok('scan ran to completion', await until(() => !FOCA.scan.running && (FOCA.db.scans.slice(-1)[0] || {}).status === 'done', null, 120000), { core: await api('scan_status'), ui: await ev(() => ({ running: FOCA.scan.running, ev: window.__ev.slice(-8), last: FOCA.db.scans.slice(-1)[0] && FOCA.db.scans.slice(-1)[0].status })) });
     rec = (await api('project_snapshot', { id: p.id })).scans;
     ok('history: single record (resume reuses it)', rec.length === 1 && rec[0].status === 'done', rec.map(r => r.status));

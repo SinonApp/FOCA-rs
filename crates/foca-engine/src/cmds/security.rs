@@ -100,6 +100,7 @@ impl Engine {
             return Err(CmdError::new("bad_confirm", "Нужно подтверждение"));
         }
         self.stop_active_scan().await;
+        self.stop_all_jobs().await;
         let _ = std::fs::remove_file(self.run_file());
         self.queue_wipe();
         lock(&self.inner.tool_log).clear();

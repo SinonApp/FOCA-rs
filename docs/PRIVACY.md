@@ -61,8 +61,12 @@ signed list and a SHA-256 hash built into the app before it is used.
 ## Personal data of third parties
 
 Documents you analyse can contain names, e-mail addresses, phone numbers and identifiers of other
-people. The app processes them only on your device. The values are shown in full in the app and
-stored in the project on the device; logs, crash reports and the Debug log export mask them,
+people. The app processes them only on your device. The values are shown in full in the app (secret
+evidence is wrapped in `{{s:...}}` markers with `\}` / `\\` escaping) and stored in the project on
+the device; copying secrets or secret evidence sets Android 13+'s sensitive clipboard flag and
+auto-clears the clipboard after 30 seconds. Logs, crash reports and the Debug log export mask them,
+and reports or STIX 2.1 exports can mask personal data and secrets on request (`opts.mask: true` /
+`--mask`).
 reports and exports contain them unless you turn on "Mask personal data and secrets" in the
 report builder, and the AI summary masks them before sending unless you turn that filter off in
 Settings > AI. You are responsible for having a lawful basis for the checks you run and for handling

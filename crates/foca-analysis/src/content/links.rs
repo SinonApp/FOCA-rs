@@ -157,26 +157,84 @@ pub const MAX_LINKS: usize = 1000;
 fn re_url() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
-        Regex::new(r#"(?i)\b(?:https?://|www\.)[^\s<>"'`{}|\\^\[\]]{3,2048}"#).expect("url regex")
+        Regex::new(r#"(?i)\b(?:https?://?|www\.)[^\s<>"'`{}|\\^\[\]]{3,2048}"#).expect("url regex")
     })
 }
 
-/// Extracts and classifies all URLs of `text` (deduplicated by the original URL).
+fn split_concatenated_urls(chunk: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0usize;
+    let bytes = chunk.as_bytes();
+    let mut i = 1usize;
+    while i < bytes.len() {
+        let tail = &bytes[i..];
+        let http_scheme = tail
+            .get(..6)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"http:/"))
+            && tail
+                .get(6)
+                .is_some_and(|b| *b == b'/' || b.is_ascii_alphanumeric());
+        let https_scheme = tail
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"https:/"))
+            && tail
+                .get(7)
+                .is_some_and(|b| *b == b'/' || b.is_ascii_alphanumeric());
+        let is_scheme = http_scheme
+            || https_scheme
+            || (tail
+                .get(..4)
+                .is_some_and(|p| p.eq_ignore_ascii_case(b"www."))
+                && !bytes[i - 1].is_ascii_alphanumeric()
+                && bytes[i - 1] != b'.');
+        if is_scheme {
+            let prev = bytes[i - 1];
+            if !matches!(prev, b'=' | b'&' | b'?' | b',') {
+                if start < i {
+                    parts.push(&chunk[start..i]);
+                }
+                start = i;
+                i += if https_scheme {
+                    7
+                } else if http_scheme {
+                    6
+                } else {
+                    4
+                };
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if start < chunk.len() {
+        parts.push(&chunk[start..]);
+    }
+    parts
+}
+
+/// Extracts and classifies all URLs of `text` (splitting concatenated URLs cleanly).
 pub fn extract(text: &str) -> Vec<LinkHit> {
     let mut out: Vec<LinkHit> = Vec::new();
     for m in re_url().find_iter(text) {
-        let u = m
-            .as_str()
-            .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '»', '”', '\'', '>']);
-        let joined = join_wrapped_passcode(u, &text[m.end()..]);
-        let u = joined.as_deref().unwrap_or(u);
-        if out.iter().any(|h| h.raw.expose() == u) {
-            continue;
-        }
-        if let Some(h) = classify(u) {
-            out.push(h);
-            if out.len() >= MAX_LINKS {
-                break;
+        let pieces = split_concatenated_urls(m.as_str());
+        let last_idx = pieces.len().saturating_sub(1);
+        for (idx, piece) in pieces.into_iter().enumerate() {
+            let u =
+                piece.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', '»', '”', '\'', '>']);
+            let joined = if idx == last_idx {
+                join_wrapped_passcode(u, &text[m.end()..])
+            } else {
+                None
+            };
+            let u = joined.as_deref().unwrap_or(u);
+            if out.iter().any(|h| h.raw.expose() == u) {
+                continue;
+            }
+            if let Some(h) = classify(u) {
+                out.push(h);
+                if out.len() >= MAX_LINKS {
+                    return out;
+                }
             }
         }
     }
@@ -203,7 +261,11 @@ fn join_wrapped_passcode(url: &str, after: &str) -> Option<String> {
         .next()
         .unwrap_or("")
         .trim_end_matches([',', ';', ')']);
+    let has_digit_or_mixed = tail.bytes().any(|b| b.is_ascii_digit())
+        || (tail.bytes().any(|b| b.is_ascii_uppercase())
+            && tail.bytes().any(|b| b.is_ascii_lowercase()));
     let ok = !tail.is_empty()
+        && has_digit_or_mixed
         && pwd.len() + tail.len() <= 34
         && tail.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
     ok.then(|| format!("{url}{tail}"))
@@ -227,6 +289,20 @@ struct Parts<'a> {
 fn split(url: &str) -> Option<Parts<'_>> {
     let rest = match url.find("://") {
         Some(i) => &url[i + 3..],
+        None if url
+            .as_bytes()
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"https:/")) =>
+        {
+            &url[7..]
+        }
+        None if url
+            .as_bytes()
+            .get(..6)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"http:/")) =>
+        {
+            &url[6..]
+        }
         None => url,
     };
     let auth_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -417,13 +493,17 @@ pub fn classify(url: &str) -> Option<LinkHit> {
     } else if ends(&host, "atlassian.net")
         || host.starts_with("jira.")
         || host.starts_with("confluence.")
-        || host.starts_with("wiki.")
+        || (host.starts_with("wiki.")
+            && (path_l.starts_with("/wiki")
+                || path_l.contains("/display/")
+                || path_l.contains("/pages/")
+                || path_l.contains("/spaces/")))
     {
         let conf = path_l.starts_with("/wiki")
             || host.starts_with("confluence.")
-            || host.starts_with("wiki.")
             || path_l.contains("/display/")
-            || path_l.contains("/pages/");
+            || path_l.contains("/pages/")
+            || path_l.contains("/spaces/");
         service = Some(if conf {
             Service::Confluence
         } else {
@@ -457,12 +537,20 @@ pub fn classify(url: &str) -> Option<LinkHit> {
     } else if ends(&host, "zoom.us") && (path_l.starts_with("/j/") || path_l.starts_with("/my/")) {
         service = Some(Service::Meeting);
         resource = Some("zoom".into());
-        if let Some(pw) = get("pwd") {
+        if let Some(pw) = get("pwd").or_else(|| get("passcode")) {
             tokens.push(("pwd".into(), MEETING_PASSCODE.into(), pw.into()));
         }
-    } else if ends(&host, "teams.microsoft.com") && path_l.contains("meetup-join") {
+    } else if (ends(&host, "teams.microsoft.com") || ends(&host, "teams.live.com"))
+        && path_l.contains("meetup-join")
+    {
         service = Some(Service::Meeting);
         resource = Some("teams".into());
+        if let Some(pw) = get("pwd")
+            .or_else(|| get("passcode"))
+            .or_else(|| get("password"))
+        {
+            tokens.push(("pwd".into(), MEETING_PASSCODE.into(), pw.into()));
+        }
     } else if ends(&host, "meet.google.com") {
         service = Some(Service::Meeting);
         resource = Some("google_meet".into());
@@ -545,7 +633,17 @@ pub fn classify(url: &str) -> Option<LinkHit> {
         service = Some(Service::Telegram);
         resource = Some("bot".into());
         if let Some(t) = p.path[4..].split('/').next() {
-            tokens.push(("path".into(), "bot_token".into(), t.into()));
+            if let Some((id, secret)) = t.split_once(':') {
+                if (6..=15).contains(&id.len())
+                    && id.bytes().all(|b| b.is_ascii_digit())
+                    && secret.len() >= 20
+                    && secret
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                {
+                    tokens.push(("path".into(), "bot_token".into(), t.into()));
+                }
+            }
         }
     }
 
@@ -837,5 +935,59 @@ mod tests {
         assert!(extract("http://").is_empty());
         let big = "https://a.b/".repeat(5000);
         assert!(extract(&big).len() <= MAX_LINKS);
+    }
+
+    #[test]
+    fn splits_concatenated_urls_and_extracts_zoom_teams_pwd() {
+        let glued = "https://us02web.zoom.us/j/123456789?pwd=ZoomPass99https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc?pwd=TeamsPass88https://example.org/ok";
+        let hits = extract(glued);
+        assert_eq!(hits.len(), 3, "expected 3 split URLs, got {hits:#?}");
+        let zoom = hits.iter().find(|h| h.host.ends_with("zoom.us")).unwrap();
+        assert_eq!(zoom.tokens.len(), 1);
+        assert_eq!(zoom.tokens[0].value.expose(), "ZoomPass99");
+        assert!(zoom.meeting_passcode());
+
+        let teams = hits
+            .iter()
+            .find(|h| h.host.ends_with("teams.microsoft.com"))
+            .unwrap();
+        assert_eq!(teams.tokens.len(), 1, "Teams pwd= must extract: {teams:#?}");
+        assert_eq!(teams.tokens[0].value.expose(), "TeamsPass88");
+        assert!(teams.meeting_passcode());
+
+        // Query param containing nested redirect URL after `=` must stay intact.
+        let nested = extract("https://login.example.org/?next=https://app.example.org/home");
+        assert_eq!(nested.len(), 1);
+        assert_eq!(
+            nested[0].raw.expose(),
+            "https://login.example.org/?next=https://app.example.org/home"
+        );
+    }
+
+    #[test]
+    fn splits_concatenated_urls_with_utf8_paths() {
+        let glued = "https://data.gov.ua/звіт/café/środahttps://example.org/ok";
+        let hits = extract(glued);
+        assert_eq!(hits.len(), 2, "expected 2 split UTF-8 URLs, got {hits:#?}");
+        assert_eq!(hits[0].host, "data.gov.ua");
+        assert_eq!(hits[1].host, "example.org");
+    }
+
+    #[test]
+    fn splits_and_parses_single_slash_https_urls() {
+        let glued = "https://www.example.edu/doc1.pdfhttps:/www.example.edu/doc2.pdf";
+        let hits = extract(glued);
+        assert_eq!(hits.len(), 2, "expected 2 split URLs, got {hits:#?}");
+        assert_eq!(hits[0].host, "www.example.edu");
+        assert_eq!(hits[1].host, "www.example.edu");
+        assert!(hits[1].raw.expose().ends_with("/doc2.pdf"), "{hits:#?}");
+
+        let solo = extract("See https:/example.org/report.pdf for details");
+        assert_eq!(
+            solo.len(),
+            1,
+            "expected 1 solo single-slash URL, got {solo:#?}"
+        );
+        assert_eq!(solo[0].host, "example.org");
     }
 }

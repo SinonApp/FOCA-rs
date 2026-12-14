@@ -5,9 +5,43 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
-## Unreleased
+## 2.0.0-beta.5: 2026-12-14
 
 ### Added
+
+- **Unified Proxy, VPN, WebView routing & Kill-Switch ([ADR-0013](docs/adr/0013-proxy-vpn-routing.md))**: unified `foca-net::TcpConnector` enforcing `socks5h://` (RFC 1928 `ATYP=0x03`) remote DNS across HTTP, TLS, RDAP, DoH/TCP-DNS, and port probes; ephemeral local Rust HTTP→SOCKS5 loopback bridge (`foca-net::ProxyBridge`, `127.0.0.1:0`) wired into Android WebView `ProxyController` (`clearProxyOverride` before `setProxyOverride`, no `.addDirect()` fallback); VPN-aware `DeviceMonitor.kt` (`removeCapability(NET_CAPABILITY_NOT_VPN)` + `NET_CAPABILITY_VALIDATED` + async network ID tracking); `policy.rs` Kill-Switch on proxy drop or unapproved VPN interface change; and 4-channel (HTTP, Raw TCP, DNS, WebView) Exit-IP & DNS-leak diagnostics in Settings.
+- **Reports v2**: 5 report color themes (`editorial`, `classic`, `slate`, `emerald`, `dark` with print-safe dark fallback), live backend `report_preview` (isolated A4 iframe, Markdown source, DOCX outline), Diff Report generator (`Scan A -> Scan B` New/Fixed/Persisting + risk delta), and 5-field localized Reference Guide (`locales/{en,ru,uk}/finding_guides.json`).
+- **Analysis precision & Bulk Triage**: mandatory `confidence` + `surface` finding model with recalibrated SSVC/OWASP risk scoring (`severity_policy.toml`), NVD `cpeMatch` version-range matching for CISA KEV + Mini-OpenVEX + Shodan InternetDB filtering, Soft-404 canary autocalibration, Email Intel v2 (7 passive sources + Mail Perimeter summary), optional pure-Rust ONNX NER (`tract-onnx`), and 1-tap `finding_bulk_triage`.
+- **Scan reliability & Mobile/Tablet UX**: persisted per-source errors with `scan_retry_failed`, targeted `scan_retest` ("Verify Fixes") with auto-transition to `fixed` and Diff link, unified `PointerEvent` pinch/pan/fullscreen relationship graph with Semantic Zoom, 1-hop Ego-Graph + Breadcrumbs + vertical Link Chain stepper, and Material 3 tablet responsive layout (`600/720/840/1200px`).
+- Redesigned HTML/PDF, DOCX and Markdown report layouts across all templates: accented A4 cover, inline SVG risk gauge, five-band KPI summary strip, two-column finding cards with dark evidence blocks, normalized TLS badges, DOCX running headers/footers and finding-card tables, and Obsidian callouts with collapsible large request logs.
+- Per-section Select all / Deselect all toggle in the scan wizard file-type picker.
+- New pure-Rust parsers and metadata extractors: GeoJSON (including integer coordinates), STEP/IFC CAD/BIM headers (with `FILE_NAME` paths), HTTP Archive (`.har`, 16 MiB cap, `user:pass@` stripped from hosts), SQLite 3 (`.sqlite`/`.sqlite3`/`.db`, case-insensitive `CREATE TABLE` scan), MS Access (`.mdb`/`.accdb`, Jet 3/4 and ACE 12–16 engine versions, codepage, encryption flag, catalog tables and paths), BitTorrent (`.torrent`), AVIF and JPEG XL (`.jxl`) in default scan extensions, EML `DKIM-Signature` domain / `List-Id`, and macOS OS fingerprinting from ZIP `__MACOSX`/`.DS_Store` entries.
+- ASiC-E and ASiC-S signed archive containers (`asic:type`, CMS `.p7s` and XAdES `signatures*.xml` extraction) plus recursive parsing of `.env`, `.json`, `.sql`, `.yml`, `.yaml`, `.ini` and `.conf` files inside ZIP and TAR archives.
+- Website `mailto:` and `security.txt` contact extraction into project email entities (`site:<host>`, `security.txt:<host>`).
+- X.509 certificate and PEM key parser (`.pem`, `.crt`, `.cer`, `.der`, Subject/Issuer/SANs/SHA-256 and private-key detection), Unix `.mbox` mail archive splitter, and `.xps`/`.oxps` container metadata and page text extraction.
+- Plain text, CSV and log files (`.txt`, `.csv`, `.log`) added to scan extensions with a boilerplate web `.txt` filter (`robots.txt`, `ads.txt`, `security.txt`, etc.).
+- Real versioned operating systems in the UI (`Snapshot.os`, `Doc.os`): Windows 10/11, Windows 8 / Server 2012, Windows 7 / Server 2008 R2, Windows Vista, Windows XP, macOS and Linux with EOL and CVE badges instead of a generic "Microsoft Windows" placeholder; scanners and MFPs no longer appear under Operating Systems.
+- Workstation timezone and locale aggregation (`Pc.os`, `Pc.tz`, `Pc.locale` from `pdf:Lang`, `os:locale_hint`, `ole:CodePage`, `access:codepage` and document UTC offsets) shown on the workstation card alongside users, software/CVE, UNC shares, printers and documents.
+- Infra-First mobile relationship graph: defaults to infrastructure layers (PCs with OS/timezone, hosts and UNC shares, software, printers, metadata authors), while documents and text-mentioned people stay behind counter toggle chips so projects with 1,000+ files stay fast.
+- Source filter in *Data → People* (`All` / `From metadata` / `From text`) and 150-item pagination ("Show more") across Findings, Data tabs (people, phones, emails, hosts, paths, secrets), Timeline and Diff.
+- STIX 2.1 masking (`export_bundle_with_mask`) and `--mask` flag in CLI export; full `{{s:...}}` secret marker preservation for site recon secrets with proper `\}` / `\\` unescaping and Android 13+ `sensitive: true` clipboard flag when copying finding evidence.
+
+### Changed
+
+- Consolidated Android distribution to a single FOSS APK (`FOCA-rs-2.0.0-beta.5-foss-arm64.apk`) with transparent `play` → `foss` migration in `selfupdate.rs`.
+- Removed `Template::Lab` across Rust, DTO, UI, and locales (with safe `"lab"` legacy deserialization fallback).
+
+### Fixed
+
+- Excluded `mta-sts.*` mail hosts from `auth` role exposure findings, persisted `tls_active` findings on early stage stop, stopped content fuzzing immediately on deterministic TLS errors, fixed Ukrainian `infra.ptr_fcrdns_mismatch` grammar, and fixed Android 17 `libc.so` dynamic linking and 16 KB ELF alignment.
+- `foca project import` now runs `foca_engine::reanalyze` (matching offline import in the app) so imported projects compute CVE counts, insights and calibrated risk scores.
+- Eliminated O(N²) stalls in `natid`, `titles`, `textpeople`, `contacts` and `secrets` (a real-world single-line GeoJSON/text file dropped from >240s timeout to 2.16s) and in UI selectors (`segPeople`, `segPhones`, `segHosts`, `segSecrets`, `sel.js::diff()`).
+- Tightened CVE matching: major-branched open-lower ranges (`is_major_branched_key` for Adobe, Foxit, Apple OS, Android, browsers, PDF-XChange, ABBYY), `office_editions("16")` no longer assumes Office 2016, app-specific Office keys take priority over `microsoft:office`, and `s.cve` counts only bounded matches.
+- Cut PII false positives by 75.6% on a 1,088-document real-world corpus: card digit grouping (`valid_card_grouping`), exact Maestro IIN/length rules, narrower `CARD_WORDS`, URL and 5+-column table guards, Cyrillic context for unmarked Ukrainian RNOKPP, and `U+` codepoint filtering in phone extraction.
+- Reduced false positives in Latin person extraction (street/institution/org-form/Roman-numeral/article filters, Polish NFD normalization, EU street markers) and dropped bare 40-hex SHA-1 hashes from the `gl-sourcegraph-access-token` secret rule.
+- Softened PDF `/ObjStm` expansion limits so large legitimate statistical PDFs parse without failing, and hardened parser/UI edge cases: graph node checks before adding edges, `F.api.open_url` in Updates, `ev.summary` preservation in Re-extract snackbar, `provenance` and `report_delete` sync in `api.js`, virtual printer detection, `Printer.host` links, Linux vs macOS path labels, `NOSW` filtering in `relFrom`, `Pc.kind` in `pcRow`, `settings.work_hours` in `hourChart`, `risk()` `crit` level, and word-boundary matching in `docsOfPc()`.
+
+### Previously in Unreleased (included in 2.0.0-beta.5)
 
 - On-device OCR with Tesseract 5 in both Android builds: scanned PDF pages (rendered at 300 dpi), images and DOCX page pictures are deskewed and recognised in Ukrainian, Russian and English on the phone. Words hyphenated across lines are joined and "ґ" is restored from a curated word list. Recognised text feeds the same people, contact, PII and secret detectors; PII findings from it carry the tag `ocr`, the recognition confidence and a note to check values against the scan.
 - OCR language models on demand (about 4 MB each): *Settings → Signature databases & OCR* lists the languages with sizes and downloads or removes them through the app proxy. Each model is checked against a signed manifest (`ocr-models-v1` release) and a SHA-256 pinned in the app. OCR turns on with the first model; a scan found without models brings a prompt to download them.
@@ -68,7 +102,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - Excel 97-2003 external workbooks given as a URL no longer show as `\\http://...\`; BIFF5/7 external workbook paths are extracted.
 - The document type of Office 97-2003 files and embedded objects (CompObj, such as `Документ Microsoft Word 97-2003`) is decoded in the code page the file declares instead of showing as `Äîêóìåíò`.
 - One oversized XML part of an Office package no longer drops all metadata of the file: the part is read up to the node limit (or skipped when nested too deep) with a warning, and the properties, comments, links and pictures of the other parts are kept.
-- Re-analyse documents: findings the current parsers no longer produce (for example a bad redaction on white table cells, a signature "modified" only by an LTV increment, a meeting link passcode reported as a password) leave the findings list, the overview counts and reports instead of staying as New with their old host. Their triage is kept and comes back if the same finding appears again; a later scan does not list them as fixed.
 - `mailto:`, `cid:`, `tel:` and `file://` links are no longer cloud links with credentials (they gave critical findings).
 - Patent, bulletin, land registry and territory code numbers are no longer RNOKPP; qualification certificates and diplomas are no longer passports.
 - Broken link hosts (`http://www./`, `http://zakon/`) are no longer internal computers; a dotless host from a link is an intranet server.
@@ -76,6 +109,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 - Light grey text is no longer reported as hidden white text (contrast below 1.1 is required).
 - Meeting passcodes cut by a line break in PDF text are joined.
 - New finding: unlicensed (repacked or activator-patched) software builds named in document metadata (`sw.unlicensed`, low, curated list in the signature data).
+
+---
+
+## 2.0.0-beta.4.1.1: 2026-11-28
+
+Hotfix release for document re-analysis (versionCode 2000008).
+
+### Fixed
+
+- Re-analyse documents: findings the current parsers no longer produce (for example a bad redaction on white table cells, a signature "modified" only by an LTV increment, a meeting link passcode reported as a password) leave the findings list, the overview counts and reports instead of staying as New with their old host. Their triage is kept and comes back if the same finding appears again; a later scan does not list them as fixed.
 
 ---
 

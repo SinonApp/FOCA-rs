@@ -225,7 +225,10 @@ impl Engine {
             return; // a headless monitoring process never drives the queue
         }
         let st = self.queue_load();
-        let running = st.items.iter().any(|i| i.status == "running");
+        let running = st
+            .items
+            .iter()
+            .any(|i| matches!(i.status.as_str(), "running" | "starting"));
         let pending = st.items.iter().any(|i| i.status == "pending");
         if !running && (st.paused || !pending) {
             return;
@@ -261,7 +264,12 @@ impl Engine {
                 return;
             }
             let st = self.queue_load();
-            // a running item is followed to its end even while the queue is paused
+            // a running item is followed to its end even while the queue is paused; a stale
+            // "starting" (the process died inside `scan_start`) goes back to pending
+            if let Some(it) = st.items.iter().find(|i| i.status == "starting").cloned() {
+                let _ = self.queue_set(&it.id, |i| i.status = "pending".into());
+                continue;
+            }
             if let Some(it) = st.items.iter().find(|i| i.status == "running").cloned() {
                 let Some(sid) = it.scan_id.clone() else {
                     let _ = self.queue_set(&it.id, |i| i.status = "pending".into());
@@ -315,10 +323,23 @@ impl Engine {
             };
             args["project"] = json!(next.project);
             args["profile"] = json!(next.profile);
+            // "starting" is visible to pause/remove/clear while `scan_start` is awaited
+            let _ = self.queue_set(&next.id, |i| i.status = "starting".into());
             match self.scan_start(&args).await {
                 Ok(v) => {
                     let sid = v["scan_id"].as_str().unwrap_or("").to_string();
                     let now = self.now_iso();
+                    let cur = self.queue_load();
+                    let still_there = cur
+                        .items
+                        .iter()
+                        .any(|i| i.id == next.id && i.status == "starting");
+                    if !still_there {
+                        // removed/cleared while starting: the fresh scan is an orphan, stop it
+                        let _ = self.scan_stop("queue").await;
+                        self.queue_emit(&self.queue_load());
+                        continue;
+                    }
                     let _ = self.queue_set(&next.id, |i| {
                         i.status = "running".into();
                         i.scan_id = Some(sid.clone());
@@ -326,9 +347,15 @@ impl Engine {
                         i.progress = 0;
                     });
                     tracing::info!(target: "foca::queue", "очередь: старт {} ({})", next.project, sid);
+                    if cur.paused {
+                        self.pause("user"); // paused while starting
+                    }
                     self.queue_emit(&self.queue_load());
                 }
-                Err(e) if e.code == "busy" => tokio::time::sleep(TICK).await,
+                Err(e) if e.code == "busy" => {
+                    let _ = self.queue_set(&next.id, |i| i.status = "pending".into());
+                    tokio::time::sleep(TICK).await
+                }
                 Err(e) => {
                     tracing::warn!(target: "foca::queue", "очередь: {} не запущен: {}", next.project, e);
                     let now = self.now_iso();
@@ -518,10 +545,10 @@ impl Engine {
             let mut skipped = Vec::new();
             for id in &ids {
                 // a project already waiting or running is not queued twice
-                if q.items
-                    .iter()
-                    .any(|i| &i.project == id && matches!(i.status.as_str(), "pending" | "running"))
-                {
+                if q.items.iter().any(|i| {
+                    &i.project == id
+                        && matches!(i.status.as_str(), "pending" | "starting" | "running")
+                }) {
                     skipped.push(id.clone());
                     continue;
                 }
@@ -633,7 +660,8 @@ impl Engine {
         let st = self.queue_load();
         let active = self.queue_active(&st);
         self.queue_edit(|q| {
-            q.items.retain(|i| !stop && i.status == "running");
+            q.items
+                .retain(|i| !stop && matches!(i.status.as_str(), "running" | "starting"));
             if q.items.is_empty() {
                 q.paused = false;
                 q.pause_reason = None;

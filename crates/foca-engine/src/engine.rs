@@ -69,6 +69,10 @@ pub struct Core {
     /// In-memory session cache of cloud AI models fetched via `ai_models_list`, keyed by
     /// `"{provider}|{base_url}"`.
     pub(crate) ai_models_cache: Mutex<HashMap<String, Vec<Value>>>,
+    /// Per-project cache of computed analytics (`insights_get`, `chain_get`, `attack_paths_get`),
+    /// invalidated automatically whenever `ProjectDb::cache_token()` changes.
+    pub(crate) insights_cache:
+        Mutex<HashMap<String, (String, Arc<crate::analysis::insights::Computed>)>>,
     /// Running document re-analysis jobs by project id (`project_reextract`).
     pub(crate) reextract_jobs: Mutex<HashMap<String, ReJob>>,
     /// Running `ai_summarize` requests by project id (one per project; `ai_cancel` fires the token).
@@ -388,6 +392,58 @@ impl Engine {
         self.inner
             .finishing
             .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Cancels and awaits background jobs belonging to a single project before deletion.
+    pub(crate) async fn stop_project_jobs(&self, project: &str) {
+        let re = lock(&self.inner.reextract_jobs).remove(project);
+        if let Some(mut j) = re {
+            j.cancel.cancel();
+            if let Some(h) = j.handle.take() {
+                h.abort();
+                let _ = h.await;
+            }
+        }
+        let ai = lock(&self.inner.ai_jobs).remove(project);
+        if let Some(t) = ai {
+            t.cancel();
+        }
+        let dork = lock(&self.inner.dork_jobs).remove(project);
+        if let Some(j) = dork {
+            j.wake.notify_one();
+        }
+        let imp = lock(&self.inner.import_cancel).clone();
+        if let Some(t) = imp {
+            t.cancel();
+        }
+    }
+
+    /// Cancels and awaits all background jobs before a full data wipe.
+    pub(crate) async fn stop_all_jobs(&self) {
+        let re_jobs: Vec<_> = lock(&self.inner.reextract_jobs).drain().collect();
+        for (_, mut j) in re_jobs {
+            j.cancel.cancel();
+            if let Some(h) = j.handle.take() {
+                h.abort();
+                let _ = h.await;
+            }
+        }
+        let ai_jobs: Vec<_> = lock(&self.inner.ai_jobs).drain().collect();
+        for (_, t) in ai_jobs {
+            t.cancel();
+        }
+        let dork_jobs: Vec<_> = lock(&self.inner.dork_jobs).drain().collect();
+        for (_, j) in dork_jobs {
+            j.wake.notify_one();
+        }
+        let imp = lock(&self.inner.import_cancel).clone();
+        if let Some(t) = imp {
+            t.cancel();
+        }
+        let upd = lock(&self.inner.update_job).cancel.clone();
+        if let Some(t) = upd {
+            t.cancel();
+        }
     }
 }
 

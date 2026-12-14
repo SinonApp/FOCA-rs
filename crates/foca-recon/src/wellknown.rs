@@ -279,9 +279,13 @@ pub fn parse_sitemap(text: &str) -> Sitemap {
     }
     let head = &text[..cut].to_ascii_lowercase();
     let is_index = head.contains("<sitemapindex");
+    const MAX_SITEMAP_URLS: usize = 50_000;
     let mut urls = Vec::new();
     let mut seen = BTreeSet::new();
     for c in entry.captures_iter(text) {
+        if urls.len() >= MAX_SITEMAP_URLS {
+            break;
+        }
         let body = &c[2];
         let Some(l) = loc.captures(body) else {
             continue;

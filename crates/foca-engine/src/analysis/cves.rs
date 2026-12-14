@@ -160,15 +160,18 @@ fn lines(m: &CveMatch, s: &CveSummary) -> Vec<String> {
         s.version,
         source_label(&s.source)
     ));
-    d.push(format!(
-        "Известных CVE для этой версии в базе NVD: {}. Критических: {}, высоких: {}, средних: {}, низких: {}; CVSS до {}.",
-        s.matched,
-        s.critical,
-        s.high,
-        s.medium,
-        s.low,
-        num(s.max_cvss)
-    ));
+    let bounded = s.matched.saturating_sub(s.unbounded);
+    if bounded > 0 {
+        d.push(format!(
+            "Известных CVE для этой версии в базе NVD: {}. Критических: {}, высоких: {}, средних: {}, низких: {}; CVSS до {}.",
+            bounded,
+            s.critical,
+            s.high,
+            s.medium,
+            s.low,
+            num(s.max_cvss)
+        ));
+    }
     if s.kev > 0 {
         d.push(format!("Из них эксплуатируются (CISA KEV): {}.", s.kev));
     }
@@ -241,8 +244,13 @@ fn merge_into(f: &mut api::Finding, m: &CveMatch, s: &CveSummary) {
             f.tags.push(t.into());
         }
     }
-    if !f.provenance.fields.iter().any(|x| x.starts_with("nvd:")) {
-        f.provenance.fields.push(cve_list_field(s));
+    if side_tag(m) != "workstation" {
+        f.surface = foca_core::FindingSurface::Server;
+        f.confidence = foca_core::FindingConfidence::Confirmed;
+    }
+    let field = cve_list_field(s);
+    if !f.provenance.fields.contains(&field) {
+        f.provenance.fields.push(field);
     }
 }
 
@@ -308,6 +316,16 @@ fn new_finding(m: &CveMatch, s: &CveSummary, now: &str, scan: Option<&str>) -> a
     f.cve = s.cves.iter().take(TOP).map(|c| c.id.clone()).collect();
     f.cvss = s.max_cvss;
     f.tags = vec!["nvd".into(), side_tag(m).into()];
+    f.surface = if m.is_workstation() {
+        foca_core::FindingSurface::Workstation
+    } else {
+        foca_core::FindingSurface::Server
+    };
+    f.confidence = if m.is_workstation() {
+        foca_core::FindingConfidence::Likely
+    } else {
+        foca_core::FindingConfidence::Confirmed
+    };
     // what the full CVE list of the finding asks for (`cve_list`): the UI reads it back
     f.provenance.fields.push(cve_list_field(s));
     f

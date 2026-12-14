@@ -79,7 +79,7 @@ fn ltv_increment_after_signing_is_not_a_modification() {
     let cat_body = &cat_body[cat_body.find("<<").unwrap()..cat_body.find("endobj").unwrap()];
     let cat = cat_body.trim().trim_end_matches(">>").to_string();
     let dss = format!(
-        "{root} 0 obj\n{cat} /DSS 900 0 R >>\nendobj\n900 0 obj\n<< /Type /DSS /Certs [ 901 0 R ] /OCSPs [ 902 0 R ] >>\nendobj\n901 0 obj\n<< /Length 4 >>\nstream\n0abc\nendstream\nendobj\n902 0 obj\n<< /Filter /FlateDecode /Length 3 >>\nstream\nxyz\nendstream\nendobj\n903 0 obj\n<< /CreationDate (D:20261005173046+03'00') /Producer () >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root {root} 0 R >>\nstartxref\n0\n%%EOF\n"
+        "{root} 0 obj\n{cat} /DSS 900 0 R >>\nendobj\n900 0 obj\n<< /Type /DSS /Certs [ 901 0 R ] /OCSPs [ 902 0 R ] >>\nendobj\n901 0 obj\n<< /Length 4 >>\nstream\n0abc\nendstream\nendobj\n902 0 obj\n<< /Filter /FlateDecode /Length 3 >>\nstream\nxyz\nendstream\nendobj\n903 0 obj\n<< /CreationDate (D:20261005173046+03'00') /ModDate (D:20261005183046+03'00') /Producer (DSS Timestamp) >>\nendobj\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root {root} 0 R /Info 903 0 R >>\nstartxref\n0\n%%EOF\n"
     );
     let mut ltv = base.clone();
     ltv.extend_from_slice(dss.as_bytes());
@@ -87,6 +87,15 @@ fn ltv_increment_after_signing_is_not_a_modification() {
     let s = &m.signatures[0];
     assert!(s.bytes_after.unwrap() > 100);
     assert!(!s.modified_after_signing, "DSS-only increment flagged");
+    // Structural DSS %%EOF increment must not fabricate revision Producer/ModDate diffs.
+    assert!(
+        m.pdf_revisions
+            .iter()
+            .skip(1)
+            .all(|r| r.producer.is_none() && r.modified.is_none()),
+        "structural DSS %%EOF should not look like a content edit: {:?}",
+        m.pdf_revisions
+    );
     // a content stream of a page rewritten after signing
     let contents = text
         .split("/Contents")
@@ -328,4 +337,41 @@ fn kep_cms_wrapper_yields_signer_and_inner_pdf() {
     let b = std::fs::read(p).unwrap();
     let any = extract(&b, Some("order.bin"), &Limits::default()).unwrap();
     assert!(any.signatures.iter().any(|s| s.kind == SignatureKind::Cms));
+}
+
+#[test]
+fn ole_digital_signature_stream_extracts_signer() {
+    use std::io::{Cursor, Write};
+
+    let cms_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/forensics/kep_wrapped.pdf");
+    let cms_blob = std::fs::read(cms_path).unwrap();
+
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut cf = cfb::CompoundFile::create(&mut buf).unwrap();
+        cf.create_stream("WordDocument")
+            .unwrap()
+            .write_all(&[0u8; 64])
+            .unwrap();
+        let mut sig_stream = cf.create_stream("\u{5}DigitalSignature").unwrap();
+        // Simulated DigSigInfoSerialized wrapper header before the CMS SignedData blob
+        sig_stream
+            .write_all(&[0x0c, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00])
+            .unwrap();
+        sig_stream.write_all(&cms_blob).unwrap();
+        cf.flush().unwrap();
+    }
+    let ole_bytes = buf.into_inner();
+    let m = extract(&ole_bytes, Some("signed.doc"), &Limits::default()).unwrap();
+    let s = m
+        .signatures
+        .iter()
+        .find(|s| s.kind == SignatureKind::Ole)
+        .expect("ole signature");
+    assert!(s.source.contains("DigitalSignature"));
+    let c = s.signer.as_ref().expect("signer");
+    assert_eq!(c.common_name.as_deref(), Some("Іван Петренко"));
+    assert_eq!(c.edrpou.as_deref(), Some("12345678"));
+    assert!(m.people.iter().any(|p| p.name == "Іван Петренко"));
 }

@@ -140,16 +140,39 @@ fn matcher_plugins_by_slug() {
 fn office_versions_map_to_marketing_editions() {
     let d = db();
     let keys = ["microsoft:office", "microsoft:word", "microsoft:365_apps"];
-    // `16.0` documents: Office 2016 and Microsoft 365 Apps (no version in NVD: unbounded).
-    let s = d.lookup(&q(&keys, Some("16"))).unwrap();
+    // Explicit `2016` maps to Office 2016 and Microsoft 365 Apps (unbounded).
+    let s = d.lookup(&q(&keys, Some("2016"))).unwrap();
     assert_eq!(ids(&s), vec!["CVE-2099-0004", "CVE-2099-0006"]);
     assert_eq!(s.unbounded, 1);
+    // `16.0000` is shared by Office 2016/2019/2021/2024/365 and must not falsely map to 2016.
+    assert!(office_editions("16.0000").is_empty());
+    assert_eq!(d.lookup(&q(&keys, Some("16"))).unwrap().matched, 0);
     let s = d.lookup(&q(&keys, Some("2010"))).unwrap();
     assert_eq!(ids(&s), vec!["CVE-2099-0005"]);
     let s = d.lookup(&q(&keys, Some("14"))).unwrap();
     assert_eq!(ids(&s), vec!["CVE-2099-0005"]);
     assert_eq!(d.lookup(&q(&keys, Some("15"))).unwrap().matched, 0);
-    assert_eq!(office_editions("16.0000"), vec!["2016"]);
+    assert_eq!(office_editions("2016"), vec!["2016"]);
+}
+
+#[test]
+fn major_branched_open_lo_does_not_leak_across_branches() {
+    let db = CveDb::parse_text(
+        "# foca-nvd v1 snapshot=2099-06-01 epss=2099-05-31 cves=3 products=1 ranges=3 site=0 plugin=0 doc=3 os=0
+C\t2099-0001\t2012\t9.8\t31\t787\t\t9000
+C\t2099-0002\t2017\t8.8\t31\t787\t\t8000
+C\t2099-0003\t2024\t7.8\t31\t787\t\t7000
+P\tadobe:acrobat\td
+0\t[,10.1.16)
+1\t[,11.0.23)
+1\t[,24.001.20604)
+",
+    )
+    .unwrap();
+    let s = db.lookup(&q(&["adobe:acrobat"], Some("10.0.0"))).unwrap();
+    assert_eq!(ids(&s), vec!["CVE-2099-0001"]);
+    let s11 = db.lookup(&q(&["adobe:acrobat"], Some("11.0.10"))).unwrap();
+    assert_eq!(ids(&s11), vec!["CVE-2099-0002"]);
 }
 
 #[test]
@@ -220,28 +243,21 @@ fn builtin_table_loads_fast_and_finds_real_products() {
 
 #[test]
 fn document_software_counts_only_cves_up_to_the_document_year() {
-    // Chrome m142 seen in a 2025 document: CVEs fixed later are real for that build but say
-    // nothing about the machine today, so only those published up to 2025 count.
+    // Software seen in a 2022 document: CVEs published later say nothing about the machine
+    // today, so only those published up to 2022 count.
     let d = CveDb::parse(NVD_GZ).unwrap();
-    let all = d.lookup(&q(&["google:chrome"], Some("m142"))).unwrap();
-    let mut dated = q(&["google:chrome"], Some("m142"));
-    dated.until_year = Some(2025);
+    let all = d
+        .lookup(&q(&["apache:http_server"], Some("2.4.49")))
+        .unwrap();
+    let mut dated = q(&["apache:http_server"], Some("2.4.49"));
+    dated.until_year = Some(2022);
     let s = d.lookup(&dated).unwrap();
-    assert!(
-        s.matched < all.matched / 4,
-        "{} of {}",
-        s.matched,
-        all.matched
-    );
+    assert!(s.matched > 0 && s.later > 0, "{} + {}", s.matched, s.later);
     assert_eq!(s.matched + s.later, all.matched);
     assert!(
-        s.cves.iter().all(|c| c.id.as_str() < "CVE-2026"),
+        s.cves.iter().all(|c| c.id.as_str() < "CVE-2023"),
         "{:?}",
         ids(&s)
-    );
-    eprintln!(
-        "chrome m142: {} -> {} (later {})",
-        all.matched, s.matched, s.later
     );
     // the small fixture: 2099 CVEs vanish for a 2098 document
     let mut old = q(&["f5:nginx"], Some("1.18.0"));
@@ -364,4 +380,47 @@ fn list_page_has_ranges_fixed_versions_and_pages() {
     assert!(next.fixed_in.is_none());
     let j = serde_json::to_value(&next).unwrap();
     assert!(j["items"][0].get("range").is_none());
+}
+
+#[test]
+fn browser_open_lo_ranges_do_not_bleed_across_major_branches() {
+    let d = CveDb::parse(NVD_GZ).unwrap();
+    let m143 = d.lookup(&q(&["google:chrome"], Some("m143"))).unwrap();
+    assert!(
+        m143.matched < 200,
+        "Chrome m143 matched {} CVEs from future branches",
+        m143.matched
+    );
+    let m122 = d.lookup(&q(&["google:chrome"], Some("m122"))).unwrap();
+    assert!(
+        m122.matched < 200,
+        "Chrome m122 matched {} CVEs from future branches",
+        m122.matched
+    );
+}
+
+#[test]
+fn sort_order_prioritizes_kev_then_epss_gte_01_then_cvss_gte_7_then_rest() {
+    let t = "# foca-nvd v1 snapshot=2099-06-01 epss=2099-05-31
+C\t2099-0001\t2099\t9.9\t31\t\t\t500
+C\t2099-0002\t2099\t5.0\t31\t\t\t2500
+C\t2099-0003\t2099\t6.0\t31\t\tK\t100
+C\t2099-0004\t2099\t5.5\t31\t\t\t100
+P\tvendor:app\ts
+0\t[1.0,2.0)
+1\t[1.0,2.0)
+1\t[1.0,2.0)
+1\t[1.0,2.0)
+";
+    let d = CveDb::parse_text(t).unwrap();
+    let s = d.lookup(&q(&["vendor:app"], Some("1.5"))).unwrap();
+    assert_eq!(
+        ids(&s),
+        vec![
+            "CVE-2099-0003", // Tier 0: KEV
+            "CVE-2099-0002", // Tier 1: EPSS 0.25 >= 0.1 (beats CVSS 9.9 with EPSS 0.05)
+            "CVE-2099-0001", // Tier 2: CVSS 9.9 >= 7.0
+            "CVE-2099-0004", // Tier 3: rest
+        ]
+    );
 }

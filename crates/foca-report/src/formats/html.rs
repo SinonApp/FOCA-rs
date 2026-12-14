@@ -23,12 +23,13 @@ pub(crate) fn render(c: &Ctx) -> String {
     let title = format!("{} - {}", t.title, c.snap.project.name);
     let _ = write!(
         h,
-        "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n\
+        "<!DOCTYPE html>\n<html lang=\"{}\" data-theme=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{CSP}\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <meta name=\"generator\" content=\"{}\">\n<meta name=\"referrer\" content=\"no-referrer\">\n\
          <title>{}</title>\n<style>\n{CSS}</style>\n</head>\n<body>\n",
         c.o.lang.code(),
+        c.o.theme.id(),
         esc(crate::GENERATOR),
         c.h(&title)
     );
@@ -56,6 +57,7 @@ pub(crate) fn render(c: &Ctx) -> String {
     if s.summary {
         summary(c, &mut h);
     }
+    diff(c, &mut h);
     if s.scope {
         scope(c, &mut h);
     }
@@ -185,6 +187,7 @@ fn toc(c: &Ctx, h: &mut String) {
             c.ai_summary().is_some(),
         ),
         ("summary", t.summary, s.summary),
+        ("diff", t.diff_title, c.diff.is_some()),
         ("scope", t.scope, s.scope),
         ("findings", t.findings, s.findings),
         ("fixed", t.fixed, s.fixed),
@@ -248,11 +251,14 @@ fn visuals(c: &Ctx, h: &mut String) {
         );
         let _ = writeln!(
             h,
-            "<div class=\"viz{}\">{}</div>\n<p class=\"small muted\">{}</p>\n</section>",
+            "<div class=\"viz{}\">{}</div>",
             if wide { " wide" } else { "" },
             f.svg,
-            esc(&f.caption)
         );
+        if !f.caption.is_empty() {
+            let _ = writeln!(h, "<p class=\"small muted\">{}</p>", esc(&f.caption));
+        }
+        h.push_str("</section>\n");
     }
 }
 
@@ -294,24 +300,69 @@ fn chart(c: &Ctx) -> String {
     s
 }
 
+fn kpi_grid(c: &Ctx) -> String {
+    let mut s = String::from("<div class=\"kpi-grid\">");
+    let total = c.res.total.max(1) as f64;
+    for sev in SEV_ORDER {
+        let id = sev_id(sev);
+        let n = c.res.counts.get(sev);
+        let active = if n > 0 { " active" } else { "" };
+        let _ = write!(
+            s,
+            "<div class=\"kpi-card {id}{active}\"><div class=\"k-num\">{n}</div><div class=\"k-lbl\">{}</div></div>",
+            esc(c.sev(sev))
+        );
+    }
+    s.push_str("</div><div class=\"sev-stack\">");
+    for sev in SEV_ORDER {
+        let n = c.res.counts.get(sev);
+        if n > 0 {
+            let pct = 100.0 * f64::from(n) / total;
+            let _ = write!(
+                s,
+                "<span class=\"{}\" style=\"width:{pct:.1}%\"></span>",
+                sev_id(sev)
+            );
+        }
+    }
+    s.push_str("</div>");
+    s
+}
+
 fn summary(c: &Ctx, h: &mut String) {
     let t = c.t;
     section_open(h, "summary", t.summary);
     let lvl = c.res.risk_level.as_str();
-    let score = c
-        .res
-        .risk
-        .map(|r| format!("{r}<small>/100</small>"))
-        .unwrap_or_else(|| "-".into());
+    let gauge = crate::page::risk_gauge(c.res.risk, lvl);
+    let kpis = kpi_grid(c);
     let _ = writeln!(
         h,
-        "<div class=\"riskbox\"><div class=\"risk {lvl}\"><div class=\"s\">{}</div><div class=\"n\">{score}</div>\
-         <div class=\"l\">{}</div><div class=\"s\">{}</div></div><div class=\"chart\"><h4>{}</h4>{}</div></div>",
+        "<div class=\"riskbox\"><div class=\"risk {lvl}\"><div class=\"s\">{}</div>{gauge}\
+         <div class=\"l\">{}</div><div class=\"s\">{}</div></div><div class=\"chart\"><h4>{}</h4>{kpis}{}</div></div>",
         esc(t.risk),
         esc(i18n::risk_level(c.o.lang, lvl)),
         esc(t.risk_by),
         esc(t.by_sev),
         chart(c)
+    );
+    let ov = &c.ov;
+    let _ = writeln!(
+        h,
+        "<div class=\"stat-grid\">\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{} / {}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         </div>",
+        esc(t.hosts),
+        ov.hosts,
+        esc(t.docs),
+        ov.docs_analyzed,
+        ov.docs_total,
+        esc(t.software),
+        ov.software,
+        esc(t.log_total),
+        c.ls.total,
     );
     if c.o.tpl != Template::Data {
         let n = c.res.total;
@@ -444,6 +495,67 @@ fn summary(c: &Ctx, h: &mut String) {
     h.push_str("</section>\n");
 }
 
+fn diff(c: &Ctx, h: &mut String) {
+    let Some(d) = &c.diff else { return };
+    let t = c.t;
+    section_open(h, "diff", t.diff_title);
+    let ra = d
+        .summary
+        .risk_a
+        .map_or_else(|| "-".into(), |x| x.to_string());
+    let rb = d
+        .summary
+        .risk_b
+        .map_or_else(|| "-".into(), |x| x.to_string());
+    let delta = d
+        .summary
+        .risk_delta
+        .map_or_else(|| "-".into(), |x| format!("{x:+}"));
+    let _ = writeln!(
+        h,
+        "<dl class=\"kv\"><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd><dt>{}</dt><dd class=\"num nowrap\">{ra} &rarr; {rb} (<span class=\"pill {}\">{delta}</span>)</dd></dl>",
+        esc(t.diff_baseline),
+        esc(&d.summary.scan_a_label),
+        esc(t.diff_target),
+        esc(&d.summary.scan_b_label),
+        esc(t.diff_risk_delta),
+        if d.summary.risk_delta.unwrap_or(0) > 0 { "warn" } else { "ok" }
+    );
+    let _ = writeln!(
+        h,
+        "<div class=\"stat-grid\">\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{}</div></div>\
+         <div class=\"stat-tile\"><div class=\"st-lbl\">{}</div><div class=\"st-val\">{delta}</div></div>\
+         </div>",
+        esc(t.diff_new),
+        d.new.len(),
+        esc(t.diff_fixed),
+        d.fixed.len(),
+        esc(t.diff_persisting),
+        d.persisting.len(),
+        esc(t.diff_risk_delta),
+    );
+    for (heading, list) in [
+        (t.diff_new, &d.new),
+        (t.diff_fixed, &d.fixed),
+        (t.diff_persisting, &d.persisting),
+    ] {
+        let _ = write!(h, "<h4>{} ({})</h4>", esc(heading), list.len());
+        if list.is_empty() {
+            empty(h, t.no_data);
+        } else {
+            let rows: Vec<Vec<String>> = list
+                .iter()
+                .map(|f| vec![c.fref(f), badge(c, f.sev), c.h(&f.title), c.h(&f.host)])
+                .collect();
+            html_table(h, &["ID", t.sev, t.finding, t.host], &rows, &[]);
+        }
+    }
+    h.push_str("</section>\n");
+}
+
 fn scope(c: &Ctx, h: &mut String) {
     let t = c.t;
     let sc = &c.snap.scope;
@@ -497,14 +609,15 @@ fn scope(c: &Ctx, h: &mut String) {
 
 fn link_or_text(c: &Ctx, url: &str) -> String {
     let shown = c.r(url);
+    let label = crate::safe::decode_percent_utf8(&shown);
     match safe_href(&shown) {
         // Only a link left untouched by secret masking is clickable.
         Some(u) if shown == url => format!(
             "<a href=\"{}\" rel=\"noopener noreferrer nofollow\">{}</a>",
             esc(u),
-            esc(u)
+            esc(&label)
         ),
-        _ => format!("<span class=\"mono\">{}</span>", esc(&shown)),
+        _ => format!("<span class=\"mono\">{}</span>", esc(&label)),
     }
 }
 
@@ -557,13 +670,25 @@ fn finding_card(c: &Ctx, h: &mut String, f: &Finding) {
         let _ = write!(h, "<span>{m}</span>");
     }
     h.push_str("</div>\n");
-    if !f.description.is_empty() {
-        let _ = writeln!(
-            h,
-            "<h4>{}</h4><p class=\"txt\">{}</p>",
-            esc(t.description),
-            c.h(&f.description)
-        );
+    if !f.description.is_empty() || !f.recommendation.is_empty() {
+        h.push_str("<div class=\"finding-grid\">\n");
+        if !f.description.is_empty() {
+            let _ = writeln!(
+                h,
+                "<div class=\"finding-desc\"><h4>{}</h4><p class=\"txt\">{}</p></div>",
+                esc(t.description),
+                c.h(&f.description)
+            );
+        }
+        if !f.recommendation.is_empty() {
+            let _ = writeln!(
+                h,
+                "<div class=\"finding-rec\"><h4>{}</h4><p class=\"txt\">{}</p></div>",
+                esc(t.recommendation),
+                c.h(&f.recommendation)
+            );
+        }
+        h.push_str("</div>\n");
     }
     if !f.evidence.is_empty() {
         let _ = writeln!(
@@ -582,14 +707,6 @@ fn finding_card(c: &Ctx, h: &mut String, f: &Finding) {
             "<p class=\"small\">{}: {}</p>",
             esc(t.url),
             link_or_text(c, u)
-        );
-    }
-    if !f.recommendation.is_empty() {
-        let _ = writeln!(
-            h,
-            "<h4>{}</h4><p class=\"txt\">{}</p>",
-            esc(t.recommendation),
-            c.h(&f.recommendation)
         );
     }
     if !f.mitre.is_empty() {
@@ -928,12 +1045,13 @@ fn docs(c: &Ctx, h: &mut String) {
         let rows: Vec<Vec<String>> = live
             .iter()
             .map(|d| {
+                let disp_name = crate::safe::decode_percent_utf8(&d.name);
                 let name = if d.url.is_empty() {
-                    c.h(&d.name)
+                    c.h(&disp_name)
                 } else {
                     format!(
                         "{}<br><span class=\"small\">{}</span>",
-                        c.h(&d.name),
+                        c.h(&disp_name),
                         link_or_text(c, &d.url)
                     )
                 };
@@ -1001,12 +1119,27 @@ fn log(c: &Ctx, h: &mut String) {
         esc(&c.tz())
     );
     let _ = write!(h, "<h4>{}</h4>", esc(t.log_by_module));
-    let rows: Vec<Vec<String>> = ls
+    let max_m = ls
         .by_module
         .iter()
-        .map(|(m, n)| vec![c.h(m), n.to_string()])
-        .collect();
-    html_table(h, &[t.module, t.count], &rows, &[1]);
+        .map(|(_, n)| *n)
+        .max()
+        .unwrap_or(1)
+        .max(1);
+    h.push_str("<table><colgroup><col style=\"width:24%\"><col style=\"width:62%\"><col style=\"width:14%\"></colgroup><thead><tr><th>");
+    h.push_str(&esc(t.module));
+    h.push_str("</th><th></th><th class=\"num nowrap\">");
+    h.push_str(&esc(t.count));
+    h.push_str("</th></tr></thead><tbody>\n");
+    for (m, n) in &ls.by_module {
+        let pct = 100.0 * (*n as f64) / (max_m as f64);
+        let _ = writeln!(
+            h,
+            "<tr><td class=\"mono\">{}</td><td><div class=\"bar-track\"><div class=\"bar-fill\" style=\"width:{pct:.1}%\"></div></div></td><td class=\"num\">{n}</td></tr>",
+            c.h(m)
+        );
+    }
+    h.push_str("</tbody></table>\n");
     let req_rows = |blocked: bool| -> Vec<Vec<String>> {
         c.log
             .iter()
@@ -1046,6 +1179,28 @@ fn log(c: &Ctx, h: &mut String) {
         let rows = req_rows(blocked);
         if rows.is_empty() {
             empty(h, t.no_data);
+        } else if !blocked && rows.len() > 30 {
+            let _ = writeln!(
+                h,
+                "<details class=\"log-fold\"><summary>{} ({})</summary>",
+                esc(title),
+                rows.len()
+            );
+            html_table(
+                h,
+                &[
+                    t.time,
+                    t.method,
+                    t.url,
+                    t.code,
+                    t.size_type,
+                    t.module,
+                    t.error,
+                ],
+                &rows,
+                &[3],
+            );
+            h.push_str("</details>\n");
         } else {
             html_table(
                 h,
@@ -1134,6 +1289,7 @@ fn appx(c: &Ctx, h: &mut String) {
             .collect();
         html_table(h, &[t.kind, t.file, t.path, t.sev, t.secret], &rows, &[]);
     }
+    crate::sections::guides::render_html(c, h);
     let _ = write!(h, "<h3>{}</h3><dl class=\"kv\">", esc(t.report_params));
     let min = c.o.min_sev.map(|s| c.sev(s)).unwrap_or(t.all);
     for (k, v) in [

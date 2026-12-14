@@ -21,7 +21,7 @@ pub struct PhoneHit {
     /// the masked token.
     pub value: String,
     /// ISO country (`UA`, `US`, ...) or empty.
-    pub country: &'static str,
+    pub country: String,
     /// 1-based line.
     pub line: usize,
 }
@@ -45,6 +45,42 @@ pub struct Contact {
     pub kind: ContactKind,
     /// Phone value or e-mail address (identifiers carry no value).
     pub value: Option<String>,
+}
+
+/// A street-address word (`вул.`, `просп.`, `street`): such a line is worth scanning even with a
+/// few digits.
+fn has_street_marker(l: &str) -> bool {
+    const M: &[&str] = &[
+        "вул",
+        "просп",
+        "пров",
+        "бульв",
+        "пл.",
+        "площ",
+        "шосе",
+        "наб.",
+        "ул.",
+        "проспект",
+        "street",
+        "str.",
+        "avenue",
+        "road",
+        "straße",
+        "strasse",
+        "rue ",
+        "boulevard",
+        "ul.",
+        "al.",
+        "os.",
+        "calle",
+        "avenida",
+        "plaza",
+        "via ",
+        "piazza",
+        "corso ",
+    ];
+    let lo = l.to_lowercase();
+    M.iter().any(|m| lo.contains(m))
 }
 
 fn re(p: &str) -> Regex {
@@ -104,7 +140,8 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
     let mut starts: Vec<usize> = Vec::new();
     for (li, l) in lines.iter().enumerate() {
         let digits = l.bytes().filter(u8::is_ascii_digit).count();
-        if digits >= 4 || l.contains('•') {
+        // short street addresses (`вул. Хрещатик, 15`) carry fewer than 4 digits
+        if digits >= 4 || l.contains('•') || (digits >= 1 && has_street_marker(l)) {
             starts.push(buf.len());
             map.push(li);
             buf.push_str(l);
@@ -125,11 +162,12 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
             value,
         });
     };
-    let phone = |c: &mut Contacts, off: usize, value: String, country: &'static str| {
+    let mut seen_phones: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut phone = |c: &mut Contacts, off: usize, value: String, country: String| {
         let (li, _) = at(off);
-        if !c.phones.iter().any(|p| p.value == value) {
+        if seen_phones.insert(value.clone()) {
             c.phones.push(PhoneHit {
-                value: value.clone(),
+                value,
                 country,
                 line: li + 1,
             });
@@ -140,11 +178,11 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
         for h in pii::scan(text, "") {
             let kind: ContactKind = match h.kind() {
                 PiiKind::Phone => {
-                    let v = h.value().to_string();
-                    let country = if v.starts_with("+380") { "UA" } else { "" };
-                    phone_spans.push((h.start, h.end));
-                    phone(&mut c, h.start, v.clone(), country);
-                    push(&mut c, h.start, "phone", Some(v));
+                    if let Some((v, country)) = natid::parse_phone(h.value(), lang) {
+                        phone_spans.push((h.start, h.end));
+                        phone(&mut c, h.start, v.clone(), country);
+                        push(&mut c, h.start, "phone", Some(v));
+                    }
                     continue;
                 }
                 PiiKind::Rnokpp => "rnokpp",
@@ -171,9 +209,13 @@ pub fn scan(_text: &str, lines: &[&str], lang: &str) -> Contacts {
         for m in re_masked_phone().find_iter(text) {
             let (bi, col) = locate(&starts, m.start());
             let line = &text[starts[bi]..];
-            let before = line[..col].to_lowercase();
+            let mut from = col.saturating_sub(120);
+            while !line.is_char_boundary(from) {
+                from += 1;
+            }
+            let before = line[from..col].to_lowercase();
             if natid::PHONE_WORDS.iter().any(|w| before.contains(w)) {
-                phone(&mut c, m.start(), m.as_str().to_string(), "");
+                phone(&mut c, m.start(), m.as_str().to_string(), String::new());
                 push(&mut c, m.start(), "phone", Some(m.as_str().to_string()));
             }
         }

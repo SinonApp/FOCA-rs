@@ -110,7 +110,7 @@ def write_gz(path: pathlib.Path, text: str) -> int:
 
 def out_hash(path: pathlib.Path) -> dict:
     data = path.read_bytes()
-    return {"path": str(path.relative_to(REPO)), "bytes": len(data), "sha256": sha256(data)}
+    return {"path": path.relative_to(REPO).as_posix(), "bytes": len(data), "sha256": sha256(data)}
 
 
 def rust_regex_check(patterns: list, case_insensitive: bool = True) -> list:

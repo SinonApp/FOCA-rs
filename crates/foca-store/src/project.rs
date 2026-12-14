@@ -8,14 +8,14 @@ use std::sync::Arc;
 use foca_analysis::rules::{RuleError, RuleSet, RulesConfig};
 use foca_analysis::{analyze, Analysis, DocInput, PrevFinding, PrevState};
 use foca_core::api::{
-    self, Doc, DocProvenance, Finding, Note, Photo, ProjectInfo, ProjectSummary, Report, Scan,
-    ScopeDto, Snapshot,
+    self, Doc, DocProvenance, Finding, Note, Photo, ProjectInfo, Report, Scan, ScopeDto, Snapshot,
 };
 use foca_core::{Clock, DocStatus, Document, FindingStatus, Metadata, Scope, Severity};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::live::{live_finding_ids, RETIRED};
 use crate::{iso, schema, ProjectPatch, Result, StoreError};
 
 /// Project setting key of the user search rules.
@@ -232,7 +232,7 @@ fn ui_status(s: DocStatus) -> &'static str {
     }
 }
 
-fn fstatus_str(s: FindingStatus) -> &'static str {
+pub(crate) fn fstatus_str(s: FindingStatus) -> &'static str {
     match s {
         FindingStatus::New => "new",
         FindingStatus::Confirmed => "confirmed",
@@ -243,7 +243,7 @@ fn fstatus_str(s: FindingStatus) -> &'static str {
 }
 
 /// Parses a finding status from its contract string (`new|confirmed|false|accepted|fixed`).
-fn parse_finding_status(s: &str) -> Result<FindingStatus> {
+pub(crate) fn parse_finding_status(s: &str) -> Result<FindingStatus> {
     s.parse().map_err(StoreError::BadStatus)
 }
 
@@ -295,10 +295,12 @@ fn migrate_tags(tags: Vec<String>) -> Vec<String> {
     out
 }
 
-/// Tags the engine owns and recomputes on every analysis (scope marker, CDN edge provider): the
-/// stored list follows the latest result for them, user tags are kept.
+/// Tags the engine owns and recomputes on every analysis (scope marker, CDN edge provider,
+/// OCR/workstation markers): the stored list follows the latest result for them, user tags are kept.
 fn engine_owned_tag(t: &str) -> bool {
-    t == foca_analysis::findings::OUT_OF_SCOPE_TAG || t.starts_with("cdn_edge:")
+    t == foca_analysis::findings::OUT_OF_SCOPE_TAG
+        || t.starts_with("cdn_edge:")
+        || matches!(t, "ocr" | "workstation")
 }
 
 /// Returns `true` if the document comes from a web archive (Wayback, Common Crawl, Arquivo)
@@ -346,7 +348,7 @@ fn rule_errors(e: &[RuleError]) -> String {
         .join("; ")
 }
 
-fn in_list(ids: &[u64]) -> String {
+pub(crate) fn in_list(ids: &[u64]) -> String {
     ids.iter()
         .map(|i| i.to_string())
         .collect::<Vec<_>>()
@@ -725,7 +727,7 @@ impl ProjectDb {
         Ok(())
     }
 
-    fn row_doc(r: &Row) -> rusqlite::Result<(StoredDoc, Option<String>)> {
+    pub(crate) fn row_doc(r: &Row) -> rusqlite::Result<(StoredDoc, Option<String>)> {
         let meta: Option<String> = r.get(10)?;
         let deleted: Option<String> = r.get(12)?;
         Ok((
@@ -776,13 +778,6 @@ impl ProjectDb {
             out.push(d);
         }
         Ok(out)
-    }
-
-    pub fn document(&self, id: u64) -> Result<StoredDoc> {
-        self.documents(true)?
-            .into_iter()
-            .find(|d| d.doc.id == id)
-            .ok_or_else(|| StoreError::NotFound(format!("документ {id}")))
     }
 
     fn record_undo(&self, action: &str, payload: &Value) -> Result<()> {
@@ -973,7 +968,7 @@ impl ProjectDb {
     pub fn apply_analysis(&self, a: &Analysis, scan_id: Option<&str>) -> Result<()> {
         let now = self.now();
         let tx = self.conn.unchecked_transaction()?;
-        let was_live = crate::revisions::live_finding_ids(&tx)?;
+        let was_live = live_finding_ids(&tx)?;
         let v = serde_json::to_value(a)?;
         for k in ENTITY_KINDS {
             if let Some(x) = v.get(*k) {
@@ -1176,6 +1171,33 @@ impl ProjectDb {
             .collect())
     }
 
+    /// Upserts a single finding (used for user-curated findings such as noted out-of-scope hosts).
+    pub fn finding_upsert(&self, f: &Finding, now: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO findings (id, sev, status, notes_json, tags_json, photos_json, provenance_json, data_json, first_scan, present, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+                sev = excluded.sev,
+                provenance_json = excluded.provenance_json,
+                data_json = excluded.data_json,
+                present = 1,
+                updated_at = excluded.updated_at",
+            params![
+                f.id as i64,
+                sev_str(f.sev),
+                fstatus_str(f.status),
+                json(&f.notes)?,
+                json(&f.tags)?,
+                json(&f.photos)?,
+                json(&f.provenance)?,
+                json(f)?,
+                f.first_scan,
+                now,
+            ],
+        )?;
+        Ok(())
+    }
+
     /// Deletes findings outright (rather than marking them fixed) when their underlying data proved
     /// unreliable, e.g. a port scan through a local VPN that accepts any connection. Returns the number deleted.
     pub fn findings_delete(&self, ids: &[u64]) -> Result<usize> {
@@ -1189,13 +1211,13 @@ impl ProjectDb {
     }
 
     /// Returns all findings with triage state, ordered by severity. Findings backed only by deleted
-    /// documents and retired ones (`revisions::RETIRED`) are hidden.
+    /// documents and retired ones (`RETIRED`) are hidden.
     pub fn findings(&self) -> Result<Vec<Finding>> {
         let hidden = self.findings_of_deleted_docs()?;
         let mut st = self.conn.prepare(&format!(
             "SELECT {} FROM findings WHERE NOT ({})",
             Self::FINDING_COLS,
-            crate::revisions::RETIRED
+            RETIRED
         ))?;
         let rows = st.query_map([], Self::row_finding)?;
         let mut out = Vec::new();
@@ -1912,6 +1934,7 @@ impl ProjectDb {
             hosts: self.entity_vec("hosts")?,
             pcs: self.entity_vec("pcs")?,
             software: self.entity_vec("software")?,
+            os: self.entity_vec("os")?,
             paths: self.entity_vec("paths")?,
             printers: self.entity_vec("printers")?,
             secrets: self.entity_vec("secrets")?,
@@ -1926,57 +1949,6 @@ impl ProjectDb {
             recon: Value::Null,
             ports: Value::Null,
             infra: Value::Null,
-        })
-    }
-
-    /// Returns the summary used by `project_list`.
-    /// True for a built-in reference case: marked on import, or (older cases) holding documents
-    /// imported from the reference archive.
-    pub fn is_reference_case(&self) -> Result<bool> {
-        if self.setting(REFERENCE_CASE_KEY)?.and_then(|v| v.as_bool()) == Some(true) {
-            return Ok(true);
-        }
-        Ok(self.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM documents WHERE source = ?1)",
-            [format!("zip:{REFERENCE_CASE_ARCHIVE}")],
-            |r| r.get(0),
-        )?)
-    }
-
-    pub fn summary(&self) -> Result<ProjectSummary> {
-        let info = self.info()?;
-        let scans = self.scans()?;
-        let findings = self.findings()?;
-        let docs: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM documents WHERE deleted_at IS NULL",
-            [],
-            |r| r.get(0),
-        )?;
-        let last = scans.last();
-        let live = findings
-            .iter()
-            .filter(|f| {
-                !matches!(
-                    f.status,
-                    FindingStatus::FalsePositive | FindingStatus::Fixed
-                )
-            })
-            .count();
-        Ok(ProjectSummary {
-            id: info.id,
-            name: info.name,
-            client: info.client,
-            created_at: info.created_at,
-            archived: info.archived,
-            last_scan_at: last.map(|s| s.finished_at.clone().unwrap_or(s.started_at.clone())),
-            last_profile: last.map(|s| s.profile.clone()),
-            scans: scans.len() as u32,
-            docs: docs as u32,
-            findings: live as u32,
-            risk: foca_analysis::findings::risk(&findings, !scans.is_empty() || docs > 0).score,
-            scanning: scans.iter().any(|s| s.status == "running"),
-            progress: 0,
-            reference: self.is_reference_case()?,
         })
     }
 }

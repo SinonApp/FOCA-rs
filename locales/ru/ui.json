@@ -12,12 +12,10 @@
   "app.nav_aria": "Разделы проекта",
   "app.mini_open_aria": "Открыть экран скана",
   "app.copied": "Скопировано · буфер очистится через 30 с",
-
   "nav.overview": "Обзор",
   "nav.findings": "Находки",
   "nav.data": "Данные",
   "nav.reports": "Отчёты",
-
   "menu.projects": "Все проекты",
   "menu.projects_sub": "Сменить или импортировать проект",
   "menu.scope": "Скоуп",
@@ -33,19 +31,16 @@
   "menu.demo": "Демо-состояния экранов",
   "menu.demo_sub": "Пусто, загрузка, ошибка, нет сети",
   "menu.help": "Помощь",
-
   "sev.crit": "Критический",
   "sev.high": "Высокий",
   "sev.warn": "Средний",
   "sev.low": "Низкий",
   "sev.info": "Инфо",
   "sev.ok": "Норма",
-
   "doc_status.analyzed": "Проанализирован",
   "doc_status.downloaded": "Скачан",
   "doc_status.queued": "В очереди",
   "doc_status.error": "Ошибка 403",
-
   "common.empty": "Пока пусто",
   "common.error_title": "Не удалось загрузить",
   "common.error_text": "Проверьте подключение и попробуйте снова.",
@@ -71,7 +66,6 @@
   "common.confirm_finger_sub": "Чтобы {what}, приложите палец к сканеру.",
   "common.confirm_finger_note": "Секреты будут открыты {minutes} мин. До ухода из приложения или до блокировки.",
   "common.show_secret": "показать секрет",
-
   "overview.title": "Обзор",
   "overview.new_scan": "Новый скан",
   "overview.start_scan": "Начать скан",
@@ -89,7 +83,6 @@
   "overview.open_project": "Открыть проект",
   "overview.opening_project": "Открываем проект…",
   "overview.project": "Проект",
-
   "projects.title": "Проекты",
   "projects.new": "Новый проект",
   "projects.import_enc": "Импорт .foca.enc",
@@ -97,7 +90,6 @@
   "projects.export_enc_sub": "Контейнер PBKDF2 + ChaCha20-Poly1305",
   "projects.password": "Пароль контейнера",
   "projects.include_files": "Включить скачанные документы",
-
   "launch.title": "Новый скан",
   "launch.targets_placeholder": "Домен (example.com, *.example.com), URL (http/https), IP или CIDR",
   "launch.email_hint": "Для поиска по домену организации введите сам домен (например, {domain})",
@@ -105,7 +97,6 @@
   "launch.profile_std": "Стандартный",
   "launch.profile_full": "Полный",
   "launch.profile_custom": "Свой",
-
   "settings.title": "Настройки",
   "settings.block_shots": "Запретить скриншоты",
   "settings.block_shots_sub": "Скриншоты и запись экрана запрещены, в «Недавних» пустой экран",
@@ -131,7 +122,6 @@
   "settings.licenses": "Лицензии и сторонние компоненты",
   "settings.help": "Помощь",
   "settings.help_sub": "Офлайн-справка и глоссарий",
-
   "look.title": "Внешний вид",
   "look.theme": "Тема",
   "look.theme_system": "Системная",
@@ -160,7 +150,6 @@
   "look.preview": "Предпросмотр",
   "look.sample_finding": "Пример находки",
   "look.sample_sub": "хост · источник",
-
   "help.title": "Помощь",
   "help.sub": "работает без интернета",
   "help.search_placeholder": "Поиск: «капча», «потоки», «Tor»…",
@@ -181,7 +170,6 @@
   "help.err_int": "Только целое число, без букв и дробей",
   "help.err_min": "Минимум {min}{unit}{why}",
   "help.err_max": "Максимум {max}{unit}{why}",
-
   "ai.title": "Облачный ИИ-ассистент",
   "ai.summary_title": "ИИ-сводка",
   "ai.provider": "Провайдер",
@@ -190,7 +178,6 @@
   "ai.thinking": "Рассуждения (Thinking)",
   "ai.generate": "Сформировать сводку",
   "ai.thoughts": "Ход рассуждений модели",
-
   "insights.attack_paths": "Пути компрометации",
   "insights.choke_points": "Ключевые точки блокировки",
   "insights.no_paths": "Многошаговых цепочек компрометации пока не выявлено.",
@@ -203,12 +190,10 @@
   "insights.ap_like_high": "вероятность высокая",
   "insights.ap_like_medium": "вероятность средняя",
   "insights.ap_like_low": "вероятность низкая",
-
   "signatures.title": "Базы сигнатур",
   "signatures.update": "Проверить обновления",
   "signatures.import": "Импортировать пакет",
   "signatures.rollback": "Откатить",
-
   "licenses.title": "Лицензии и компоненты",
   "licenses.tab_data": "Данные и ресурсы",
   "licenses.tab_rust": "Rust-библиотеки",
@@ -217,7 +202,6 @@
   "licenses.search_placeholder": "Фильтр по названию, крейту или лицензии…",
   "licenses.flavor_foss": "FOSS (GPL-3.0, без библиотек Google)",
   "licenses.flavor_play": "Play (тот же код, отдельный файл релиза)",
-
   "about.title": "О программе",
   "about.version": "Версия",
   "about.build": "Вариант сборки",
@@ -239,7 +223,6 @@
   "report.verify.verified_foreign": "Подпись верна, но ключ не ваш. Отчёт подписан на другом устройстве",
   "report.verify.fp_foreign": "Отпечаток чужого ключа (SHA-256):",
   "report.verify.fp": "Отпечаток ключа (SHA-256):",
-
   "oos.bulk.pick": "Выбрать",
   "oos.bulk.title": "Массовое добавление",
   "oos.bulk.selected": "выбрано {n}",
@@ -265,5 +248,8 @@
   "oos.bulk.nothing": "Нечего добавлять: все имена уже в скоупе или в исключениях",
   "oos.bulk.busy": "Добавлено в скоуп: {n}. Скан уже идёт: запустите новый после него",
   "oos.bulk.started": "Добавлено в скоуп: {n} · скан запущен",
-  "oos.bulk.np_host": "Порты не сканировались: адрес {r}. Хост добавлен в скоуп только как имя."
+  "oos.bulk.np_host": "Порты не сканировались: адрес {r}. Хост добавлен в скоуп только как имя.",
+  "launch.url_scope_hint": "URL покрывает только {host} без поддоменов.",
+  "launch.url_to_domain": "Включить поддомены ({host})",
+  "launch.url_upgraded": "Цель изменена на домен {host} (включая поддомены)"
 }

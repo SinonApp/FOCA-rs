@@ -496,10 +496,6 @@ pub fn generate_logins(
 }
 
 fn push_stem(stems: &mut BTreeSet<String>, raw: &str, secrets: &[String]) {
-    let legal = [
-        "ооо", "тов", "прат", "пат", "кп", "дп", "фоп", "llc", "inc", "ltd", "corp", "gmbh",
-        "group",
-    ];
     for piece in raw.split(|c: char| !c.is_alphanumeric() && c != '-') {
         let p = piece.trim_matches('-');
         let count = p.chars().count();
@@ -507,7 +503,7 @@ fn push_stem(stems: &mut BTreeSet<String>, raw: &str, secrets: &[String]) {
             continue;
         }
         let low = p.to_lowercase();
-        if legal.contains(&low.as_str()) {
+        if crate::identity::lists::is_org_form(&low) || low == "group" {
             continue;
         }
         if p.chars().any(is_cyrillic) {

@@ -32,6 +32,7 @@ mod assess;
 mod content;
 pub mod hosts;
 mod identity;
+pub mod policy;
 mod products;
 pub mod relations;
 pub mod roles;
@@ -39,10 +40,12 @@ pub mod timeline;
 pub mod util;
 
 pub use analytics::{anomalies, chain, clusters, correlate, graphview, insights, netmap};
-pub use assess::{attack_paths, findings, forensic, infra, playbooks, portmerge, standards};
+pub use assess::{
+    attack_paths, findings, forensic, guides, infra, playbooks, portmerge, standards,
+};
 pub use content::{artifacts, links, natid, pii, rules, secrets};
 pub use identity::{emails, orgchart, people, textpeople, translit, wordlist};
-pub use products::{cve, kev, software, vercmp};
+pub use products::{cve, kev, software, vercmp, vex};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,6 +60,7 @@ use foca_core::{
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
+pub use assess::merge_docx_pdf_findings;
 pub use findings::{Risk, RiskLevel};
 pub use relations::Graph;
 pub use software::{Signatures, SwMatch};
@@ -123,26 +127,8 @@ pub struct PrevState {
     pub rules: Option<rules::RuleSet>,
 }
 
-/// Operating system (the OS branch of the entity tree; the snapshot has no dedicated key).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct OsInfo {
-    pub id: String,
-    pub name: String,
-    pub ver: String,
-    pub released: Option<i32>,
-    pub eol_date: Option<String>,
-    pub eol: bool,
-    pub docs: u32,
-    /// NVD CPE `vendor:product` keys (offline CVE table).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub cpe: Vec<String>,
-    /// Date of the newest document from this OS (`YYYY-MM-DD`).
-    #[serde(default)]
-    pub last_doc: Option<String>,
-    /// Offline NVD CVE summary (an OS without a patch level has no version: count only).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cve_sum: Option<api::CveSummary>,
-}
+/// Operating system detected from document metadata.
+pub type OsInfo = api::Os;
 
 /// Analysis result. Fields `docs` … `events` follow the snapshot format in `docs/API.md`
 /// exactly.
@@ -488,6 +474,19 @@ struct Pre<'a> {
 
 /// Runs the analysis.
 pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis {
+    analyze_with_hooks(inputs, scope, prev, &|| false, &mut |_, _| {})
+        .expect("uncancellable analysis")
+}
+
+/// Runs the analysis with cooperative cancellation and per-document progress callbacks.
+/// Returns `None` if `is_cancelled()` becomes `true` before completion.
+pub fn analyze_with_hooks(
+    inputs: &[DocInput],
+    scope: &Scope,
+    prev: &PrevState,
+    is_cancelled: &dyn Fn() -> bool,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Option<Analysis> {
     let now = prev.now.unwrap_or_else(OffsetDateTime::now_utc);
     let now_s = now_iso(now);
     let today = now_s[..10].to_string();
@@ -495,111 +494,117 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
     let rules = secrets::Rules::builtin();
 
     // Per document: software, OS, secrets, addresses.
-    let mut pre: Vec<Pre> = inputs
-        .iter()
-        .map(|inp| {
-            let d = inp.doc;
-            let meta = d.metadata.as_ref();
-            let analyzed = !inp.deleted && d.status == DocStatus::Analyzed && meta.is_some();
-            // A storage provider (Google Drive, OneDrive, Dropbox...) is never a target host: a file
-            // whose linking site is unknown gets no host rather than the provider's.
-            let host = d
-                .host
-                .clone()
-                // local files (`file://report.pdf`) have no web host
-                .or_else(|| {
-                    d.url
-                        .as_deref()
-                        .filter(|u| !u.trim_start().to_ascii_lowercase().starts_with("file:"))
-                        .and_then(util::url_host)
-                })
-                .filter(|h| !util::is_storage_provider(h))
-                .unwrap_or_default();
-            let mut p = Pre {
-                inp,
-                meta,
-                analyzed,
-                key: doc_key(d),
-                host,
-                sw: vec![],
-                os: None,
-                hits: vec![],
-                text_emails: vec![],
-                text_scan: None,
-            };
-            if let (true, Some(m)) = (analyzed, meta) {
-                for c in software::candidates(m) {
-                    if let Some(s) = sigs.match_software(&c) {
-                        // One device, one entry (iOS 16.6, not an extra "Apple iPhone").
-                        let dup_cam = s.kind == "camera" && p.sw.iter().any(|x| x.kind == "camera");
-                        // The version is already known ("Word 2008 for Mac"), so the generic entry is redundant.
-                        let generic =
-                            p.sw.iter()
-                                .any(|x| x.kind == s.kind && x.id.starts_with(&s.id));
-                        if !dup_cam && !generic {
-                            p.sw.push(s);
-                        }
+    let total_docs = inputs.len();
+    let mut pre: Vec<Pre> = Vec::with_capacity(total_docs);
+    for (doc_idx, inp) in inputs.iter().enumerate() {
+        if is_cancelled() {
+            return None;
+        }
+        let d = inp.doc;
+        let meta = d.metadata.as_ref();
+        let analyzed = !inp.deleted && d.status == DocStatus::Analyzed && meta.is_some();
+        // A storage provider (Google Drive, OneDrive, Dropbox...) is never a target host: a file
+        // whose linking site is unknown gets no host rather than the provider's.
+        let host = d
+            .host
+            .clone()
+            // local files (`file://report.pdf`) have no web host
+            .or_else(|| {
+                d.url
+                    .as_deref()
+                    .filter(|u| !u.trim_start().to_ascii_lowercase().starts_with("file:"))
+                    .and_then(util::url_host)
+            })
+            .filter(|h| !util::is_storage_provider(h))
+            .unwrap_or_default();
+        let mut p = Pre {
+            inp,
+            meta,
+            analyzed,
+            key: doc_key(d),
+            host,
+            sw: vec![],
+            os: None,
+            hits: vec![],
+            text_emails: vec![],
+            text_scan: None,
+        };
+        if let (true, Some(m)) = (analyzed, meta) {
+            for c in software::candidates(m) {
+                if let Some(s) = sigs.match_software(&c) {
+                    // One device, one entry (iOS 16.6, not an extra "Apple iPhone").
+                    let dup_cam = s.kind == "camera" && p.sw.iter().any(|x| x.kind == "camera");
+                    // The version is already known ("Word 2008 for Mac"), so the generic entry is redundant.
+                    let generic =
+                        p.sw.iter()
+                            .any(|x| x.kind == s.kind && x.id.starts_with(&s.id));
+                    if !dup_cam && !generic {
+                        p.sw.push(s);
                     }
                 }
-                p.os = software::os_candidates(m)
-                    .iter()
-                    .find_map(|c| sigs.match_os(c));
-                let mut hits: Vec<secrets::SecretHit> = Vec::new();
-                let skip_text = matches!(m.format, DocFormat::Rdp | DocFormat::Ica);
-                if let (Some(t), false) = (inp.text, skip_text) {
-                    hits.extend(rules.scan(t, "текст"));
-                    p.text_emails = emails::find_in_text(t);
-                    let ts = textpeople::scan(t);
-                    for e in &ts.emails {
-                        if emails::valid_addr(e) && !p.text_emails.contains(e) {
-                            p.text_emails.push(e.clone());
-                        }
-                    }
-                    p.text_scan = Some(ts);
-                }
-                for (place, t) in meta_texts(m) {
-                    for h in rules.scan(&t, &place) {
-                        if !hits.iter().any(|x| x.value == h.value) {
-                            hits.push(h);
-                        }
-                    }
-                }
-                let rdp_host = fields_rdp(m)
-                    .map(|r| util::strip_port(&r.full_address).to_string())
-                    .filter(|h| !h.is_empty());
-                for s in &m.secrets {
-                    let (title, sev) = match s.kind.as_str() {
-                        "ica_clearpassword" => {
-                            ("Пароль в открытом виде в .ica-файле", Severity::Critical)
-                        }
-                        "rdp_password_51" => ("Сохранённый пароль в .rdp-файле", Severity::High),
-                        "connection_password" => {
-                            ("Пароль в строке подключения к данным", Severity::High)
-                        }
-                        _ => ("Пароль в метаданных", Severity::High),
-                    };
-                    hits.retain(|h| h.value.expose() != s.value);
-                    hits.push(secrets::SecretHit {
-                        rule: s.kind.clone(),
-                        title: title.into(),
-                        kind: "pass".into(),
-                        sev,
-                        value: SecretValue::new(s.value.clone()),
-                        context: format!(
-                            "{}: {{{{s:{}}}}}",
-                            s.source,
-                            foca_core::api::escape_secret_marker(&s.value)
-                        ),
-                        location: format!("поле {}", s.source),
-                        host: rdp_host.clone(),
-                        entropy: secrets::entropy(&s.value),
-                    });
-                }
-                p.hits = hits;
             }
-            p
-        })
-        .collect();
+            p.os = software::os_candidates(m)
+                .iter()
+                .find_map(|c| sigs.match_os(c));
+            let mut hits: Vec<secrets::SecretHit> = Vec::new();
+            let skip_text = matches!(m.format, DocFormat::Rdp | DocFormat::Ica);
+            if let (Some(t), false) = (inp.text, skip_text) {
+                hits.extend(rules.scan(t, "текст"));
+                p.text_emails = emails::find_in_text(t);
+                let ts = textpeople::scan(t);
+                for e in &ts.emails {
+                    if emails::valid_addr(e) && !p.text_emails.contains(e) {
+                        p.text_emails.push(e.clone());
+                    }
+                }
+                p.text_scan = Some(ts);
+            }
+            for (place, t) in meta_texts(m) {
+                for h in rules.scan(&t, &place) {
+                    if !hits.iter().any(|x| x.value == h.value) {
+                        hits.push(h);
+                    }
+                }
+            }
+            let rdp_host = fields_rdp(m)
+                .map(|r| util::strip_port(&r.full_address).to_string())
+                .filter(|h| !h.is_empty());
+            for s in &m.secrets {
+                let (title, sev) = match s.kind.as_str() {
+                    "ica_clearpassword" => {
+                        ("Пароль в открытом виде в .ica-файле", Severity::Critical)
+                    }
+                    "rdp_password_51" => ("Сохранённый пароль в .rdp-файле", Severity::High),
+                    "connection_password" => {
+                        ("Пароль в строке подключения к данным", Severity::High)
+                    }
+                    _ => ("Пароль в метаданных", Severity::High),
+                };
+                hits.retain(|h| h.value.expose() != s.value);
+                hits.push(secrets::SecretHit {
+                    rule: s.kind.clone(),
+                    title: title.into(),
+                    kind: "pass".into(),
+                    sev,
+                    value: SecretValue::new(s.value.clone()),
+                    context: format!(
+                        "{}: {{{{s:{}}}}}",
+                        s.source,
+                        foca_core::api::escape_secret_marker(&s.value)
+                    ),
+                    location: format!("поле {}", s.source),
+                    host: rdp_host.clone(),
+                    entropy: secrets::entropy(&s.value),
+                });
+            }
+            p.hits = hits;
+        }
+        pre.push(p);
+        on_progress(doc_idx + 1, total_docs);
+    }
+    if is_cancelled() {
+        return None;
+    }
     pre.sort_by_key(|p| p.inp.doc.id);
 
     // People.
@@ -708,11 +713,14 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         .iter()
         .enumerate()
         .filter(|(_, c)| {
-            !c.email_only
-                || matches!(
-                    c.best_shape,
-                    Some(people::Shape::Full) | Some(people::Shape::Partial)
-                )
+            // Document-text NER hits flagged as service/org names (`Charles Council`,
+            // `Ursula Commission`) are false positives, never OS/app service accounts.
+            !(c.service && !c.from_meta)
+                && (!c.email_only
+                    || matches!(
+                        c.best_shape,
+                        Some(people::Shape::Full) | Some(people::Shape::Partial)
+                    ))
         })
         .map(|(i, _)| i)
         .collect();
@@ -939,13 +947,19 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
     let eres = emails::build(&occ, &resolved, &keep, scope);
 
     // Software and OS.
-    let mut sw_agg: BTreeMap<String, (SwMatch, BTreeSet<u64>, Option<String>)> = BTreeMap::new();
+    type SwAggEntry = (SwMatch, BTreeSet<u64>, Option<String>);
+    let mut sw_agg: BTreeMap<(String, String), SwAggEntry> = BTreeMap::new();
     let mut os_agg: BTreeMap<String, (SwMatch, BTreeSet<u64>)> = BTreeMap::new();
     for p in pre.iter().filter(|p| p.analyzed) {
         let cam = p.meta.and_then(software::camera_label);
         for s in &p.sw {
+            let key = if s.id == "skia" {
+                (s.id.clone(), s.ver.clone())
+            } else {
+                (s.id.clone(), String::new())
+            };
             let e = sw_agg
-                .entry(s.id.clone())
+                .entry(key)
                 .or_insert_with(|| (s.clone(), BTreeSet::new(), None));
             e.1.insert(p.inp.doc.id);
             if s.kind == "camera" && e.2.is_none() {
@@ -980,7 +994,12 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
             cve_sum: None,
         })
         .collect();
-    software_list.sort_by(|a, b| b.docs.cmp(&a.docs).then(a.id.cmp(&b.id)));
+    software_list.sort_by(|a, b| {
+        b.docs
+            .cmp(&a.docs)
+            .then(a.id.cmp(&b.id))
+            .then(a.ver.cmp(&b.ver))
+    });
     let mut os_list: Vec<OsInfo> = os_agg
         .into_values()
         .map(|(m, docs)| OsInfo {
@@ -991,6 +1010,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
             released: m.released,
             eol_date: m.eol_date,
             docs: docs.len() as u32,
+            doc_ids: docs.into_iter().collect(),
             cpe: m.cpe,
             last_doc: None,
             cve_sum: None,
@@ -1117,6 +1137,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
             out.software = p.sw.first().map(|s| s.id.clone());
             out.created_at = m.created.as_deref().and_then(util::local_iso);
             out.modified_at = m.modified.as_deref().and_then(util::local_iso);
+            out.os = p.os.as_ref().map(|o| o.id.clone());
             out.folder = folder_of(m);
             out.printer = m.printers.first().cloned();
             out.company = m.company.clone();
@@ -1311,6 +1332,100 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
             .then(a.id.cmp(&b.id))
     });
 
+    // Aggregate dominant OS, UTC offset and locale onto each PC/workstation.
+    let mut pcs_out = hres.pcs;
+    if !pcs_out.is_empty() {
+        let mut pc_os: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
+        let mut pc_tz: BTreeMap<String, BTreeMap<i32, u32>> = BTreeMap::new();
+        let mut pc_loc: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
+        for (p, f) in pre.iter().zip(facts.iter()) {
+            if !p.analyzed {
+                continue;
+            }
+            let mut linked_pcs: BTreeSet<String> = f.pcs.iter().cloned().collect();
+            if let Some(author) = &f.author {
+                if let Some(pc) = hres.person_pc.get(author) {
+                    linked_pcs.insert(pc.clone());
+                }
+            }
+            if linked_pcs.is_empty() {
+                continue;
+            }
+            let loc = p.meta.and_then(|m| {
+                if let Some(v) = m
+                    .fields
+                    .get("pdf:Lang")
+                    .or_else(|| m.fields.get("os:locale_hint"))
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                {
+                    return Some(v.to_string());
+                }
+                for key in ["ole:CodePage", "access:codepage"] {
+                    if let Some(v) = m.fields.get(key) {
+                        let num = v.split_whitespace().next().unwrap_or("");
+                        if matches!(
+                            num,
+                            "1250"
+                                | "1251"
+                                | "1252"
+                                | "1253"
+                                | "1254"
+                                | "1255"
+                                | "1256"
+                                | "1257"
+                                | "1258"
+                        ) {
+                            return Some(format!("cp{num}"));
+                        }
+                    }
+                }
+                None
+            });
+            for pc_name in linked_pcs {
+                if let Some(o) = &p.os {
+                    *pc_os
+                        .entry(pc_name.clone())
+                        .or_default()
+                        .entry(o.name.clone())
+                        .or_default() += 1;
+                }
+                for &off in &f.offsets {
+                    *pc_tz
+                        .entry(pc_name.clone())
+                        .or_default()
+                        .entry(off)
+                        .or_default() += 1;
+                }
+                if let Some(l) = &loc {
+                    *pc_loc
+                        .entry(pc_name)
+                        .or_default()
+                        .entry(l.clone())
+                        .or_default() += 1;
+                }
+            }
+        }
+        let top_str = |m: Option<&BTreeMap<String, u32>>| -> Option<String> {
+            m?.iter()
+                .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)))
+                .map(|(k, _)| k.clone())
+        };
+        for pc in &mut pcs_out {
+            pc.os = top_str(pc_os.get(&pc.name));
+            pc.locale = top_str(pc_loc.get(&pc.name));
+            pc.tz = pc_tz.get(&pc.name).and_then(|m| {
+                m.iter()
+                    .max_by(|a, b| a.1.cmp(b.1).then_with(|| b.0.cmp(a.0)))
+                    .map(|(&mins, _)| {
+                        let sign = if mins >= 0 { '+' } else { '-' };
+                        let abs = mins.unsigned_abs();
+                        format!("UTC{sign}{:02}:{:02}", abs / 60, abs % 60)
+                    })
+            });
+        }
+    }
+
     // Host severity follows the active findings.
     let mut hosts_out = hres.hosts;
     for h in &mut hosts_out {
@@ -1370,14 +1485,14 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         .map(|(id, _)| *id)
         .collect();
 
-    Analysis {
+    Some(Analysis {
         docs: docs_out,
         people: persons,
         emails: eres.emails,
         phones: phones_out,
         patterns: eres.patterns,
         hosts: hosts_out,
-        pcs: hres.pcs,
+        pcs: pcs_out,
         software: software_list,
         os: os_list,
         paths,
@@ -1392,7 +1507,7 @@ pub fn analyze(inputs: &[DocInput], scope: &Scope, prev: &PrevState) -> Analysis
         resolved: resolved_ids,
         dropped: replaced,
         facts,
-    }
+    })
 }
 
 impl Analysis {
