@@ -1172,7 +1172,7 @@
     // Doc-link rounds count from 1; a growing download queue says how many files joined it.
     if (x.id === "doclinks" && x.total) cnt = ` ${num(Math.min(x.done + 1, x.total))}/${num(x.total)}`;
     if (x.id === "files" && x.added)
-      cnt += ` · ${F.t("scan.sub_added", { n: num(x.added) }, "+{n} новых в очереди")}`;
+      cnt += ` · ${F.tp("scan.sub_added", x.added, { n: num(x.added) }, "+{n} новый в очереди|+{n} новых в очереди|+{n} новых в очереди")}`;
     if (x.id === "doclinks" && x.added)
       cnt += ` · ${F.t("scan.sub_doclinks_added", { n: num(x.added) }, "в загрузку {n}")}`;
     const slow =

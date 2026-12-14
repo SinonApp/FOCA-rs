@@ -155,11 +155,37 @@ for (const l of LANGS) {
     const hit = labels.find(lb => body.startsWith(lb + ":"));
     if (hit) {
       noteBad++;
-      fail(`core.json ${l}: "${k}" starts with the sub-step label "${hit}:" (shown twice on the scan screen)`);
+      fail(
+        `core.json ${l}: "${k}" starts with the sub-step label "${hit}:" (shown twice on the scan screen)`,
+      );
     }
   }
 }
 console.log(`${noteBad ? "FAIL" : "ok  "} stage notes do not repeat their label`);
+
+// Plural templates ("one|few|many"): ru/uk carry three forms, en two (one|other); a template used with
+// F.tp must be plural in every language, and its fallback in the code must be plural too.
+let plBad = 0;
+const FORMS = { ru: 3, uk: 3, en: 2 };
+for (const [k, v] of Object.entries(dict.ru)) {
+  if (!String(v).includes("|")) continue;
+  for (const l of LANGS) {
+    const n = String(dict[l][k] ?? "").split("|").length;
+    if (n !== FORMS[l]) {
+      plBad++;
+      fail(`plural ${l}: "${k}" has ${n} form(s), expected ${FORMS[l]}`);
+    }
+  }
+}
+for (const file of scripts) {
+  for (const m of fs.readFileSync(ROOT + file, "utf8").matchAll(/F\.tp\(\s*"([^"]+)"/g)) {
+    if (!String(dict.ru[m[1]] ?? "").includes("|")) {
+      plBad++;
+      fail(`plural: ${file}: F.tp("${m[1]}") has no plural forms in ru`);
+    }
+  }
+}
+console.log(`${plBad ? "FAIL" : "ok  "} plural templates: ru/uk three forms, en one|other`);
 
 console.log(fails ? `FAILED: ${fails} problem(s)` : "ALL GREEN: i18n static checks");
 process.exit(fails ? 1 : 0);

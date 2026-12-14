@@ -476,7 +476,7 @@
   "reports.pl_doc": "документ|документа|документов",
   "reports.pl_person": "человек|человека|человек",
   "reports.pl_host": "хост|хоста|хостов",
-  "reports.pl_finding_new": "находка новая|находки новые|находок новые",
+  "reports.pl_finding_new": "новая находка|новые находки|новых находок",
   "reports.kind_findings": "Находки",
   "reports.kind_users": "Пользователи",
   "reports.kind_paths": "Пути",
