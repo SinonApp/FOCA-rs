@@ -798,25 +798,34 @@ mod tests {
     use foca_net::testserver::{TestResponse, TestServer};
 
     pub(super) static TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    /// Waits until no headless run holds the process-wide running flag. A run of the previous
+    /// test may still be stopping on its own thread (the engine finishes its stage first), and
+    /// the next test would otherwise see `busy`.
+    fn wait_headless_idle(stop_live: bool) {
+        if stop_live && HEADLESS_RUNNING.load(Ordering::SeqCst) {
+            let live = lock(live_slot()).as_ref().map(|s| s.engine.clone());
+            if let Some(en) = live {
+                if let Ok(rt) = runtime() {
+                    let _ =
+                        rt.block_on(en.invoke("scan_stop", json!({ "reason": "test_cleanup" })));
+                }
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while HEADLESS_RUNNING.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    /// Serializes the tests that use the process-wide headless state and resets it on both
+    /// ends, also after a panic (the guard's `Drop` runs during unwinding).
     pub(super) struct TestGuard(#[allow(dead_code)] MutexGuard<'static, ()>);
     impl Drop for TestGuard {
         fn drop(&mut self) {
-            if HEADLESS_RUNNING.load(Ordering::SeqCst) {
-                let live = lock(live_slot()).as_ref().map(|s| s.engine.clone());
-                if let Some(en) = live {
-                    if let Ok(rt) = runtime() {
-                        let _ = rt
-                            .block_on(en.invoke("scan_stop", json!({ "reason": "test_cleanup" })));
-                    }
-                }
-                for _ in 0..200 {
-                    if !HEADLESS_RUNNING.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(25));
-                }
-            }
+            wait_headless_idle(true);
             mark_ui_open(false);
+            CANCEL_FLAG.store(false, Ordering::SeqCst);
         }
     }
     pub(super) fn guard() -> TestGuard {
@@ -824,6 +833,9 @@ mod tests {
             .get_or_init(|| Mutex::new(()))
             .lock()
             .unwrap_or_else(|p| p.into_inner());
+        wait_headless_idle(true);
+        mark_ui_open(false);
+        CANCEL_FLAG.store(false, Ordering::SeqCst);
         TestGuard(g)
     }
 
