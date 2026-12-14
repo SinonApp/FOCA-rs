@@ -10,7 +10,7 @@ Signature data sources:
 * Subdomain takeover fingerprints from can-i-take-over-xyz by EdOverflow and contributors (CC BY 4.0); fields reduced and renamed by FOCA-rs, https://github.com/EdOverflow/can-i-take-over-xyz
 * Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).
 * End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date
-* EPSS scores from FIRST.org (https://www.first.org/epss), 2026-11-26
+* EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-13
 * Secret detection rules from gitleaks, Copyright (c) 2019 Zachary Rice, MIT License, https://github.com/gitleaks/gitleaks
 * This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov
 * Public Suffix List, Mozilla Foundation and contributors, MPL-2.0, https://publicsuffix.org (shipped unmodified)

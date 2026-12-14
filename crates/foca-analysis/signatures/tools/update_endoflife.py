@@ -27,8 +27,8 @@ import sigsrc
 
 NAME = "endoflife"
 REPO = "endoflife-date/endoflife.date"
-COMMIT = "32423d8113b6b6cbef02c167ce18a0934203d0fd"
-SNAPSHOT = "2026-11-27"
+COMMIT = "d9acfbc9e723ecc5e3001b34550727dbd4942df3"
+SNAPSHOT = "2026-12-14"
 OUT = sigsrc.REPO / "crates/foca-recon/data/endoflife.tsv.gz"
 WA = sigsrc.REPO / "crates/foca-recon/data/webappanalyzer.json.gz"
 HAND = sigsrc.REPO / "crates/foca-recon/data/tech.json"

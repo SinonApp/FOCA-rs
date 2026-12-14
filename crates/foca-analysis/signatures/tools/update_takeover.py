@@ -20,7 +20,7 @@ import sigsrc
 
 NAME = "can-i-take-over-xyz"
 REPO = "EdOverflow/can-i-take-over-xyz"
-COMMIT = "5bd4e12837911c8475486f1da922c9b9c706e632"
+COMMIT = "f16132c2e09b6e7339a469139f8997b94bf4a566"
 OUT = sigsrc.REPO / "crates/foca-net/data/takeover.json"
 FILES = ["fingerprints.json", "LICENSE"]
 STATUS = {"Vulnerable": "vulnerable", "Edge case": "edge", "Not vulnerable": "not_vulnerable"}

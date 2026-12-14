@@ -117,7 +117,7 @@
       "notes": "Clean-room Rust implementation of MurmurHash3 x86_32 for Shodan/FOFA favicon hashing."
     },
     {
-      "name": "can-i-take-over-xyz (pinned 5bd4e1283791)",
+      "name": "can-i-take-over-xyz (pinned f16132c2e09b)",
       "category": "Dataset",
       "license": "CC-BY-4.0",
       "url": "https://github.com/EdOverflow/can-i-take-over-xyz",
@@ -131,18 +131,18 @@
       "notes": "Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).. Signature data in `crates/foca-analysis/signatures/email_lists.tsv.gz`."
     },
     {
-      "name": "endoflife (pinned 32423d8113b6)",
+      "name": "endoflife (pinned d9acfbc9e723)",
       "category": "Dataset",
       "license": "MIT",
       "url": "https://github.com/endoflife-date/endoflife.date",
-      "notes": "End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date. Signature data in `crates\\foca-recon\\data\\endoflife.tsv.gz`."
+      "notes": "End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date. Signature data in `crates/foca-recon/data/endoflife.tsv.gz`."
     },
     {
-      "name": "epss (pinned 2026-11-26)",
+      "name": "epss (pinned 2026-12-13)",
       "category": "Dataset",
       "license": "EPSS (attribution requested)",
-      "url": "https://epss.empiricalsecurity.com/epss_scores-2026-11-26.csv.gz",
-      "notes": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-11-26. Signature data in `crates/foca-analysis/signatures/kev_enrich.tsv.gz`."
+      "url": "https://epss.empiricalsecurity.com/epss_scores-2026-12-13.csv.gz",
+      "notes": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-13. Signature data in `crates/foca-analysis/signatures/kev_enrich.tsv.gz`."
     },
     {
       "name": "gitleaks (pinned v8.30.1)",
@@ -152,14 +152,14 @@
       "notes": "Secret detection rules from gitleaks, Copyright (c) 2019 Zachary Rice, MIT License, https://github.com/gitleaks/gitleaks. Signature data in `crates/foca-analysis/signatures/secrets_gitleaks.toml`."
     },
     {
-      "name": "nvd (pinned 2026-11-27)",
+      "name": "nvd (pinned 2026-12-14)",
       "category": "Dataset",
       "license": "Public Domain (U.S. Gov, NVD)",
       "url": "https://nvd.nist.gov/vuln/data-feeds",
-      "notes": "This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov. Signature data in `crates\\foca-analysis\\signatures\\nvd_cve.tsv.gz`."
+      "notes": "This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov. Signature data in `crates/foca-analysis/signatures/nvd_cve.tsv.gz`."
     },
     {
-      "name": "psl (pinned 88b076a1fb2a)",
+      "name": "psl (pinned 52389f110536)",
       "category": "Dataset",
       "license": "MPL-2.0",
       "url": "https://github.com/publicsuffix/list",
@@ -173,7 +173,7 @@
       "notes": "Service and favicon fingerprints from Recog, Copyright (c) 2014-2015, Rapid7, BSD 2-Clause License, https://github.com/rapid7/recog. Signature data in `crates/foca-net/data/recog.tsv.gz`, `crates/foca-recon/data/favicons_md5.tsv`."
     },
     {
-      "name": "retire (pinned da66c52a5a5a)",
+      "name": "retire (pinned 432538543ac1)",
       "category": "Dataset",
       "license": "Apache-2.0",
       "url": "https://github.com/RetireJS/retire.js",
@@ -187,14 +187,14 @@
       "notes": "Organization types and institutional symbols from OpenSanctions rigour, Copyright OpenSanctions, MIT License, https://github.com/opensanctions/rigour.. Signature data in `crates/foca-analysis/signatures/rigour_names.tsv.gz`."
     },
     {
-      "name": "vulnrichment (pinned 2872f0a7d9f8)",
+      "name": "vulnrichment (pinned cd284825a71e)",
       "category": "Dataset",
       "license": "CC0-1.0",
       "url": "https://github.com/cisagov/vulnrichment",
       "notes": "CVSS, CWE and SSVC data from CISA Vulnrichment (CC0-1.0), https://github.com/cisagov/vulnrichment. Signature data in `crates/foca-analysis/signatures/kev_enrich.tsv.gz`."
     },
     {
-      "name": "webappanalyzer (pinned 7dba7bf3e8b4)",
+      "name": "webappanalyzer (pinned 64231c071c49)",
       "category": "Dataset",
       "license": "GPL-3.0",
       "url": "https://github.com/enthec/webappanalyzer",

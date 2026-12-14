@@ -12,7 +12,7 @@ import sigsrc
 
 NAME = "psl"
 REPO = "publicsuffix/list"
-COMMIT = "88b076a1fb2ae58cd2a6959d570f075e04d21867"
+COMMIT = "52389f110536e0a394bb64e93ed532183506f2da"
 OUT = sigsrc.REPO / "crates/foca-net/data/public_suffix_list.dat.gz"
 FILES = ["public_suffix_list.dat", "LICENSE"]
 

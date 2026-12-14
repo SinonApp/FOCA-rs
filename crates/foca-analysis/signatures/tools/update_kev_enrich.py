@@ -29,10 +29,10 @@ import sigsrc
 
 NAME_EPSS = "epss"
 NAME_VR = "vulnrichment"
-EPSS_DATE = "2026-11-26"
+EPSS_DATE = "2026-12-13"
 EPSS_URL = f"https://epss.empiricalsecurity.com/epss_scores-{EPSS_DATE}.csv.gz"
 VR_REPO = "cisagov/vulnrichment"
-VR_COMMIT = "2872f0a7d9f88cc9fa7077d706b57af184674571"
+VR_COMMIT = "cd284825a71e9a3929697b4244e968b394167086"
 KEV = sigsrc.SIG / "kev.tsv.gz"
 OUT = sigsrc.SIG / "kev_enrich.tsv.gz"
 

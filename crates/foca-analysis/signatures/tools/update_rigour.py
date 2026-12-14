@@ -19,7 +19,7 @@ import sigsrc
 
 NAME = "rigour"
 REPO = "opensanctions/rigour"
-COMMIT = "fa59e7deda69118a323d1f6e63ffe1cd33c1a334"
+COMMIT = "d04b19827e362eda7095df8eb3a025511e7c69be"
 OUT = sigsrc.SIG / "rigour_names.tsv.gz"
 
 # Institutional org_domains keys from rigour/symbols.yml safe from personal-name collisions.

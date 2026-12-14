@@ -16,9 +16,9 @@ import sigsrc
 
 NAME = "email_lists"
 FNANDO_REPO = "fnando/email_data"
-FNANDO_COMMIT = "093b91c37fc381e6bf8fd41ab54e2c9f9aa2d1a4"
+FNANDO_COMMIT = "1f6fb952f6f8e3dda141f2a2f45658b7f3707a4a"
 MICROLINK_REPO = "microlinkhq/free-email-domains"
-MICROLINK_COMMIT = "79377bb8c3ce80476dd3f66924d1e5cee6e3b0f5"
+MICROLINK_COMMIT = "bc6aca56c4e97efd587f4a0990d7486e1e0dffc2"
 OUT = sigsrc.SIG / "email_lists.tsv.gz"
 
 # Regional UA/RU/GDPR role mailboxes & legacy webmail aliases not listed upstream.

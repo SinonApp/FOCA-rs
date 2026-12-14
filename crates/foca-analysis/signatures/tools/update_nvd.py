@@ -46,11 +46,11 @@ import urllib.request
 import sigsrc
 
 NAME = "nvd"
-SNAPSHOT = "2026-11-27"
+SNAPSHOT = "2026-12-14"
 FIRST_YEAR = 2002
 LAST_YEAR = 2026
 FEED_URL = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{year}.json.gz"
-EPSS_DATE = "2026-11-26"
+EPSS_DATE = "2026-12-13"
 EPSS_URL = f"https://epss.empiricalsecurity.com/epss_scores-{EPSS_DATE}.csv.gz"
 EOL_REPO = "endoflife-date/endoflife.date"
 EOL_COMMIT = "32423d8113b6b6cbef02c167ce18a0934203d0fd"

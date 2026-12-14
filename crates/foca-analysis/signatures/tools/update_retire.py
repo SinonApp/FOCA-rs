@@ -17,7 +17,7 @@ import sigsrc
 
 NAME = "retire"
 REPO = "RetireJS/retire.js"
-COMMIT = "da66c52a5a5a60f949d19adc04c0bd8ea38a24b9"
+COMMIT = "432538543ac16b1ab3c1d22f89a103d50624a130"
 OUT = sigsrc.REPO / "crates/foca-recon/data/retire.json.gz"
 FILES = ["repository/jsrepository-v4.json", "LICENSE.md", "NOTICE.md"]
 VERSION_RE = r"[0-9][0-9.a-z_\-]+"
