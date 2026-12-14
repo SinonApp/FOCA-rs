@@ -217,7 +217,7 @@ impl Breaker {
         let detail = self.tripped()?;
         if self.only_net() {
             return Some(Trip::Unreachable(format!(
-                "{} сетевых ошибок без ответа HTTP: {}",
+                "Сетевых ошибок без ответа HTTP: {} ({})",
                 self.window.iter().filter(|b| **b == Signal::Net).count(),
                 self.last_net
             )));

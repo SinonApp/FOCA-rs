@@ -609,7 +609,7 @@ mod tests {
                 detail: "HTTP 429".into(),
             },
             StopReason::Unreachable {
-                detail: "5 сетевых ошибок без ответа HTTP: network: connection refused".into(),
+                detail: "Сетевых ошибок без ответа HTTP: 5 (network: connection refused)".into(),
             },
             StopReason::CatchAll {
                 detail: "HTTP 200, ~64 KB".into(),

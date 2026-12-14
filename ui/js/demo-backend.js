@@ -13406,17 +13406,17 @@
     return out;
   }
   // Signature database status, same shape as the core (sigbundle.rs SigStatus). The built-in numbers
-  // match crates/foca-analysis/signatures: kev.tsv.gz header (total 1790, kept 924), 54 KEV product
-  // groups, 54 software + 19 OS signatures, 24 secret rules and the standards.toml mapping.
+  // match crates/foca-analysis/signatures: kev.tsv.gz header (total 1826, kept 932), 54 KEV product
+  // groups, 56 software + 19 OS signatures, 24 secret rules and the standards.toml mapping.
   const DEMO_SIG_FEED =
     "https://github.com/SinonApp/FOCA-rs/releases/download/signatures-v3/signatures-v3.bundle";
   const DEMO_SIG_BUILTIN = {
-    version: "2026.11.20",
-    released: "2026-11-20",
-    total: 1790,
-    used: 924,
+    version: "2026.12.11",
+    released: "2026-12-11",
+    total: 1826,
+    used: 932,
     products: 54,
-    software: 57,
+    software: 56,
     os: 30,
     secrets: 221,
     std_rules: 84,
@@ -13424,29 +13424,29 @@
   };
   // Ingested upstream tables: [id, records, version, license] as `signatures_status.tables` reports.
   const DEMO_SIG_TABLES = [
-    ["webappanalyzer", 7604, "7dba7bf3e8b4", "GPL-3.0-only"],
-    ["endoflife", 2542, "32423d8113b6", "MIT"],
-    ["saas_dns", 147, "7dba7bf3e8b4", "GPL-3.0-only"],
+    ["webappanalyzer", 7614, "64231c071c49", "GPL-3.0-only"],
+    ["endoflife", 2613, "d9acfbc9e723", "MIT"],
+    ["saas_dns", 150, "64231c071c49", "GPL-3.0-only"],
     ["gitleaks", 197, "v8.30.1", "MIT"],
-    ["kev_enrich", 924, "2026-11-26", "FIRST-EPSS-terms"],
-    ["retire", 76, "da66c52a5a5a", "Apache-2.0"],
+    ["kev_enrich", 932, "2026-12-13", "FIRST-EPSS-terms"],
+    ["retire", 78, "432538543ac1", "Apache-2.0"],
     ["recog", 1062, "f1191e24332c", "BSD-2-Clause"],
     ["favicons_md5", 645, "f1191e24332c", "BSD-2-Clause"],
-    ["psl", 10502, "88b076a1fb2a", "MPL-2.0"],
-    ["takeover", 26, "5bd4e1283791", "CC-BY-4.0"],
-    ["nvd_cve", 116918, "2026-11-27", "NVD-public-domain"],
+    ["psl", 10600, "52389f110536", "MPL-2.0"],
+    ["takeover", 26, "f16132c2e09b", "CC-BY-4.0"],
+    ["nvd_cve", 117281, "2026-12-14", "NVD-public-domain"],
   ];
   // Offline NVD CVE table of the build (`signatures_status.nvd`).
   const DEMO_SIG_NVD = {
-    snapshot: "2026-11-27",
-    epss: "2026-11-26",
-    cves: 116918,
+    snapshot: "2026-12-14",
+    epss: "2026-12-13",
+    cves: 117281,
     products: 9265,
-    ranges: 647585,
-    site: 96997,
+    ranges: 648572,
+    site: 97263,
     plugin: 17245,
-    doc: 30508,
-    os: 39443,
+    doc: 30642,
+    os: 39473,
   };
   const DEMO_SIG_FRAMEWORKS = [
     ["owasp", "OWASP Top 10:2025"],
@@ -13512,7 +13512,7 @@
       version: cur ? cur.version : B.version,
       updated_at: cur ? cur.released_at : B.released,
       source: cur ? "bundle" : "builtin",
-      sha256: cur ? cur.sha256 : demoSha256("builtin-kev-2026.11.20"),
+      sha256: cur ? cur.sha256 : demoSha256("builtin-kev-2026.12.11"),
       pubkey_ed25519: "ad790ce1bc10393132f13c767f8e71149ff88605fe35342a76526c20d3daa246",
       signature_valid: true,
       can_rollback: Boolean(cur || db._sigPrev),

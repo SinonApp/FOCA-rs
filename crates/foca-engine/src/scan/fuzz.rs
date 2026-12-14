@@ -1279,7 +1279,7 @@ mod tests {
     fn unreachable_hosts_do_not_count_as_rate_limited() {
         let out = |stop: StopReason| HostOut { stop, docs: vec![] };
         let un = StopReason::Unreachable {
-            detail: "3 сетевых ошибок без ответа HTTP: network".into(),
+            detail: "Сетевых ошибок без ответа HTTP: 3 (network)".into(),
         };
         assert_eq!(stop_status(&un), "stopped");
         assert_eq!(
