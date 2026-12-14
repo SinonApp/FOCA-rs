@@ -1067,5 +1067,7 @@
   "reports.fld_scope": "Скоуп",
   "reports.fld_flags": "Флаги",
   "reports.fld_evidence_secrets": "Доказательства и секреты",
-  "reports.delete_fail": "Не удалось удалить отчёт: "
+  "reports.delete_fail": "Не удалось удалить отчёт: ",
+  "reports.fld_15": "Утечки",
+  "reports.fld_22": "Риск"
 }

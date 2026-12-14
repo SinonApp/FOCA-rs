@@ -1067,5 +1067,7 @@
   "reports.fld_scope": "Скоуп",
   "reports.fld_flags": "Прапорці",
   "reports.fld_evidence_secrets": "Докази та секрети",
-  "reports.delete_fail": "Не вдалося видалити звіт: "
+  "reports.delete_fail": "Не вдалося видалити звіт: ",
+  "reports.fld_15": "Витоки",
+  "reports.fld_22": "Ризик"
 }

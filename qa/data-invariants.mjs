@@ -2414,7 +2414,7 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
       /"documents"/.test(colAll) &&
       !/:\s*"(docs|log)"/.test(colAll) &&
       /export_build\(apiKind\(exp\.o\.kind\)/.test(rp) &&
-      /"SHA-256"|"Выходной IP"|Риск: "scope"|Утечки: "found"/.test(rp) === false,
+      /"Выходной IP"|Риск: "scope"|Утечки: "found"|"SHA-256": "flags"|Источник: "url"/.test(rp) === false,
     "reports.js: export kinds/columns must use the core ids and honest labels",
   );
   const fd = SRC("screens/findings.js");
