@@ -177,6 +177,11 @@ impl Core {
         self.clock.now()
     }
 
+    /// Current time as Unix ms (engine clock).
+    pub(crate) fn now_ms(&self) -> i64 {
+        (self.now().unix_timestamp_nanos() / 1_000_000) as i64
+    }
+
     pub(crate) fn now_iso(&self) -> String {
         crate::util::iso(self.now())
     }
@@ -300,6 +305,10 @@ impl Engine {
             let mut st = lock(&r.st);
             let changed = st.pause_reason.as_deref() != Some(reason);
             st.pause_reason = Some(reason.to_string());
+            if st.paused_since_ms.is_none() {
+                st.paused_since_ms = Some(self.now_ms());
+            }
+            self.persist_run(&st);
             r.pause.send_replace(Some(reason.to_string()));
             changed.then(|| {
                 json!({ "type": "paused", "scan_id": st.scan_id, "project": st.project,
@@ -320,6 +329,10 @@ impl Engine {
             let Some(r) = g.as_ref() else { return false };
             let mut st = lock(&r.st);
             let was = st.pause_reason.take();
+            let now = self.now_ms();
+            st.paused_ms = st.paused_total_ms(now);
+            st.paused_since_ms = None;
+            self.persist_run(&st);
             r.pause.send_replace(None);
             was.map(|w| {
                 json!({ "type": "resumed", "scan_id": st.scan_id, "project": st.project,

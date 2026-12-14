@@ -548,6 +548,13 @@ impl Engine {
             followup: vec![],
             only: sel.as_ref().map(Selection::keys).unwrap_or_default(),
             dorks_pending: 0,
+            // paused time of the interrupted run (auto-resume passes it on)
+            paused_ms: if prev_stop.is_some() {
+                a.get("paused_ms").and_then(Value::as_u64).unwrap_or(0)
+            } else {
+                0
+            },
+            paused_since_ms: None,
         };
         facts::put(
             &lock(&db),
@@ -613,6 +620,8 @@ impl Engine {
             let s = lock(&st);
             json!({ "scan_id": scan_id, "profile": profile_label(prof), "profile_id": prof,
                 "active": active, "egress": s.egress, "targets": s.targets, "resumed": s.resumed, "auto": s.auto,
+                // the engine's start time (kept across resumes) and paused time, for the ETA
+                "started_at": s.started_at, "paused_ms": s.paused_ms,
                 // a narrowed run: the stages it executes (the others are not selected)
                 "stages": sel.as_ref().map(Selection::stage_ids) })
         };

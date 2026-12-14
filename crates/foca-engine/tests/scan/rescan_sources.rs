@@ -218,3 +218,47 @@ async fn custom_profile_without_modules_is_refused() {
         "no scan record"
     );
 }
+
+/// `started` carries the engine's start time; paused time is counted and reported.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn started_event_and_status_carry_start_and_paused_time() {
+    let e = env(0).await;
+    let id = e.project("example.test").await;
+    *e.pause_at.lock().unwrap() = Some("network".into());
+    let r = e
+        .call(
+            "scan_start",
+            json!({ "project": id, "profile": "passive", "sources": ["wayback"] }),
+        )
+        .await;
+    e.wait_paused("network").await;
+    *e.pause_at.lock().unwrap() = None;
+    let started = e
+        .events()
+        .into_iter()
+        .find(|x| x["type"] == "started")
+        .unwrap();
+    assert!(
+        started["started_at"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()),
+        "{started}"
+    );
+    assert_eq!(started["paused_ms"], 0);
+    // the test clock stands still: the open pause is reported by its start, in the clock's zone
+    let st = e.call("scan_status", json!({})).await;
+    assert_eq!(st["scan_id"], r["scan_id"]);
+    assert_eq!(st["paused_since"], st["started_at"], "{st}");
+    assert!(st["paused_ms"].is_u64(), "{st}");
+    // the pause survives a restart: it is written to the run file
+    let run: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(e.dir.path().join("engine_run.json")).unwrap())
+            .unwrap();
+    assert!(run["paused_since_ms"].is_i64(), "{run}");
+    e.call("scan_resume", json!({})).await;
+    let st = e.call("scan_status", json!({})).await;
+    if st["running"] == true {
+        assert!(st["paused_since"].is_null(), "{st}");
+    }
+    e.call("scan_stop", json!({ "reason": "user" })).await;
+}

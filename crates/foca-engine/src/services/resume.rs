@@ -61,6 +61,22 @@ pub(crate) struct RunState {
     pub only: Vec<String>,
     /// Dork groups postponed after captchas everywhere (project total after the search stage).
     pub dorks_pending: usize,
+    /// Time the scan spent paused in closed pauses, ms (also across resumes after a restart).
+    #[serde(default)]
+    pub paused_ms: u64,
+    /// Start of the current pause, Unix time in ms (`None` while running).
+    #[serde(default)]
+    pub paused_since_ms: Option<i64>,
+}
+
+impl RunState {
+    /// Paused time up to `now_ms`, the open pause included.
+    pub(crate) fn paused_total_ms(&self, now_ms: i64) -> u64 {
+        let open = self
+            .paused_since_ms
+            .map_or(0, |t| u64::try_from(now_ms.saturating_sub(t)).unwrap_or(0));
+        self.paused_ms.saturating_add(open)
+    }
 }
 
 /// File name of the running scan state (`Engine::run_file`).
@@ -87,6 +103,10 @@ pub fn interrupted_scan(data_dir: &Path) -> Option<Value> {
         "targets": st.targets,
         "modules": st.modules,
         "limit": st.limit,
+        // the time the app was gone counts as paused: the scan did not run
+        "paused_ms": st.paused_total_ms(
+            (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64
+        ),
     });
     if !st.source_ids.is_empty() {
         a["sources"] = json!(st.source_ids);
@@ -140,6 +160,25 @@ pub fn note_attempt(data_dir: &Path, scan_id: &str, now_ms: i64) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paused_time_counts_closed_and_open_pauses() {
+        let mut st = RunState {
+            paused_ms: 1_500,
+            ..Default::default()
+        };
+        assert_eq!(st.paused_total_ms(10_000), 1_500);
+        st.paused_since_ms = Some(9_000);
+        assert_eq!(st.paused_total_ms(10_000), 2_500);
+        assert_eq!(
+            st.paused_total_ms(8_000),
+            1_500,
+            "a clock step back adds nothing"
+        );
+        // older run files without the fields still load
+        let old: RunState = serde_json::from_str(r#"{"scan_id":"s1","project":"p"}"#).unwrap();
+        assert_eq!((old.paused_ms, old.paused_since_ms), (0, None));
+    }
 
     #[test]
     fn attempts_count_per_scan_within_window() {

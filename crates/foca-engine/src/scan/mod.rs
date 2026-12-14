@@ -744,6 +744,11 @@ impl Core {
             "targets": st.targets, "modules": st.modules, "started_at": st.started_at,
             "resumed": st.resumed, "egress": st.egress, "auto": st.auto,
             "stage_index": st.stage.min(STAGES.len() - 1),
+            // paused time so far (open pause included) and the start of the open pause
+            "paused_ms": st.paused_total_ms(self.now_ms()),
+            "paused_since": st.paused_since_ms.and_then(|ms| {
+                time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok()
+            }).map(|t| crate::util::iso(t.to_offset(self.now().offset()))),
             // source statuses, for a UI reopened after an interface restart that missed the `source` events
             "sources": st.sources,
             // running sub-step of the stage (network: brute force 640/1500, ...)
