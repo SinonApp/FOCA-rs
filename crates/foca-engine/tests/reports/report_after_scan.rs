@@ -357,7 +357,7 @@ async fn report_build_docx_succeeds_and_verifies() {
         )
         .await;
     assert!(stix["name"].as_str().unwrap().contains("_stix_"));
-    assert_eq!(stix["secrets"], false);
+    assert_eq!(stix["secrets"], true, "masking only on request");
     let stix_json: Value =
         serde_json::from_slice(&std::fs::read(stix["path"].as_str().unwrap()).unwrap()).unwrap();
     assert_eq!(stix_json["type"], "bundle");
