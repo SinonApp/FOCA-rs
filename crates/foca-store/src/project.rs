@@ -469,6 +469,23 @@ impl ProjectDb {
         Ok(())
     }
 
+    /// Drops every host path an imported database could carry: document `local_path` values and
+    /// the `pending_wipe:*` lists of a half-finished scan deletion. Called on untrusted files
+    /// before they are published, so a crafted project can never point a wipe at a host file.
+    pub fn strip_untrusted_paths(&self) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "UPDATE documents SET local_path = NULL WHERE local_path IS NOT NULL",
+            [],
+        )?;
+        tx.execute(
+            "DELETE FROM settings WHERE key LIKE 'pending\\_wipe:%' ESCAPE '\\'",
+            [],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Updates `documents.local_path` entries according to `mapping` (old path -> restored path),
     /// clearing any unmapped `local_path` values so imported DBs can never reference arbitrary local files.
     pub fn remap_or_clear_doc_local_paths(

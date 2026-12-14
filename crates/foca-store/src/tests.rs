@@ -1984,3 +1984,93 @@ fn extractor_revision_marks_and_relink() {
     assert_eq!(bd.doc.sha256, "cc");
     assert!(db.finding_states().unwrap().is_empty());
 }
+
+fn crafted_copy(s: &Store, id: &str, dir: &std::path::Path, sql: &str) -> Vec<u8> {
+    let crafted = dir.join("crafted.sqlite");
+    std::fs::copy(s.file_of(id).unwrap(), &crafted).unwrap();
+    {
+        let c = rusqlite::Connection::open(&crafted).unwrap();
+        c.execute_batch("PRAGMA journal_mode=DELETE;").unwrap();
+        c.execute_batch(sql).unwrap();
+    }
+    let bytes = std::fs::read(&crafted).unwrap();
+    std::fs::remove_file(&crafted).unwrap();
+    bytes
+}
+
+#[test]
+fn import_drops_pending_wipe_lists() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let p = new_project(&s);
+    let bytes = crafted_copy(
+        &s,
+        &p.id,
+        tmp.path(),
+        r#"INSERT INTO settings (key, value_json) VALUES ('pending_wipe:s-1', '["/etc/hostname"]');
+           INSERT INTO settings (key, value_json) VALUES ('pending_wipe_note', '1');"#,
+    );
+    let imported = s.import_project_db(&bytes, Some("crafted")).unwrap();
+    let db = s.open_project(&imported.id).unwrap();
+    assert_eq!(db.setting("pending_wipe:s-1").unwrap(), None);
+    assert!(
+        db.setting("pending_wipe_note").unwrap().is_some(),
+        "only wipe lists are removed"
+    );
+}
+
+#[test]
+fn import_rejects_foreign_triggers_before_migrating() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = store(tmp.path());
+    let p = new_project(&s);
+    let bytes = crafted_copy(
+        &s,
+        &p.id,
+        tmp.path(),
+        r#"CREATE TRIGGER keep_paths AFTER UPDATE ON documents BEGIN
+             INSERT OR REPLACE INTO settings (key, value_json) VALUES ('pending_wipe:s-1', '["/etc/hostname"]');
+           END;"#,
+    );
+    let files_before = std::fs::read_dir(tmp.path()).unwrap().count();
+    let e = s.import_project_db(&bytes, Some("crafted")).unwrap_err();
+    assert_eq!(e.code(), "bad_args", "{e}");
+    assert!(e.to_string().contains("keep_paths"), "{e}");
+    assert_eq!(s.list_projects().unwrap().len(), 1);
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), files_before);
+
+    let newer = crafted_copy(&s, &p.id, tmp.path(), "PRAGMA user_version = 100000;");
+    assert!(matches!(
+        s.import_project_db(&newer, None),
+        Err(StoreError::Version { .. })
+    ));
+}
+
+#[test]
+fn confined_wipe_refuses_paths_outside_roots() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("files").join("p1");
+    std::fs::create_dir_all(&root).unwrap();
+    let inside = root.join("doc.pdf");
+    let outside = tmp.path().join("victim.txt");
+    std::fs::write(&inside, b"doc").unwrap();
+    std::fs::write(&outside, b"keep").unwrap();
+    let roots = [root.clone()];
+
+    let err = wipe_file_within(&outside, &roots).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
+    let dotted = root.join("..").join("..").join("victim.txt");
+    assert!(wipe_file_within(&dotted, &roots).is_err());
+    assert!(wipe_file_within(&root, &roots).is_err(), "the root itself");
+    #[cfg(unix)]
+    {
+        let link = root.join("link.pdf");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        assert!(wipe_file_within(&link, &roots).is_err());
+    }
+    assert_eq!(std::fs::read(&outside).unwrap(), b"keep");
+
+    assert!(wipe_file_within(&inside, &roots).unwrap());
+    assert!(!inside.exists());
+    assert!(!wipe_file_within(&inside, &roots).unwrap(), "missing file");
+}

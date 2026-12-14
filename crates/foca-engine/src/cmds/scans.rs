@@ -143,9 +143,16 @@ impl Engine {
             let db = lock(&db_arc);
             self.erase_scan(&db, &sid)?
         };
+        // The list comes from the project file: only files under this project's own data
+        // directories are ever wiped, whatever paths the database holds.
+        let data = &self.inner.cfg.data_dir;
+        let roots = [
+            data.join("files").join(&project),
+            data.join("clean").join(&project),
+        ];
         let mut wiped = 0;
         for f in &files {
-            if foca_store::wipe_file(std::path::Path::new(f)).is_ok() {
+            if let Ok(true) = foca_store::wipe_file_within(std::path::Path::new(f), &roots) {
                 wiped += 1;
             }
         }

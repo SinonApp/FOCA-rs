@@ -151,6 +151,73 @@ pub fn wipe_file(path: &std::path::Path) -> std::io::Result<()> {
     std::fs::remove_file(path)
 }
 
+/// Wipes `path` like [`wipe_file`], but only when it resolves (symlinks followed) to a regular
+/// file strictly inside one of `roots`. Returns `Ok(false)` for a missing file; a path outside
+/// the roots, or one that is not a regular file, is refused with `PermissionDenied` and left
+/// untouched. Paths read from a project database must go through this function.
+pub fn wipe_file_within(path: &Path, roots: &[PathBuf]) -> std::io::Result<bool> {
+    let real = match std::fs::canonicalize(path) {
+        Ok(p) => p,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    let inside = roots.iter().any(|r| {
+        std::fs::canonicalize(r).is_ok_and(|root| real != root && real.starts_with(&root))
+    });
+    if !inside || !std::fs::metadata(&real)?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("{} is outside the project data", path.display()),
+        ));
+    }
+    wipe_file(&real)?;
+    Ok(true)
+}
+
+/// Checks an untrusted project file before anything (migrations included) runs on it: the file
+/// must pass `quick_check`, its schema version must be known, and it must not carry triggers or
+/// views other than the ones this build creates for that version (a foreign trigger would run
+/// during migration or cleanup and could re-insert host paths).
+fn check_untrusted_project(path: &Path) -> Result<()> {
+    let conn = Connection::open(path)?;
+    conn.pragma_update(None, "trusted_schema", "OFF")?;
+    let check: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+    if check != "ok" {
+        return Err(StoreError::Invalid(format!(
+            "файл проекта повреждён: {check}"
+        )));
+    }
+    let version = schema::user_version(&conn)?;
+    let supported = schema::PROJECT_MIGRATIONS.len() as u32;
+    if version > supported {
+        return Err(StoreError::Version {
+            found: version,
+            supported,
+        });
+    }
+    let reference = Connection::open_in_memory()?;
+    schema::migrate_to(&reference, schema::PROJECT_MIGRATIONS, version)?;
+    let code_objects = |c: &Connection| -> Result<std::collections::BTreeSet<(String, String)>> {
+        let mut st = c.prepare(
+            "SELECT name, COALESCE(sql, '') FROM sqlite_master WHERE type IN ('trigger', 'view')",
+        )?;
+        let rows = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(rows)
+    };
+    let expected = code_objects(&reference)?;
+    if let Some((name, _)) = code_objects(&conn)?
+        .into_iter()
+        .find(|o| !expected.contains(o))
+    {
+        return Err(StoreError::Invalid(format!(
+            "файл проекта содержит посторонний объект схемы: {name}"
+        )));
+    }
+    Ok(())
+}
+
 /// Removes a project database together with its WAL/SHM side files, ignoring errors.
 fn remove_project_files(path: &std::path::Path) {
     let _ = std::fs::remove_file(path);
@@ -393,18 +460,28 @@ impl Store {
             .dir
             .join(format!(".import-{}-{nanos}.tmp", std::process::id()));
         std::fs::write(&stage_path, db_bytes)?;
-        let staged_info = match ProjectDb::open(&stage_path, self.clock.clone()) {
-            Ok(db) => {
-                let info = db.info();
-                drop(db);
-                info
-            }
-            Err(e) => {
-                remove_project_files(&stage_path);
-                return Err(e);
-            }
-        };
-        let info = match staged_info {
+        // Everything below runs on the staged copy: the untrusted file is checked before any
+        // migration touches it, then migrated, validated and stripped of host paths, and only
+        // then published under the store directory.
+        let staged = check_untrusted_project(&stage_path)
+            .and_then(|()| ProjectDb::open(&stage_path, self.clock.clone()))
+            .and_then(|db| {
+                let _ = db.scope_get()?;
+                for tbl in [
+                    "documents",
+                    "entities",
+                    "findings",
+                    "reports",
+                    "infra",
+                    "scans",
+                ] {
+                    let sql = format!("SELECT COUNT(*) FROM {tbl}");
+                    let _: i64 = db.conn().query_row(&sql, [], |r| r.get(0))?;
+                }
+                db.strip_untrusted_paths()?;
+                db.info()
+            });
+        let info = match staged {
             Ok(i) => i,
             Err(e) => {
                 remove_project_files(&stage_path);
@@ -431,26 +508,7 @@ impl Store {
         // cannot be summarised must not leave a `projects` row with an empty summary behind,
         // otherwise `list_projects` fails for the whole store.
         let prepared = ProjectDb::open(&dest, self.clock.clone()).and_then(|mut db| {
-            // Validate core tables and scope JSON before publishing the imported project.
-            let _ = db.scope_get()?;
-            for tbl in [
-                "documents",
-                "entities",
-                "findings",
-                "reports",
-                "infra",
-                "scans",
-            ] {
-                let sql = format!("SELECT COUNT(*) FROM {tbl}");
-                let _: i64 = db.conn().query_row(&sql, [], |r| r.get(0))?;
-            }
             db.rewrite_identity(&id, Some(&final_name))?;
-            // Strip untrusted local_path values from imported DBs before publishing the project
-            // so scan_delete or clean operations can never wipe arbitrary host files.
-            db.conn().execute(
-                "UPDATE documents SET local_path = NULL WHERE local_path IS NOT NULL",
-                [],
-            )?;
             db.summary()
         });
         let s = match prepared {

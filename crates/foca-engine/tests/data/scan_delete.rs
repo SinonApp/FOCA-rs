@@ -113,6 +113,47 @@ async fn delete_stopped_scan_erases_its_results() {
     assert_eq!(p[0]["scans"], 0);
 }
 
+/// The wipe list kept in the project file is not trusted: paths outside the project's own data
+/// directories (or symlinks leading there) are left untouched by `scan_delete`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn delete_scan_never_wipes_paths_outside_project_data() {
+    let e = env(0).await;
+    let id = e.project("example.test").await;
+    let sid = e.passive_scan(&id).await["scan_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let outside = tempfile::tempdir().unwrap();
+    let victim = outside.path().join("victim.txt");
+    let near = e.dir.path().join("near.txt");
+    std::fs::write(&victim, b"keep").unwrap();
+    std::fs::write(&near, b"keep").unwrap();
+    let mut list = vec![
+        victim.to_string_lossy().into_owned(),
+        near.to_string_lossy().into_owned(),
+    ];
+    #[cfg(unix)]
+    {
+        let dir = e.dir.path().join("files").join(&id);
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = dir.join("link.pdf");
+        std::os::unix::fs::symlink(&victim, &link).unwrap();
+        list.push(link.to_string_lossy().into_owned());
+    }
+    foca_store::Store::open(e.dir.path())
+        .unwrap()
+        .open_project(&id)
+        .unwrap()
+        .set_setting(&format!("pending_wipe:{sid}"), &json!(list))
+        .unwrap();
+    let out = e
+        .call("scan_delete", json!({ "project": id, "scan_id": sid }))
+        .await;
+    assert_eq!(out["ok"], true, "{out}");
+    assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
+    assert_eq!(std::fs::read(&near).unwrap(), b"keep");
+}
+
 /// A paused running rescan is cancelled and erased: no history record, no run file, no
 /// auto-resume; the earlier scan and its documents stay.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
