@@ -733,11 +733,20 @@ impl Engine {
         let b = self.builder()?;
         let (snap, _) = self.core_snapshot(&id)?;
         let db = self.db(&id)?;
-        let log = lock(&db).requests(None, false)?;
+        let (log, hashes) = {
+            let g = lock(&db);
+            let hashes: std::collections::BTreeMap<u64, String> = g
+                .documents(false)?
+                .into_iter()
+                .filter(|d| !d.doc.sha256.is_empty())
+                .map(|d| (d.doc.id, d.doc.sha256))
+                .collect();
+            (g.requests(None, false)?, hashes)
+        };
         let kind = arg_str(a, "kind").unwrap_or("all");
         let fmt = arg_str(a, "fmt").unwrap_or("csv");
         let opts = a.get("opts").cloned().unwrap_or(json!({}));
-        let x = b.export(&snap, &log, kind, fmt, &opts)?;
+        let x = b.export(&snap, &log, &hashes, kind, fmt, &opts)?;
         let dir = &self.inner.cfg.export_dir;
         std::fs::create_dir_all(dir)?;
         let path = dir.join(&x.file_name);

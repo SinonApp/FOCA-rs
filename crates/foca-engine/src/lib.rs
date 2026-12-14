@@ -277,10 +277,13 @@ pub trait ReportBuilder: Send + Sync {
         opts: &Value,
         now: time::OffsetDateTime,
     ) -> Result<BuiltReport, CmdError>;
+    /// `doc_sha256`: SHA-256 of the stored document files by document id (the `sha256` column
+    /// of document exports).
     fn export(
         &self,
         snap: &foca_core::api::Snapshot,
         log: &[foca_store::RequestLog],
+        doc_sha256: &std::collections::BTreeMap<u64, String>,
         kind: &str,
         fmt: &str,
         opts: &Value,

@@ -34,6 +34,19 @@ async fn report_export_doc_and_photo_files_live_in_data_dir() {
         x["saved_as"],
         format!("Download/FOCA-rs/{}", x["name"].as_str().unwrap())
     );
+    // the document export fills the `sha256` column from the stored files
+    let x = e
+        .call(
+            "export_build",
+            json!({ "project": id, "kind": "documents", "fmt": "csv", "opts": {} }),
+        )
+        .await;
+    let csv = std::fs::read_to_string(x["path"].as_str().unwrap()).unwrap();
+    let hashed = csv.lines().skip(1).any(|l| {
+        l.split(',')
+            .any(|c| c.len() == 64 && c.bytes().all(|b| b.is_ascii_hexdigit()))
+    });
+    assert!(hashed, "{csv}");
     // document
     let s = e.snap(&id).await;
     let d = s["docs"]

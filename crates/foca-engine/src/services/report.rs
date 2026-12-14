@@ -74,6 +74,7 @@ impl ReportBuilder for FocaReport {
         &self,
         snap: &Snapshot,
         log: &[foca_store::RequestLog],
+        doc_sha256: &std::collections::BTreeMap<u64, String>,
         kind: &str,
         fmt: &str,
         opts: &Value,
@@ -82,7 +83,8 @@ impl ReportBuilder for FocaReport {
             .ok_or_else(|| CmdError::new("bad_args", format!("вид экспорта {kind}")))?;
         let f = ExportFormat::from_ui(fmt, opts)
             .ok_or_else(|| CmdError::new("bad_args", format!("формат экспорта {fmt}")))?;
-        let o = ExportOptions::from_ui(opts);
+        let mut o = ExportOptions::from_ui(opts);
+        o.doc_sha256.clone_from(doc_sha256);
         let a = export_with_log(snap, &log_entries(log), k, f, &o);
         Ok(BuiltExport {
             bytes: a.bytes,
