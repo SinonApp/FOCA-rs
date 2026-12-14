@@ -41,6 +41,7 @@ pub fn apply_device(env: &mut Env, ev: &Value) -> bool {
     let b = |k: &str, d: bool| ev.get(k).and_then(Value::as_bool).unwrap_or(d);
     match ev.get("kind").and_then(Value::as_str).unwrap_or("") {
         "net" => {
+            env.net_native = true;
             env.online = b("online", true);
             env.vpn = b("vpn", false);
             env.vpn_net_id = ev.get("vpn_net_id").and_then(Value::as_u64);
@@ -107,11 +108,16 @@ mod tests {
             &json!({ "kind": "power", "battery": 9, "charging": false })
         ));
         assert_eq!(e.battery, Some(9));
+        assert!(
+            !e.net_native,
+            "a power event says nothing about the network monitor"
+        );
         assert!(apply_device(
             &mut e,
             &json!({ "kind": "net", "online": false, "transport": "wifi" })
         ));
         assert_eq!(e.transport, Transport::None);
+        assert!(e.net_native, "the native monitor has reported");
         assert!(!apply_device(&mut e, &json!({ "kind": "service" })));
     }
 

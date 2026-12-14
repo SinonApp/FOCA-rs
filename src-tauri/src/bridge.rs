@@ -843,11 +843,17 @@ impl Bridge {
         let hint = args.get("reason").and_then(Value::as_str);
         let (actions, was_android) = {
             let mut st = lock(&self.policy);
-            let was_android = st.policy.env_reason() == Some("android");
+            let PolicyState {
+                policy,
+                env,
+                settings,
+                ..
+            } = &mut *st;
+            let was_android = policy.env_reason() == Some("android");
             let a = if cmd == "scan_pause" {
-                Ok(st.policy.user_pause(hint))
+                Ok(policy.user_pause(hint, env, settings))
             } else {
-                st.policy.user_resume(hint)
+                policy.user_resume(hint, env, settings)
             };
             (a, was_android)
         };

@@ -60,6 +60,9 @@ pub struct Env {
     pub thermal: u8,
     /// This month's mobile traffic has reached `power.mob_limit` (the engine's counter).
     pub mobile_cap: bool,
+    /// A native network monitor has reported at least once. Without one, the page's own
+    /// `offline` hint is the only network signal the policy gets.
+    pub net_native: bool,
 }
 
 impl Env {
@@ -82,6 +85,7 @@ impl Default for Env {
             charging: false,
             thermal: 0,
             mobile_cap: false,
+            net_native: false,
         }
     }
 }
@@ -141,6 +145,8 @@ pub struct Policy {
     /// once that reason clears, the scan waits for the user (Android limit) instead of resuming
     /// without a service.
     fgs_lost: bool,
+    /// The page reported `offline` and no native network monitor exists to confirm or deny it.
+    page_offline: bool,
 }
 
 impl Policy {
@@ -166,7 +172,8 @@ impl Policy {
     /// Returns what the environment demands as `(reason, stop?)`. Priority: network > tunnel >
     /// battery > overheating > Wi-Fi > monthly mobile data limit.
     pub fn demand(&self, env: &Env, s: &PolicySettings) -> Option<(&'static str, bool)> {
-        if !env.online || env.transport == Transport::None {
+        if !env.online || env.transport == Transport::None || (self.page_offline && !env.net_native)
+        {
             return Some(("offline", false));
         }
         if s.kill_switch && !env.proxy_alive {
@@ -291,10 +298,16 @@ impl Policy {
     }
 
     /// Handles the user pressing Pause. `hint` is a reason from the UI (`offline` on network
-    /// loss); such hints are not user decisions and are managed by the policy itself.
-    pub fn user_pause(&mut self, hint: Option<&str>) -> Vec<Action> {
+    /// loss); such hints are not user decisions and are managed by the policy itself. Without a
+    /// native network monitor the page's `offline` hint is the only network signal, so it pauses
+    /// the scan as an environment reason.
+    pub fn user_pause(&mut self, hint: Option<&str>, env: &Env, s: &PolicySettings) -> Vec<Action> {
         if !self.scanning {
             return vec![Action::Pause("user")];
+        }
+        if hint == Some("offline") && !env.net_native {
+            self.page_offline = true;
+            return self.on_env(env, s);
         }
         if matches!(hint, Some(h) if h != "user") {
             return vec![];
@@ -311,9 +324,18 @@ impl Policy {
     /// # Errors
     ///
     /// Returns the blocking reason if an environment reason is still in effect.
-    pub fn user_resume(&mut self, hint: Option<&str>) -> Result<Vec<Action>, &'static str> {
+    pub fn user_resume(
+        &mut self,
+        hint: Option<&str>,
+        env: &Env,
+        s: &PolicySettings,
+    ) -> Result<Vec<Action>, &'static str> {
         if !self.scanning {
             return Ok(vec![Action::Resume]);
+        }
+        if hint == Some("offline") && !env.net_native {
+            self.page_offline = false;
+            return Ok(self.on_env(env, s));
         }
         if matches!(hint, Some(h) if h != "user") {
             return Ok(vec![]);
@@ -337,6 +359,7 @@ mod tests {
     fn wifi() -> Env {
         Env {
             transport: Transport::Wifi,
+            net_native: true,
             ..Env::default()
         }
     }
@@ -362,14 +385,14 @@ mod tests {
         let s = PolicySettings::default();
         let mut p = Policy::new();
         p.scan_started(false, &wifi(), &s);
-        assert_eq!(p.user_pause(None), vec![Action::Pause("user")]);
+        assert_eq!(p.user_pause(None, &wifi(), &s), vec![Action::Pause("user")]);
         let off = Env {
             online: false,
             ..wifi()
         };
         assert_eq!(p.on_env(&off, &s), vec![Action::Pause("offline")]);
         assert_eq!(p.on_env(&wifi(), &s), vec![Action::Pause("user")]);
-        assert_eq!(p.user_resume(None), Ok(vec![Action::Resume]));
+        assert_eq!(p.user_resume(None, &wifi(), &s), Ok(vec![Action::Resume]));
     }
 
     #[test]
@@ -382,9 +405,9 @@ mod tests {
             ..wifi()
         };
         p.on_env(&off, &s);
-        assert_eq!(p.user_pause(Some("offline")), vec![]);
+        assert_eq!(p.user_pause(Some("offline"), &wifi(), &s), vec![]);
         assert!(!p.user_paused());
-        assert_eq!(p.user_resume(Some("offline")), Ok(vec![]));
+        assert_eq!(p.user_resume(Some("offline"), &wifi(), &s), Ok(vec![]));
         assert_eq!(p.on_env(&wifi(), &s), vec![Action::Resume]);
     }
 
@@ -401,7 +424,7 @@ mod tests {
             ..wifi()
         };
         assert_eq!(p.on_env(&cell, &s), vec![Action::Pause("wifi")]);
-        assert_eq!(p.user_resume(None), Err("wifi"));
+        assert_eq!(p.user_resume(None, &wifi(), &s), Err("wifi"));
         assert_eq!(p.on_env(&wifi(), &s), vec![Action::Resume]);
     }
 
@@ -514,7 +537,47 @@ mod tests {
         p.scan_started(false, &wifi(), &s);
         assert_eq!(p.on_fgs_timeout(), vec![Action::Pause("android")]);
         assert_eq!(p.on_env(&wifi(), &s), vec![]);
-        assert_eq!(p.user_resume(None), Ok(vec![Action::Resume]));
+        assert_eq!(p.user_resume(None, &wifi(), &s), Ok(vec![Action::Resume]));
+    }
+
+    #[test]
+    fn page_offline_hint_pauses_without_native_monitor() {
+        let s = PolicySettings::default();
+        // Desktop or a build without the device monitor: no native network event ever arrived.
+        let page = Env::default();
+        let mut p = Policy::new();
+        p.scan_started(false, &page, &s);
+        assert_eq!(
+            p.user_pause(Some("offline"), &page, &s),
+            vec![Action::Pause("offline")]
+        );
+        assert!(!p.user_paused(), "a network hint is not a user decision");
+        assert_eq!(p.env_reason(), Some("offline"));
+        // A settings change must not lift the page's offline pause.
+        assert_eq!(p.on_env(&page, &s), vec![]);
+        assert_eq!(p.user_resume(None, &page, &s), Err("offline"));
+        assert_eq!(
+            p.user_resume(Some("offline"), &page, &s),
+            Ok(vec![Action::Resume])
+        );
+        assert_eq!(p.env_reason(), None);
+    }
+
+    #[test]
+    fn page_offline_resume_keeps_user_pause() {
+        let s = PolicySettings::default();
+        let page = Env::default();
+        let mut p = Policy::new();
+        p.scan_started(false, &page, &s);
+        assert_eq!(p.user_pause(None, &page, &s), vec![Action::Pause("user")]);
+        assert_eq!(
+            p.user_pause(Some("offline"), &page, &s),
+            vec![Action::Pause("offline")]
+        );
+        assert_eq!(
+            p.user_resume(Some("offline"), &page, &s),
+            Ok(vec![Action::Pause("user")])
+        );
     }
 
     #[test]
@@ -531,7 +594,7 @@ mod tests {
         // The network is back but the service is gone: no silent resume without it.
         assert_eq!(p.on_env(&wifi(), &s), vec![Action::Pause("android")]);
         assert_eq!(p.env_reason(), Some("android"));
-        assert_eq!(p.user_resume(None), Ok(vec![Action::Resume]));
+        assert_eq!(p.user_resume(None, &wifi(), &s), Ok(vec![Action::Resume]));
     }
 
     #[test]
@@ -559,7 +622,7 @@ mod tests {
         };
         assert_eq!(p.on_env(&off, &s), vec![]);
         assert_eq!(p.on_fgs_timeout(), vec![]);
-        assert_eq!(p.user_pause(None), vec![Action::Pause("user")]);
+        assert_eq!(p.user_pause(None, &wifi(), &s), vec![Action::Pause("user")]);
     }
 
     #[test]
@@ -579,7 +642,7 @@ mod tests {
         assert_eq!(p.on_env(&capped, &s), vec![Action::Pause("mobile_cap")]);
         assert_eq!(p.on_env(&capped, &s), vec![]);
         // the user cannot resume over the cap while still on mobile data
-        assert_eq!(p.user_resume(None), Err("mobile_cap"));
+        assert_eq!(p.user_resume(None, &wifi(), &s), Err("mobile_cap"));
         // Wi-Fi: the counter stays reached, but the cap no longer applies
         let wifi_capped = Env {
             mobile_cap: true,
