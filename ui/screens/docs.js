@@ -531,7 +531,9 @@
       )}
       <div class="flabel">${esc(F.t("docs.f_year", "Год создания"))}</div>${group(
         "year",
-        cnt(x => String(x.year))
+        // Documents without a creation date carry no year: they are not a "null" year.
+        cnt(x => (x.year ? String(x.year) : ""))
+          .filter(([k]) => /^\d{4}$/.test(k))
           .sort((a, b) => b[0] - a[0])
           .map(([k, n]) => [k, k, n]),
       )}
@@ -773,7 +775,12 @@
     const i = o.indexOf(+id);
     return i < 0 ? { i: -1, n: o.length } : { i, n: o.length, prev: o[i - 1], next: o[i + 1] };
   };
-  const entityPath = (t, id) => F.dataEntityPath(t, id);
+  // A card link only for entities that exist: an index when the list has it, otherwise the name (the data
+  // cards resolve software, folders and printers by name too), never "-1".
+  const entityPath = (t, id, name) => {
+    if (typeof id === "number") id = id >= 0 ? id : name;
+    return id != null && id !== "" && id !== "-" ? F.dataEntityPath(t, id) : null;
+  };
   const copyB = (txt, label) =>
     `<div class="kva"><button class="ib" data-act="copy:${esc(txt)}"
       aria-label="${esc(F.t("docs.copy_label", { l: label }, "Копировать: {l}"))}">${ic("copy")}</button></div>`;
@@ -864,7 +871,7 @@
       isImg ? F.t("docs.k_sw_device", "ПО / устройство") : F.t("docs.f_sw", "Программа"),
       esc(doc.sw.name) + ` <span class="muted">${esc(doc.sw.ver)}</span>`,
       `${doc.sw.name} ${doc.sw.ver}`,
-      entityPath("software", swI),
+      entityPath("software", swI, doc.sw && doc.sw.name),
     );
     if (isImg)
       return (
@@ -901,11 +908,16 @@
             F.t("docs.k_folder", "Папка"),
             `<span class="mono">${esc(doc.folder)}</span>`,
             doc.folder,
-            entityPath("path", foI),
+            entityPath("path", foI, doc.folder),
           )
         : "") +
       (doc.printer !== "-"
-        ? kvx(F.t("docs.k_printer", "Принтер"), esc(doc.printer), doc.printer, entityPath("printer", prI))
+        ? kvx(
+            F.t("docs.k_printer", "Принтер"),
+            esc(doc.printer),
+            doc.printer,
+            entityPath("printer", prI, doc.printer),
+          )
         : "") +
       kvx(F.t("docs.k_created", "Создан"), esc(doc.created), doc.created) +
       (doc.modified ? kvx(F.t("docs.k_modified", "Изменён"), esc(doc.modified), doc.modified) : "") +
@@ -934,7 +946,12 @@
     const nb = neighbors(doc.id);
     const user = doc.user;
     const people = (F.demoData && F.demoData.people) || demo.users;
-    const fnd = (F.demoFindings || []).filter(f => f.provenance && f.provenance.doc === doc.id);
+    // Findings of this document, including ones built from several documents (rel.docs, provenance.docs).
+    const fnd = (F.demoFindings || []).filter(
+      f =>
+        (f.provenance && (f.provenance.doc === doc.id || (f.provenance.docs || []).includes(doc.id))) ||
+        (f.rel && (f.rel.docs || []).includes(doc.id)),
+    );
     const secs = ((F.demoData && F.demoData.secrets) || []).filter(s => s.doc === doc.id);
     const swI = demo.software.indexOf(doc.sw);
     const prI = demo.printers.findIndex(x => x.name === doc.printer);

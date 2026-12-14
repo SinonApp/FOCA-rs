@@ -270,7 +270,11 @@
                   : `<span class="pill ok">${esc(F.t("toolbox.hibp_clean", { prefix: r.hibp.prefix }, "Не найден · префикс {prefix}"))}</span>`
                 : r.hibp && r.hibp.status === "error"
                   ? esc(r.hibp.error || F.t("toolbox.net_error", "ошибка сети"))
-                  : esc(F.t("toolbox.hibp_local", "Не запрашивался (локально)"))
+                  : r.hibp && r.hibp.status === "timeout"
+                    ? `<span class="pill warn">${esc(F.t("toolbox.hibp_timeout", "Нет ответа HIBP: время ожидания истекло"))}</span>`
+                    : r.hibp && r.hibp.status && r.hibp.status !== "not_requested"
+                      ? esc(r.hibp.error || r.hibp.status)
+                      : esc(F.t("toolbox.hibp_local", "Не запрашивался (локально)"))
             }</div></div>
           </div>
           ${r.detected ? `<div class="banner warn tbx-box">${ic("alert")}<div>${esc(F.t("toolbox.secret_rule", "Совпало правило секретов:"))} <b>${esc(F.ftext ? F.ftext.field(r.detected.title, "secret") : r.detected.title)}</b></div></div>` : ""}

@@ -2480,6 +2480,27 @@ const SRC = f => fs.readFileSync(fileURLToPath(new URL("../ui/" + f, import.meta
     ]) === true,
     "analyzedScans: ScanSnapshot.findings map must count",
   );
+  // Medium screen regressions: year filter, card links, multi-document findings, Infra counters, HIBP
+  // timeout, confidence/surface on the finding card.
+  const docsSrc = SRC("screens/docs.js"),
+    infraSrc = SRC("screens/infra.js"),
+    tbxSrc = SRC("screens/toolbox.js");
+  ok(
+    G,
+    /cnt\(x => \(x\.year \? String\(x\.year\) : ""\)\)\s*\.filter/.test(docsSrc) &&
+      /entityPath = \(t, id, name\)[\s\S]{0,120}id >= 0 \? id : name/.test(docsSrc) &&
+      /provenance\.docs \|\| \[\]\)\.includes\(doc\.id\)/.test(docsSrc),
+    "docs.js: null year chip, /-1 card links or multi-document findings regressed",
+  );
+  ok(
+    G,
+    !/\(data\(\)\.ct\[0\] \|\| \{\}\)\.abandoned/.test(infraSrc) &&
+      /tenant\.filter\(t => t\.exists\)\.length/.test(infraSrc) &&
+      /status === "timeout"/.test(tbxSrc) &&
+      /function confRow/.test(fd),
+    "infra/toolbox/findings: tab counters, HIBP timeout or confidence/surface regressed",
+  );
+
   // DNS contract: the screen's choice also writes net.dns_mode; the kill switch action is selectable.
   const SV = F.state.settings.net;
   SV.dns = "custom";

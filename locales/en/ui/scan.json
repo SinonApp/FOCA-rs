@@ -1037,5 +1037,6 @@
   "scan.retry_failed_busy": "Another scan is running: wait for it to finish",
   "scan.retry_failed_none": "No failed sources to retry",
   "launch.mods_empty": "Select at least one module for the custom profile",
-  "wordlists.del_title": "Delete wordlist \"{name}\"?"
+  "wordlists.del_title": "Delete wordlist \"{name}\"?",
+  "toolbox.hibp_timeout": "No answer from HIBP: timed out"
 }

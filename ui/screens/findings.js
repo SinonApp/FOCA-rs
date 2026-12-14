@@ -1109,6 +1109,28 @@
   }
   F.findingSuccessor = successorOf;
   const goneTitle = id => (F.findingTitles && F.findingTitles[id]) || seenTitles[seenKey(id)] || null;
+  // Confidence and attack surface feed the risk score, so the card shows them (older cores send neither).
+  const CONF = () => ({
+    confirmed: [F.t("findings.conf_confirmed", "подтверждено"), "ok"],
+    likely: [F.t("findings.conf_likely", "вероятно"), "warn"],
+    heuristic: [F.t("findings.conf_heuristic", "эвристика"), "mute"],
+  });
+  const SURF = () => ({
+    server: F.t("findings.surf_server", "сервер организации"),
+    workstation: F.t("findings.surf_workstation", "рабочие станции"),
+    dns: F.t("findings.surf_dns", "DNS"),
+    cloud: F.t("findings.surf_cloud", "облако"),
+    document: F.t("findings.surf_document", "документы"),
+  });
+  function confRow(f) {
+    const c = f.confidence && CONF()[f.confidence];
+    const sf = f.surface ? SURF()[f.surface] || f.surface : "";
+    if (!c && !sf) return "";
+    const v = [c ? `<span class="pill ${c[1]}">${esc(c[0])}</span>` : "", sf ? esc(sf) : ""]
+      .filter(Boolean)
+      .join(" · ");
+    return `<div class="kvr" title="${esc(F.t("findings.conf_hint", "Учитывается в оценке риска"))}"><div class="k">${esc(F.t("findings.confidence", "Достоверность · поверхность"))}</div><div class="v">${v}</div></div>`;
+  }
   // CVSS as the core reports it: the version label comes from the data, a band estimate is marked "≈".
   function cvssBadge(f) {
     const v = Number(f.cvss);
@@ -1259,7 +1281,7 @@
         ${stdChips(finding)}
       </div>
 
-      <div class="kv fd-kv">${hostRow}${kv(F.t("findings.category", "Категория"), esc(CAT[finding.category] || finding.category))}${kv(F.t("findings.source", "Источник"), esc(finding.source))}${kv(F.t("findings.detected", "Обнаружено"), esc(pv.time))}</div>
+      <div class="kv fd-kv">${hostRow}${kv(F.t("findings.category", "Категория"), esc(CAT[finding.category] || finding.category))}${confRow(finding)}${kv(F.t("findings.source", "Источник"), esc(finding.source))}${kv(F.t("findings.detected", "Обнаружено"), esc(pv.time))}</div>
 
       ${ui.secH(F.t("findings.description", "Описание"))}
       <div class="card pad fd-text">${esc(finding.description)}</div>

@@ -1156,5 +1156,15 @@
   "findings.cvss_est_short": "estimate",
   "findings.kev_hint": "Listed in CISA KEV: exploited in the wild",
   "findings.sev_overridden": "Set manually",
-  "findings.sev_overridden_hint": "Severity was set manually: re-analysis does not change it"
+  "findings.sev_overridden_hint": "Severity was set manually: re-analysis does not change it",
+  "findings.conf_confirmed": "confirmed",
+  "findings.conf_likely": "likely",
+  "findings.conf_heuristic": "heuristic",
+  "findings.surf_server": "organisation server",
+  "findings.surf_workstation": "workstations",
+  "findings.surf_dns": "DNS",
+  "findings.surf_cloud": "cloud",
+  "findings.surf_document": "documents",
+  "findings.conf_hint": "Counts towards the risk score",
+  "findings.confidence": "Confidence · surface"
 }

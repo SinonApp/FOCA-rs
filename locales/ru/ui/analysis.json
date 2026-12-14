@@ -1156,5 +1156,15 @@
   "findings.cvss_est_short": "оценка",
   "findings.kev_hint": "Есть в каталоге CISA KEV: эксплуатируется в атаках",
   "findings.sev_overridden": "Изменено вручную",
-  "findings.sev_overridden_hint": "Важность изменена вручную: повторный анализ её не меняет"
+  "findings.sev_overridden_hint": "Важность изменена вручную: повторный анализ её не меняет",
+  "findings.conf_confirmed": "подтверждено",
+  "findings.conf_likely": "вероятно",
+  "findings.conf_heuristic": "эвристика",
+  "findings.surf_server": "сервер организации",
+  "findings.surf_workstation": "рабочие станции",
+  "findings.surf_dns": "DNS",
+  "findings.surf_cloud": "облако",
+  "findings.surf_document": "документы",
+  "findings.conf_hint": "Учитывается в оценке риска",
+  "findings.confidence": "Достоверность · поверхность"
 }

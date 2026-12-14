@@ -558,15 +558,25 @@
     return `<p class="fhint if-enum">${ic("search")}${parts.join("<br>")}</p>`;
   }
 
+  // Tab counters count exactly the rows their segment shows (segCerts, segMail, segSaas).
   const counts = {
-    certs: () => data().cert.length + ((data().ct[0] || {}).abandoned || []).length,
+    certs: () => {
+      const d = data();
+      return d.cert.length + d.ct.flatMap(ct => (ct && ct.abandoned) || []).length;
+    },
     mailpol: () => data().mail_policy.length,
-    saas: () =>
-      data().saas.reduce((a, s) => a + (s.hits || []).length, 0) +
-      data().tenant.length +
-      (F.db.hosts || []).filter(h => h.cdn).length +
-      data().origin.length +
-      data().oos.length,
+    saas: () => {
+      const d = data();
+      const services = new Set();
+      d.saas.forEach(s => (s.hits || []).forEach(h => services.add(`${h.category || "other"}\u0000${h.id}`)));
+      return (
+        services.size +
+        d.tenant.filter(t => t.exists).length +
+        (F.db.hosts || []).filter(h => h.cdn).length +
+        d.origin.reduce((a, o) => a + (o.candidates || []).length, 0) +
+        d.oos.length
+      );
+    },
   };
 
   F.infra = {

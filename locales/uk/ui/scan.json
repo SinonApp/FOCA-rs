@@ -1037,5 +1037,6 @@
   "scan.retry_failed_busy": "Триває інший скан: дочекайтеся завершення",
   "scan.retry_failed_none": "Немає невдалих джерел для повтору",
   "launch.mods_empty": "Виберіть принаймні один модуль для користувацького профілю",
-  "wordlists.del_title": "Видалити словник «{name}»?"
+  "wordlists.del_title": "Видалити словник «{name}»?",
+  "toolbox.hibp_timeout": "Немає відповіді HIBP: час очікування сплив"
 }

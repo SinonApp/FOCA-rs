@@ -1037,5 +1037,6 @@
   "scan.retry_failed_busy": "Идёт другой скан: дождитесь завершения",
   "scan.retry_failed_none": "Нет упавших источников для повтора",
   "launch.mods_empty": "Выберите хотя бы один модуль для пользовательского профиля",
-  "wordlists.del_title": "Удалить словарь «{name}»?"
+  "wordlists.del_title": "Удалить словарь «{name}»?",
+  "toolbox.hibp_timeout": "Нет ответа HIBP: время ожидания истекло"
 }
