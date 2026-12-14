@@ -648,7 +648,7 @@ fn group_ct_abandoned(a: &mut Analysis, prev: &PrevState, now: &str) {
             if detail.is_empty() {
                 f.host.clone()
             } else {
-                format!("{} — {detail}", f.host)
+                format!("{}: {detail}", f.host)
             }
         })
         .collect();
