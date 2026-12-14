@@ -221,7 +221,7 @@ object PickLogic {
 
   /** Running file count and size budget of one pick. `admit` returns `null` when the file fits or
    *  the reason it is skipped. */
-  class Budget(private val maxFiles: Int = MAX_FILES, private val maxBytes: Long = MAX_BYTES) {
+  class Budget(private val maxFiles: Int = MAX_FILES, private val maxBytes: Long = MAX_BYTES, private val maxFile: Long = MAX_FILE) {
     var files = 0
       private set
     var bytes = 0L
@@ -230,12 +230,12 @@ object PickLogic {
       private set
 
     /** Bytes still available for the next file (capped by the per-file limit). */
-    fun room(): Long = minOf(MAX_FILE, maxBytes - bytes)
+    fun room(): Long = minOf(maxFile, maxBytes - bytes)
 
     fun admit(size: Long): String? {
       val reason = when {
         files >= maxFiles -> "too_many_files"
-        size > MAX_FILE -> "file_too_large"
+        size > maxFile -> "file_too_large"
         size >= 0 && bytes + size > maxBytes -> "total_too_large"
         else -> null
       }

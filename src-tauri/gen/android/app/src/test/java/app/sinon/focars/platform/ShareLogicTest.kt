@@ -58,4 +58,14 @@ class ShareLogicTest {
     assertTrue(ShareLogic.stale("in-${now + 3_600_000}", now))
     assertTrue(ShareLogic.stale("junk", now))
   }
+
+  @Test fun sharedFilesHaveASmallerBudgetThanPicks() {
+    val b = PickLogic.Budget(ShareLogic.MAX_FILES, ShareLogic.SHARE_TOTAL, ShareLogic.SHARE_FILE)
+    assertEquals("file_too_large", b.admit(ShareLogic.SHARE_FILE + 1))
+    assertEquals(ShareLogic.SHARE_FILE, b.room())
+    b.add(ShareLogic.SHARE_FILE)
+    b.add(ShareLogic.SHARE_FILE)
+    assertEquals("total_too_large", b.admit(1))
+    assertTrue(ShareLogic.SHARE_TOTAL < ShareLogic.MAX_TOTAL)
+  }
 }

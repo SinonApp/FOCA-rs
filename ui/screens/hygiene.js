@@ -175,9 +175,11 @@
     back: null,
     showAll: false,
     shared: [],
+    offer: [],
     rep: {},
     pending: false,
   });
+  H.offer = H.offer || [];
 
   // Grades of project documents (hygiene_get { ids }), cached per project + ids, dropped on data changes.
   const CACHE = new Map();
@@ -413,6 +415,8 @@
     nav: false,
     hideMini: true,
     render: () => {
+      const offer = H.offer.length ? offerHtml() : "";
+      if (!H.shared.length && offer) return offer;
       if (!H.shared.length)
         return ui.empty({
           icon: "share",
@@ -425,7 +429,7 @@
       const reps = H.shared.map(sharedRep);
       const ready = reps.filter(r => r && !r.error);
       const signed = ready.some(r => (r.issues || []).some(i => i.code === "signed"));
-      return `<div class="card pad hy-sum">${ic("shield")}<span>${esc(F.t("hygiene.shared_note", "Файлы проверяются на устройстве и никуда не отправляются. Проект не создаётся."))}</span></div>
+      return `${offer}<div class="card pad hy-sum">${ic("shield")}<span>${esc(F.t("hygiene.shared_note", "Файлы проверяются на устройстве и никуда не отправляются. Проект не создаётся."))}</span></div>
         ${H.skipped ? `<div class="banner info">${ic("info")}<div>${esc(F.t("hygiene.skipped", { n: H.skipped }, "Пропущено файлов: {n} (не документ, больше лимита или слишком много файлов)."))}</div></div>` : ""}
         ${H.shared
           .map((f, i) => {
@@ -441,6 +445,25 @@
         ${F.helpBtn ? `<div class="btnrow">${F.helpBtn("share-target", F.t("hygiene.help_share", "Поделиться в FOCA-rs"))}</div>` : ""}`;
     },
   });
+  // Files another app shared are only listed until the user agrees to check them: nothing is parsed
+  // before that, so a share sent in the background cannot make the app open a file on its own.
+  function offerHtml() {
+    const mb = n => F.t("hygiene.share_size", { mb: (Math.max(0, +n || 0) / 1048576).toFixed(1) }, "{mb} МБ");
+    return `<div class="card pad hy-offer"><b>${esc(F.t("hygiene.share_offer_title", { n: H.offer.length }, "Получено файлов из другого приложения: {n}"))}</b>
+      <div class="sub">${esc(F.t("hygiene.share_offer_text", "Проверить их на устройстве? До подтверждения файлы не открываются."))}</div>
+      <ul class="hy-offer-list">${H.offer.map(f => `<li><span class="hy-fn">${esc(f.name)}</span> <span class="sub">${esc(mb(f.size))}</span></li>`).join("")}</ul>
+      <div class="btnrow"><button class="btn primary" data-act="hy-sh-accept">${ic("shield")}${esc(F.t("hygiene.share_offer_accept", "Проверить"))}</button><button class="btn" data-act="hy-sh-discard">${esc(F.t("hygiene.share_offer_discard", "Отклонить"))}</button></div></div>`;
+  }
+  F.actions["hy-sh-accept"] = () => {
+    const known = new Set(H.shared.map(f => f.path));
+    H.shared = H.shared.concat(H.offer.filter(f => !known.has(f.path)));
+    H.offer = [];
+    F.render(true);
+  };
+  F.actions["hy-sh-discard"] = () => {
+    H.offer = [];
+    F.render(true);
+  };
   F.actions["hy-sh-clean"] = arg => {
     const list =
       arg === "all"
@@ -476,9 +499,10 @@
   function receive(r) {
     const files = (r && r.files) || [];
     if (!files.length) return;
-    H.shared = files;
-    H.skipped = (r && r.skipped) || 0;
-    H.rep = {};
+    // A new batch joins the queue (earlier files stay listed) and waits for confirmation.
+    const known = new Set(H.shared.concat(H.offer).map(f => f.path));
+    H.offer = H.offer.concat(files.filter(f => f && f.path && !known.has(f.path)));
+    H.skipped = (H.skipped || 0) + ((r && r.skipped) || 0);
     if (BLOCKING.includes(F.current && F.current())) H.pending = true;
     else F.go("/shared");
   }

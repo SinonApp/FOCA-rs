@@ -8,7 +8,14 @@ package app.sinon.focars.platform
  */
 object ShareLogic {
   const val MAX_FILES = 20
+  /** Budget of one user pick (the system picker, the user chose the files). */
   const val MAX_TOTAL = 256L * 1024 * 1024
+  /**
+   * Budget of files pushed in by another app ("Share → FOCA-rs"): the copy starts without the user's
+   * confirmation, so it is kept small; the UI opens nothing before the user agrees.
+   */
+  const val SHARE_FILE = 50L * 1024 * 1024
+  const val SHARE_TOTAL = 100L * 1024 * 1024
   /** Copies older than this are removed before a new batch is stored. */
   const val KEEP_MS = 6L * 60 * 60 * 1000
 

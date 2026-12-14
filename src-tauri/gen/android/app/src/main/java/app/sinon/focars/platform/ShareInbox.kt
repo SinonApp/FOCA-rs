@@ -16,10 +16,11 @@ import java.io.File
  * The share intent reaches the exported LauncherActivity, which forwards it (with the read grant) to
  * MainActivity; MainActivity calls [take] in onCreate (cold start) and onNewIntent (app already open).
  * The content URIs are copied in a background thread into `files/shared_in/in-<time>/` with the limits
- * of [ShareLogic] (documents only, count and size caps, flat names without the source path); `file://`
+ * of [ShareLogic] (documents only, count and smaller share size caps, flat names without the source path); `file://`
  * URIs are refused, so another app cannot point us at our own private files. The batch waits in memory
  * until the UI asks for it (`platform_shared_files` → [drain]); a "shared" event on [FocaBus] tells an
- * open UI to ask now. The UI checks and cleans the copies locally: no project, no network.
+ * open UI to ask now. New batches are queued behind earlier ones, never replace them. The UI lists the
+ * files and opens them only after the user confirms; checks and cleaning stay local (no project, no network).
  */
 object ShareInbox {
   private val lock = Any()
@@ -91,7 +92,7 @@ object ShareInbox {
       val now = System.currentTimeMillis()
       root.listFiles()?.forEach { if (ShareLogic.stale(it.name, now)) it.deleteRecursively() }
       val dir = File(root, "in-$now").apply { mkdirs() }
-      val budget = PickLogic.Budget(ShareLogic.MAX_FILES, ShareLogic.MAX_TOTAL)
+      val budget = PickLogic.Budget(ShareLogic.MAX_FILES, ShareLogic.SHARE_TOTAL, ShareLogic.SHARE_FILE)
       val taken = HashSet<String>()
       val arr = JSArray()
       var skipped = 0
