@@ -163,7 +163,11 @@ export default async (page, { out, W, prep }) => {
   ok("UX16: disabling kill switch, sheet with hold, value unchanged", await ev(() => !!document.querySelector('.sheet.show [data-hold^="st-net-off:net.kill"]') && FOCA.db.settings.net.kill_switch === true));
   await shot("07_kill_confirm");
   await ev(() => FOCA.closeSheet());
-  ok('logic #35: "Частный DNS" text is technically accurate', /только на системный резолвер/.test(await txt()) && /53/.test(await txt()));
+  // The Private DNS note follows the resolver in use: ignored behind the proxy (DoH inside it), ignored for
+  // custom servers, used by the Android system resolver otherwise; AXFR/NS queries always go over port 53.
+  const dnsNote = await ev(() => { const n = FOCA.db.settings.net; return { proxy: !!n.proxy_on, dns: n.dns, t: (document.querySelector(".st-dnsw") || {}).textContent || "" }; });
+  const dnsWant = dnsNote.dns === "custom" ? /не используется: имена разрешают указанные вами серверы/ : dnsNote.proxy ? /не используется, пока включён прокси/ : /обычные запросы имён идут через него/;
+  ok('logic #35: "Частный DNS" text is technically accurate', dnsWant.test(dnsNote.t) && /TCP\/UDP 53/.test(dnsNote.t), JSON.stringify(dnsNote));
   await go("/settings/security");
   ok("auto-delete: by last scan, no contract", /после последнего скана/.test(await txt()) && !/оговор/.test(await txt()));
   await go("/settings/keys"); await click('[data-act="st-key:brave"]'); await click('[data-act="st-keye"]');
