@@ -223,9 +223,14 @@ export default async (page, { W, fsc, theme, out, prep }) => {
     "reference case is not among recent projects",
     !(await ev(id => !!document.querySelector(`.pj-list:not(.pj-ref) [data-pj="${id}"]`), refId)),
   );
+  // Reference cases have no list section of their own any more: the projects screen reaches them through
+  // the "Open reference case" row, which finds the imported case (checked below).
   ok(
-    "reference case still reachable in its own section",
-    await ev(id => !!document.querySelector(`.pj-ref [data-pj="${id}"]`), refId),
+    "reference case reachable from the Open reference case row, no separate section",
+    await ev(
+      id => !document.querySelector(`.page [data-pj="${id}"]`) && !!document.querySelector('.pj-offline [data-act="demo-case"]'),
+      refId,
+    ),
   );
   ok(
     "recent projects still listed",
