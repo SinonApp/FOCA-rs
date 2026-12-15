@@ -1,9 +1,12 @@
 // Custom report logo (demo backend): choose a picture in the report builder through the file
 // chooser, the WebView downscales it to 512 px and the thumbnail shows name and size; the preview
-// header and title page show the image; an SVG is refused; the logo survives a reload; "Remove"
-// brings the initials back.
+// asks the core for the logo and the core's DOCX outline reports it; an SVG is refused; the logo survives
+// a reload; "Remove" brings the initials back. The preview is rendered by the core (Reports v2): where
+// the logo goes in each format (cover, page headers, DOCX above the title, initials fallback) is checked
+// by crates/foca-report/tests/logo.rs; these steps check the request and the core's answer.
 // qa/shoot.sh --routes none --out /tmp/x --steps $PWD/qa/scenarios/report-logo/steps.mjs [--w 360 --theme light --fs 2]
 import zlib from "zlib";
+import { previewState } from "../../report-preview.mjs";
 
 // A real RGB PNG (stripes), so the WebView can decode and redraw it.
 function png(w, h) {
@@ -124,31 +127,33 @@ export default async (page, { W, fsc, theme, out, prep, go }) => {
   r = await row();
   ok("logo kept after reload", r && r.img && /acme-logo\.png/.test(r.sub), r);
 
-  // preview: the image in every sheet header and on the title page
+  // preview: the screen asks the core for the logo; the core's HTML is shown and its DOCX outline has it
+  const docxPreview = async () => {
+    await ev(() => FOCA.actions["rp-pv-fmt"]("docx"));
+    const d = await previewState(page);
+    const tags = await ev(() => [...document.querySelectorAll(".rp-docx-meta .tag")].map(t => t.textContent));
+    return { logo: d.docx && d.docx.has_logo, tag: tags.includes("Логотип"), fmt: d.data && d.data.fmt };
+  };
   await ev(() => FOCA.actions["rp-preview"]());
-  await wait(900);
-  const pv = await ev(() => ({
-    sheets: document.querySelectorAll(".rp-paper").length,
-    heads: [...document.querySelectorAll(".rp-ph img.rp-plogo")].filter(i => i.naturalWidth > 0).length,
-    title: !!document.querySelector(".rp-title img.rp-tlogo"),
-    initials: document.querySelectorAll("i.rp-plogo").length,
-  }));
-  ok("preview: logo image in every header", pv.sheets > 1 && pv.heads === pv.sheets, pv);
-  ok("preview: logo on the title page, no initials", pv.title && pv.initials === 0, pv);
+  let pv = await previewState(page);
+  ok("preview: logo requested from the core, its HTML shown", pv.opts && pv.opts.logo === true && pv.shown, pv.opts && { logo: pv.opts.logo, shown: pv.shown });
+  let dx = await docxPreview();
+  ok("preview: the core's DOCX outline carries the logo", dx.fmt === "docx" && dx.logo === true && dx.tag, dx);
   await shot("2_preview");
 
-  // the logo option off: no logo anywhere in the preview
+  // the logo option off: the request has no logo and neither has the core's answer
   await nav("/p/report-new");
   await ev(() => FOCA.actions["rp-logo"]());
   await wait(300);
   await ev(() => FOCA.actions["rp-preview"]());
-  await wait(700);
-  ok("option off: no logo in the preview", await ev(() => !document.querySelector(".rp-plogo, .rp-tlogo")));
+  pv = await previewState(page);
+  dx = await docxPreview();
+  ok("option off: no logo requested, none in the DOCX outline", pv.opts && pv.opts.logo === false && dx.logo === false && !dx.tag, { logo: pv.opts && pv.opts.logo, dx });
   await nav("/p/report-new");
   await ev(() => FOCA.actions["rp-logo"]());
   await wait(300);
 
-  // remove: initials come back in the builder and in the preview
+  // remove: initials come back in the builder; the core has no image to put in the report any more
   await page.fill("#rp-company", "Cyber Audit LLC");
   await wait(300);
   await ev(() => FOCA.actions["rp-logo-del"]());
@@ -158,12 +163,13 @@ export default async (page, { W, fsc, theme, out, prep, go }) => {
   ok("removed from the store", (await ev(() => FOCA_DEMO_BACKEND.invokeSync("report_logo_get", {}).logo)) === null);
   await shot("3_removed");
   await ev(() => FOCA.actions["rp-preview"]());
-  await wait(700);
-  const pv2 = await ev(() => ({
-    img: document.querySelectorAll("img.rp-plogo, img.rp-tlogo").length,
-    initials: document.querySelectorAll("i.rp-plogo").length,
-  }));
-  ok("preview after removal: initials fallback", pv2.img === 0 && pv2.initials > 0, pv2);
+  pv = await previewState(page);
+  dx = await docxPreview();
+  ok(
+    "preview after removal: logo option and company sent, no image in the core's answer (initials fallback)",
+    pv.opts && pv.opts.logo === true && pv.opts.company === "Cyber Audit LLC" && dx.logo === false && !dx.tag,
+    { opts: pv.opts && { logo: pv.opts.logo, company: pv.opts.company }, dx },
+  );
   // leave the demo executor as it was
   await nav("/p/report-new");
   await page.fill("#rp-company", "");
