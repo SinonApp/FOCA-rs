@@ -1,5 +1,6 @@
 // Regression evidence (findings, search, reports, data, settings, v2) plus a pass over ALL projects.
 // Run: qa/shoot.sh --routes "/p/overview" --out qa/scenarios/regression-screens --steps $PWD/qa/scenarios/regression-screens/fix.mjs
+import { previewState } from "../../report-preview.mjs";
 export default async (page, { out, W, prep }) => {
   const res = []; const ok = (name, cond, info = "") => res.push({ name, ok: !!cond, info: cond ? "" : String(info).slice(0, 300) });
   const shot = async n => { await page.waitForTimeout(300); await page.screenshot({ path: `${out}/fix_${n}_${W}.png` }); };
@@ -57,15 +58,20 @@ export default async (page, { out, W, prep }) => {
   await click('[data-act="rp-d:lang:UA"]');
   await click('[data-act="rp-d:tpl:full"]'); await click('[data-act="rp-picked"]'); await click('[data-act="rp-conf"]'); await click('[data-act="rp-d:minSev:all"]');
   await click('[data-act="rp-preview"]');
-  const pv = await txt();
-  ok("logic #32: no null/undefined/NaN in preview", !/undefined|null|NaN/.test(pv), pv.slice(0, 200));
+  // Reports v2: the core renders the preview from the builder's request and the screen shows its HTML.
+  // Report texts (risk caption "за знахідками звіту: N", the "Виправлено" section) are pinned by the
+  // foca-report tests and goldens; here the request, the core's selection and the shown frame.
+  const pvs = await previewState(page);
+  const pv = pvs.frameText + " " + pvs.info;
+  ok("logic #32: no null/undefined/NaN in preview", pvs.shown && !/undefined|null|NaN/.test(pv), pv.slice(0, 200));
   // Report risk (API.md, Report.result) is computed over the included findings (same rule as FOCA_RULES.riskScore), not the project risk.
-  const rk = await ev(() => { const d = FOCA.state.reports.d; const list = FOCA.sel.reportFindings({ confirmed: d.confirmed, min_sev: d.minSev, picked_only: d.pickedOnly, picked: d.picked || undefined }).main; const score = FOCA.rules.riskScore(list); return { score, level: FOCA.rules.riskLevel(score), n: list.length, project: FOCA.sel.risk().score }; });
-  const lvl = { high: "Високий", mid: "Середній", low: "Низький" }[rk.level];
-  ok('logic #9/N13: preview risk, by report findings, level caption and "за знахідками звіту: N"', pv.includes(rk.score + "/100") && pv.includes(lvl) && pv.includes(`за знахідками звіту: ${rk.n}`), JSON.stringify(rk));
+  const rk = await ev(() => { const d = FOCA.state.reports.d; const list = FOCA.sel.reportFindings({ confirmed: d.confirmed, min_sev: d.minSev, picked_only: d.pickedOnly, picked: d.picked || undefined }).main; const score = FOCA.rules.riskScore(list); return { score, level: FOCA.rules.riskLevel(score), n: list.length, ids: list.map(f => f.id), project: FOCA.sel.risk().score }; });
+  const res = pvs.data && pvs.data.result;
+  ok('logic #9/N13: preview risk over the report findings (UA request, core result, shown in the frame)', pvs.opts.lang === "UA" && res && res.risk === rk.score && res.risk_level === rk.level && res.total === rk.n && JSON.stringify([...res.finding_ids].sort((a, b) => a - b)) === JSON.stringify([...rk.ids].sort((a, b) => a - b)) && pvs.frameText.includes(rk.score + "/100"), JSON.stringify({ rk, res: res && { risk: res.risk, level: res.risk_level, total: res.total } }));
   const top = await ev(() => FOCA.sel.reportFindings({ confirmed: true, min_sev: "all" }).main.slice(0, 1).map(f => f.title)[0]);
   ok("logic #32: summary names the top findings of the selection", top && pv.includes(top), top);
-  ok("logic #33: fixed ones, separate section", /Виправлено/.test(pv));
+  const fixedIds = await ev(() => FOCA.db.findings.filter(f => f.status === "fixed").map(f => f.id));
+  ok("logic #33: fixed ones, separate section", pvs.opts.sections.fixed !== false && fixedIds.length > 0 && fixedIds.every(id => res.fixed_ids.includes(id) && !res.finding_ids.includes(id)), JSON.stringify({ fixedIds, fixed: res && res.fixed_ids }));
   await shot("04_preview");
   // A report preview from history uses that report's parameters.
   await go("/p/reports"); await click('[data-act="rp-open:1"]');
