@@ -87,6 +87,8 @@ Hotfix release (versionCode 2000012): security and bug fixes found by a full aud
 - SARIF `partialFingerprints` are strings. CSV and JSON reports fall back to the finding's source document.
 - httpx and nuclei target lists: an excluded name also blocks its subdomains, a parent name that is only outside the scope no longer hides in-scope hosts, and a project without targets lists only hosts the scan placed in scope.
 - The e-mail count, the copy action and the e-mail dictionary export use the same list, without role mailboxes.
+- Opening a report from the history previews its saved file again, as it was built. Since 2.0.0-beta.5 the preview re-rendered today's data under the "snapshot" label, so triage after the build changed it. `report_preview` takes `report: <id>` for this.
+- Deleting a wordlist in Settings → Wordlists asks for confirmation instead of failing with an error.
 
 #### Android
 
