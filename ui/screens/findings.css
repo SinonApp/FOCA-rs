@@ -932,11 +932,18 @@ html.fs-lg .fd-foot .fd-foot-row .btn {
 .fd-rule-bulk-h {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 8px;
   font-size: 0.85rem;
   color: var(--text-2);
+}
+/* The rule code is one unbreakable token: at large font scales it wraps to its own line and breaks
+   inside instead of widening the card. */
+.fd-rule-bulk-h .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .fd-rule-bulk-row {
   display: grid;
