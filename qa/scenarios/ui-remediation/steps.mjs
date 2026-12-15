@@ -1038,9 +1038,14 @@ sections.stfakes = async (page, { go, shot }) => {
     return page.evaluate(() => document.querySelector(".page").innerText);
   };
   const net = await textOf("/settings/network");
+  // The resolver row names what really resolves: DNS-over-HTTPS inside the proxy while it is on, the
+  // Android system resolver without a proxy, the user's servers for a custom resolver.
+  const netMode = await page.evaluate(() => ({ proxy: !!FOCA.db.settings.net.proxy_on, dns: FOCA.db.settings.net.dns }));
+  const resolverRe = netMode.dns === "custom" ? null : netMode.proxy ? /DNS-over-HTTPS через прокси/ : /Системный резолвер Android/;
   check(
-    "network: no invented resolver/Wi-Fi names",
-    !/Office-5G|one\.one\.one\.one|1\.1\.1\.1/.test(net) && /Системный резолвер Android/.test(net),
+    "network: no invented resolver/Wi-Fi names, resolver named for the current mode",
+    !/Office-5G|one\.one\.one\.one|1\.1\.1\.1/.test(net) && !!resolverRe && resolverRe.test(net),
+    JSON.stringify(netMode),
   );
   const power = await textOf("/settings/power");
   check(
