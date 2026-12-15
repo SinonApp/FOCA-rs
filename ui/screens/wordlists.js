@@ -265,34 +265,35 @@
       if (state.busy[id]) return;
       const w = ((state.data || {}).items || []).find(x => x.id === id);
       const label = w ? wlName(w) : id;
-      F.confirm({
+      F.sheet({
         title: F.t("wordlists.del_title", { name: label }, "Удалить словарь «{name}»?"),
-        ok: F.t("common.delete", "Удалить"),
-        danger: true,
-        onOk: () => {
-          if (state.busy[id]) return;
-          state.busy[id] = true;
-          F.render(true);
-          F.api
-            .wordlists_delete(id)
-            .then(
-              () => {
-                const s = F.db.settings || {};
-                if (s.fuzz) s.fuzz.wordlists = (s.fuzz.wordlists || []).filter(x => x !== id);
-                F.snack(F.t("wordlists.snack_deleted", { name: label }, "Словарь «{name}» удалён"));
-                load(true);
-              },
-              e =>
-                F.snack(
-                  F.t("wordlists.snack_del_fail", { err: e.message || e }, "Не удалось удалить: {err}"),
-                ),
-            )
-            .finally(() => {
-              delete state.busy[id];
-              F.render(true);
-            });
-        },
+        footer: `<button class="btn"
+          data-act="sheet-close">${esc(F.t("common.cancel", "Отмена"))}</button><button class="btn danger"
+          data-act="wl-del-go:${esc(id)}">${ic("trash")}${esc(F.t("common.delete", "Удалить"))}</button>`,
       });
+    },
+    "wl-del-go": id => {
+      F.closeSheet();
+      if (state.busy[id]) return;
+      const w = ((state.data || {}).items || []).find(x => x.id === id);
+      const label = w ? wlName(w) : id;
+      state.busy[id] = true;
+      F.render(true);
+      F.api
+        .wordlists_delete(id)
+        .then(
+          () => {
+            const s = F.db.settings || {};
+            if (s.fuzz) s.fuzz.wordlists = (s.fuzz.wordlists || []).filter(x => x !== id);
+            F.snack(F.t("wordlists.snack_deleted", { name: label }, "Словарь «{name}» удалён"));
+            load(true);
+          },
+          e => F.snack(F.t("wordlists.snack_del_fail", { err: e.message || e }, "Не удалось удалить: {err}")),
+        )
+        .finally(() => {
+          delete state.busy[id];
+          F.render(true);
+        });
     },
     "wl-import": () => {
       const imp = (path, name) =>
