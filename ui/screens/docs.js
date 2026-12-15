@@ -993,7 +993,7 @@
       : live()
           .filter(x => x.user.login === user.login && x.id !== doc.id)
           .slice(0, 3);
-    const SECT = (F.demoData && F.demoData.SECT) || {};
+    const SECT = F.dataUtil && F.dataUtil.secretTypes ? F.dataUtil.secretTypes() : {};
     return `
       ${F.dataTrail.html()}
       <div class="card pad dt-dhero">

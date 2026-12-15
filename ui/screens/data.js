@@ -61,6 +61,8 @@
     api: [F.t("data.api_key_token", "API-ключ / токен"), "key"],
     host: [F.t("data.internal_host_ip", "Внутренний хост / IP"), "net"],
   });
+  // Labels in the current UI language on every call (the document card reads them after a language switch).
+  F.dataUtil.secretTypes = SECT;
 
   const pcsAll = () => F.db.pcs.map(p => p.name);
   let lastPid = null;
@@ -92,7 +94,7 @@
         },
       ]),
     );
-    F.demoData = { people, emails, roleMail, patterns, hibp, secrets, SECT: SECT(), SWX, pcsAll, hostInfo };
+    F.demoData = { people, emails, roleMail, patterns, hibp, secrets, SWX, pcsAll, hostInfo };
   };
   const hostByName = n => demo.hosts.find(h => h.name.toLowerCase() === String(n).toLowerCase());
   const isInternal = h => !!h.internal || /^(SRV|NAS)/.test(h.name);
