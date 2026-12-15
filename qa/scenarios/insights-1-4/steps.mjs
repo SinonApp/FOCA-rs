@@ -220,6 +220,11 @@ export default async (page, { out, W, fsc, theme }) => {
     ok("share target: before/after with «Подпись снята», PDF revisions removed, pages kept, share button", (await ev(() => FOCA.current())) === "/clean/result" && /Подпись снята/.test(t) && /ревизии PDF/.test(t) && /страниц: 2 → 2/.test(t) && (await ev(() => !!document.querySelector('[data-act="hy-share:0"]'))), t.slice(0, 300));
     await shot("shared_result"); await noOvf("shared before/after");
     ok("share target: the shared list is handed out once", (await ev(() => FOCA_DEMO_BACKEND.invokeSync("platform_shared_files", {}).files.length)) === 0);
+    // Shared files wait for consent: listed with their size, nothing parsed or graded until "Проверить".
+    t = await txt();
+    ok("share target: files from another app wait for consent, nothing opened yet", (await ev(() => FOCA.current())) === "/shared" && /Получено файлов из другого приложения: 1/.test(t) && /До подтверждения файлы не открываются/.test(t) && /Договір_оренди_2026\.pdf/.test(t) && (await ev(() => document.querySelectorAll(".hy-file .hy-g").length)) === 0 && !/Документ подписан/.test(t) && (await ev(() => !!document.querySelector('[data-act="hy-sh-accept"]') && !!document.querySelector('[data-act="hy-sh-discard"]'))), t.slice(0, 300));
+    await targets("share consent"); await noOvf("share consent");
+    await clickAct("hy-sh-accept"); await wait(700);
 
     // ---------- standards in the finding card ----------
     await ev(() => FOCA.api.project_open("contoso")); await wait(300);
