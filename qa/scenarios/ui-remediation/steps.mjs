@@ -2,6 +2,7 @@
 // layout of previews and cards. Each section prints "OK <label>" / "FAIL <label>" lines and a summary.
 // Run: qa/shoot.sh --routes none --w 393 --out $PWD/qa/out/ui-remediation \
 //        --steps $PWD/qa/scenarios/ui-remediation/steps.mjs   (UR=lock,xss … limits the sections)
+import { previewState } from "../../report-preview.mjs";
 const sections = {};
 const res = { ok: 0, fail: 0 };
 const check = (label, cond, detail = "") => {
@@ -557,6 +558,28 @@ sections.preview = async (page, { go, shot }) => {
       const sh = await page.$(".rp-fixedp");
       if (!sh) continue;
     }
+    if (r === "/p/report-preview") {
+      // Reports v2: one A4 frame with the core's report; text longer than the sheet scrolls inside the
+      // frame (nothing is cut off) and the frame's lower edge can be scrolled into view.
+      const pv = await previewState(page);
+      const f = await (await page.$(".rp-iframe")).contentFrame();
+      const inner = await f.evaluate(() => {
+        document.body.insertAdjacentHTML("beforeend", '<p id="qa-long">' + "Длинный абзац отчёта без переносов ".repeat(120) + "</p>");
+        const se = document.scrollingElement;
+        se.scrollTop = se.scrollHeight;
+        const b = document.getElementById("qa-long").getBoundingClientRect();
+        return { scrolls: se.scrollHeight > se.clientHeight, endVisible: b.bottom <= innerHeight + 2 && b.bottom > 0 };
+      });
+      check(`${r}: no report page clips its content`, pv.shown && inner.scrolls && inner.endVisible, JSON.stringify(inner));
+      const edge = await page.evaluate(() => {
+        const p = document.querySelector(".page");
+        p.scrollTop = p.scrollHeight;
+        const fr = document.querySelector(".rp-a4frame").getBoundingClientRect();
+        return fr.bottom <= innerHeight + 2;
+      });
+      check(`${r}: last report page can be scrolled into view`, edge);
+      continue;
+    }
     // A page with far more text than an A4 sheet holds must grow, not clip.
     await page.evaluate(() => {
       const pi = document.querySelector(".rp-paper .rp-pi");
@@ -963,38 +986,45 @@ sections.rpopen = async (page, { go, shot }) => {
     shared === "Data_x_v9.csv",
     String(shared),
   );
-  const prevText = async (tpl, lang) =>
-    page.evaluate(
-      async ([tpl, lang]) => {
+  // Reports v2: the core renders the preview in the report language (fixed templates included), so the
+  // old "file uses the report language" note is gone. The report texts per template and language are
+  // pinned by crates/foca-report (tests/templates.rs, golden tpl-*.{en,uk,ru}); here the screen must ask
+  // for the chosen template and language and show the core's answer.
+  const prevOf = async (tpl, lang) => {
+    await page.evaluate(
+      ([tpl, lang]) => {
         const d = FOCA.state.reports.d || {};
         Object.assign(d, { tpl, lang });
         FOCA.state.reports.prevOf = null;
         FOCA.reset(["/projects", "/p/reports", "/p/report-preview"]);
-        await new Promise(r => setTimeout(r, 400));
-        return document.querySelector(".page").innerText;
       },
       [tpl, lang],
     );
+    return previewState(page);
+  };
+  const langOk = (pv, tpl, lang) =>
+    pv.fixedTpl === (tpl === "full" ? null : tpl) &&
+    pv.opts.tpl_id === tpl &&
+    pv.opts.lang === lang &&
+    pv.data.lang === lang &&
+    pv.frameHtml.lang === lang.toLowerCase() &&
+    pv.shown &&
+    new RegExp(` · ${lang} · `).test(pv.info);
+  const brief = pv => ({ fixed: pv.fixedTpl, opts: pv.opts && { tpl_id: pv.opts.tpl_id, lang: pv.opts.lang }, data: pv.data && pv.data.lang, html: pv.frameHtml, info: pv.info, shown: pv.shown });
   await page.evaluate(() => FOCA.go("/p/report-new"));
   await page.waitForTimeout(300);
-  const en = await prevText("compliance", "EN");
+  const en = await prevOf("compliance", "EN");
+  check("fixed-template preview in EN: compliance template and EN requested, rendered and shown in EN", langOk(en, "compliance", "EN"), JSON.stringify(brief(en)));
+  const ua = await prevOf("executive", "UA");
+  check("fixed-template preview in UA: executive template and UA requested, rendered and shown in UA", langOk(ua, "executive", "UA"), JSON.stringify(brief(ua)));
+  const full = await prevOf("full", "EN");
+  check("full report preview in EN: requested, rendered and shown in EN", langOk(full, "full", "EN"), JSON.stringify(brief(full)));
   check(
-    "fixed-template preview in EN has no RU table header or caveat",
-    /Finding/.test(en) && !/Находка|Стандарты|заключение экспертизы/.test(en),
-    en.slice(0, 300),
+    "severity counts for the chart include Info",
+    full.data && full.data.result.counts && "info" in full.data.result.counts && full.data.result.counts.info > 0,
+    JSON.stringify(full.data && full.data.result.counts),
   );
-  const ua = await prevText("executive", "UA");
-  check(
-    "fixed-template preview in UA uses UA texts",
-    /Знахідка|Знахідок/.test(ua) && !/Находка|Находок, отвечающих/.test(ua),
-    ua.slice(0, 300),
-  );
-  const full = await prevText("full", "EN");
-  check("severity chart includes Info", /\bInfo\b/.test(full), full.slice(0, 200));
-  check(
-    "non-RU preview explains that the file uses the report language",
-    /на языке отчёта/.test(full),
-  );
+  check("no note about the file language: the preview itself is in the report language", !/на языке отчёта/.test(await page.evaluate(() => document.querySelector(".page").innerText)));
   await shot("rp_preview_en");
   await page.evaluate(() => Object.assign(FOCA.state.reports.d, { tpl: "full", lang: "UA" }));
 };
