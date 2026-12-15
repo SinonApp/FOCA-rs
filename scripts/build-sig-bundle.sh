@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
 done
 cd "$(dirname "$0")/.."
 mkdir -p "$(dirname "$out")"
-BIN="target/release/examples/sig_bundle"
+BIN="${CARGO_TARGET_DIR:-target}/release/examples/sig_bundle"
 if [ ! -x "$BIN" ]; then
   if [ -n "$no_build" ]; then
     echo "$0: --no-build given but $BIN is missing; build it before the seed is written" >&2
