@@ -147,7 +147,7 @@
 }
 .ins-gsearch .inp {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid var(--stroke-2);
