@@ -1,2 +1,4 @@
 # Known Russian text on EN/UK screens (qa/layout-sweep.mjs --update-ru): demo-only data and developer logs.
+/p/finding/1 | внешний периметр
 /settings/debug | скан завершён за 7 мин 2 с
+/settings/keys | 401 Unauthorized: ключ отозван
