@@ -148,6 +148,8 @@
 .ins-gsearch .inp {
   width: 100%;
   min-height: 44px;
+  /* The hint is longer than the field at large font scales: end it with an ellipsis like other fields. */
+  text-overflow: ellipsis;
   padding: 8px 12px;
   border-radius: 10px;
   border: 1px solid var(--stroke-2);
