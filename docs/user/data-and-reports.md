@@ -97,7 +97,7 @@ The Header block of the report builder has a Contractor logo row:
 
 ### Report Preview
 
-Preview (`/p/report-preview`) lays the report out as A4 sheets. Every finding included by the builder settings is shown: a long table continues on the next sheet with its header repeated, and nothing is cut off with a "more" line. The footer numbers the preview sheets. The preview holds the summary tables only, so the last sheet ends with a note that gives the estimated page count of the report file, which contains every section chosen in the builder. Finding titles in the preview are in the app language; in the file they are in the report language. At large font sizes the title block grows with the text, and the last sheet stays clear of the gesture bar.
+Preview (`/p/report-preview`) shows the report exactly as the core renders it with the builder settings (`report_preview`; nothing is saved): HTML and PDF as an A4 page in an isolated frame that scrolls to the last section, Markdown as its source text, DOCX as an outline (styles, sections, tables, chart, logo). Format and theme chips render it again; zoom enlarges the page, which then scrolls sideways. The preview is in the report language, like the file, and lists every included finding. A report opened from the history shows its saved file as it was built: triage or new scans after the build do not change it.
 
 ## PDF Export
 

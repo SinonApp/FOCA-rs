@@ -11806,8 +11806,16 @@
       save();
       return clone(r);
     },
-    report_preview: ({ project, opts = {}, template } = {}) => {
+    report_preview: ({ project, opts = {}, template, report } = {}) => {
       const st = P(project);
+      // A history report: its saved file as built (core: report_preview { report }), not a re-render
+      // of today's data. The demo keeps no files, so it renders the record's own options and result.
+      const saved = report != null ? st.reports.find(r => r.id === +report) : null;
+      if (report != null && !saved) throw Object.assign(new Error("Отчёт не найден"), { code: "not_found" });
+      if (saved) {
+        opts = { ...clone(saved.opts || {}), fmt: saved.fmt, lang: saved.lang };
+        template = undefined;
+      }
       const rawFmt = String(opts.fmt || "html").toLowerCase();
       const fmt = ["pdf", "html", "md", "docx", "csv", "json"].includes(rawFmt) ? rawFmt : "html";
       const lang = fmt === "csv" || fmt === "json" ? "-" : opts.lang || "RU";
@@ -11826,9 +11834,9 @@
       o.fmt = fmt;
       o.lang = lang;
       o.theme = theme;
-      const result = reportResult(st, o);
-      const tpl = o.tpl || "Полный отчёт пентеста";
-      const file_name = reportName(st, lang, fmt === "pdf" ? "html" : fmt);
+      const result = saved && saved.result ? clone(saved.result) : reportResult(st, o);
+      const tpl = saved ? saved.tpl : o.tpl || "Полный отчёт пентеста";
+      const file_name = saved ? saved.name : reportName(st, lang, fmt === "pdf" ? "html" : fmt);
       const rows = (result.finding_ids || [])
         .map(fid => (st.findings || []).find(f => f.id === fid))
         .filter(Boolean);

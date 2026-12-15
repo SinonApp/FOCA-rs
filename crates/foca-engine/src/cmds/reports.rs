@@ -320,6 +320,9 @@ impl Engine {
     }
 
     pub(crate) fn report_preview(&self, a: &Value) -> CmdResult {
+        if let Some(rid) = util::arg_u64(a, "report") {
+            return self.report_preview_saved(a, rid);
+        }
         let id = self.project_arg(a)?;
         let (built, opts, _) = self.build_report_in_memory(&id, a)?;
         let req_fmt = opts
@@ -341,42 +344,7 @@ impl Engine {
             .as_str()
             .filter(|s| !s.is_empty())
             .unwrap_or("editorial");
-        let (kind, html, text, docx) = match fmt {
-            "html" | "pdf" => (
-                "html",
-                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
-                Value::Null,
-                Value::Null,
-            ),
-            "md" => (
-                "markdown",
-                Value::Null,
-                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
-                Value::Null,
-            ),
-            "docx" => {
-                #[cfg(feature = "report")]
-                let outline = foca_report::preview_docx(&built.bytes)
-                    .and_then(|d| serde_json::to_value(d).ok())
-                    .unwrap_or(Value::Null);
-                #[cfg(not(feature = "report"))]
-                let outline = json!({
-                    "headings": [],
-                    "styles": [],
-                    "has_chart": false,
-                    "has_logo": false,
-                    "table_count": 0,
-                    "bytes": built.bytes.len(),
-                });
-                ("docx", Value::Null, Value::Null, outline)
-            }
-            _ => (
-                "text",
-                Value::Null,
-                json!(String::from_utf8_lossy(&built.bytes).into_owned()),
-                Value::Null,
-            ),
-        };
+        let (kind, html, text, docx) = preview_body(fmt, &built.bytes);
         Ok(json!({
             "fmt": fmt,
             "theme": theme,
@@ -388,6 +356,49 @@ impl Engine {
             "text": text,
             "docx": docx,
             "result": built.record["result"],
+        }))
+    }
+
+    /// `report_preview { project, report: id }`: the saved file of a history report, as it was built.
+    /// The history shows the report's snapshot, so triage or new scan data after the build do not
+    /// change it (`Report.result` is the snapshot of the same moment).
+    fn report_preview_saved(&self, a: &Value, rid: u64) -> CmdResult {
+        let id = self.project_arg(a)?;
+        let db = self.db(&id)?;
+        let r = lock(&db)
+            .reports()?
+            .into_iter()
+            .find(|r| r.id == rid)
+            .ok_or_else(|| CmdError::not_found("Отчёт не найден"))?;
+        if safe_report_leaf(&r.name).is_none() {
+            return Err(CmdError::new("bad_args", "Недопустимое имя файла отчёта"));
+        }
+        let bytes = std::fs::read(self.report_file(&id, &r.name))
+            .map_err(|_| CmdError::not_found("Файл отчёта не найден"))?;
+        // The file decides the body: a PDF report is saved as printable HTML.
+        let ext = r.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let body_fmt = match ext.as_str() {
+            "html" | "htm" => "html",
+            "md" => "md",
+            "docx" => "docx",
+            _ => "text",
+        };
+        let (kind, html, text, docx) = preview_body(body_fmt, &bytes);
+        let theme = r.opts["theme"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("editorial");
+        Ok(json!({
+            "fmt": r.fmt,
+            "theme": theme,
+            "lang": r.lang,
+            "tpl": r.tpl,
+            "file_name": r.name,
+            "kind": kind,
+            "html": html,
+            "text": text,
+            "docx": docx,
+            "result": r.result,
         }))
     }
 
@@ -807,5 +818,45 @@ impl Engine {
             "patterns": patterns,
             "items": items,
         }))
+    }
+}
+
+/// Body of a `report_preview` answer for report bytes of format `fmt`: `(kind, html, text, docx)`.
+fn preview_body(fmt: &str, bytes: &[u8]) -> (&'static str, Value, Value, Value) {
+    match fmt {
+        "html" | "pdf" => (
+            "html",
+            json!(String::from_utf8_lossy(bytes).into_owned()),
+            Value::Null,
+            Value::Null,
+        ),
+        "md" => (
+            "markdown",
+            Value::Null,
+            json!(String::from_utf8_lossy(bytes).into_owned()),
+            Value::Null,
+        ),
+        "docx" => {
+            #[cfg(feature = "report")]
+            let outline = foca_report::preview_docx(bytes)
+                .and_then(|d| serde_json::to_value(d).ok())
+                .unwrap_or(Value::Null);
+            #[cfg(not(feature = "report"))]
+            let outline = json!({
+                "headings": [],
+                "styles": [],
+                "has_chart": false,
+                "has_logo": false,
+                "table_count": 0,
+                "bytes": bytes.len(),
+            });
+            ("docx", Value::Null, Value::Null, outline)
+        }
+        _ => (
+            "text",
+            Value::Null,
+            json!(String::from_utf8_lossy(bytes).into_owned()),
+            Value::Null,
+        ),
     }
 }

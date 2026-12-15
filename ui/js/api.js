@@ -1049,8 +1049,14 @@
         REPORTS_VIEW.history.unshift(x);
         F.emit("db", { kind: "reports" });
       }),
-    report_preview: (opts, template) =>
-      run("report_preview", template ? { project: cur(), opts, template } : { project: cur(), opts }),
+    // `report`: id of a history report, previewed as its saved file instead of a re-render.
+    report_preview: (opts, template, report) =>
+      run("report_preview", {
+        project: cur(),
+        opts,
+        ...(template ? { template } : {}),
+        ...(report != null ? { report } : {}),
+      }),
     report_delete: (id, project) => {
       const rid = +id;
       const pid = project || cur();

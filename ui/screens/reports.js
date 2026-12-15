@@ -2373,12 +2373,12 @@
     prev.err = null;
     prev.data = null;
   }
-  function fetchPreview(reqKey, opts, fixedTpl) {
+  function fetchPreview(reqKey, opts, fixedTpl, report) {
     prev.key = reqKey;
     prev.loading = true;
     prev.err = null;
     const reqId = ++prev.reqId;
-    F.api.report_preview(opts, fixedTpl).then(
+    F.api.report_preview(opts, fixedTpl, report).then(
       r => {
         if (prev.reqId !== reqId) return;
         prev.loading = false;
@@ -2430,10 +2430,13 @@
   }
   function renderPreview() {
     const draft = reps.prevOf ? draftOf(reps.prevOf) : D0();
+    // A history report is shown as its saved file (the snapshot of the build): no format or theme
+    // switch, later triage and scans do not change it.
+    const hist = reps.prevOf || null;
     const tpl = TPLS.find(t => t.id === draft.tpl) || TPLS[0];
     const allowedFmts = TPL_FMTS[draft.tpl] || ["pdf", "html", "docx", "md"];
-    const fmt = allowedFmts.includes(prev.fmt) ? prev.fmt : draft.fmt;
-    const theme = THEMES.includes(prev.theme) ? prev.theme : draft.theme || "editorial";
+    const fmt = !hist && allowedFmts.includes(prev.fmt) ? prev.fmt : draft.fmt;
+    const theme = !hist && THEMES.includes(prev.theme) ? prev.theme : draft.theme || "editorial";
     const fixedTpl = FIXED_TPL[draft.tpl] ? draft.tpl : undefined;
     const opts = {
       tpl: tpl.t,
@@ -2455,7 +2458,7 @@
     };
     const pid = (F.db.project && F.db.project.id) || "";
     const reqKey = JSON.stringify([pid, reps.prevOf ? reps.prevOf.id : null, fixedTpl || null, opts]);
-    if (prev.key !== reqKey) fetchPreview(reqKey, opts, fixedTpl);
+    if (prev.key !== reqKey) fetchPreview(reqKey, opts, fixedTpl, hist ? hist.id : undefined);
 
     const res = prev.data && prev.data.result;
     const pages =
@@ -2463,7 +2466,7 @@
       (reps.prevOf && reps.prevOf.result && reps.prevOf.result.pages) ||
       pagesEst(draft) ||
       1;
-    const showThemes = fmt === "html" || fmt === "pdf";
+    const showThemes = !hist && (fmt === "html" || fmt === "pdf");
     const fmtBtns = allowedFmts
       .map(
         f =>
@@ -2510,7 +2513,7 @@
             : ""
         }
       </div>
-      <div class="rp-pbar"><div class="chips wrap" role="radiogroup" aria-label="${esc(F.t("reports.format", "Формат"))}">${fmtBtns}</div></div>
+      ${hist ? "" : `<div class="rp-pbar"><div class="chips wrap" role="radiogroup" aria-label="${esc(F.t("reports.format", "Формат"))}">${fmtBtns}</div></div>`}
       ${themeBtns}
       ${body}`;
   }

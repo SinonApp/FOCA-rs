@@ -456,6 +456,78 @@ async fn report_preview_renders_all_formats_and_themes_without_persisting() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn report_preview_of_a_history_report_is_its_saved_snapshot() {
+    let e = common::env(0).await;
+    let id = e.project("History preview").await;
+    e.passive_scan(&id).await;
+    let opts = json!({ "tpl_id": "full", "fmt": "pdf", "theme": "classic", "lang": "EN",
+        "min_sev": "all", "confirmed": false, "sections": { "summary": true, "findings": true } });
+    let rep = e
+        .call("report_build", json!({ "project": id, "opts": opts }))
+        .await;
+    let ids = rep["result"]["finding_ids"].as_array().unwrap().clone();
+    assert!(!ids.is_empty(), "{rep}");
+    // Triage after the build: the live preview changes, the history preview does not.
+    e.call(
+        "finding_set_status",
+        json!({ "project": id, "id": ids[0], "status": "false" }),
+    )
+    .await;
+    let live = e
+        .call("report_preview", json!({ "project": id, "opts": opts }))
+        .await;
+    assert_eq!(
+        live["result"]["finding_ids"].as_array().unwrap().len(),
+        ids.len() - 1
+    );
+    let saved = e
+        .call(
+            "report_preview",
+            json!({ "project": id, "report": rep["id"], "opts": { "fmt": "md" } }),
+        )
+        .await;
+    assert_eq!(
+        saved["kind"], "html",
+        "a PDF report is saved as printable HTML"
+    );
+    assert_eq!(saved["fmt"], rep["fmt"]);
+    assert_eq!(saved["theme"], "classic");
+    assert_eq!(saved["lang"], rep["lang"]);
+    assert_eq!(saved["file_name"], rep["name"]);
+    assert_eq!(saved["result"], rep["result"]);
+    assert_eq!(saved["html"].as_str().unwrap(), html_of(&rep));
+    let list = e.call("report_list", json!({ "project": id })).await;
+    assert_eq!(
+        list.as_array().unwrap().len(),
+        1,
+        "previews add no history record"
+    );
+
+    let err = e
+        .engine
+        .invoke(
+            "report_preview",
+            json!({ "project": id, "report": 999_999 }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "not_found");
+    std::fs::remove_file(rep["path"].as_str().unwrap()).unwrap();
+    let err = e
+        .engine
+        .invoke(
+            "report_preview",
+            json!({ "project": id, "report": rep["id"] }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err.code, "not_found",
+        "a deleted file is reported, never re-rendered"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn report_diff_validates_scans_and_builds_diff_sections() {
     let e = common::env(0).await;
     let id = e.project("Diff").await;

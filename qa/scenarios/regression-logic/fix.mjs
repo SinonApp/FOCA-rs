@@ -3,6 +3,7 @@
 // Sections (each < 180 s): A: "standard"/active phase launch, engagement parameters; B: resume/restart, reload;
 // C: new project wizard (draft, project created only on launch); D: report, preflight, project properties, plugins, AI.
 import fs from "fs";
+import { previewState } from "../../report-preview.mjs";
 const secArg = (() => { const i = process.argv.indexOf("--sec"); return i > 0 ? process.argv[i + 1].split(",") : ["A", "B", "C", "D"]; })();
 export default async (page, { out, prep }) => {
   const log = []; let fails = 0;
@@ -122,11 +123,15 @@ export default async (page, { out, prep }) => {
     if (secArg.includes("D")) {
       // Report: snapshot and risk over the included findings; plural forms.
       await go("/projects"); await open("contoso");
-      const rep = await ev(() => FOCA.api.report_build({ tpl: "Полный отчёт пентеста", tpl_id: "full", fmt: "pdf", lang: "RU", min_sev: "crit", confirmed: false, sections: { summary: true, findings: true, fixed: false } }).then(r => ({ id: r.id, risk: r.result.risk, total: r.result.total, size: r.size })));
+      const rep = await ev(() => FOCA.api.report_build({ tpl: "Полный отчёт пентеста", tpl_id: "full", fmt: "pdf", lang: "RU", min_sev: "crit", confirmed: false, sections: { summary: true, findings: true, fixed: false } }).then(r => ({ id: r.id, risk: r.result.risk, total: r.result.total, ids: r.result.finding_ids, size: r.size })));
       await ev(() => FOCA.api.finding_set_status(4, "false"));
-      await ev(id => { FOCA.state.reports.prevOf = FOCA.db.reports.find(r => r.id === id); FOCA.go("/p/report-preview"); }, rep.id); await wait(400);
-      const pv = await txt();
-      ok("N12/N13: preview from history, snapshot (risk by included findings), triage after build has no effect", pv.includes(String(rep.risk)) && /по находкам отчёта: \d+/.test(pv) && new RegExp(`выявлено ${rep.total} ${(n => n % 10 === 1 && n % 100 !== 11 ? "находка" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "находки" : "находок")(rep.total)}(?![а-яё])`).test(pv), { rep, s: pv.slice(Math.max(0, pv.indexOf("1. ") - 20), pv.indexOf("1. ") + 400) });
+      await ev(id => { FOCA.state.reports.prevOf = FOCA.db.reports.find(r => r.id === id); FOCA.go("/p/report-preview"); }, rep.id);
+      // Reports v2: a history report is previewed as its saved file (core report_preview { report }); the
+      // risk caption and plural forms inside it are core texts pinned by the foca-report tests.
+      const pvs = await previewState(page);
+      const res = pvs.data && pvs.data.result;
+      const chips = await ev(() => document.querySelectorAll('[data-act^="rp-pv-fmt:"], [data-act^="rp-pv-theme:"]').length);
+      ok("N12/N13: preview from history, snapshot (risk by included findings), triage after build has no effect", rep.ids.includes(4) && pvs.reportId === rep.id && res && res.risk === rep.risk && res.total === rep.total && JSON.stringify(res.finding_ids) === JSON.stringify(rep.ids) && pvs.shown && pvs.frameText.includes(`${rep.risk}/100`) && /снимок/.test(pvs.info) && chips === 0, { rep, res: res && { risk: res.risk, total: res.total, ids: res.finding_ids }, reportId: pvs.reportId, info: pvs.info, chips });
       await shot("D1_report_snapshot");
       await ev(() => FOCA.api.finding_set_status(4, "new"));
       // Preflight: "partially cleaned" when a secret is in the text; reset with undo.
