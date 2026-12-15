@@ -5,6 +5,7 @@
 // steps, options, before/after with the field diff), the share target screen (shared file → grade → clean →
 // signature warning → share a clean copy), help articles; no horizontal overflow and tap targets ≥ 44 px.
 // qa/shoot.sh --routes /p/overview --out $PWD/qa/out/ins --w 393 --steps $PWD/qa/scenarios/insights-1-4/steps.mjs
+import { previewState } from "../../report-preview.mjs";
 import fs from "fs";
 export default async (page, { out, W, fsc, theme }) => {
   const log = []; let fails = 0;
@@ -62,14 +63,21 @@ export default async (page, { out, W, fsc, theme }) => {
     await go("/p/graph"); await wait(400);
     t = await txt();
     ok("graph: five layer chips with counts", (await ev(() => document.querySelectorAll(".ins-lchip").length)) === 5 && /Люди\s*12/.test(t) && /PKI\/Домены/.test(t), t.slice(0, 160));
+    // Infra-First: the graph opens with the infrastructure layers only (PCs, servers, PKI/domains); people
+    // and documents are opt-in chips.
+    const gInfra = await ev(() => ({ cols: [...document.querySelectorAll(".ins-col")].map(x => x.textContent), on: [...document.querySelectorAll(".ins-lchip")].map(c => c.dataset.act.split(":")[1] + "=" + c.getAttribute("aria-checked")) }));
+    ok("graph: opens Infra-First (PCs, servers, PKI/domains), people and documents off", gInfra.cols.join("|") === "ПК|Серверы|PKI/Домены" && gInfra.on.join(" ") === "people=false docs=false pcs=true servers=true pki_domains=true", gInfra);
+    await clickAct("ins-layer:people"); await wait(300); await clickAct("ins-layer:docs"); await wait(400);
     const g0 = await ev(() => ({ n: document.querySelectorAll(".ins-n").length, grp: document.querySelectorAll(".ins-n.grp").length, cols: [...document.querySelectorAll(".ins-col")].map(x => x.textContent) }));
-    ok("graph: layered columns and at least one cluster node", g0.n > 10 && g0.grp >= 1 && g0.cols[0] === "Люди", g0);
+    ok("graph: with people and documents on, layered columns and at least one cluster node", g0.n > 10 && g0.grp >= 1 && g0.cols[0] === "Люди", g0);
     ok("graph: critical document nodes highlighted", (await ev(() => document.querySelectorAll(".ins-n.crit").length)) > 0);
     await shot("graph"); await noOvf("graph"); await targets("graph");
     const grpLabel = await ev(() => document.querySelector(".ins-n.grp text").textContent);
     ok("graph: cluster label like «98 документов»", /^\d+ (документ|человек|ПК|сервер|папк|принтер|адрес)/.test(grpLabel), grpLabel);
-    const gi = await ev(() => [...document.querySelectorAll(".ins-n")].findIndex(n => n.classList.contains("grp")));
-    await clickAct(`ins-node:${gi}`); await wait(500);
+    // A node's data-act carries its index in the graph view, not its DOM position (filtered nodes, such as
+    // virtual printers, are not drawn), so the steps tap the node's own action.
+    const gAct = await ev(() => document.querySelector(".ins-n.grp").dataset.act);
+    await clickAct(gAct); await wait(500);
     const g1 = await ev(() => ({ n: document.querySelectorAll(".ins-n").length, collapse: !!document.querySelector('[data-act="ins-collapse"]') }));
     ok("graph: tapping a cluster expands it (more nodes, «Свернуть всё»)", g1.n > g0.n && g1.collapse, [g0.n, g1.n]);
     await shot("graph_expanded");
@@ -89,8 +97,9 @@ export default async (page, { out, W, fsc, theme }) => {
     t = await txt();
     ok("chain mode: hint and the critical findings list", /файл → автор → ПК/.test(t) && (await ev(() => document.querySelectorAll('[data-act^="ins-chain-f:"]').length)) > 0, t.slice(0, 200));
     await shot("chain_mode"); await targets("chain mode");
-    const docNode = await ev(() => [...document.querySelectorAll(".ins-n")].findIndex(n => /Договір_постачан/.test(n.textContent)));
-    await clickAct(`ins-node:${docNode >= 0 ? docNode : 1}`); await wait(500);
+    const docAct = await ev(() => ([...document.querySelectorAll(".ins-n:not(.grp)")].find(n => /Договір_постачан/.test(n.textContent)) || {}).dataset?.act || "");
+    ok("chain mode: the supply contract document node is drawn", /^ins-node:\d+$/.test(docAct), docAct);
+    await clickAct(docAct); await wait(500);
     t = await txt();
     const ch = await ev(() => ({ steps: [...document.querySelectorAll(".ins-chain-step .t")].map(x => x.textContent), via: [...document.querySelectorAll(".ins-chain-via")].map(x => x.textContent), hl: document.querySelectorAll(".ins-n.hl").length }));
     ok("chain: vertical card from the document to infrastructure, edge labels, path highlighted in the graph", /Цепочка связи/.test(t) && ch.steps.length >= 3 && ch.via.length === ch.steps.length - 1 && ch.hl >= 3, ch);
@@ -211,6 +220,11 @@ export default async (page, { out, W, fsc, theme }) => {
 
     // ---------- share target: shared file without a project ----------
     await ev(() => FOCA_DEMO_BACKEND.invokeSync("demo_share", {})); await ev(() => FOCA.emit("shared", {})); await wait(700);
+    // Shared files wait for consent: listed with their size, nothing parsed or graded until "Проверить".
+    t = await txt();
+    ok("share target: files from another app wait for consent, nothing opened yet", (await ev(() => FOCA.current())) === "/shared" && /Получено файлов из другого приложения: 1/.test(t) && /До подтверждения файлы не открываются/.test(t) && /Договір_оренди_2026\.pdf/.test(t) && (await ev(() => document.querySelectorAll(".hy-file .hy-g").length)) === 0 && !/Документ подписан/.test(t) && (await ev(() => !!document.querySelector('[data-act="hy-sh-accept"]') && !!document.querySelector('[data-act="hy-sh-discard"]'))), t.slice(0, 300));
+    await targets("share consent"); await noOvf("share consent");
+    await clickAct("hy-sh-accept"); await wait(700);
     t = await txt();
     ok("share target: shared file opens the check screen (no project, no network) with a grade and steps", (await ev(() => FOCA.current())) === "/shared" && /Проект не создаётся/.test(t) && /Договір_оренди_2026\.pdf/.test(t) && (await ev(() => document.querySelectorAll(".hy-file .hy-g").length)) === 1 && /Документ подписан/.test(t), t.slice(0, 300));
     ok("share target: signed file → signature warning before cleaning", /Среди файлов есть подписанные/.test(t));
@@ -220,11 +234,6 @@ export default async (page, { out, W, fsc, theme }) => {
     ok("share target: before/after with «Подпись снята», PDF revisions removed, pages kept, share button", (await ev(() => FOCA.current())) === "/clean/result" && /Подпись снята/.test(t) && /ревизии PDF/.test(t) && /страниц: 2 → 2/.test(t) && (await ev(() => !!document.querySelector('[data-act="hy-share:0"]'))), t.slice(0, 300));
     await shot("shared_result"); await noOvf("shared before/after");
     ok("share target: the shared list is handed out once", (await ev(() => FOCA_DEMO_BACKEND.invokeSync("platform_shared_files", {}).files.length)) === 0);
-    // Shared files wait for consent: listed with their size, nothing parsed or graded until "Проверить".
-    t = await txt();
-    ok("share target: files from another app wait for consent, nothing opened yet", (await ev(() => FOCA.current())) === "/shared" && /Получено файлов из другого приложения: 1/.test(t) && /До подтверждения файлы не открываются/.test(t) && /Договір_оренди_2026\.pdf/.test(t) && (await ev(() => document.querySelectorAll(".hy-file .hy-g").length)) === 0 && !/Документ подписан/.test(t) && (await ev(() => !!document.querySelector('[data-act="hy-sh-accept"]') && !!document.querySelector('[data-act="hy-sh-discard"]'))), t.slice(0, 300));
-    await targets("share consent"); await noOvf("share consent");
-    await clickAct("hy-sh-accept"); await wait(700);
 
     // ---------- standards in the finding card ----------
     await ev(() => FOCA.api.project_open("contoso")); await wait(300);
@@ -248,9 +257,11 @@ export default async (page, { out, W, fsc, theme }) => {
     await shot("report_tpl_compliance"); await noOvf("report builder compliance"); await targets("report builder compliance");
     await clickAct("rp-d:lang:RU"); await wait(500);
     ok("report builder: description follows the report language (RU)", /КСЗИ \/ Соответствие/.test(await txt()));
-    await clickAct("rp-preview"); await wait(500);
-    t = await txt();
-    ok("report preview: КСЗІ outline with the findings × standards table and the auditor caveat", /Стандарты/.test(t) && /CWE-212/.test(t) && /не заключение экспертизы КСЗІ/.test(t), t.slice(0, 300));
+    await clickAct("rp-preview");
+    // Reports v2: the core renders the КСЗІ template (standards table, CWE ids, auditor caveat: pinned by
+    // crates/foca-report tests/templates.rs and golden tpl-compliance.*); the screen asks for it in RU.
+    const pv = await previewState(page);
+    ok("report preview: КСЗІ template requested from the core in RU and its answer shown", pv.fixedTpl === "compliance" && pv.opts.tpl_id === "compliance" && pv.opts.lang === "RU" && pv.data.lang === "RU" && pv.shown && pv.frameText.includes(pv.data.tpl), { fixed: pv.fixedTpl, lang: pv.opts && pv.opts.lang, tpl: pv.data && pv.data.tpl, shown: pv.shown });
     await shot("report_preview_compliance"); await noOvf("report preview compliance");
     await go("/p/report-new"); await wait(300);
     await clickAct("rp-d:tpl:executive"); await wait(400);
