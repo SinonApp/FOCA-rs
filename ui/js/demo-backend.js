@@ -11839,8 +11839,8 @@
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
       if (fmt === "html" || fmt === "pdf") {
+        // Every included finding, like the foca-report findings table (no "N more" cut).
         const rowsHtml = rows
-          .slice(0, 30)
           .map(
             (f, i) =>
               `<tr><td>${i + 1}</td><td>${escHtml(f.title)}</td><td>${escHtml(f.host)}</td><td><span class="badge">${escHtml(f.sev)}</span></td></tr>`,
@@ -11871,7 +11871,7 @@
           `- Findings: ${result.total}`,
           "",
           "## Findings",
-          ...rows.slice(0, 30).map((f, i) => `${i + 1}. **[${f.sev}]** ${f.title} (${f.host})`),
+          ...rows.map((f, i) => `${i + 1}. **[${f.sev}]** ${f.title} (${f.host})`),
         ];
         return {
           fmt,
