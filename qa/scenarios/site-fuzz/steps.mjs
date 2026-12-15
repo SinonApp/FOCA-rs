@@ -2,6 +2,7 @@
 // port scan/HttpMap; fuzz counters and "stop fuzzing" on the scan screen; site search findings;
 // Settings → Wordlists (download, import, delete); the "found on site" report section.
 // qa/shoot.sh --routes /p/overview --out qa/scenarios/site-fuzz --steps $PWD/qa/scenarios/site-fuzz/steps.mjs
+import { previewState, reportTitles } from "../../report-preview.mjs";
 import fs from "fs";
 export default async (page, { out, prep }) => {
   const log = []; let fails = 0;
@@ -70,15 +71,25 @@ export default async (page, { out, prep }) => {
     const sel = await ev(() => FOCA.db.settings.fuzz.wordlists);
     ok("custom wordlist imported and selected", sel.includes("custom:words_contoso.txt"), sel);
     ok("custom wordlist listed", /words_contoso\.txt/.test(await txt()));
-    await act("wl-del", "custom:words_contoso.txt"); await wait(500);
+    // Deleting asks first: the sheet names the wordlist and nothing is removed until it is confirmed.
+    await act("wl-del", "custom:words_contoso.txt"); await wait(400);
+    const ask = await ev(() => ({ sheet: (document.querySelector(".sheet.show") || {}).innerText || "", go: !!document.querySelector('.sheet.show [data-act="wl-del-go:custom:words_contoso.txt"]'), sel: FOCA.db.settings.fuzz.wordlists }));
+    ok("wordlist delete asks for confirmation first", /Удалить словарь «[^»]*words_contoso[^»]*»\?/.test(ask.sheet) && ask.go && ask.sel.includes("custom:words_contoso.txt"), ask);
+    await ev(() => document.querySelector('.sheet.show [data-act="wl-del-go:custom:words_contoso.txt"]').click()); await wait(500);
     ok("custom wordlist deleted and deselected", !(await ev(() => FOCA.db.settings.fuzz.wordlists)).includes("custom:words_contoso.txt") && !/words_contoso\.txt/.test(await txt()));
     await act("wl-step", "rate:1:1:10"); await wait(200);
     ok("rate persists in settings", (await ev(() => FOCA.api.settings_get())).fuzz.rate === 6);
     // Report.
     await ev(() => Promise.all(FOCA.db.findings.filter(f => f.module === "fuzz").map(f => FOCA.api.finding_set_status(f.id, "confirmed"))));
-    await go("/p/report-preview"); await wait(400);
-    ok('report preview: "Найдено на сайте"', /Найдено на сайте|Знайдено на сайті/.test(await txt()));
-    await ev(() => { const h = [...document.querySelectorAll(".rp-paper h2")].find(x => /Найдено на сайте|Знайдено на сайті/.test(x.textContent)); if (h) h.scrollIntoView(); }); await shot("report_site");
+    // Reports v2: the core renders the preview; its "Найдено на сайте" section is pinned by the
+    // foca-report tests (network.rs, website_recon_section). The confirmed site findings must be in the
+    // core's selection and in the shown report.
+    await go("/p/report-preview");
+    const pv = await previewState(page);
+    const fzIds = await ev(() => FOCA.db.findings.filter(f => f.module === "fuzz").map(f => f.id));
+    const fzTitles = await reportTitles(page, fzIds);
+    ok("report preview: confirmed site findings selected by the core and shown", pv.shown && fzIds.length >= 3 && fzIds.every(id => pv.data.result.finding_ids.includes(id)) && fzTitles.every(t => pv.frameText.includes(t)), { fzIds, ids: pv.data && pv.data.result.finding_ids });
+    await shot("report_site");
   } catch (e) { ok("exception", false, String(e && e.stack || e)); }
   fs.writeFileSync(`${out}/site_fuzz_steps.json`, JSON.stringify({ fails, log }, null, 1));
   log.forEach(l => console.log(l[0], l[1], l[0] === "FAIL" ? String(JSON.stringify(l[2])).slice(0, 400) : ""));
