@@ -13415,7 +13415,7 @@
   }
   // Signature database status, same shape as the core (sigbundle.rs SigStatus). The built-in numbers
   // match crates/foca-analysis/signatures: kev.tsv.gz header (total 1826, kept 932), 54 KEV product
-  // groups, 56 software + 19 OS signatures, 24 secret rules and the standards.toml mapping.
+  // groups, 56 software + 30 OS signatures, 24 secret rules and the standards.toml mapping.
   const DEMO_SIG_FEED =
     "https://github.com/SinonApp/FOCA-rs/releases/download/signatures-v3/signatures-v3.bundle";
   const DEMO_SIG_BUILTIN = {
