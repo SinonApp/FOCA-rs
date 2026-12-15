@@ -22,6 +22,8 @@ Hotfix release (versionCode 2000012): security and bug fixes found by a full aud
 - **Android, captcha dialog**: the verification dialog accepts only the hosts of the search engine it was opened for, checks its sub-resources, refuses LAN names behind a proxy and re-applies the WebView proxy when its state is unknown.
 - **Android, KeyVault**: entries of different services use separate keys; existing entries are moved to the new layout the first time they are read.
 - **OCR**: a language model is used only after its SHA-256 matches the pinned value.
+- **ONNX models**: `tract` is updated to 0.23 (fixes a path traversal through ONNX external data and an NNEF tensor overflow); the NER loader also refuses any external tensor file.
+- **npm tooling**: `cross-spawn` 7.1.2 and `minimatch` 11.0.13 (Windows command injection and a cache-key bypass in dev tooling).
 - **CI**: APK signing runs in its own job and environment with read-only permissions, every action is pinned to a commit, checkouts that never push drop the stored token, PyYAML installs from a hashed requirements file, every job has a timeout, and the bundle signer refuses to compile while the seed file exists.
 - **Scripts**: `real-e2e.sh` wipes only a dedicated temporary directory, the QA runners reject extra arguments, OCR model and Tesseract downloads are renamed into place only after the checksum matches; `sign-ocr-models.sh` checks the seed against the embedded key before writing `SHA256SUMS`.
 
@@ -90,11 +92,13 @@ Hotfix release (versionCode 2000012): security and bug fixes found by a full aud
 
 - A refused background scan service is retried once and reported in the app; a lost service is taken back when the app resumes; scan and re-analysis notifications keep separate routes.
 - Saved exports and camera photos are copied off the main thread.
+- Sharing a report also sends its `.sha256` checksum and `.sig.json` signature files when they exist.
 - Permission and file chooser results are matched by request and parsed null-safely.
 
 #### UI
 
 - The CVE list of a site technology and of an OS opens again.
+- The launch wizard accepts IPv6 addresses, ranges and CIDR blocks (down to /112) like the core; zone ids and `[v6]:port` get their own message.
 - Offline-imported projects and the reference case show their data instead of "Scan not run".
 - Late answers no longer overwrite newer project data. Refused triage, restore, finding edit and report deletion roll back and show the error.
 - Counters use correct plural forms in all three languages.
