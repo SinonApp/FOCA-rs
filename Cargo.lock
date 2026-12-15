@@ -1366,7 +1366,7 @@ checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "foca-analysis"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "flate2",
  "foca-core",
@@ -1386,7 +1386,7 @@ dependencies = [
 
 [[package]]
 name = "foca-cli"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1415,7 +1415,7 @@ dependencies = [
 
 [[package]]
 name = "foca-core"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "idna",
  "ipnet",
@@ -1428,7 +1428,7 @@ dependencies = [
 
 [[package]]
 name = "foca-engine"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "flate2",
  "foca-analysis",
@@ -1463,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "foca-fuzz"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "flate2",
  "foca-analysis",
@@ -1484,7 +1484,7 @@ dependencies = [
 
 [[package]]
 name = "foca-meta"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "cfb 0.16.0",
  "encoding_rs",
@@ -1504,7 +1504,7 @@ dependencies = [
 
 [[package]]
 name = "foca-net"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "bytes",
  "flate2",
@@ -1529,7 +1529,7 @@ dependencies = [
 
 [[package]]
 name = "foca-ocr"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "ab_glyph",
  "hayro",
@@ -1542,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "foca-recon"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "aho-corasick",
  "flate2",
@@ -1558,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "foca-report"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "flate2",
  "foca-analysis",
@@ -1577,7 +1577,7 @@ dependencies = [
 
 [[package]]
 name = "foca-rs"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "foca-core",
  "foca-engine",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "foca-search"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "flate2",
  "foca-core",
@@ -1617,7 +1617,7 @@ dependencies = [
 
 [[package]]
 name = "foca-store"
-version = "2.0.0-beta.5.1"
+version = "2.0.0-beta.5.2"
 dependencies = [
  "foca-analysis",
  "foca-core",

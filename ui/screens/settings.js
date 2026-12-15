@@ -2687,6 +2687,17 @@
   // the version in src-tauri/tauri.conf.json or a language lacks a line, so the note cannot go stale.
   const CHANGES = [
     [
+      "2.0.0-beta.5.2",
+      "2026-12-15",
+      [
+        "Реальный CVSS с версией в находках, оценки помечены «≈», CVE из KEV отмечены отдельно от остальных",
+        "Экспорт: «Все данные» снова с документами и журналом запросов, колонки совпадают с подписями, доказательства и маскирование работают во всех форматах, включая STIX",
+        "Сеть: сохранённый выбор DNS соблюдается, HTTPS-прокси отклоняется с понятным предупреждением, защита от утечки IP умеет ставить скан на паузу",
+        "У повторного анализа своё уведомление, номера находок сохраняются при смене файла; «Остановить» и пауза прерывают анализ документов во время скана",
+        "Файлы из других приложений открываются только после подтверждения (до 50 МБ каждый); более безопасные импорт проектов и удаление сканов",
+      ],
+    ],
+    [
       "2.0.0-beta.5.1",
       "2026-12-14",
       [
@@ -2760,7 +2771,7 @@
   // Exposed for checks: the version the in-app note describes.
   F.whatsNew = { version: CHANGES[0][0], date: CHANGES[0][1], count: CHANGES[0][2].length };
   // Build version shown until platform_device_info answers (bumped with tauri.conf.json).
-  const APP_VERSION_FALLBACK = "2.0.0-beta.5.1";
+  const APP_VERSION_FALLBACK = "2.0.0-beta.5.2";
   const aboutMeta = (F.state.aboutMeta = F.state.aboutMeta || {
     version: APP_VERSION_FALLBACK,
     flavor: "foss",

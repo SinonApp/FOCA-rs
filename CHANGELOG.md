@@ -5,7 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and thi
 
 ---
 
-## Unreleased
+## 2.0.0-beta.5.2: 2026-12-15
+
+Hotfix release (versionCode 2000012): security and bug fixes found by a full audit of 2.0.0-beta.5.1. Installs over earlier 2.0 betas and keeps projects.
 
 ### Security
 
