@@ -28,7 +28,7 @@
   },
   "cdncheck": {
    "repo": "https://github.com/projectdiscovery/cdncheck",
-   "commit": "3a06308b4c2bfda62d66b28ccdb6758a738d8457",
+   "commit": "3429ce330873c602fc68fcce2683039904140ba1",
    "license": "MIT",
    "license_file": "LICENSE.md",
    "license_sha256": "cbcdaab87df3175107aa28915bd253cebdd618a49c9ac5d6c669c0b1cbebcacb",
@@ -73,48 +73,48 @@
   },
   "endoflife": {
    "repo": "https://github.com/endoflife-date/endoflife.date",
-   "commit": "d9acfbc9e723ecc5e3001b34550727dbd4942df3",
+   "commit": "76363a270200e20df86219afe83a1a608a4cc530",
    "license": "MIT",
    "license_file": "LICENSE",
    "license_sha256": "c5872e49d74084853ebdf61b82f4ee820570f0545c1ff296c5c838eacac923d0",
    "attribution": "End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date",
-   "snapshot": "2026-12-14",
+   "snapshot": "2026-12-17",
    "inputs": {
-    "*": "01caf063f32bcf57175e2e6e03cace5904b807ecc6f46bd9f39ff089d069e4a6"
+    "*": "acf54bf28d6d9762e4948b9ec3468e23e1d67e76168658852f678551c653761c"
    },
    "outputs": [
     {
      "path": "crates/foca-recon/data/endoflife.tsv.gz",
-     "bytes": 16066,
-     "sha256": "ec934a67bd74b166fe4ea211952b8a6200ca46f339e828b8b960abe0931053f0"
+     "bytes": 16077,
+     "sha256": "9b03c765d5d0f45468bb31107aa21d6e540a3b49e4f2dfc1e1ff24bf805a8383"
     }
    ],
    "stats": {
     "products_upstream": 490,
     "products_kept": 130,
-    "cycles": 2613
+    "cycles": 2616
    }
   },
   "epss": {
-   "url": "https://epss.empiricalsecurity.com/epss_scores-2026-12-13.csv.gz",
-   "version": "2026-12-13",
-   "model": "model_version:v2026.06.15,score_date:2026-12-13T12:00:20Z",
+   "url": "https://epss.empiricalsecurity.com/epss_scores-2026-12-17.csv.gz",
+   "version": "2026-12-17",
+   "model": "model_version:v2026.06.15,score_date:2026-12-17T12:00:21Z",
    "license": "FIRST-EPSS-terms",
    "license_note": "Free to use; FIRST requests attribution (https://www.first.org/epss/faq)",
-   "attribution": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-13",
+   "attribution": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-17",
    "inputs": {
-    "epss_scores-2026-12-13.csv.gz": "3d8b41ede093b608370476a96f6c59709a4a9d2c3b3824683fce68e5bb8eee37"
+    "epss_scores-2026-12-17.csv.gz": "f1ac70c8c2f78c45f3b2be33089183a9ae44b68c0ab3a36032e6720f2e14a7f8"
    },
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/kev_enrich.tsv.gz",
-     "bytes": 11218,
-     "sha256": "0f1a7a4a08433fd24899f02b078f9c395a30d89f6293d59138d2c42e4266ab18"
+     "bytes": 11268,
+     "sha256": "a5181eaa93bec75b0d99e6f6112f629c5cab7c9059e6467c249902e030686c72"
     }
    ],
    "stats": {
-    "cves": 932,
-    "with_epss": 932
+    "cves": 939,
+    "with_epss": 939
    }
   },
   "gitleaks": {
@@ -150,15 +150,15 @@
   },
   "nvd": {
    "url": "https://nvd.nist.gov/vuln/data-feeds",
-   "version": "2026-12-14",
+   "version": "2026-12-17",
    "license": "NVD-public-domain",
    "license_note": "NVD data is in the public domain (17 U.S.C. 105); NIST asks for the notice 'This product uses data from the NVD API but is not endorsed or certified by the NVD.'",
    "attribution": "This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov",
-   "snapshot": "2026-12-14",
-   "epss": "2026-12-13",
+   "snapshot": "2026-12-17",
+   "epss": "2026-12-17",
    "inputs": {
     "nvdcve-2.0-2002.json.gz": "f15e1ded843f02f6d506b61270d21e9afd092e19c93c4a611e34c8ebab9024a6",
-    "nvdcve-2.0-2003.json.gz": "d23483e89b1406872b1406546d060905fdc2fe483e05c5288160a493704925c1",
+    "nvdcve-2.0-2003.json.gz": "4f11a80e62c34c474deac7370dc2e36fcc9cdda6ea21444d2a4f990c4e3b6653",
     "nvdcve-2.0-2004.json.gz": "8dbd1651a3b5e42e785732322a09daf5ccdd3fea27429221e546ca00ea2944c5",
     "nvdcve-2.0-2005.json.gz": "380190361c509d26704ce988756bf64281abf055920e11a98158d31b18516331",
     "nvdcve-2.0-2006.json.gz": "8c8bbac52d8ff5471bac1929538975d9ad3784270252654f2acfc1c92df3ee13",
@@ -171,62 +171,87 @@
     "nvdcve-2.0-2013.json.gz": "e5f6d68a2a14b425f5413216baf6c4e617a300af83497f8017334838419b3b56",
     "nvdcve-2.0-2014.json.gz": "4a6345ba35a5f13fa57c864397e52a181d22fcbd9a690bcd5e4423b7e5bcd116",
     "nvdcve-2.0-2015.json.gz": "f3d68da66795888050936bdc49f91381d510211e396355952c9af6886e0fcb1a",
-    "nvdcve-2.0-2016.json.gz": "7e50f4820785f73999c91831e3953474ef54962addc076fa5bcb06062832fcdd",
+    "nvdcve-2.0-2016.json.gz": "779369fe659417e759774868bf608c021bf60a5a5b9f15006706ee7023ab689d",
     "nvdcve-2.0-2017.json.gz": "569fd76c9f08e79f85b2206052be9cb6d1e5efd9d5e98d72e5f226733d932f9c",
-    "nvdcve-2.0-2018.json.gz": "f650fef49cc93a636f957ec19dd0a1e3716a900f70561dea2c3b7bb20c829774",
-    "nvdcve-2.0-2019.json.gz": "b1ff79a0632cd160feab595e8e3b108f72f9c57c516f1987ea793b69a6dca0c5",
-    "nvdcve-2.0-2020.json.gz": "95558051b16df5a37b2d7112f9d8d1cf3a8bacc43a725797175c49bacb4fab81",
-    "nvdcve-2.0-2021.json.gz": "f9e8830c3d46f829875afa6a32f3d73fcdbd394819f4e3bbf395916b281651ce",
-    "nvdcve-2.0-2022.json.gz": "6a90f5e86668a1edcdadc75c9da0c7332cf53203e190569c3add1d53f045ed18",
-    "nvdcve-2.0-2023.json.gz": "6f0945582a8c8058b0e47d7b8671a716017d847e656c6932401bc49d6230fda5",
-    "nvdcve-2.0-2024.json.gz": "07ab43bbd36b7c8c304e4f85ae5b204a2dc5e319e4f4e1690531596943f3e3ef",
-    "nvdcve-2.0-2025.json.gz": "f07e8815681f95511ebe7429e99b0b06e41ea52a7fdf122c56789be1c5cee4ac",
-    "nvdcve-2.0-2026.json.gz": "bf37a270320ad2fb4ddffc0fddec824ee229344799e93a00e0f2859ec865c932",
-    "epss_scores-2026-12-13.csv.gz": "3d8b41ede093b608370476a96f6c59709a4a9d2c3b3824683fce68e5bb8eee37"
+    "nvdcve-2.0-2018.json.gz": "a17f1517ab78b608b6a19501a641e31ed4f14f7aa99fbfa3e4ffedcee0a900dc",
+    "nvdcve-2.0-2019.json.gz": "999945864e88cdda469e2c8d120f3c6e3f790f76e9d1b159425b028385bcee0e",
+    "nvdcve-2.0-2020.json.gz": "412e6104ccdabd73945af34cf6b7484bf754b24900e5cf526f74038857b7210c",
+    "nvdcve-2.0-2021.json.gz": "dc832f3939f0cf26f297d27107f0e5b37e05ddbb01d2477ca2d22dd8f1e47042",
+    "nvdcve-2.0-2022.json.gz": "97bf4154cbccf893b27ec63a160e69cee1af65aefc473cbfbaf35e7ac1870b89",
+    "nvdcve-2.0-2023.json.gz": "7584b0f113f933da95a3d8677335ba55b37cb5ae5d900c54cd150afddffe2104",
+    "nvdcve-2.0-2024.json.gz": "298b1c21d2ee961ac06fa29435f104b53d278af1766f7694ff4bbd9c5ef3a739",
+    "nvdcve-2.0-2025.json.gz": "e595a260c5a47e03b3478fbc6a9eb63808ad5df268af0d61b614e59dc16b8ca2",
+    "nvdcve-2.0-2026.json.gz": "08b51d9b18b2ad32e3329fc243e0ba33295efc53e3bc2d708a4ec8180bdc7869",
+    "epss_scores-2026-12-17.csv.gz": "f1ac70c8c2f78c45f3b2be33089183a9ae44b68c0ab3a36032e6720f2e14a7f8"
    },
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/nvd_cve.tsv.gz",
-     "bytes": 1392772,
-     "sha256": "01229aaa201f1dd8ad999c7459b31fdd5ffca584043af8e7f538ff22892f30c6"
+     "bytes": 1403873,
+     "sha256": "643a3e8bb7cf633fe60c698635f4e4522134eebd2a0e009dc2143817b85f0215"
     }
    ],
    "stats": {
-    "cves": 117281,
-    "products": 9265,
-    "ranges": 648572,
-    "site": 97263,
+    "cves": 118356,
+    "products": 9269,
+    "ranges": 654572,
+    "site": 97980,
     "plugin": 17245,
-    "doc": 30642,
-    "os": 39473,
-    "kev": 734,
-    "with_epss": 117281,
-    "software_cpes_without_cves": [
-     "microsoft:windows_server_{key}"
-    ]
+    "doc": 30915,
+    "os": 42266,
+    "kev": 743,
+    "with_epss": 118356,
+    "feed_cves": {
+     "2002": 6771,
+     "2003": 1556,
+     "2004": 2707,
+     "2005": 4770,
+     "2006": 7145,
+     "2007": 6580,
+     "2008": 7179,
+     "2009": 5054,
+     "2010": 5251,
+     "2011": 4900,
+     "2012": 5946,
+     "2013": 6836,
+     "2014": 9011,
+     "2015": 8788,
+     "2016": 10658,
+     "2017": 17115,
+     "2018": 17822,
+     "2019": 17689,
+     "2020": 21142,
+     "2021": 23502,
+     "2022": 27644,
+     "2023": 31521,
+     "2024": 39391,
+     "2025": 45752,
+     "2026": 113042
+    },
+    "software_cpes_without_cves": []
    }
   },
   "psl": {
    "repo": "https://github.com/publicsuffix/list",
-   "commit": "52389f110536e0a394bb64e93ed532183506f2da",
+   "commit": "d55ac0cfb7319178f9a0fa26a12a5d259a553226",
    "license": "MPL-2.0",
    "license_file": "LICENSE",
    "license_sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
    "attribution": "Public Suffix List, Mozilla Foundation and contributors, MPL-2.0, https://publicsuffix.org (shipped unmodified)",
    "inputs": {
-    "public_suffix_list.dat": "29b7fe2c9816743363a3661a60cac7a656cb545b5a658d95075738e5f69eb45b",
+    "public_suffix_list.dat": "8fbacf569307c10b03a6e0a751722f853e88522af788ae9052b26e02ef7af0c2",
     "LICENSE": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
    },
    "outputs": [
     {
      "path": "crates/foca-net/data/public_suffix_list.dat.gz",
-     "bytes": 94698,
-     "sha256": "d8c75b4e715667a67028057cfe356394f4f0579c25e11f180d0ef1edc7e445b7"
+     "bytes": 94788,
+     "sha256": "f9b4f70554a5ac4502e9170fb7a5f7dfa2632514e58874407c3c68dfc7f88cbe"
     }
    ],
    "stats": {
-    "rules": 10600,
-    "bytes_raw": 352461
+    "rules": 10602,
+    "bytes_raw": 352886
    }
   },
   "recog": {
@@ -256,17 +281,18 @@
     },
     {
      "path": "crates/foca-recon/data/favicons_md5.tsv",
-     "bytes": 42092,
-     "sha256": "c72eb0394ae7feda2a399ab0c01091a010ee1dd868cc91020f4dd6265024c5d7"
+     "bytes": 42035,
+     "sha256": "7603060dbed1fd1ed9142487f84c42b1e33e379b25beeab57de190aa2d8b3516"
     }
    ],
    "stats": {
     "banner_fingerprints_upstream": 1076,
     "banner_fingerprints_kept": 1062,
     "skipped": {
-     "size": 14
+     "size": 14,
+     "empty_body": 1
     },
-    "favicon_md5": 645
+    "favicon_md5": 644
    }
   },
   "retire": {
@@ -328,26 +354,26 @@
   },
   "vulnrichment": {
    "repo": "https://github.com/cisagov/vulnrichment",
-   "commit": "cd284825a71e9a3929697b4244e968b394167086",
+   "commit": "53b7ff7bff3d858f4141ae4304ca12ff5ada4492",
    "license": "CC0-1.0",
    "license_file": "LICENSE",
    "license_sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
    "attribution": "CVSS, CWE and SSVC data from CISA Vulnrichment (CC0-1.0), https://github.com/cisagov/vulnrichment",
    "inputs": {
-    "*": "65b2d49dacdc5225a897261aed4e6db64fef7f7f09cd90807baf366cdfcac001"
+    "*": "2e6f77523c416c8993d6d0fb943c9cebfe2a30490c9c5543413f02b1c20482ee"
    },
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/kev_enrich.tsv.gz",
-     "bytes": 11218,
-     "sha256": "0f1a7a4a08433fd24899f02b078f9c395a30d89f6293d59138d2c42e4266ab18"
+     "bytes": 11268,
+     "sha256": "a5181eaa93bec75b0d99e6f6112f629c5cab7c9059e6467c249902e030686c72"
     }
    ],
    "stats": {
-    "records": 932,
-    "with_cvss": 932,
-    "with_cwe": 778,
-    "with_ssvc": 932
+    "records": 939,
+    "with_cvss": 939,
+    "with_cwe": 785,
+    "with_ssvc": 939
    }
   },
   "webappanalyzer": {

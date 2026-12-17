@@ -218,8 +218,8 @@ mod tests {
     #[test]
     fn empty_body_is_never_a_known_icon() {
         assert!(
-            FAVICONS_MD5_TSV.contains(EMPTY_MD5),
-            "the bundled table lists it"
+            !FAVICONS_MD5_TSV.contains(EMPTY_MD5),
+            "update_recog.py drops the empty-body MD5 from the bundled table"
         );
         assert_eq!(favicon_hash(b"").known, None);
         assert_eq!(identify_md5(EMPTY_MD5), None);

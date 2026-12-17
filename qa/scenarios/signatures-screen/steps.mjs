@@ -1,11 +1,11 @@
 // Signature databases screen and the API key sheet at phone widths (393 dark fs1, 360 light fs2), UK UI.
-// Signatures: the Ed25519 chip stays on one line, dates are in the app format (11.12.2026) and never
+// Signatures: the Ed25519 chip stays on one line, dates are in the app format (16.12.2026) and never
 // split, the KEV row says CISA KEV (no NVD) with the used/total numbers, the standards row lists the
 // families from the mapping, "Check for updates" reports "not published yet" and records the last
 // check instead of claiming an update. Key sheet: the "Check key" button keeps the form gap under the
 // key field. No horizontal overflow anywhere.
-// The expected numbers are the built-in database of crates/foca-analysis/signatures (KEV catalog 2026.12.11:
-// 932 of 1826 kept, software.toml 56 software + 30 OS, standards.toml 84 rules / 492 mappings); the demo
+// The expected numbers are the built-in database of crates/foca-analysis/signatures (KEV catalog 2026.12.16:
+// 939 of 1850 kept, software.toml 56 software + 30 OS, standards.toml 84 rules / 492 mappings); the demo
 // copies them and crates/foca-engine/tests/contract_shape.rs keeps the demo equal to the core status.
 // Run: qa/shoot.sh --routes none --out $PWD/qa/out/sig393 --w 393 --theme dark --steps $PWD/qa/scenarios/signatures-screen/steps.mjs
 //      qa/shoot.sh --routes none --out $PWD/qa/out/sig360 --w 360 --fs 2 --theme light --steps $PWD/qa/scenarios/signatures-screen/steps.mjs
@@ -58,15 +58,15 @@ export default async (page, { out, go, prep, W, fsc }) => {
   });
   await page.waitForTimeout(500);
   const t0 = await page.evaluate(() => document.querySelector(".page").innerText);
-  check("title column shows the app date format", t0.includes("11.12.2026"), t0.slice(0, 200));
-  check("no raw ISO date in the header", !/2026-12-11/.test(t0));
+  check("title column shows the app date format", t0.includes("16.12.2026"), t0.slice(0, 200));
+  check("no raw ISO date in the header", !/2026-12-16/.test(t0));
   const d0 = await oneLine(".st-sigtop-t .st-nw");
   check(`header date on one line (${tag})`, d0.found && d0.rects === 1, JSON.stringify(d0));
   check("built-in database has no Ed25519 chip", !(await page.$(".st-sigpill")));
   const kevRow = await page.evaluate(() => ([...document.querySelectorAll(".st-siglist .row")].find(r => r.innerText.includes("CISA KEV")) || {}).innerText || "");
   check("KEV row: CISA KEV, no NVD", kevRow.includes("CISA KEV") && !kevRow.includes("NVD"), kevRow);
-  check("KEV row: used of total", /932\D+1\s?826/.test(t0.replace(/\u00a0/g, " ")), t0);
-  check("KEV row: catalog date and age", /Каталог від 11\.12\.2026/.test(t0) && /(тому|сьогодні)/.test(t0));
+  check("KEV row: used of total", /939\D+1\s?850/.test(t0.replace(/\u00a0/g, " ")), t0);
+  check("KEV row: catalog date and age", /Каталог від 16\.12\.2026/.test(t0) && /(тому|сьогодні)/.test(t0));
   check("software row: 86 signatures split 56 + 30", /86 сигнатур(\s|$)/.test(t0) && t0.includes("ПЗ: 56, ОС: 30"), t0);
   check("secrets row: 221 rules", t0.includes("221 правило"));
   check("standards row: 492 mappings for 84 rules", /492 зіставлення(\s|$)/.test(t0.replace(/\u00a0/g, " ")) && t0.includes("84 правила знахідок"), t0);
@@ -131,7 +131,7 @@ export default async (page, { out, go, prep, W, fsc }) => {
   check(`chip does not overlap the title text (${tag})`, !overlap);
   const t2 = await page.evaluate(() => document.querySelector(".page").innerText);
   check("bundle date in the app format", t2.includes("24.11.2026"));
-  check("bundle KEV entry counted once", /933\D+1\s?826/.test(t2.replace(/\u00a0/g, " ")));
+  check("bundle KEV entry counted once", /940\D+1\s?850/.test(t2.replace(/\u00a0/g, " ")));
   check("bundle secret rule counted in the total", t2.includes("222 правила") && t2.includes("зокрема 1 з пакета"));
   const d2 = await oneLine(".st-sigtop-t .st-nw");
   check(`bundle header date on one line (${tag})`, d2.found && d2.rects === 1, JSON.stringify(d2));

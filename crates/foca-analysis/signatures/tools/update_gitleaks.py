@@ -177,6 +177,12 @@ def ascii_classes(rx: str) -> str:
     return "".join(out)
 
 
+# Rules whose upstream regex has an unprefixed hex alternative: (alternative, keyword it needs).
+UNPREFIXED = {
+    "sourcegraph-access-token": ("|[a-fA-F0-9]{40}", "sourcegraph"),
+}
+
+
 def groups(rx: str) -> int:
     return len(re.findall(r"(?<!\\)\((?!\?)", rx))
 
@@ -204,6 +210,12 @@ def main() -> None:
             skipped["path_only"] += 1
             continue
         rx = ascii_classes(r["regex"])
+        if r["id"] in UNPREFIXED:
+            # A bare hex alternative also matches every git commit SHA near the keyword.
+            alt, kw = UNPREFIXED[r["id"]]
+            assert alt in rx, f"{r['id']}: upstream regex changed, review UNPREFIXED"
+            rx = rx.replace(alt, "", 1)
+            r = {**r, "keywords": [k for k in r.get("keywords", []) if k != kw]}
         n = int(r.get("secretGroup") or (1 if groups(rx) else 0))
         if n:
             rx = name_group(rx, n)

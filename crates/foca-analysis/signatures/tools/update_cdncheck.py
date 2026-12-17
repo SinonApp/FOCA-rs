@@ -20,7 +20,7 @@ import sigsrc
 
 NAME = "cdncheck"
 SRC_REPO = "projectdiscovery/cdncheck"
-COMMIT = "3a06308b4c2bfda62d66b28ccdb6758a738d8457"
+COMMIT = "3429ce330873c602fc68fcce2683039904140ba1"
 OUT = sigsrc.REPO / "crates/foca-net/data/cloud_ranges.txt.gz"
 
 # Only collapse alias spellings that refer to the exact same provider; all other providers
