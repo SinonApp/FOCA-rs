@@ -31,7 +31,7 @@ import sigsrc
 
 NAME = "webappanalyzer"
 REPO = "enthec/webappanalyzer"
-COMMIT = "64231c071c49ece0314dfe2de86eea20befd00c2"
+COMMIT = "42d262ea9f42578ee7288e912ab88ae8114ca791"
 OUT = sigsrc.REPO / "crates/foca-recon/data/webappanalyzer.json.gz"
 OUT_DNS = sigsrc.REPO / "crates/foca-net/data/saas_dns.json"
 FILES = [f"src/technologies/{c}.json" for c in "_abcdefghijklmnopqrstuvwxyz"] + [

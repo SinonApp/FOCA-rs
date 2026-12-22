@@ -51,70 +51,70 @@
   },
   "email_lists": {
    "upstream": "https://github.com/fnando/email_data",
-   "pinned": "1f6fb952f6f8+bc6aca56c4e9",
+   "pinned": "89650c2e68d1+357098a7a2e6",
    "license": "MIT",
    "attribution": "Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).",
    "inputs": {
     "fnando/data/roles.txt": "8df37e51731769f0c869fad73c6141b3efcf87561c1d475b9675fcac76c0d8d9",
     "fnando/data/free_email_domains.txt": "dcd8ad00a2705e5194abcd823e39bdc03cb613938c4758329e9c793b54476a8a",
-    "microlink/domains.json": "5e985e15b7fcbf1eb4cbedc80d091adbaa746cd045efc058ff40ed7b9ed36cd1"
+    "microlink/domains.json": "6c13fe72dba3de39635dac2183e773544f1f82796f3015048b81f670a12c5950"
    },
    "counts": {
     "roles": 426,
-    "free_domains": 33573
+    "free_domains": 34461
    },
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/email_lists.tsv.gz",
-     "bytes": 224710,
-     "sha256": "8eecd4684db5b2a8c4c2be9bf84c6c301a54f9c40a90b08294a3507fd0d9140d"
+     "bytes": 229364,
+     "sha256": "a6e0f243a2495e1aba217a87c92569f5e2b118ecf3d21d0f572b9ca884ef4834"
     }
    ]
   },
   "endoflife": {
    "repo": "https://github.com/endoflife-date/endoflife.date",
-   "commit": "76363a270200e20df86219afe83a1a608a4cc530",
+   "commit": "b3748d015ad1b4629e883df275c83e620c560a07",
    "license": "MIT",
    "license_file": "LICENSE",
    "license_sha256": "c5872e49d74084853ebdf61b82f4ee820570f0545c1ff296c5c838eacac923d0",
    "attribution": "End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date",
-   "snapshot": "2026-12-17",
+   "snapshot": "2026-12-22",
    "inputs": {
-    "*": "acf54bf28d6d9762e4948b9ec3468e23e1d67e76168658852f678551c653761c"
+    "*": "c745a0fc8c7138809d81e1b32ab1fe551726c8cd862cc6243fbcc99578904157"
    },
    "outputs": [
     {
      "path": "crates/foca-recon/data/endoflife.tsv.gz",
-     "bytes": 16077,
-     "sha256": "9b03c765d5d0f45468bb31107aa21d6e540a3b49e4f2dfc1e1ff24bf805a8383"
+     "bytes": 16091,
+     "sha256": "e6a04f9eb9d1bc7e6fd39cfba70ff2e79d0e70926bef78377cead0ff76196c21"
     }
    ],
    "stats": {
     "products_upstream": 490,
     "products_kept": 130,
-    "cycles": 2616
+    "cycles": 2618
    }
   },
   "epss": {
-   "url": "https://epss.empiricalsecurity.com/epss_scores-2026-12-17.csv.gz",
-   "version": "2026-12-17",
-   "model": "model_version:v2026.06.15,score_date:2026-12-17T12:00:21Z",
+   "url": "https://epss.empiricalsecurity.com/epss_scores-2026-12-21.csv.gz",
+   "version": "2026-12-21",
+   "model": "model_version:v2026.06.15,score_date:2026-12-21T12:00:20Z",
    "license": "FIRST-EPSS-terms",
    "license_note": "Free to use; FIRST requests attribution (https://www.first.org/epss/faq)",
-   "attribution": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-17",
+   "attribution": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-21",
    "inputs": {
-    "epss_scores-2026-12-17.csv.gz": "f1ac70c8c2f78c45f3b2be33089183a9ae44b68c0ab3a36032e6720f2e14a7f8"
+    "epss_scores-2026-12-21.csv.gz": "54db4d450fefd4fa1441e2cfa7a868bbf1648413daa1957d243752a57c7ab560"
    },
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/kev_enrich.tsv.gz",
-     "bytes": 11268,
-     "sha256": "a5181eaa93bec75b0d99e6f6112f629c5cab7c9059e6467c249902e030686c72"
+     "bytes": 11262,
+     "sha256": "f43a8594adf05cb7a9570cee43b1aaee18a55bc4c41cf118e472bd02bcff5225"
     }
    ],
    "stats": {
-    "cves": 939,
-    "with_epss": 939
+    "cves": 940,
+    "with_epss": 940
    }
   },
   "gitleaks": {
@@ -150,15 +150,15 @@
   },
   "nvd": {
    "url": "https://nvd.nist.gov/vuln/data-feeds",
-   "version": "2026-12-17",
+   "version": "2026-12-22",
    "license": "NVD-public-domain",
    "license_note": "NVD data is in the public domain (17 U.S.C. 105); NIST asks for the notice 'This product uses data from the NVD API but is not endorsed or certified by the NVD.'",
    "attribution": "This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov",
-   "snapshot": "2026-12-17",
-   "epss": "2026-12-17",
+   "snapshot": "2026-12-22",
+   "epss": "2026-12-21",
    "inputs": {
     "nvdcve-2.0-2002.json.gz": "f15e1ded843f02f6d506b61270d21e9afd092e19c93c4a611e34c8ebab9024a6",
-    "nvdcve-2.0-2003.json.gz": "4f11a80e62c34c474deac7370dc2e36fcc9cdda6ea21444d2a4f990c4e3b6653",
+    "nvdcve-2.0-2003.json.gz": "389647fd119f24250de58bf961da2d72eed6328fd26a6aa747a12d8dbc6925df",
     "nvdcve-2.0-2004.json.gz": "8dbd1651a3b5e42e785732322a09daf5ccdd3fea27429221e546ca00ea2944c5",
     "nvdcve-2.0-2005.json.gz": "380190361c509d26704ce988756bf64281abf055920e11a98158d31b18516331",
     "nvdcve-2.0-2006.json.gz": "8c8bbac52d8ff5471bac1929538975d9ad3784270252654f2acfc1c92df3ee13",
@@ -167,40 +167,40 @@
     "nvdcve-2.0-2009.json.gz": "c63f0684a72e5799a36f3d74f96fb80897f42cddf0a5e4403bdff735e961d5de",
     "nvdcve-2.0-2010.json.gz": "937b8246f1811438c8b2ddf511f124a4c533c99d589b73e5e37e0b074fcd2040",
     "nvdcve-2.0-2011.json.gz": "a928030111c3e1e2d99aed58dbd0925fc21515ec97cd1fca8712890b33e00a8e",
-    "nvdcve-2.0-2012.json.gz": "0eabf91526990f899bf611adbef57fb415be77fd4c364c4b5a0c5582666d8a8e",
+    "nvdcve-2.0-2012.json.gz": "7aa3152fe6dc67671d0dafb7b821d6669b20b557dfc1029ae66469b55cb40d60",
     "nvdcve-2.0-2013.json.gz": "e5f6d68a2a14b425f5413216baf6c4e617a300af83497f8017334838419b3b56",
     "nvdcve-2.0-2014.json.gz": "4a6345ba35a5f13fa57c864397e52a181d22fcbd9a690bcd5e4423b7e5bcd116",
     "nvdcve-2.0-2015.json.gz": "f3d68da66795888050936bdc49f91381d510211e396355952c9af6886e0fcb1a",
-    "nvdcve-2.0-2016.json.gz": "779369fe659417e759774868bf608c021bf60a5a5b9f15006706ee7023ab689d",
+    "nvdcve-2.0-2016.json.gz": "afe56c850484091412183885a4070e6a41d6b867d7793d7a7ea78dbd48d81b68",
     "nvdcve-2.0-2017.json.gz": "569fd76c9f08e79f85b2206052be9cb6d1e5efd9d5e98d72e5f226733d932f9c",
-    "nvdcve-2.0-2018.json.gz": "a17f1517ab78b608b6a19501a641e31ed4f14f7aa99fbfa3e4ffedcee0a900dc",
+    "nvdcve-2.0-2018.json.gz": "a721820b07a4c61231ecc9ba09bc47a08888b4798082c21b1ca50670865b6720",
     "nvdcve-2.0-2019.json.gz": "999945864e88cdda469e2c8d120f3c6e3f790f76e9d1b159425b028385bcee0e",
-    "nvdcve-2.0-2020.json.gz": "412e6104ccdabd73945af34cf6b7484bf754b24900e5cf526f74038857b7210c",
-    "nvdcve-2.0-2021.json.gz": "dc832f3939f0cf26f297d27107f0e5b37e05ddbb01d2477ca2d22dd8f1e47042",
-    "nvdcve-2.0-2022.json.gz": "97bf4154cbccf893b27ec63a160e69cee1af65aefc473cbfbaf35e7ac1870b89",
-    "nvdcve-2.0-2023.json.gz": "7584b0f113f933da95a3d8677335ba55b37cb5ae5d900c54cd150afddffe2104",
-    "nvdcve-2.0-2024.json.gz": "298b1c21d2ee961ac06fa29435f104b53d278af1766f7694ff4bbd9c5ef3a739",
-    "nvdcve-2.0-2025.json.gz": "e595a260c5a47e03b3478fbc6a9eb63808ad5df268af0d61b614e59dc16b8ca2",
-    "nvdcve-2.0-2026.json.gz": "08b51d9b18b2ad32e3329fc243e0ba33295efc53e3bc2d708a4ec8180bdc7869",
-    "epss_scores-2026-12-17.csv.gz": "f1ac70c8c2f78c45f3b2be33089183a9ae44b68c0ab3a36032e6720f2e14a7f8"
+    "nvdcve-2.0-2020.json.gz": "cf8d090cfbe5587733e9793f3f32e1e6d18aa61133b26f1293fc37e1a329281b",
+    "nvdcve-2.0-2021.json.gz": "170af40cc442fca1353fadb4158eabe6846eb6e72182cbb0bed854b4d402c4a0",
+    "nvdcve-2.0-2022.json.gz": "25fc2ccf3716aef2f79e8cd38b3d48bc4d166fb510313822f522e717f20b886c",
+    "nvdcve-2.0-2023.json.gz": "2de3ab1191c6848ec10280a34f03a9a1aa0df90af373196f284618d17a76894f",
+    "nvdcve-2.0-2024.json.gz": "811d161febf936b497520f05d3c83bffabfce85022bd104bf0d32991ebdcded5",
+    "nvdcve-2.0-2025.json.gz": "1eff08400f20ed0eb428d79dfd46eda7593bed3b83b3f78ab4fbc28610c75268",
+    "nvdcve-2.0-2026.json.gz": "41ee0f8e11d8e46f0bd48b3569d169e8c38b916ea0a019d096840200ff3b86c4",
+    "epss_scores-2026-12-21.csv.gz": "54db4d450fefd4fa1441e2cfa7a868bbf1648413daa1957d243752a57c7ab560"
    },
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/nvd_cve.tsv.gz",
-     "bytes": 1403873,
-     "sha256": "643a3e8bb7cf633fe60c698635f4e4522134eebd2a0e009dc2143817b85f0215"
+     "bytes": 1406578,
+     "sha256": "717db5c95b4fd3040296be42b86af5fe993d977c75dcf305ceda679964037eb2"
     }
    ],
    "stats": {
-    "cves": 118356,
+    "cves": 118799,
     "products": 9269,
-    "ranges": 654572,
-    "site": 97980,
+    "ranges": 655568,
+    "site": 98290,
     "plugin": 17245,
-    "doc": 30915,
-    "os": 42266,
-    "kev": 743,
-    "with_epss": 118356,
+    "doc": 31129,
+    "os": 42484,
+    "kev": 745,
+    "with_epss": 118799,
     "feed_cves": {
      "2002": 6771,
      "2003": 1556,
@@ -221,37 +221,37 @@
      "2018": 17822,
      "2019": 17689,
      "2020": 21142,
-     "2021": 23502,
-     "2022": 27644,
-     "2023": 31521,
-     "2024": 39391,
-     "2025": 45752,
-     "2026": 113042
+     "2021": 23504,
+     "2022": 27645,
+     "2023": 31522,
+     "2024": 39393,
+     "2025": 45776,
+     "2026": 115952
     },
     "software_cpes_without_cves": []
    }
   },
   "psl": {
    "repo": "https://github.com/publicsuffix/list",
-   "commit": "d55ac0cfb7319178f9a0fa26a12a5d259a553226",
+   "commit": "d729554e29b6cf14f822b83daea8bcfd79b81df3",
    "license": "MPL-2.0",
    "license_file": "LICENSE",
    "license_sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
    "attribution": "Public Suffix List, Mozilla Foundation and contributors, MPL-2.0, https://publicsuffix.org (shipped unmodified)",
    "inputs": {
-    "public_suffix_list.dat": "8fbacf569307c10b03a6e0a751722f853e88522af788ae9052b26e02ef7af0c2",
+    "public_suffix_list.dat": "c9a9817dacf6d7c9b1a7032a506028a5c075b73b9a6800a3bf88ef09aa5301ef",
     "LICENSE": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
    },
    "outputs": [
     {
      "path": "crates/foca-net/data/public_suffix_list.dat.gz",
-     "bytes": 94788,
-     "sha256": "f9b4f70554a5ac4502e9170fb7a5f7dfa2632514e58874407c3c68dfc7f88cbe"
+     "bytes": 95407,
+     "sha256": "011a734a8cb8fc09c2133e9f6f979b34d800588708d241fa92292fae711ada34"
     }
    ],
    "stats": {
-    "rules": 10602,
-    "bytes_raw": 352886
+    "rules": 10628,
+    "bytes_raw": 355183
    }
   },
   "recog": {
@@ -297,22 +297,22 @@
   },
   "retire": {
    "repo": "https://github.com/RetireJS/retire.js",
-   "commit": "432538543ac16b1ab3c1d22f89a103d50624a130",
+   "commit": "874e8320515a5352df8756f6b4bc9bf2159999c9",
    "license": "Apache-2.0",
    "license_file": "LICENSE.md",
    "license_sha256": "2ff18fa9f273519cc9ebd6775b63b4c7b4925b4b91215bc9bbff43ea65d2640c",
    "notice": "Copyright 2018 Erlend Oftedal",
    "attribution": "JavaScript library vulnerability data from Retire.js, Copyright 2018 Erlend Oftedal, Apache License 2.0, https://github.com/RetireJS/retire.js",
    "inputs": {
-    "repository/jsrepository-v4.json": "c26af0ae5587b12ea1f3f141e46c07f6ad400a10fb10dc8d8c7a93f253d1725c",
+    "repository/jsrepository-v4.json": "f2218b54301fa62e9b8746f33c66472d6b69b0c88734fc8a27d1ff5d1514a86d",
     "LICENSE.md": "2ff18fa9f273519cc9ebd6775b63b4c7b4925b4b91215bc9bbff43ea65d2640c",
     "NOTICE.md": "5da1d2ddffe2c8286afc6d11fa6e6a0e6327ee7bc8f415771824081d81561d8e"
    },
    "outputs": [
     {
      "path": "crates/foca-recon/data/retire.json.gz",
-     "bytes": 37422,
-     "sha256": "66eaa41cafc34b3e05cdd9b422c14d072a5021ae880f9ba5292818cd45f6e81b"
+     "bytes": 37416,
+     "sha256": "df423aa8a6c75ec81403ad6fa3ed74f0b8f5df8f74bb177f05def882f70c0554"
     }
    ],
    "stats": {
@@ -333,7 +333,7 @@
   },
   "rigour": {
    "upstream": "https://github.com/opensanctions/rigour",
-   "pinned": "d04b19827e36",
+   "pinned": "01586672b103",
    "license": "MIT",
    "attribution": "Organization types and institutional symbols from OpenSanctions rigour, Copyright OpenSanctions, MIT License, https://github.com/opensanctions/rigour.",
    "inputs": {
@@ -354,31 +354,31 @@
   },
   "vulnrichment": {
    "repo": "https://github.com/cisagov/vulnrichment",
-   "commit": "53b7ff7bff3d858f4141ae4304ca12ff5ada4492",
+   "commit": "5020a8451a920095d28cea5643a3424fcb50db97",
    "license": "CC0-1.0",
    "license_file": "LICENSE",
    "license_sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
    "attribution": "CVSS, CWE and SSVC data from CISA Vulnrichment (CC0-1.0), https://github.com/cisagov/vulnrichment",
    "inputs": {
-    "*": "2e6f77523c416c8993d6d0fb943c9cebfe2a30490c9c5543413f02b1c20482ee"
+    "*": "ff18a266dbd8a8766788408b5c3aa7a9bf78791eb78885acc6e141275cf6cffc"
    },
    "outputs": [
     {
      "path": "crates/foca-analysis/signatures/kev_enrich.tsv.gz",
-     "bytes": 11268,
-     "sha256": "a5181eaa93bec75b0d99e6f6112f629c5cab7c9059e6467c249902e030686c72"
+     "bytes": 11262,
+     "sha256": "f43a8594adf05cb7a9570cee43b1aaee18a55bc4c41cf118e472bd02bcff5225"
     }
    ],
    "stats": {
-    "records": 939,
-    "with_cvss": 939,
-    "with_cwe": 785,
-    "with_ssvc": 939
+    "records": 940,
+    "with_cvss": 940,
+    "with_cwe": 786,
+    "with_ssvc": 940
    }
   },
   "webappanalyzer": {
    "repo": "https://github.com/enthec/webappanalyzer",
-   "commit": "64231c071c49ece0314dfe2de86eea20befd00c2",
+   "commit": "42d262ea9f42578ee7288e912ab88ae8114ca791",
    "license": "GPL-3.0-only",
    "license_file": "LICENSE",
    "license_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
@@ -386,72 +386,72 @@
    "inputs": {
     "src/technologies/_.json": "9e608aa2f84a6c4e1a0eebc826be7c122ac53fce31e24bbc2424a7a00b170971",
     "src/technologies/a.json": "598d43da989c6841c63b087d04acf1f6a51be018dc6e5b36f85a7c1d7f997284",
-    "src/technologies/b.json": "f54d2c6ad61e663899f7931d25883f92cd2cb84bf565a4675758dab9db3e53d1",
-    "src/technologies/c.json": "94861d18f3773e2e022370c3980ca516bae98c51283e76ca4380c008898232a3",
+    "src/technologies/b.json": "ea4a677fae9f2affa467e87cef610891784ff06a9c98041ce6984fdbb83512cc",
+    "src/technologies/c.json": "50921396a439bd57db6ff7b17d6b058997a95fcb5d53714cf38ff7fca1d02ca8",
     "src/technologies/d.json": "9645065c432b9d0d6435df8b79330049ec40410b7bdef0bb88fb1116f8ecd05e",
-    "src/technologies/e.json": "8b5843b60d61f111d32238de37c0a36f94b5ac2c8309d835025f951e1c1b97ab",
-    "src/technologies/f.json": "4e60b652c5458c3de0d222c2cb77a89ec851e09d1decb39801228f6d808ba700",
+    "src/technologies/e.json": "14baa002fd12ca0dd1563a1fbaad38d5f5d7bcc3e8c4af8b93fa96888431e75f",
+    "src/technologies/f.json": "85517269f9518a570e4a733c9c843acd8def23a8d9509dc5b693358a741ee1b5",
     "src/technologies/g.json": "674b4e6dae177fb4ca415e53bb1f63db17ef1d5d8de6387ce3b26799a041986f",
-    "src/technologies/h.json": "3dd360ece9d23221aa990d5aeb3a7d464a6c6801b345af137454aca0423cb997",
-    "src/technologies/i.json": "aa2ccd81b385e6a68d9ab61847371500d49005ca1421fca16b2b08e10f43b9ad",
+    "src/technologies/h.json": "793c13c2e10f0f23084e95e4df2a6d1e8adf84218f3df81e684a9f93cc1b7e1f",
+    "src/technologies/i.json": "10a2dfc31470f505395e5bdaa79f534aaed333df5a12ba3bce3a86d4bf966612",
     "src/technologies/j.json": "e8b4ec8ccbc147c7088682944af766404800b1e8345791ddcda14acf3c33f8bc",
     "src/technologies/k.json": "21c0cdd767d90fd09bac85ef7b809fdb21a84862f6da33eb337ecc4a26669025",
     "src/technologies/l.json": "c8f8dbe50712227125a9e457ae77eff80c344c321c4a608c6fa143df729baae0",
     "src/technologies/m.json": "ad08c00074e66cac828f9453a71d6309ff51b3d4544cae0f756f4a7c9fc0cd1e",
     "src/technologies/n.json": "9caf68ff1a0f0884caad0e298871b8aa86cfc30e5b234f7c5c41cb5bb94a79e7",
-    "src/technologies/o.json": "ddf7d5931283eba6f9aa4cba83591c106a152fd947971738cc64d011f3f3d750",
-    "src/technologies/p.json": "40c63cac3eac37b9092e4d768f8ae4c76317fb36a144834938369c02e6970157",
+    "src/technologies/o.json": "44e449dce79eb3bdbb5e1a71636ef02cf516fb8fe051552ea5921a9453a9c4ba",
+    "src/technologies/p.json": "3efffb5210f69b54fc9a1c7c0195d490d09b0efab604f61f5b7cccb9d3b11b43",
     "src/technologies/q.json": "93d7c0657e85a680ae2fc2796bb0d53c1427eaa8e039e4d4de60b9bda943d972",
     "src/technologies/r.json": "14ba2270acedec41bce8e9ca48901b0c48dea95d75e4ca1b29abc889f7f27e13",
-    "src/technologies/s.json": "1b90933e72eb88e8ded13d2842e3522eb67f05b35ccb29d2cab604abd8467a7b",
+    "src/technologies/s.json": "c2470870fca5c4cc32b1062efd55fea34baf3b0f090d092ad5c21238dc962a83",
     "src/technologies/t.json": "c7a206c063ae9012d2eccad4d3682ba1c09b21e2a110828aa01517961ad3e3e9",
-    "src/technologies/u.json": "67ee98c4fc627f93eef2aa96f0f021697892c6bbecbad3a3021a70d12b0095db",
+    "src/technologies/u.json": "e10f82a4bae9350c66c00afaa583be194ba4164de07295011f88bcc733eab3a3",
     "src/technologies/v.json": "9af94728cbb8dd5bb132816a548e813411ebff26066d5c042590726a0e1e8fcd",
-    "src/technologies/w.json": "a177d8b2c45a0169115b67de7ca9a265d433eceff050654f9edf2afc4611cdad",
+    "src/technologies/w.json": "eb39be51e9365fcb69eff97aa2dca0eb31d8124cdde7abe4be85c73169ccac5b",
     "src/technologies/x.json": "00b262f7e7877ac9494a0f2c3ab9a3684b630fdcf0226d438d60293452c8f92d",
     "src/technologies/y.json": "209246a63cf30a8c81826583b2c9bd2fc1dc9fc5c4a77c5121690220ca8a7b12",
-    "src/technologies/z.json": "87af275f7aeb9d3643cfa24921f42a880150bea0f49beaf403a8aa5918cf1143",
+    "src/technologies/z.json": "7aac6418853dd91e6f0742ee90748717e9415dd1353ae6e31ff217270cf27485",
     "src/categories.json": "98725a70537a2215a9b151e1a1a111a992428d838e9c701b3302e0901f2d616a",
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
    },
    "outputs": [
     {
      "path": "crates/foca-recon/data/webappanalyzer.json.gz",
-     "bytes": 332237,
-     "sha256": "8a375c2e38684bc98075d58237b3b58253b577691ab9525f933c9a35e8d5380a"
+     "bytes": 333102,
+     "sha256": "d5a845f8c118d10aa89f68eacb52807adff0d949c134fbe7140bf38c8f9d7a67"
     },
     {
      "path": "crates/foca-net/data/saas_dns.json",
      "bytes": 15059,
-     "sha256": "b6535e3dd44e772cf1f48129e1dfea9ba42eb2ed08c88b6911e9a889bff0f6fc"
+     "sha256": "6d603e0b4d0f7bfb23304419d1d001c8ce3cbfff4becf6b9fa8bb514d68f14c3"
     }
    ],
    "stats": {
-    "technologies_upstream": 7728,
-    "technologies_kept": 7614,
-    "technologies_legacy_signals": 5337,
-    "technologies_static": 5984,
-    "technologies_browser_only": 1590,
+    "technologies_upstream": 7744,
+    "technologies_kept": 7630,
+    "technologies_legacy_signals": 5348,
+    "technologies_static": 5995,
+    "technologies_browser_only": 1594,
     "technologies_per_signal": {
      "ci": 6,
-     "d": 1653,
-     "g": 3375,
-     "h": 677,
+     "d": 1660,
+     "g": 3378,
+     "h": 681,
      "k": 384,
-     "m": 770,
+     "m": 778,
      "q": 150,
      "ro": 1,
-     "s": 3903,
+     "s": 3908,
      "sc": 814,
      "t": 61,
-     "u": 87,
+     "u": 89,
      "x": 358,
      "y": 22
     },
     "wordpress_slugs": 347,
     "with_cpe": 470,
     "dns_rules": 150,
-    "patterns_total": 15709,
+    "patterns_total": 15749,
     "patterns_skipped": {
      "lookaround": 19,
      "size": 14,

@@ -11,7 +11,7 @@ Signature data sources:
 * CDN, cloud and WAF IP ranges from ProjectDiscovery cdncheck, Copyright (c) 2021 ProjectDiscovery, Inc., MIT License, https://github.com/projectdiscovery/cdncheck (pinned commit 3a06308b4c2bfda62d66b28ccdb6758a738d8457), shipped in crates/foca-net/data/cloud_ranges.txt.gz
 * Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).
 * End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date
-* EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-17
+* EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-21
 * Secret detection rules from gitleaks, Copyright (c) 2019 Zachary Rice, MIT License, https://github.com/gitleaks/gitleaks
 * This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov
 * Public Suffix List, Mozilla Foundation and contributors, MPL-2.0, https://publicsuffix.org (shipped unmodified)

@@ -138,18 +138,18 @@
       "notes": "Role-based email addresses from fnando/email_data (MIT, https://github.com/fnando/email_data) and free webmail domain list from microlinkhq/free-email-domains (MIT, https://github.com/microlinkhq/free-email-domains).. Signature data in `crates/foca-analysis/signatures/email_lists.tsv.gz`."
     },
     {
-      "name": "endoflife (pinned 76363a270200)",
+      "name": "endoflife (pinned b3748d015ad1)",
       "category": "Dataset",
       "license": "MIT",
       "url": "https://github.com/endoflife-date/endoflife.date",
       "notes": "End-of-life dates from endoflife.date, Copyright 2020 endoflife.date contributors, MIT License, https://endoflife.date. Signature data in `crates/foca-recon/data/endoflife.tsv.gz`."
     },
     {
-      "name": "epss (pinned 2026-12-17)",
+      "name": "epss (pinned 2026-12-21)",
       "category": "Dataset",
       "license": "EPSS (attribution requested)",
-      "url": "https://epss.empiricalsecurity.com/epss_scores-2026-12-17.csv.gz",
-      "notes": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-17. Signature data in `crates/foca-analysis/signatures/kev_enrich.tsv.gz`."
+      "url": "https://epss.empiricalsecurity.com/epss_scores-2026-12-21.csv.gz",
+      "notes": "EPSS scores from FIRST.org (https://www.first.org/epss), 2026-12-21. Signature data in `crates/foca-analysis/signatures/kev_enrich.tsv.gz`."
     },
     {
       "name": "gitleaks (pinned v8.30.1)",
@@ -159,14 +159,14 @@
       "notes": "Secret detection rules from gitleaks, Copyright (c) 2019 Zachary Rice, MIT License, https://github.com/gitleaks/gitleaks. Signature data in `crates/foca-analysis/signatures/secrets_gitleaks.toml`."
     },
     {
-      "name": "nvd (pinned 2026-12-17)",
+      "name": "nvd (pinned 2026-12-22)",
       "category": "Dataset",
       "license": "Public Domain (U.S. Gov, NVD)",
       "url": "https://nvd.nist.gov/vuln/data-feeds",
       "notes": "This product uses data from the NVD API but is not endorsed or certified by the NVD. CVE data from the NIST National Vulnerability Database (public domain), https://nvd.nist.gov. Signature data in `crates/foca-analysis/signatures/nvd_cve.tsv.gz`."
     },
     {
-      "name": "psl (pinned d55ac0cfb731)",
+      "name": "psl (pinned d729554e29b6)",
       "category": "Dataset",
       "license": "MPL-2.0",
       "url": "https://github.com/publicsuffix/list",
@@ -180,7 +180,7 @@
       "notes": "Service and favicon fingerprints from Recog, Copyright (c) 2014-2015, Rapid7, BSD 2-Clause License, https://github.com/rapid7/recog. Signature data in `crates/foca-net/data/recog.tsv.gz`, `crates/foca-recon/data/favicons_md5.tsv`."
     },
     {
-      "name": "retire (pinned 432538543ac1)",
+      "name": "retire (pinned 874e8320515a)",
       "category": "Dataset",
       "license": "Apache-2.0",
       "url": "https://github.com/RetireJS/retire.js",
@@ -194,14 +194,14 @@
       "notes": "Organization types and institutional symbols from OpenSanctions rigour, Copyright OpenSanctions, MIT License, https://github.com/opensanctions/rigour.. Signature data in `crates/foca-analysis/signatures/rigour_names.tsv.gz`."
     },
     {
-      "name": "vulnrichment (pinned 53b7ff7bff3d)",
+      "name": "vulnrichment (pinned 5020a8451a92)",
       "category": "Dataset",
       "license": "CC0-1.0",
       "url": "https://github.com/cisagov/vulnrichment",
       "notes": "CVSS, CWE and SSVC data from CISA Vulnrichment (CC0-1.0), https://github.com/cisagov/vulnrichment. Signature data in `crates/foca-analysis/signatures/kev_enrich.tsv.gz`."
     },
     {
-      "name": "webappanalyzer (pinned 64231c071c49)",
+      "name": "webappanalyzer (pinned 42d262ea9f42)",
       "category": "Dataset",
       "license": "GPL-3.0",
       "url": "https://github.com/enthec/webappanalyzer",

@@ -13422,15 +13422,15 @@
     return out;
   }
   // Signature database status, same shape as the core (sigbundle.rs SigStatus). The built-in numbers
-  // match crates/foca-analysis/signatures: kev.tsv.gz header (total 1850, kept 939), 54 KEV product
+  // match crates/foca-analysis/signatures: kev.tsv.gz header (total 1861, kept 940), 54 KEV product
   // groups, 56 software + 30 OS signatures, 24 secret rules and the standards.toml mapping.
   const DEMO_SIG_FEED =
     "https://github.com/SinonApp/FOCA-rs/releases/download/signatures-v3/signatures-v3.bundle";
   const DEMO_SIG_BUILTIN = {
-    version: "2026.12.16",
-    released: "2026-12-16",
-    total: 1850,
-    used: 939,
+    version: "2026.12.18",
+    released: "2026-12-18",
+    total: 1861,
+    used: 940,
     products: 54,
     software: 56,
     os: 30,
@@ -13440,29 +13440,29 @@
   };
   // Ingested upstream tables: [id, records, version, license] as `signatures_status.tables` reports.
   const DEMO_SIG_TABLES = [
-    ["webappanalyzer", 7614, "64231c071c49", "GPL-3.0-only"],
-    ["endoflife", 2616, "76363a270200", "MIT"],
-    ["saas_dns", 150, "64231c071c49", "GPL-3.0-only"],
+    ["webappanalyzer", 7630, "42d262ea9f42", "GPL-3.0-only"],
+    ["endoflife", 2618, "b3748d015ad1", "MIT"],
+    ["saas_dns", 150, "42d262ea9f42", "GPL-3.0-only"],
     ["gitleaks", 197, "v8.30.1", "MIT"],
-    ["kev_enrich", 939, "2026-12-17", "FIRST-EPSS-terms"],
-    ["retire", 78, "432538543ac1", "Apache-2.0"],
+    ["kev_enrich", 940, "2026-12-21", "FIRST-EPSS-terms"],
+    ["retire", 78, "874e8320515a", "Apache-2.0"],
     ["recog", 1062, "f1191e24332c", "BSD-2-Clause"],
     ["favicons_md5", 644, "f1191e24332c", "BSD-2-Clause"],
-    ["psl", 10602, "d55ac0cfb731", "MPL-2.0"],
+    ["psl", 10628, "d729554e29b6", "MPL-2.0"],
     ["takeover", 26, "f16132c2e09b", "CC-BY-4.0"],
-    ["nvd_cve", 118356, "2026-12-17", "NVD-public-domain"],
+    ["nvd_cve", 118799, "2026-12-22", "NVD-public-domain"],
   ];
   // Offline NVD CVE table of the build (`signatures_status.nvd`).
   const DEMO_SIG_NVD = {
-    snapshot: "2026-12-17",
-    epss: "2026-12-17",
-    cves: 118356,
+    snapshot: "2026-12-22",
+    epss: "2026-12-21",
+    cves: 118799,
     products: 9269,
-    ranges: 654572,
-    site: 97980,
+    ranges: 655568,
+    site: 98290,
     plugin: 17245,
-    doc: 30915,
-    os: 42266,
+    doc: 31129,
+    os: 42484,
   };
   const DEMO_SIG_FRAMEWORKS = [
     ["owasp", "OWASP Top 10:2025"],
@@ -13528,7 +13528,7 @@
       version: cur ? cur.version : B.version,
       updated_at: cur ? cur.released_at : B.released,
       source: cur ? "bundle" : "builtin",
-      sha256: cur ? cur.sha256 : demoSha256("builtin-kev-2026.12.16"),
+      sha256: cur ? cur.sha256 : demoSha256("builtin-kev-2026.12.18"),
       pubkey_ed25519: "ad790ce1bc10393132f13c767f8e71149ff88605fe35342a76526c20d3daa246",
       signature_valid: true,
       can_rollback: Boolean(cur || db._sigPrev),
